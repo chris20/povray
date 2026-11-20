@@ -124,7 +124,6 @@ extern char             requested_render_file [] ;
 extern char             source_file_name [] ;
 extern char             NetworkAddress [_MAX_PATH] ;
 extern char             PovStatusPanelWinClass [] ;
-extern char             *EditDLLPath ;
 extern bool             ListenMode ;
 extern bool             ControlMode ;
 extern void             *CurrentEditor ;
@@ -1501,11 +1500,9 @@ char *preparse_commandline (char *s)
       }
       if (_stricmp (commandstr, "EDITDLLPATH") == 0)
       {
-        // one character is kept free for the separator appended below
-        if ((s = extract_file (filename, sizeof (filename) - 1, s)) == NULL)
+        if ((s = extract_file (filename, sizeof (filename), s)) == NULL)
           return (filename_too_long (commandstr)) ;
-        appendPathSeparator (filename);
-        EditDLLPath = _strdup(filename);
+        // ignored since the editor was compiled into pvengine.exe
         while (*s == ' ')
           s++ ;
         continue ;

@@ -1,0 +1,125 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="14.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{5C3B9F2A-7E41-4D5B-9A0C-3F1E2D4B6A71}</ProjectGuid>
+    <RootNamespace>scintilla</RootNamespace>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseOfMfc>false</UseOfMfc>
+    <CharacterSet>NotSet</CharacterSet>
+    <!-- Scintilla 5 / Lexilla 5 need C++17: toolset v141 (VS2017 15.9) or later; v140 cannot build them. -->
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="scintilla.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup>
+    <OutDir Condition="'$(Platform)'=='Win32'">bin32\lib\</OutDir>
+    <OutDir Condition="'$(Platform)'=='x64'">bin64\lib\</OutDir>
+    <IntDir>build\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+    <TargetName Condition="'$(Platform)'=='Win32'">$(ProjectName)32</TargetName>
+    <TargetName Condition="'$(Platform)'=='x64'">$(ProjectName)64</TargetName>
+    <TargetName Condition="'$(Configuration)'=='Debug'">$(TargetName)d</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;$(ScintillaRoot)scintilla\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;_CRT_SECURE_NO_DEPRECATE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>Level3</WarningLevel>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <ProgramDataBaseFileName>$(OutDir)$(TargetName).pdb</ProgramDataBaseFileName>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <!-- pvengine's Debug build links the release-style iterator checks; without this, LNK2038 -->
+      <PreprocessorDefinitions>_DEBUG;_HAS_ITERATOR_DEBUGGING=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <ClCompile>
+      <Optimization>Full</Optimization>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <StringPooling>true</StringPooling>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\AutoComplete.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\CallTip.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\CaseConvert.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\CaseFolder.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\CellBuffer.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\ChangeHistory.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\CharClassify.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\CharacterCategoryMap.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\CharacterType.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\ContractionState.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\DBCS.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\Decoration.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\Document.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\EditModel.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\EditView.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\Editor.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\Geometry.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\Indicator.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\KeyMap.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\LineMarker.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\MarginView.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\PerLine.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\PositionCache.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\RESearch.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\RunStyles.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\ScintillaBase.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\Selection.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\Style.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\UndoHistory.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\UniConversion.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\UniqueString.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\ViewStyle.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\src\XPM.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\win32\HanjaDic.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\win32\ListBox.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\win32\PlatWin.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\win32\ScintillaWin.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\win32\SurfaceD2D.cxx" />
+    <ClCompile Include="$(ScintillaRoot)scintilla\win32\SurfaceGDI.cxx" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

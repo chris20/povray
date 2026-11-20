@@ -36,14 +36,14 @@
 //******************************************************************************
 
 #include "cmedit.h"
-#include "ccodemax.h"
+#include "cscintilla.h"
 #include "settings.h"
 #include "menusupport.h"
 #include "eventhandlers.h"
 #include "editorinterface.h"
 #include "dialogs.h"
 #include "..\pvedit.h"
-#include "povlangdef.h"
+// povlangdef.h retired: LexPOV word lists are built by CScintilla::SetKeywordLists
 
 #include <windowsx.h>
 #include <cderr.h>
@@ -847,7 +847,7 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
 
   debug ("CreateTabWindow: %p %p %s %s\n", hMainWindow, hStatusWindow, pBinariesPath, pDocumentsPath) ;
 
-  CMRegisterControl () ;
+  CScintilla::Initialise (hInstance) ;
 
   hMainWindow = MainWindowHandle ;
   hStatusWindow = StatusWindowHandle ;
@@ -983,13 +983,6 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
 
 //------------------------------------------------------------------------------------------------------------------------
 
-DWORD GetDLLVersion (void)
-{
-  return (EDITDLLVERSION) ;
-}
-
-//------------------------------------------------------------------------------------------------------------------------
-
 int CompareKeywords (const void *p1, const void *p2)
 {
   return (strcmp (*((char **) p1), *((char **) p2))) ;
@@ -1119,9 +1112,7 @@ bool ShowBuiltinText (const char *Name, const char *Text)
   strcpy (c->m_Tag.ShortName, strrchr (Name, '/') + 1) ;
   c->UpdateFileTime () ;
   c->SetLanguageBasedOnFileType () ;
-  c->SetText (Text) ;
-  c->ClearUndoBuffer () ;
-  c->SetModified (false) ;
+  c->LoadText (Text) ;
   c->SetReadOnly (true) ;
 
   item.mask = TCIF_TEXT ;
@@ -2484,9 +2475,7 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
 
 void SetKeywords (LPCSTR SDLKeywordList, LPCSTR INIKeywordList)
 {
-  LangPOVRay.Keywords = SDLKeywordList ;
-  CCodeMax::RegisterLanguage ("POV-Ray", &LangPOVRay) ;
-  LangPOVRay.Keywords = NULL ;
+  CScintilla::SetKeywordLists (SDLKeywordList, INIKeywordList) ;
 
   char *str = _strdup (SDLKeywordList) ;
   char *s = strtok (str, "\n") ;
@@ -2499,23 +2488,37 @@ void SetKeywords (LPCSTR SDLKeywordList, LPCSTR INIKeywordList)
   // we don't free str - it's still being used.
   qsort (Keywords, KeywordCount, sizeof (char *), CompareKeywords) ;
 
-  LangINI.Keywords = INIKeywordList ;
-  CCodeMax::RegisterLanguage ("INI", &LangINI) ;
-  LangINI.Keywords = NULL ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
+
+void EditorPropertiesChanged (void)
+{
+  // the former CODEMAX_NOTIFY_PROPSCHANGE case, now called by CScintilla::ShowProperties
+  Editor->GetConfigFromInstance (&EditConfig) ;
+  for (int i = 0 ; i < EditorCount ; i++)
+    if (Editors [i] != Editor)
+      Editors [i]->SetupEditor (&EditConfig, true, false) ;
+  CheckMenuItem (CM_CONSTRAINCARET, EditConfig.SelBoundsEnabled) ;
+  if (EditConfig.SelBoundsEnabled)
+  {
+    CheckMenuItem (CM_CURSORBEYONDEOL, false) ;
+    EnableMenuItem (CM_CURSORBEYONDEOL, false) ;
+  }
+  else
+    EnableMenuItem (CM_CURSORBEYONDEOL, true) ;
+  SetMenuShortcuts () ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+
 
 LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
   int                           lastLine ;
   char                          str [256] ;
   NMHDR                         *nmh ;
-  LVITEM                        item ;
   CodemaxRange                  range ;
-  CodemaxKeydata                *keydata ;
-  CodemaxCodeListdata           *codelist ;
-  CodemaxRegisteredCommandData  *cmddata ;
 
   ClearBMPHint (message, wParam, lParam) ;
 
@@ -2576,117 +2579,24 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
     {
       if (nmh->hwndFrom == Editor->m_hWnd)
       {
+        const SCNotification *scn = (const SCNotification *) lParam ;
         switch (nmh->code)
         {
-          case CODEMAX_NOTIFY_REGISTEREDCMD :
-            cmddata = (CodemaxRegisteredCommandData *) lParam ;
-               if (cmddata->Command >= CM_FIRST && cmddata->Command <= CM_LAST)
-               {
-                 // have to use PostMessage here as any command that could
-                 // close the current editor window can make codemax fairly
-                 // unhappy. (for that matter it's probably not advisable
-                 // to re-enter codemax even if we're not closing an editor).
-                 PostMessage (hMainWindow, WM_COMMAND, cmddata->Command, 0) ;
-                 return (true) ;
-               }
-               switch (cmddata->Command)
-               {
-                 case CMD_NEXT_KEYWORD :
-                      KeywordExpansion (Editor, false, false) ;
-                      break ;
-
-                 case CMD_PREV_KEYWORD :
-                      KeywordExpansion (Editor, true, false) ;
-                      break ;
-               }
-               return (true) ;
-
-          case CODEMAX_NOTIFY_CODELISTPOSTCREATE :
-               SelectClosestItem (hCodeListWindow, NULL) ;
-               return (true) ;
-
-          case CODEMAX_NOTIFY_OVERTYPECHANGE :
-               SendMessage (hStatusWindow, SB_SETTEXT, StatusIns, (LPARAM) (Editor->IsOvertypeMode () ? "\tOvr" : "\tIns")) ;
-               return (true) ;
-
-          case CODEMAX_NOTIFY_KEYDOWN :
-               keydata = (CodemaxKeydata *) lParam ;
-               if ((keydata->KeyModifier & ~CODEMAX_KEY_SHIFT) != 0)
-                 break ;
-               if (hCodeListWindow == NULL)
-                 if (EditConfig.TabKeywordExpansion && keydata->KeyCode == VK_TAB)
-                   return (IgnoreNext = KeywordExpansion (Editor, keydata->KeyModifier == CODEMAX_KEY_SHIFT, true)) ;
-               return (false) ;
-
-          case CODEMAX_NOTIFY_KEYPRESS :
-               if (IgnoreNext)
-               {
-                 IgnoreNext = false ;
-                 return (true) ;
-               }
-               keydata = (CodemaxKeydata *) lParam ;
-               if ((keydata->KeyModifier & ~CODEMAX_KEY_SHIFT) != 0)
-                 return (false) ;
-               if (hCodeListWindow != NULL && isprint (keydata->KeyCode))
-               {
-                 str [0] = (char) keydata->KeyCode ;
-                 str [1] = '\0' ;
-                 SelectClosestItem (hCodeListWindow, Editor->GetCurrentWord () + str) ;
-               }
-               return (false) ;
-
-          case CODEMAX_NOTIFY_CODELIST :
-               if (SingleKeywordMatch (Editor, Editor->GetCurrentWord ()))
-                 return (false) ;
-               codelist = (CodemaxCodeListdata *) lParam ;
-               memset (&item, 0, sizeof (item)) ;
-               item.mask = LVIF_TEXT ;
-               item.iItem = 0 ;
-               for (int i = 0 ; i < KeywordCount ; i++)
-               {
-                 item.pszText = Keywords [i] ;
-                 ListView_InsertItem (codelist->hListCtrl, &item) ;
-               }
-               SelectClosestItem (codelist->hListCtrl, Editor->GetCurrentWord ()) ;
-               hCodeListWindow = codelist->hListCtrl ;
-               IgnoreNext = true ;
-               return (true) ;
-
-          case CODEMAX_NOTIFY_CODELISTSELMADE :
-               codelist = (CodemaxCodeListdata *) lParam ;
-               ListView_GetItemText (codelist->hListCtrl, ListView_GetNextItem (codelist->hListCtrl, -1, LVIS_SELECTED), 0, str, sizeof (str)) ;
-               ActionSelection (Editor, str) ;
-               hCodeListWindow = NULL ;
-               return (false) ;
-
-          case CODEMAX_NOTIFY_CODELISTCANCEL :
-               hCodeListWindow = NULL ;
-               return (false) ;
-
-          case CODEMAX_NOTIFY_PROPSCHANGE :
-               Editor->GetConfigFromInstance (&EditConfig) ;
-               Editor->SetFontOwnership (false) ;
-               for (int i = 0 ; i < EditorCount ; i++)
-                 if (Editors [i] != Editor)
-                   Editors [i]->SetupEditor (&EditConfig, true, false) ;
-               CheckMenuItem (CM_CONSTRAINCARET, EditConfig.SelBoundsEnabled) ;
-               if (EditConfig.SelBoundsEnabled)
-               {
-                 CheckMenuItem (CM_CURSORBEYONDEOL, false) ;
-                 EnableMenuItem (CM_CURSORBEYONDEOL, false) ;
-               }
-               else
-                 EnableMenuItem (CM_CURSORBEYONDEOL, true) ;
-               SetMenuShortcuts () ;
-               return (true) ;
-
-          case CODEMAX_NOTIFY_MODIFIEDCHANGE :
+          case SCN_SAVEPOINTREACHED :
+          case SCN_SAVEPOINTLEFT :
+               // was CODEMAX_NOTIFY_MODIFIEDCHANGE
                Editor->ClearErrorLine () ;
                SendMessage (hStatusWindow, SB_SETTEXT, StatusModified, (LPARAM) (Editor->IsModified () ? "\tMod" : "")) ;
                SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + NotifyModifiedChange, Editor->IsModified ()) ;
                return (true) ;
 
-          case CODEMAX_NOTIFY_SELCHANGE :
+          case SCN_UPDATEUI :
+               // was CODEMAX_NOTIFY_OVERTYPECHANGE and CODEMAX_NOTIFY_SELCHANGE
+               SendMessage (hStatusWindow, SB_SETTEXT, StatusIns, (LPARAM) (Editor->IsOvertypeMode () ? "\tOvr" : "\tIns")) ;
+               // typing, deleting, undo and paste move the caret but report only SC_UPDATE_CONTENT (Editor::InsertCharacter
+               // sets the selection directly); CodeMax's SELCHANGE fired for them too
+               if ((scn->updated & (SC_UPDATE_SELECTION | SC_UPDATE_CONTENT)) == 0)
+                 return (true) ;
                Editor->GetSel (&range, false) ;
                if (ExpansionAnchorCol != -1)
                  if (range.Start.Col != ExpansionLastCol || range.Start.Line != ExpansionAnchorLine)
@@ -2698,12 +2608,21 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
                SendMessage (hStatusWindow, SB_SETTEXT, StatusCol, (LPARAM) str) ;
                return (true) ;
 
-          case NM_RCLICK :
-               // should never get this as we intercept WM_CONTEXTMENU in the window procedure.
+          case SCN_CHARADDED :
+               // auto-indent, which CodeMax did inside the control
+               Editor->HandleNotify (scn, NULL) ;
                return (true) ;
         }
       }
     }
+  }
+  // any other notification from an editor (focus, painted, ...; and the non-current editors' ones) stops here: the tab
+  // control would forward it to the main window, which has no use for it
+  if (message == WM_NOTIFY && nmh->hwndFrom != hTabWindowTooltip && GetParent (nmh->hwndFrom) == hWnd)
+  {
+    char cls [16] ;
+    if (GetClassName (nmh->hwndFrom, cls, sizeof (cls)) > 0 && strcmp (cls, "Scintilla") == 0)
+      return (0) ;
   }
   return (CallWindowProc (OldTabWndProc, hWnd, message, wParam, lParam)) ;
 }

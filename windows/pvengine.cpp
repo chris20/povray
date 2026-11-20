@@ -241,7 +241,6 @@ char                    render_complete_sound [_MAX_PATH] ;
 char                    parse_error_sound [_MAX_PATH] ;
 char                    render_error_sound [_MAX_PATH] ;
 char                    FontPath [_MAX_PATH] ;
-char                    *EditDLLPath ;
 bool                    render_complete_sound_enabled ;
 bool                    parse_error_sound_enabled  ;
 bool                    render_error_sound_enabled ;
@@ -469,7 +468,6 @@ extern HMENU            hMainMenu ;
 extern HMENU            hPopupMenus ;
 extern HMENU            hVidcapMenu ;
 extern HACCEL           hAccelerators ;
-extern HINSTANCE        hLibPovEdit ;
 
 #define MAX_INSERT_MENU_SECTIONS  8192
 
@@ -5959,51 +5957,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     if (_getcwd (str, sizeof (str) - 1) != NULL)
       debug_output("CWD is %s\n", str) ;
 
-  // asked to render and exit (/EXIT): the editor is not needed, so we don't load it. This also
-  // avoids the dialog shown when the editor DLLs are missing, which nobody may be there to dismiss.
-  if (editors_enabled && !exit_after_render)
-  {
-    if (EditDLLPath != NULL)
-    {
-#ifdef _DEBUG
-      // Prefer debug DLL, but don't complain if it's not available.
-      sprintf(str, "%s" EDITDLLNAME_DEBUG, EditDLLPath);
-      if (!LoadEditorDLL(str, true))
-      {
-#endif
-        sprintf(str, "%s" EDITDLLNAME, EditDLLPath);
-        if (!LoadEditorDLL (str, false))
-          use_editors = false ;
-#ifdef _DEBUG
-      }
-#endif
-    }
-    else
-    {
-#ifdef _DEBUG
-      // Prefer debug DLL, but don't complain if it's not available.
-      sprintf (str, "%s\\" EDITDLLNAME_DEBUG, modulePath);
-      if (!LoadEditorDLL(str, true))
-      {
-        sprintf (str, "%sbin\\" EDITDLLNAME_DEBUG, BinariesPath) ;
-        if (!LoadEditorDLL (str, true))
-        {
-#endif
-          sprintf (str, "%s\\" EDITDLLNAME, modulePath) ;
-          if (!LoadEditorDLL (str, true))
-          {
-            sprintf (str, "%sbin\\" EDITDLLNAME, BinariesPath) ;
-            if (!LoadEditorDLL (str, false))
-              use_editors = false ;
-          }
-#ifdef _DEBUG
-        }
-      }
-#endif
-    }
-  }
-  else
-    use_editors = false;
+  if (editors_enabled)
+    EditInitialise (hInst) ;
 
   GetHKCU("General", VERSIONVAL, "[unknown]", str, sizeof (str)) ;
   if (debugging)

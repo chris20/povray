@@ -173,7 +173,7 @@ jobs:
           bin-dir: bin64
           bin-name: pvengine64.exe
           install-name: pvengine64.exe
-          dll-name: cmedit64.dll
+          dll-name: ''
           compatibility: ''
           os: windows-2022
           solution-dir: vs2015
@@ -199,7 +199,7 @@ jobs:
           bin-dir: bin32
           bin-name: pvengine32.exe
           install-name: pvengine.exe
-          dll-name: cmedit32.dll
+          dll-name: ''
           compatibility: ''
           os: windows-2022
           solution-dir: vs2015

@@ -1,0 +1,104 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="14.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{8E2D6C14-3B7A-4F09-B5D1-6A9C0E7F2B38}</ProjectGuid>
+    <RootNamespace>lexilla</RootNamespace>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseOfMfc>false</UseOfMfc>
+    <CharacterSet>NotSet</CharacterSet>
+    <!-- Scintilla 5 / Lexilla 5 need C++17: toolset v141 (VS2017 15.9) or later; v140 cannot build them. -->
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="scintilla.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup>
+    <OutDir Condition="'$(Platform)'=='Win32'">bin32\lib\</OutDir>
+    <OutDir Condition="'$(Platform)'=='x64'">bin64\lib\</OutDir>
+    <IntDir>build\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+    <TargetName Condition="'$(Platform)'=='Win32'">$(ProjectName)32</TargetName>
+    <TargetName Condition="'$(Platform)'=='x64'">$(ProjectName)64</TargetName>
+    <TargetName Condition="'$(Configuration)'=='Debug'">$(TargetName)d</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(ScintillaRoot)lexilla\include;$(ScintillaRoot)lexilla\lexlib;$(ScintillaRoot)scintilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;_CRT_SECURE_NO_DEPRECATE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>Level3</WarningLevel>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <ProgramDataBaseFileName>$(OutDir)$(TargetName).pdb</ProgramDataBaseFileName>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <!-- pvengine's Debug build links the release-style iterator checks; without this, LNK2038 -->
+      <PreprocessorDefinitions>_DEBUG;_HAS_ITERATOR_DEBUGGING=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <ClCompile>
+      <Optimization>Full</Optimization>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <StringPooling>true</StringPooling>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <!-- pvlexilla.cxx is POV-Ray's lexer catalogue (pov, props, null); it replaces lexilla\src\Lexilla.cxx,
+         which would link all of Lexilla's lexers -->
+    <ClCompile Include="$(ScintillaRoot)lexilla\lexlib\Accessor.cxx" />
+    <ClCompile Include="$(ScintillaRoot)lexilla\lexlib\CharacterCategory.cxx" />
+    <ClCompile Include="$(ScintillaRoot)lexilla\lexlib\CharacterSet.cxx" />
+    <ClCompile Include="$(ScintillaRoot)lexilla\lexlib\DefaultLexer.cxx" />
+    <ClCompile Include="$(ScintillaRoot)lexilla\lexlib\InList.cxx" />
+    <ClCompile Include="$(ScintillaRoot)lexilla\lexlib\LexAccessor.cxx" />
+    <ClCompile Include="$(ScintillaRoot)lexilla\lexlib\LexerBase.cxx" />
+    <ClCompile Include="$(ScintillaRoot)lexilla\lexlib\LexerModule.cxx" />
+    <ClCompile Include="$(ScintillaRoot)lexilla\lexlib\LexerSimple.cxx" />
+    <ClCompile Include="$(ScintillaRoot)lexilla\lexlib\PropSetSimple.cxx" />
+    <ClCompile Include="$(ScintillaRoot)lexilla\lexlib\StyleContext.cxx" />
+    <ClCompile Include="$(ScintillaRoot)lexilla\lexlib\WordList.cxx" />
+    <ClCompile Include="$(ScintillaRoot)lexilla\lexers\LexNull.cxx" />
+    <ClCompile Include="$(ScintillaRoot)lexilla\lexers\LexPOV.cxx" />
+    <ClCompile Include="$(ScintillaRoot)lexilla\lexers\LexProps.cxx" />
+    <ClCompile Include="..\cmedit\pvlexilla.cxx" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

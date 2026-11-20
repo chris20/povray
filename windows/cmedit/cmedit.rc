@@ -806,39 +806,9 @@ END
 #define DLLNAME "cmedit32.dll"
 #endif
 
-1 VERSIONINFO
-FILEVERSION POVWIN_VERSION_RC
-PRODUCTVERSION POVWIN_VERSION_RC
-FILEFLAGSMASK 0x3fL
-#ifdef _DEBUG
-FILEFLAGS 0x1L
-#else
-FILEFLAGS 0x0L
-#endif
-FILEOS 0x4L
-FILETYPE 0x2L
-FILESUBTYPE 0x0L
-BEGIN
-    BLOCK "StringFileInfo"
-    BEGIN
-        BLOCK "0c0904e4"
-        BEGIN
-            VALUE "CompanyName",        POVWIN_WINRC_COMPANY_NAME
-            VALUE "FileDescription",    POVWIN_APPLICATION_NAME " editor interface DLL"
-            VALUE "FileVersion",        POVWIN_WINRC_FILE_VERSION
-            VALUE "InternalName",       DLLNAME
-            VALUE "LegalCopyright",     POVWIN_WINRC_LEGAL_COPYRIGHT
-            VALUE "LegalTrademarks",    POVWIN_WINRC_LEGAL_TRADEMARKS
-            VALUE "OriginalFilename",   DLLNAME
-            VALUE "ProductName",        POVWIN_WINRC_PRODUCT_NAME
-            VALUE "ProductVersion",     POVWIN_WINRC_PRODUCT_VERSION
-        END
-    END
-    BLOCK "VarFileInfo"
-    BEGIN
-        VALUE "Translation", 0xc09, 1252
-    END
-END
+// cmedit is linked into pvengine.exe; the version resource is pvengine.rc's
 /////////////////////////////////////////////////////////////////////////////
 #endif    // not APSTUDIO_INVOKED
 
+
+#include "cscintilla.rc"

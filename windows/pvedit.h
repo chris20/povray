@@ -40,8 +40,6 @@
 
 #include "povwin_version.h"
 
-#define EDITDLLVERSION            0x0302
-
 #define MAX_EDITORS               32
 
 #define EDIT_CAN_OPEN             0x01
@@ -111,7 +109,7 @@ typedef enum
   StatusLast
 } StatusBarSection ;
 
-bool LoadEditorDLL (char *path, bool missingOK) ;
+void EditInitialise (HINSTANCE hInst) ;
 HWND InitialiseEditor (HWND ParentWindow, HWND StatusWindow, const char *BinariesPath, const char *DocumentsPath) ;
 void SetEditorPosition (int x, int y, int w, int h) ;
 void EditSetMessageWindow (HWND MessageWindow) ;

@@ -36,7 +36,7 @@
 //******************************************************************************
 
 #include "cmedit.h"
-#include "ccodemax.h"
+#include "cscintilla.h"
 #include "settings.h"
 #include "menusupport.h"
 #include "eventhandlers.h"

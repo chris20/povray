@@ -39,6 +39,7 @@
 
 #pragma comment(lib, "gdiplus.lib")
 #include <gdiplus.h>
+#include "Scintilla.h"     // Scintilla_ReleaseResources
 
 HINSTANCE     hInstance ;
 ULONG_PTR     gdipT ;
@@ -47,27 +48,18 @@ void CleanUp (void) ;
 
 using namespace Gdiplus;
 
-BOOL APIENTRY DllMain (HINSTANCE hInstDLL, DWORD reason, LPVOID reserved)
+// Called by pvengine (WinMain) before InitialiseEditor, and from cleanup_all.
+extern "C" void CMEditInitialise (HINSTANCE hInst)
 {
   GdiplusStartupInput    gdipSI;
 
-  switch (reason)
-  {
-    case DLL_PROCESS_ATTACH :
-         hInstance = hInstDLL ;
-         GdiplusStartup(&gdipT, &gdipSI, NULL);
-         break ;
+  hInstance = hInst ;
+  GdiplusStartup(&gdipT, &gdipSI, NULL);
+}
 
-    case DLL_THREAD_ATTACH :
-         break ;
-
-    case DLL_THREAD_DETACH :
-         break ;
-
-    case DLL_PROCESS_DETACH :
-         CleanUp () ;
-         GdiplusShutdown(gdipT);
-         break ;
-  }
-  return (true) ;
+extern "C" void CMEditShutdown (void)
+{
+  CleanUp () ;
+  Scintilla_ReleaseResources () ;
+  GdiplusShutdown(gdipT);
 }

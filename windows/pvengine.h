@@ -116,15 +116,10 @@
 #ifdef _WIN64
   #define BINDIRNAME            "bin64"
   #define INSTALLTIMEKEY        "InstallTime64"
-  // NB: We're using the standard editor DLLs regardless of architecture optimization (e.g. AVX)
-  #define EDITDLLNAME           "cmedit64.dll"
-  #define EDITDLLNAME_DEBUG     "cmedit64d.dll"
   #define VERSIONVAL            POVWIN_BETA_PREFIX "VersionNo64"
 #else
   #define BINDIRNAME            "bin32"
   #define INSTALLTIMEKEY        "InstallTime32"
-  #define EDITDLLNAME           "cmedit32.dll"
-  #define EDITDLLNAME_DEBUG     "cmedit32d.dll"
   #define VERSIONVAL            POVWIN_BETA_PREFIX "VersionNo32"
 #endif
 

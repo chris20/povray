@@ -1295,7 +1295,7 @@ bool ShowParseError (char *FileName, char *Message, int Line, int Col)
   }
   Editor->SetLineNo (Line) ;
   Editor->SetColNo (Col) ;
-  Editor->SetErrorLine (Line) ;
+  Editor->SetErrorLine (Line, Message) ;            // C2: the message beside the line as well
   PutStatusMessage (Message) ;
   ShowMessages (false) ;
   return (true) ;
@@ -2684,6 +2684,9 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
                return (true) ;
 
           case SCN_UPDATEUI :
+               // round 3, coder C: brace highlight, occurrences and the line-number width see every update, the
+               // scroll-only ones too (occurrences are found in the visible lines only), so this is before the return
+               Editor->UpdateUI (scn->updated) ;
                // was CODEMAX_NOTIFY_OVERTYPECHANGE and CODEMAX_NOTIFY_SELCHANGE
                SendMessage (hStatusWindow, SB_SETTEXT, StatusIns, (LPARAM) (Editor->IsOvertypeMode () ? "\tOvr" : "\tIns")) ;
                // typing, deleting, undo and paste move the caret but report only SC_UPDATE_CONTENT (Editor::InsertCharacter
@@ -2708,6 +2711,11 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
 
           case SCN_MACRORECORD :
                MacroRecordNotify (Editor, scn) ;
+               return (true) ;
+
+          case SCN_ZOOM :
+               // C3: Ctrl + keypad plus / minus / divide, or Ctrl + mouse wheel: one zoom for every file
+               DisplayZoomChanged () ;
                return (true) ;
         }
       }

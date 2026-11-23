@@ -159,6 +159,34 @@ typedef struct
   RECT    Margin;           // thousandths of an inch
 } CodemaxPrintEx;
 
+// round 3 (coder C): the [Display] section of pvedit.ini, held in EditConfigStruct and applied by SetDisplay.
+// The defaults (SetDefaultSettings) leave only the brace highlight and the error text on, so a first start looks
+// like beta 2.
+typedef struct
+{
+  bool  BraceHighlight ;                // C1: matched braces lit, unmatched ( ) [ ] { } bad-lit
+  bool  ShowErrorText ;                 // C2: the parse error's text at the end of the error line
+  bool  LineNumbers ;                   // C3: margin 0
+  bool  FoldMargin ;                    // C4: margin 2, braces and block comments
+  bool  HighlightCurrentLine ;          // C5: translucent band under the caret line
+  bool  IndentGuides ;                  // C6
+  bool  WordWrap ;                      // C7
+  bool  HighlightOccurrences ;          // C8: other visible copies of the selected word
+  bool  ChangeHistory ;                 // C9: markers for changed lines in margin 1
+  bool  ShowLineEnds ;                  // C11
+  bool  CompleteIdentifiers ;           // C15: #declare / #local / #macro names in the Ctrl+Space list
+  int   Zoom ;                          // C3: SCI_SETZOOM points, one value for every file
+  int   Technology ;                    // C13: 0 GDI, 1 DirectWrite (file only)
+  int   RegexSyntax ;                   // C12: 0 basic (Scintilla's own), 1 ECMAScript (C++ <regex>) (file only)
+} EditDisplay ;
+
+enum { rsBasic, rsECMAScript } ;
+
+// a regular expression in Scintilla's basic syntax (POSIX mode, as SearchFlags uses it) that Scintilla's compiler
+// would refuse; Scintilla reports no status for those (only the C++ <regex> mode sets SC_STATUS_WARN_REGEX), so the
+// main errors of RESearch::Compile are checked here. NULL if the pattern looks valid.
+const char *BasicRegexProblem (const std::string &Pattern) ;
+
 //------------------------------------------------------------------------------
 
 class CScintilla
@@ -255,8 +283,9 @@ public:
   LRESULT Print (CodemaxPrintEx *cmpex);              // SCI_FORMATRANGEFULL page loop (written, never run: needs a printer test)
 
   // ---- parse-error line ------------------------------------------------------
-  void SetErrorLine (int LineNo);                     // 1-based; marker with SC_MARK_BACKGROUND
-  void ClearErrorLine (void) { Call (SCI_MARKERDELETEALL, MarkerErrorLine); }
+  // 1-based; marker with SC_MARK_BACKGROUND, and (C2) the message as an end-of-line annotation on that line
+  void SetErrorLine (int LineNo, const char *Message = NULL);
+  void ClearErrorLine (void);                         // marker and annotation; called on the first edit (save point left)
 
   // ---- view settings (each pushed to Scintilla) -------------------------------
   void SetAutoIndent (TAutoIndent AutoIndent) { m_AutoIndent = AutoIndent; }   // applied on SCN_CHARADDED
@@ -276,7 +305,9 @@ public:
   bool IsOvertypeCaretEnabled (void) { return m_OvertypeCaret; }
   void EnableDragDrop (bool State) { Call (SCI_SETDRAGDROPENABLED, State); }
   bool IsDragDropEnabled (void) { return Call (SCI_GETDRAGDROPENABLED) != 0; }
-  void EnableColumnSel (bool State) { m_ColumnSel = State; }   // PROTO-STUB: stored only; Alt+drag column selection is always on
+  // C10: gates the Alt+Shift+arrow keys (TranslateKey) and SCVS_RECTANGULARSELECTION; Alt+drag with the mouse is
+  // Scintilla's own and always on
+  void EnableColumnSel (bool State) { m_ColumnSel = State; UpdateVirtualSpace (); }
   bool IsColumnSelEnabled (void) { return m_ColumnSel; }
   void EnableSelBounds (bool State) { m_SelBounds = State; UpdateVirtualSpace (); }
   bool IsSelBoundsEnabled (void) { return m_SelBounds; }
@@ -358,6 +389,20 @@ public:
 
   enum { MarkerBookmark = 1, MarkerErrorLine = 2 };
 
+  // ---- round 3, coder C: display features (display.cpp) ------------------------
+  enum { MarginNumbers = 0, MarginSymbols = 1, MarginFold = 2, IndicatorOccurrence = INDICATOR_CONTAINER };
+  void SetDisplay (const EditDisplay &d);             // applies every [Display] setting to this editor
+  const EditDisplay &GetDisplay (void) const { return m_Display; }
+  void UpdateUI (int Updated);                        // SCN_UPDATEUI, every one (scroll-only included)
+  void OnZoom (void);                                 // SCN_ZOOM, or the zoom set from another editor
+  void FoldAll (bool Expand);
+  void ShowLines (Sci_Position From, Sci_Position To);   // unfold so the lines of From..To are visible (C4)
+  int LineNumberWidth (void);                         // margin 0 width the current settings ask for (0 when off)
+  // the last brace pair UpdateUI sent (harness): positions, -1 when nothing is lit; Bad = SCI_BRACEBADLIGHT
+  void LastBrace (Sci_Position &a, Sci_Position &b, bool &Bad) const { a = m_BraceA; b = m_BraceB; Bad = m_BraceBad; }
+  int OccurrenceCount (void) const { return m_Occurrences; }
+  bool LastSearchInvalid (void) const { return m_SearchInvalid; }
+
 private:
   SciFnDirect           m_Fn;
   sptr_t                m_Ptr;
@@ -385,6 +430,24 @@ private:
   bool                  m_VSplitter;
   bool                  m_SwallowChar;                // eat the WM_CHAR of a key the subclass consumed
   bool                  m_ReplaceMode;                // find dialog shows the replace controls
+  // round 3, coder C (display.cpp)
+  EditDisplay           m_Display;
+  int                   m_ErrorTextStyle;             // extended style of the error-text annotation (C2)
+  int                   m_LineDigits;                 // digits margin 0 was sized for (C3)
+  Sci_Position          m_BraceA;
+  Sci_Position          m_BraceB;
+  bool                  m_BraceBad;
+  int                   m_Occurrences;
+  bool                  m_SearchInvalid;              // the last search failed on an invalid regular expression (C12)
+
+  void InitDisplay (void);                            // constructor: margins 0 and 2, fold markers, indicator, styles
+  void ApplyDisplayStyles (void);                     // colours of the C features, from the scheme (ApplyStyles)
+  void ApplyFoldProperties (void);                    // after every SCI_SETILEXER (C4)
+  void ApplyChangeHistory (void);                     // C9: only possible with an empty undo buffer
+  void UpdateBraces (void);                           // C1
+  void UpdateOccurrences (void);                      // C8
+  void UpdateLineNumberWidth (bool Force);            // C3
+  std::string DeclaredIdentifiers (void);             // C15, sorted, space-separated
 
   sptr_t Call (unsigned int msg, uptr_t w = 0, sptr_t l = 0) const { return m_Fn (m_Ptr, msg, w, l); }
   Sci_Position PosFromLineCol (int Line0, int Col0, Sci_Position *Virtual = NULL) const;
@@ -414,5 +477,11 @@ private:
 };
 
 typedef CScintilla CCodeMax;    // callers keep "CCodeMax *" declarations
+
+// round 3, coder C (display.cpp): the Editor > Display toggles, Text > Zoom and the fold commands
+bool DisplayCommand (WORD Id);                        // HandleCommand: CM_* 4040-4069; false if not one of them
+void DisplayUpdateMenu (void);                        // SetMenuState: the ticks of Editor > Display
+void DisplayMenuShortcuts (void);                     // SetMenuShortcuts: the keys shown beside the new items
+void DisplayZoomChanged (void);                       // SCN_ZOOM from the current editor
 
 #endif

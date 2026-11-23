@@ -584,6 +584,15 @@ bool HandleCommand (WPARAM wParam, LPARAM lParam)
   if (Editor == NULL)
     return (false) ;
 
+  if (DisplayCommand (LOWORD (wParam)))             // round 3, coder C: Editor > Display, zoom, fold (display.cpp)
+    return (true) ;
+
+  if (LOWORD (wParam) == CM_TESTERRORLINE)          // PROTO-TEST (round 3, coder C): the GUI script's way to show a
+  {                                                 // parse error without a render (with /EXIT a render ends pvengine)
+    ShowParseError (Editor->m_Tag.LongName, (char *) "Parse Error: Expected 'object or directive', undeclared identifier 'Sphere' found instead", (int) lParam, 3) ;
+    return (true) ;
+  }
+
   if (LOWORD (wParam) >= CM_FIRSTINSERTMENUITEM && LOWORD (wParam) <= CM_LASTINSERTMENUITEM)
   {
     InsertMenuClick (LOWORD (wParam) - CM_FIRSTINSERTMENUITEM) ;

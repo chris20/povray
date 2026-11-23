@@ -189,11 +189,15 @@ static const char       IniHeader [] =
   "; [Colours] #RRGGBB, or empty for the Windows default colour.\r\n"
   "; [Styles] normal, bold, italic, bold italic or underline.\r\n"
   "; [Open Files], [Recent Files], [Older Files]: file,line,column,top line,language,tab size,indent style.\r\n"
+  "; [Display] 1 = on, 0 = off; the toggles are also in Editor > Display. Zoom: points added to the font size\r\n"
+  ";   (-10 to 60; Ctrl + keypad plus, minus and divide). Technology: 0 = GDI, 1 = DirectWrite.\r\n"
+  ";   RegexSyntax: basic (Scintilla's own) or ecmascript (C++ <regex>), for the find dialog's regular expressions.\r\n"
   "[Editor]\r\n"
   "[Font]\r\n"
   "[Colours]\r\n"
   "[Styles]\r\n"
-  "[Print]\r\n" ;
+  "[Print]\r\n"
+  "[Display]\r\n" ;
 
 CEditIni::CEditIni (LPCSTR File, LPCSTR Section)
 {
@@ -619,6 +623,64 @@ void SetDefaultSettings (EditConfigStruct *ec)
   ec->FontItalic = false ;
   ec->FindMRUList = "" ;
   ec->ReplaceMRUList = "" ;
+  SetDefaultDisplay (&ec->Display) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// [Display] (round 3, coder C). Off by default except the brace highlight and the error text (design D10).
+
+void SetDefaultDisplay (EditDisplay *d)
+{
+  memset (d, 0, sizeof (*d)) ;
+  d->BraceHighlight = true ;
+  d->ShowErrorText = true ;
+  d->Zoom = 0 ;
+  d->Technology = 0 ;
+  d->RegexSyntax = rsBasic ;
+}
+
+typedef struct { const char *Name ; size_t Offset ; } DisplayFlag ;
+
+static const DisplayFlag DisplayFlags [] =
+{
+  { "BraceHighlight",       offsetof (EditDisplay, BraceHighlight) },
+  { "ShowErrorText",        offsetof (EditDisplay, ShowErrorText) },
+  { "LineNumbers",          offsetof (EditDisplay, LineNumbers) },
+  { "FoldMargin",           offsetof (EditDisplay, FoldMargin) },
+  { "HighlightCurrentLine", offsetof (EditDisplay, HighlightCurrentLine) },
+  { "IndentGuides",         offsetof (EditDisplay, IndentGuides) },
+  { "WordWrap",             offsetof (EditDisplay, WordWrap) },
+  { "HighlightOccurrences", offsetof (EditDisplay, HighlightOccurrences) },
+  { "ChangeHistory",        offsetof (EditDisplay, ChangeHistory) },
+  { "ShowLineEnds",         offsetof (EditDisplay, ShowLineEnds) },
+  { "CompleteIdentifiers",  offsetof (EditDisplay, CompleteIdentifiers) },
+} ;
+
+void DisplayToIni (const EditDisplay *d, CEditIni *ini)
+{
+  ini->SetSection ("Display") ;
+  for (size_t i = 0 ; i < sizeof (DisplayFlags) / sizeof (DisplayFlags [0]) ; i++)
+    ini->WriteBool (DisplayFlags [i].Name, *(const bool *) ((const char *) d + DisplayFlags [i].Offset)) ;
+  ini->WriteInt ("Zoom", d->Zoom) ;
+  ini->WriteInt ("Technology", d->Technology) ;
+  ini->WriteString ("RegexSyntax", d->RegexSyntax == rsECMAScript ? "ecmascript" : "basic") ;
+}
+
+void DisplayFromIni (CEditIni *ini, EditDisplay *d)
+{
+  EditDisplay def ;
+
+  SetDefaultDisplay (&def) ;
+  ini->SetSection ("Display") ;
+  for (size_t i = 0 ; i < sizeof (DisplayFlags) / sizeof (DisplayFlags [0]) ; i++)
+    *(bool *) ((char *) d + DisplayFlags [i].Offset) = ini->ReadBool (DisplayFlags [i].Name, *(const bool *) ((const char *) &def + DisplayFlags [i].Offset)) ;
+  d->Zoom = ini->ReadInt ("Zoom", def.Zoom) ;
+  if (d->Zoom < -10 || d->Zoom > 60)                // Scintilla's own limits (Editor.cxx, SetZoom)
+    d->Zoom = def.Zoom ;
+  d->Technology = ini->ReadInt ("Technology", def.Technology) == 1 ? 1 : 0 ;
+  CStdString regex = ini->ReadString ("RegexSyntax", "basic") ;
+  regex.Trim () ;
+  d->RegexSyntax = regex.CompareNoCase ("ecmascript") == 0 ? rsECMAScript : rsBasic ;
 }
 
 // one file list section: File0, File1 ... in order, empty entries skipped
@@ -693,6 +755,7 @@ void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles)
 
   ColoursFromIni (t, &ec->Colours, &DefaultColours) ;
   StylesFromIni (t, &ec->FontStyles, &DefaultFontStyles) ;
+  DisplayFromIni (t, &ec->Display) ;
 
   t->SetSection ("Print") ;
   PrintPointSize = t->ReadInt ("PointSize", 9) ;
@@ -816,6 +879,7 @@ void PutSettings (CEditIni *t, EditConfigStruct *ec)
 
   ColoursToIni (&ec->Colours, t) ;
   StylesToIni (&ec->FontStyles, t) ;
+  DisplayToIni (&ec->Display, t) ;
 
   t->SetSection ("Print") ;
   t->WriteInt ("PointSize", PrintPointSize) ;

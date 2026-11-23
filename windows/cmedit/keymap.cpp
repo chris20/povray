@@ -54,6 +54,8 @@ extern int              EditorCount ;
 // CodeMax's default table and cmedit's own host keys), now written as text. The rows after them have no default key:
 // Scintilla's other recordable keyboard commands (Editor::NotifyMacroRecord, Editor.cxx:2997) and host commands that
 // only had a menu item. The table is also the macro whitelist: a macro step can only name a row of it.
+// Round 3, coder C added 9 default keys (zoom on Ctrl + keypad plus / minus / divide, rectangular selection on
+// Alt+Shift+arrows / Home / End: Scintilla's own defaults), so the defaults are now 96 keys.
 
 const char *EditCategoryNames [] =
 {
@@ -144,6 +146,10 @@ const EditCommand EditCommands [] =
   // not in CodeMax's table because CodeMax handled them inside the control; Scintilla needs them bound
   { "NewLine",                  "New line",                                    ccEdit,      0, 0,                                    0, SCI_NEWLINE,              "Enter, Shift+Enter" },
   { "Cancel",                   "Cancel (closes the keyword list)",            ccEdit,      0, 0,                                    0, SCI_CANCEL,               "Escape" },
+  // round 3, coder C: zoom on the numeric keypad (Scintilla's own default keys, D14); one zoom for every file
+  { "ZoomIn",                   "Zoom in (all files)",                         ccView,      0, CM_ZOOMIN,                            CM_ZOOMIN,            0, "Ctrl+NumPlus" },
+  { "ZoomOut",                  "Zoom out (all files)",                        ccView,      0, CM_ZOOMOUT,                           CM_ZOOMOUT,           0, "Ctrl+NumMinus" },
+  { "ZoomReset",                "Reset the zoom",                              ccView,      0, CM_ZOOMRESET,                         CM_ZOOMRESET,         0, "Ctrl+NumDivide" },
 
   // ---- no default key from here on ----
   // host commands that only had a menu item
@@ -220,15 +226,29 @@ const EditCommand EditCommands [] =
   { "VerticalCentreCaret",      "Centre the caret line in the window",         ccView,      0, 0, 0, SCI_VERTICALCENTRECARET,      "" },
   { "ScrollToStart",            "Scroll to the start",                         ccView,      0, 0, 0, SCI_SCROLLTOSTART,            "" },
   { "ScrollToEnd",              "Scroll to the end",                           ccView,      0, 0, 0, SCI_SCROLLTOEND,              "" },
-  { "LineDownRectExtend",       "Rectangular selection: line down",            ccSelect,    0, 0, 0, SCI_LINEDOWNRECTEXTEND,       "" },
-  { "LineUpRectExtend",         "Rectangular selection: line up",              ccSelect,    0, 0, 0, SCI_LINEUPRECTEXTEND,         "" },
-  { "CharLeftRectExtend",       "Rectangular selection: left",                 ccSelect,    0, 0, 0, SCI_CHARLEFTRECTEXTEND,       "" },
-  { "CharRightRectExtend",      "Rectangular selection: right",                ccSelect,    0, 0, 0, SCI_CHARRIGHTRECTEXTEND,      "" },
+  { "LineDownRectExtend",       "Rectangular selection: line down",            ccSelect,    0, 0, 0, SCI_LINEDOWNRECTEXTEND,       "Alt+Shift+Down" },
+  { "LineUpRectExtend",         "Rectangular selection: line up",              ccSelect,    0, 0, 0, SCI_LINEUPRECTEXTEND,         "Alt+Shift+Up" },
+  { "CharLeftRectExtend",       "Rectangular selection: left",                 ccSelect,    0, 0, 0, SCI_CHARLEFTRECTEXTEND,       "Alt+Shift+Left" },
+  { "CharRightRectExtend",      "Rectangular selection: right",                ccSelect,    0, 0, 0, SCI_CHARRIGHTRECTEXTEND,      "Alt+Shift+Right" },
   { "HomeRectExtend",           "Rectangular selection: line start",           ccSelect,    0, 0, 0, SCI_HOMERECTEXTEND,           "" },
-  { "VCHomeRectExtend",         "Rectangular selection: line text start",      ccSelect,    0, 0, 0, SCI_VCHOMERECTEXTEND,         "" },
-  { "LineEndRectExtend",        "Rectangular selection: line end",             ccSelect,    0, 0, 0, SCI_LINEENDRECTEXTEND,        "" },
+  { "VCHomeRectExtend",         "Rectangular selection: line text start",      ccSelect,    0, 0, 0, SCI_VCHOMERECTEXTEND,         "Alt+Shift+Home" },
+  { "LineEndRectExtend",        "Rectangular selection: line end",             ccSelect,    0, 0, 0, SCI_LINEENDRECTEXTEND,        "Alt+Shift+End" },
   { "PageUpRectExtend",         "Rectangular selection: page up",              ccSelect,    0, 0, 0, SCI_PAGEUPRECTEXTEND,         "" },
   { "PageDownRectExtend",       "Rectangular selection: page down",            ccSelect,    0, 0, 0, SCI_PAGEDOWNRECTEXTEND,       "" },
+  // round 3, coder C: Editor > Display toggles and Text > Fold All / Unfold All (no default keys, D14)
+  { "ToggleBraceHighlight",     "Display: brace highlight",                    ccView,      0, CM_BRACEHIGHLIGHT,                    CM_BRACEHIGHLIGHT,    0, "" },
+  { "ToggleErrorText",          "Display: error text beside the error line",   ccView,      0, CM_SHOWERRORTEXT,                     CM_SHOWERRORTEXT,     0, "" },
+  { "ToggleLineNumbers",        "Display: line numbers",                       ccView,      0, CM_LINENUMBERS,                       CM_LINENUMBERS,       0, "" },
+  { "ToggleFoldMargin",         "Display: fold margin",                        ccView,      0, CM_FOLDMARGIN,                        CM_FOLDMARGIN,        0, "" },
+  { "ToggleChangeHistory",      "Display: change history margin",              ccView,      0, CM_CHANGEHISTORY,                     CM_CHANGEHISTORY,     0, "" },
+  { "ToggleCurrentLine",        "Display: highlight the current line",         ccView,      0, CM_HIGHLIGHTLINE,                     CM_HIGHLIGHTLINE,     0, "" },
+  { "ToggleOccurrences",        "Display: highlight occurrences of the selected word", ccView, 0, CM_HIGHLIGHTOCCURRENCES,           CM_HIGHLIGHTOCCURRENCES, 0, "" },
+  { "ToggleIndentGuides",       "Display: indentation guides",                 ccView,      0, CM_INDENTGUIDES,                      CM_INDENTGUIDES,      0, "" },
+  { "ToggleWordWrap",           "Display: word wrap",                          ccView,      0, CM_WORDWRAP,                          CM_WORDWRAP,          0, "" },
+  { "ToggleLineEnds",           "Display: show line endings",                  ccView,      0, CM_SHOWLINEENDS,                      CM_SHOWLINEENDS,      0, "" },
+  { "ToggleDeclaredNames",      "Declared names in the keyword list",          ccEdit,      0, CM_COMPLETEIDENTIFIERS,               CM_COMPLETEIDENTIFIERS, 0, "" },
+  { "FoldAll",                  "Fold all blocks",                             ccView,      0, CM_FOLDALL,                           CM_FOLDALL,           0, "" },
+  { "UnfoldAll",                "Unfold all blocks",                           ccView,      0, CM_UNFOLDALL,                         CM_UNFOLDALL,         0, "" },
 } ;
 
 const int EditCommandCount = sizeof (EditCommands) / sizeof (EditCommands [0]) ;

@@ -182,6 +182,7 @@ typedef struct _EditConfigStruct
   bool                  FontItalic ;              // [Font] Italic
   CStdString            FindMRUList ;
   CStdString            ReplaceMRUList ;
+  EditDisplay           Display ;                 // [Display] (round 3, coder C)
 } EditConfigStruct ;
 
 CStdString GetNextField (CStdString& str) ;
@@ -209,6 +210,9 @@ int ColourCount (void) ;                                        // 31
 const char *ColourName (int Index) ;                           // the CodemaxColors member names, in order
 int FontStyleCount (void) ;                                     // 12
 const char *FontStyleName (int Index) ;                        // the CodemaxFontStyles member names, in order
+void SetDefaultDisplay (EditDisplay *d) ;                                     // [Display] defaults (coder C)
+void DisplayToIni (const EditDisplay *d, CEditIni *ini) ;                     // [Display]
+void DisplayFromIni (CEditIni *ini, EditDisplay *d) ;                         // missing or bad values: the defaults
 void ColoursToIni (const CodemaxColors *Colours, CEditIni *ini) ;              // [Colours]
 void ColoursFromIni (CEditIni *ini, CodemaxColors *Colours, const CodemaxColors *Defaults) ;
 void StylesToIni (const CodemaxFontStyles *Styles, CEditIni *ini) ;           // [Styles]

@@ -336,6 +336,7 @@ void SetMenuShortcuts (void)
   SetMenuShortcut (CM_SHIFTRIGHT, CM_SHIFTRIGHT) ;
   SetMenuShortcut (CM_KEYBINDINGS, CM_KEYBINDINGS) ;
   SetMenuShortcut (CM_PLAYLASTMACRO, CM_PLAYLASTMACRO) ;
+  DisplayMenuShortcuts () ;                         // round 3, coder C: zoom, fold, the Display toggles
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -384,6 +385,7 @@ void SetMenuState (void)
   CheckMenuItem (CM_SHOWWHITESPACE, Editor != NULL && Editor->IsWhitespaceDisplayEnabled ()) ;
   CheckMenuItem (CM_UNDOAFTERSAVE, UndoAfterSave) ;
   CheckMenuItem (CM_CREATEBACKUPS, CreateBackups) ;
+  DisplayUpdateMenu () ;                            // round 3, coder C: Editor > Display ticks
 
   SetMenuItemText (CM_SHOWMESSAGES, MessagePaneVisible ? "Hide Message &Window" : "Show Message &Window") ;
   SetMenuShortcut (CM_SHOWMESSAGES, CM_SHOWMESSAGES) ;

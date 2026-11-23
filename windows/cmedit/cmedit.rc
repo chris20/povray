@@ -156,6 +156,14 @@ BEGIN
         MENUITEM "Show &White Space",           CM_SHOWWHITESPACE
         MENUITEM "Set &Repeat Count",           CM_SETREPEATCOUNT
         MENUITEM "&Tab Size ...",               CM_SETTABSIZE
+        POPUP "&Zoom"
+        BEGIN
+            MENUITEM "Zoom &In",                    CM_ZOOMIN
+            MENUITEM "Zoom &Out",                   CM_ZOOMOUT
+            MENUITEM "&Reset Zoom",                 CM_ZOOMRESET
+        END
+        MENUITEM "F&old All",                   CM_FOLDALL
+        MENUITEM "U&nfold All",                 CM_UNFOLDALL
         MENUITEM SEPARATOR
         POPUP "&Indent"
         BEGIN
@@ -213,6 +221,23 @@ BEGIN
             MENUITEM "&1. Custom",                  CM_CUSTOMCOLOURS
             MENUITEM "&2. Black On White",          CM_BLACKONWHITE
             MENUITEM "&3. White On Black",          CM_WHITEONBLACK
+        END
+        POPUP "&Display"
+        BEGIN
+            MENUITEM "&Brace Highlight",            CM_BRACEHIGHLIGHT
+            MENUITEM "&Error Text Beside Error Line", CM_SHOWERRORTEXT
+            MENUITEM SEPARATOR
+            MENUITEM "Line &Numbers",               CM_LINENUMBERS
+            MENUITEM "&Fold Margin",                CM_FOLDMARGIN
+            MENUITEM "Change &History Margin",      CM_CHANGEHISTORY
+            MENUITEM SEPARATOR
+            MENUITEM "Highlight &Current Line",     CM_HIGHLIGHTLINE
+            MENUITEM "Highlight &Occurrences Of Selected Word", CM_HIGHLIGHTOCCURRENCES
+            MENUITEM "&Indentation Guides",         CM_INDENTGUIDES
+            MENUITEM "&Word Wrap",                  CM_WORDWRAP
+            MENUITEM "Show &Line Endings",          CM_SHOWLINEENDS
+            MENUITEM SEPARATOR
+            MENUITEM "&Declared Names In Keyword List", CM_COMPLETEIDENTIFIERS
         END
         MENUITEM SEPARATOR
         MENUITEM "Record &Macro",               CM_RECORDMACRO
@@ -754,6 +779,26 @@ BEGIN
     CM_RECORDMACRO          "Start recording a keyboard macro"
     CM_KEYBINDINGS          "Change the editor's key bindings (saved in pvedit-keys.ini)"
     CM_PLAYLASTMACRO        "Play the last recorded macro"
+END
+
+STRINGTABLE
+BEGIN
+    CM_BRACEHIGHLIGHT       "Light up the brace pair at the caret; an unmatched brace is shown in red"
+    CM_SHOWERRORTEXT        "Show a parse error's message at the end of the error line"
+    CM_LINENUMBERS          "Show line numbers in a margin"
+    CM_FOLDMARGIN           "Show a margin for folding { } blocks and block comments"
+    CM_HIGHLIGHTLINE        "Shade the line the caret is on"
+    CM_INDENTGUIDES         "Show indentation guides"
+    CM_WORDWRAP             "Wrap long lines at the window edge"
+    CM_HIGHLIGHTOCCURRENCES "Mark the other visible copies of a selected word"
+    CM_CHANGEHISTORY        "Mark changed lines in the left margin (from when the file was opened)"
+    CM_SHOWLINEENDS         "Show the line-end characters"
+    CM_COMPLETEIDENTIFIERS  "Add the names this file declares (#declare, #local, #macro) to the Ctrl+Space keyword list"
+    CM_ZOOMIN               "Make the text larger (all files)"
+    CM_ZOOMOUT              "Make the text smaller (all files)"
+    CM_ZOOMRESET            "Show the text at the font size of the editor settings"
+    CM_FOLDALL              "Fold every block in this file"
+    CM_UNFOLDALL            "Unfold every block in this file"
 END
 
 STRINGTABLE

@@ -32,3 +32,24 @@
 #define IDC_SAVEMACRO_SLOT              1641
 #define IDC_SAVEMACRO_NAME              1642
 #define IDC_SAVEMACRO_STEPS             1643
+
+// round 3, coder C: display toggles, zoom and folding (commands 4040-4089; dialog ids 1670-1699 unused)
+#define CM_BRACEHIGHLIGHT               4040
+#define CM_SHOWERRORTEXT                4041
+#define CM_LINENUMBERS                  4042
+#define CM_FOLDMARGIN                   4043
+#define CM_HIGHLIGHTLINE                4044
+#define CM_INDENTGUIDES                 4045
+#define CM_WORDWRAP                     4046
+#define CM_HIGHLIGHTOCCURRENCES         4047
+#define CM_CHANGEHISTORY                4048
+#define CM_SHOWLINEENDS                 4049
+#define CM_COMPLETEIDENTIFIERS          4050
+#define CM_FIRSTDISPLAYTOGGLE           CM_BRACEHIGHLIGHT
+#define CM_LASTDISPLAYTOGGLE            CM_COMPLETEIDENTIFIERS
+#define CM_ZOOMIN                       4060
+#define CM_ZOOMOUT                      4061
+#define CM_ZOOMRESET                    4062
+#define CM_FOLDALL                      4063
+#define CM_UNFOLDALL                    4064
+#define CM_TESTERRORLINE                4069    // PROTO-TEST (round 3, C): WM_COMMAND, lParam = 1-based line; a parse error shown on it

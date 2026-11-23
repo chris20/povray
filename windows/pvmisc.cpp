@@ -56,6 +56,8 @@
 
 #include "pvengine.h"
 #include "pvedit.h"
+#include "pvdpi.h"
+#include <climits>
 #include "resource.h"
 #include "pvguiext.h"
 #include "base/version_build.h"
@@ -81,6 +83,7 @@ extern int                                  renderwin_left ;
 extern int                                  renderwin_top ;
 extern int                                  io_restrictions ;
 extern int                                  bandWidths [8] ;
+extern int                                  main_dpi ;
 extern int                                  screen_origin_x ;
 extern int                                  screen_origin_y ;
 extern int                                  virtual_screen_width ;
@@ -135,7 +138,6 @@ extern bool                                 IsWin32 ;
 extern bool                                 one_instance ;
 extern bool                                 use_toolbar ;
 extern bool                                 use_tooltips ;
-extern bool                                 editors_enabled ;
 extern bool                                 expert_menus ;
 extern bool                                 drop_to_editor ;
 extern bool                                 render_auto_close ;
@@ -224,80 +226,8 @@ toggle_struct toggles [] =
   { -1,                     (bool *) NULL,                  false, true,  "",              ""                        , false }
 } ;
 
-#ifdef MAP_INI_TO_REGISTRY
-
-bool PutHKCU(const char *Section, const char *Name, const char *Value)
-{
-  char                  path[1024] = "Software\\" REGKEY "\\" REGVERKEY "\\Windows\\Engine\\";
-  HKEY                  hKey ;
-
-  strcat(path, Section);
-  if (RegCreateKeyEx(HKEY_CURRENT_USER, path, 0, "", REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hKey, NULL) != ERROR_SUCCESS)
-    return (false) ;
-  if (Value != NULL)
-    RegSetValueEx(hKey, Name, 0, REG_SZ, (BYTE *) Value, (DWORD) strlen(Value) + 1) ;
-  else
-    RegDeleteValue(hKey, Name);
-  RegCloseKey(hKey) ;
-  return true;
-}
-
-bool PutHKCU(const char *Section, const char *Name, const string& Value)
-{
-  return PutHKCU(Section, Name, Value.c_str());
-}
-
-bool PutHKCU(const char *Section, const char *Name, unsigned Value)
-{
-  char                  path[1024] = "Software\\" REGKEY "\\" REGVERKEY "\\Windows\\Engine\\";
-  HKEY                  hKey ;
-
-  strcat(path, Section);
-  if (RegCreateKeyEx (HKEY_CURRENT_USER, path, 0, "", REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hKey, NULL) != ERROR_SUCCESS)
-    return (false) ;
-  RegSetValueEx(hKey, Name, 0, REG_DWORD, (BYTE *) &Value, sizeof(DWORD)) ;
-  RegCloseKey(hKey);
-  return true;
-}
-
-unsigned GetHKCU(const char *Section, const char *Name, unsigned DefaultValue)
-{
-  char      path[1024] = "Software\\" REGKEY "\\" REGVERKEY "\\Windows\\Engine\\";
-  HKEY      key;
-  DWORD     type;
-  DWORD     len = sizeof(DWORD);
-  DWORD     result = DefaultValue;
-
-  strcat(path, Section);
-  if (RegOpenKeyEx(HKEY_CURRENT_USER, path, 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    if (RegQueryValueEx(key, Name, 0, &type, (BYTE *) &result, &len) != ERROR_SUCCESS || type != REG_DWORD)
-      result = DefaultValue;
-    RegCloseKey(key) ;
-  }
-  return result;
-}
-
-size_t GetHKCU(const char *Section, const char *Name, const char *DefaultValue, char *Buffer, unsigned MaxLength)
-{
-  char      path[1024] = "Software\\" REGKEY "\\" REGVERKEY "\\Windows\\Engine\\";
-  HKEY      key;
-  DWORD     type;
-  DWORD     len = MaxLength;
-
-  strcat(path, Section);
-  if (RegOpenKeyEx(HKEY_CURRENT_USER, path, 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    if (RegQueryValueEx(key, Name, 0, &type, (BYTE *) Buffer, &len) != ERROR_SUCCESS || type != REG_SZ)
-      strcpy(Buffer, DefaultValue);
-    RegCloseKey(key) ;
-  }
-  else
-    strcpy(Buffer, DefaultValue);
-  return strlen(Buffer);
-}
-
-#else // MAP_INI_TO_REGISTRY
+// GetHKCU and PutHKCU read and write pvengine.ini (the registry variant behind MAP_INI_TO_REGISTRY was dead code
+// and was removed in round 3; the names stay to keep the change small)
 
 bool PutHKCU(const char *section, const char *entry, const char *value)
 {
@@ -330,7 +260,6 @@ size_t GetHKCU(const char *section, const char *name, const char *defval, char *
   return GetPrivateProfileString(section, name, defval, buffer, maxlen, EngineIniFileName);
 }
 
-#endif
 
 bool GetDontShowAgain (const char *Name)
 {
@@ -476,21 +405,62 @@ void clear_dir_restrictions (void)
   memset (WriteDirSpecs, 0, sizeof (WriteDirSpecs)) ;
 }
 
+// round 3 (B6): window positions can be negative (a monitor left of or above the primary one). GetPrivateProfileInt
+// returns 0 for a negative value, and PutHKCU writes unsigned, so these two read and write signed values; a value
+// written by the old code as unsigned (4294967288) reads back as -8.
+static int GetINISigned (const char *section, const char *name, int defval)
+{
+  char        str [32] ;
+
+  GetHKCU(section, name, "", str, sizeof (str)) ;
+  if (str [0] == '\0')
+    return (defval) ;
+  return ((int) (unsigned) _strtoi64 (str, NULL, 10)) ;
+}
+
+static void PutINISigned (const char *section, const char *name, int value)
+{
+  char        str [32] ;
+
+  sprintf (str, "%d", value) ;
+  PutHKCU(section, name, str) ;
+}
+
+// round 3 (B6): the DPI the saved window geometry was measured at. DPICheck holds a copy of NormalPositionRight, so a
+// file rewritten since by an older (DPI-unaware) version, which does not know these keys, is recognised: its
+// values are then taken as 96-DPI values.
+int saved_geometry_dpi (void)
+{
+  int dpi = GetINISigned ("MainWindow", "DPI", 0) ;
+  if (dpi < 72 || dpi > 960)
+    return (96) ;
+  if (GetINISigned ("MainWindow", "DPICheck", INT_MIN) != GetINISigned ("MainWindow", "NormalPositionRight", -1))
+    return (96) ;
+  return (dpi) ;
+}
+
+static int rescale_geometry (int value, int to, int from, int sentinel)
+{
+  return (value == sentinel || to == from ? value : MulDiv (value, to, from)) ;
+}
+
 void read_INI_settings (void)
 {
   char        str [_MAX_PATH] ;
+  int         savedDpi = saved_geometry_dpi () ;
+  int         dpi = DpiForSystem () ;
 
   mainwin_placement.showCmd = GetHKCU("MainWindow", "ShowCmd", SW_SHOWNORMAL) ;
-  mainwin_placement.ptMinPosition.x = GetHKCU("MainWindow", "MinPositionX", -1) ;
-  mainwin_placement.ptMinPosition.y = GetHKCU("MainWindow", "MinPositionY", -1) ;
-  mainwin_placement.ptMaxPosition.x = GetHKCU("MainWindow", "MaxPositionX", -1) ;
-  mainwin_placement.ptMaxPosition.y = GetHKCU("MainWindow", "MaxPositionY", -1) ;
-  mainwin_placement.rcNormalPosition.left = GetHKCU("MainWindow", "NormalPositionLeft", 128) ;
-  mainwin_placement.rcNormalPosition.top = GetHKCU("MainWindow", "NormalPositionTop", 128) ;
-  mainwin_placement.rcNormalPosition.right = GetHKCU("MainWindow", "NormalPositionRight", -1) ;
-  mainwin_placement.rcNormalPosition.bottom = GetHKCU("MainWindow", "NormalPositionBottom", -1) ;
-  renderwin_left = GetHKCU("RenderWindow", "NormalPositionX", 256) ;
-  renderwin_top = GetHKCU("RenderWindow", "NormalPositionY", 256) ;
+  mainwin_placement.ptMinPosition.x = GetINISigned("MainWindow", "MinPositionX", -1) ;
+  mainwin_placement.ptMinPosition.y = GetINISigned("MainWindow", "MinPositionY", -1) ;
+  mainwin_placement.ptMaxPosition.x = GetINISigned("MainWindow", "MaxPositionX", -1) ;
+  mainwin_placement.ptMaxPosition.y = GetINISigned("MainWindow", "MaxPositionY", -1) ;
+  mainwin_placement.rcNormalPosition.left = rescale_geometry (GetINISigned("MainWindow", "NormalPositionLeft", 128), dpi, savedDpi, -1) ;
+  mainwin_placement.rcNormalPosition.top = rescale_geometry (GetINISigned("MainWindow", "NormalPositionTop", 128), dpi, savedDpi, -1) ;
+  mainwin_placement.rcNormalPosition.right = rescale_geometry (GetINISigned("MainWindow", "NormalPositionRight", -1), dpi, savedDpi, -1) ;
+  mainwin_placement.rcNormalPosition.bottom = rescale_geometry (GetINISigned("MainWindow", "NormalPositionBottom", -1), dpi, savedDpi, -1) ;
+  renderwin_left = rescale_geometry (GetINISigned("RenderWindow", "NormalPositionX", 256), dpi, savedDpi, -1) ;
+  renderwin_top = rescale_geometry (GetINISigned("RenderWindow", "NormalPositionY", 256), dpi, savedDpi, -1) ;
   renderwin_flags = GetHKCU("RenderWindow", "Flags", 0) ;
   renderwin_transparency = GetHKCU("RenderWindow", "Transparency", 128) ;
   GetHKCU("Messages", "Font", "Lucida Console", message_font_name, sizeof (message_font_name)) ;
@@ -538,11 +508,11 @@ void read_INI_settings (void)
   if (!debugging)
     debugging = (GetHKCU("General", "Debug", 0) != 0);
   drop_to_editor = (GetHKCU("General", "DropToEditor", 1) != 0);
-  editors_enabled = (GetHKCU("General", "UseEditors", 1) != 0);
+  // [General] UseEditors is no longer read (the editor is always present); it is left in the file for older versions
   for (int i = 0 ; i < 6 ; i++)
   {
     sprintf (str, "Band%dWidth", i) ;
-    bandWidths [i] = GetHKCU("ToolBar", str, 0) ;
+    bandWidths [i] = rescale_geometry (GetINISigned("ToolBar", str, 0), dpi, savedDpi, 0) ;
   }
   read_toggles() ;
   read_dir_restrictions() ;
@@ -609,12 +579,15 @@ void write_INI_settings (bool noreset)
   }
 
   PutHKCU("MainWindow", "ShowCmd", mainwin_placement.showCmd) ;
-  PutHKCU("MainWindow", "NormalPositionLeft", mainwin_placement.rcNormalPosition.left) ;
-  PutHKCU("MainWindow", "NormalPositionTop", mainwin_placement.rcNormalPosition.top) ;
-  PutHKCU("MainWindow", "NormalPositionRight", mainwin_placement.rcNormalPosition.right) ;
-  PutHKCU("MainWindow", "NormalPositionBottom", mainwin_placement.rcNormalPosition.bottom) ;
-  PutHKCU("RenderWindow", "NormalPositionX", renderwin_left) ;
-  PutHKCU("RenderWindow", "NormalPositionY",  renderwin_top) ;
+  PutINISigned("MainWindow", "NormalPositionLeft", mainwin_placement.rcNormalPosition.left) ;
+  PutINISigned("MainWindow", "NormalPositionTop", mainwin_placement.rcNormalPosition.top) ;
+  PutINISigned("MainWindow", "NormalPositionRight", mainwin_placement.rcNormalPosition.right) ;
+  PutINISigned("MainWindow", "NormalPositionBottom", mainwin_placement.rcNormalPosition.bottom) ;
+  // round 3 (B6): the DPI these pixels belong to, and the check value that tells a later reader they are ours
+  PutINISigned("MainWindow", "DPI", main_dpi) ;
+  PutINISigned("MainWindow", "DPICheck", mainwin_placement.rcNormalPosition.right) ;
+  PutINISigned("RenderWindow", "NormalPositionX", renderwin_left) ;
+  PutINISigned("RenderWindow", "NormalPositionY",  renderwin_top) ;
   PutHKCU("RenderWindow", "Flags",  renderwin_flags) ;
   PutHKCU("RenderWindow", "Transparency",  renderwin_transparency) ;
   PutHKCU("Messages", "FontSize", message_font_size) ;

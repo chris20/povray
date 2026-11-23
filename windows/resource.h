@@ -94,7 +94,6 @@
 #define CM_NEXTWINDOW                   2400
 #define CM_DROPEDITOR                   2410
 #define CM_DROPRENDERER                 2415
-#define CM_USEEDITOR                    2420
 #define CM_RENDERAUTOCLOSE              2425
 #define CM_RENDERSLEEP                  2430
 #define CM_USEEXTENSIONS                2435
@@ -113,6 +112,7 @@
 #define CM_LOADTOOLMENU                 2800
 #define CM_FIRSTTOOL                    2805
 #define CM_LASTTOOL                     2855
+#define CM_TESTDPI                      4030    // PROTO-TEST (round 3, B7): WM_COMMAND, lParam = DPI to lay out for
 #define CM_FIRSTEDITNOTIFY              2900
 #define CM_LASTEDITNOTIFY               2925
 #define CM_FIRSTMENUHELP                2930

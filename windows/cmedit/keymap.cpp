@@ -839,6 +839,12 @@ void EditConfigFileSaved (const char *Path)
       PutStatusMessage (str) ;
     }
   }
+  else if (EditIniIsSettingsFile (Path))
+  {
+    // round 3, coder B: pvedit.ini, the editor's settings
+    ReloadEditorSettings () ;
+    PutStatusMessage ("File saved; editor settings reloaded") ;
+  }
   else if (SamePath (MacrosFileName (), Path))
   {
     MacrosLoad () ;

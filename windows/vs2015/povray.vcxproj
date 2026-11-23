@@ -556,6 +556,7 @@
     <ClInclude Include="..\pvdemo.h" />
     <ClInclude Include="..\pvdialog.h" />
     <ClInclude Include="..\pvdisplay.h" />
+    <ClInclude Include="..\pvdpi.h" />
     <ClInclude Include="..\pvedit.h" />
     <ClInclude Include="..\pvengine.h" />
     <ClInclude Include="..\pvfrontend.h" />
@@ -586,6 +587,10 @@
       <UndefinePreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX</UndefinePreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;$(ScintillaRoot)lexilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\pvdpi.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\cmedit\keymap.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>

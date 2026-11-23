@@ -445,7 +445,6 @@ BEGIN
                 MENUITEM "(No video source available)", CM_FIRSTVIDEOSOURCE
             END
             MENUITEM SEPARATOR
-            MENUITEM "Use &Editor",                 CM_USEEDITOR
             MENUITEM "Show &Tips of the Day",       CM_TIPOFTHEDAY
             MENUITEM "&Show Tooltips",              CM_USETOOLTIPS
             MENUITEM "&Preserve Messages",          CM_PRESERVEMESSAGES

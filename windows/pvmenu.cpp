@@ -217,10 +217,9 @@ void clear_menu (HMENU hMenu)
   while (RemoveMenu (hMenu, 0, MF_BYPOSITION)) ;
 }
 
-void setup_menus (bool have_editor)
+void setup_menus (void)
 {
-  if (have_editor)
-    AppendMenu (hOptionsMenu, MF_POPUP, (UINT_PTR) EditGetMenu (GetOptionsMenu), "&Editor Window") ;
+  AppendMenu (hOptionsMenu, MF_POPUP, (UINT_PTR) EditGetMenu (GetOptionsMenu), "&Editor Window") ;
 
 #ifdef RTR_SUPPORT
   std::vector<std::string> vidSources;
@@ -245,10 +244,13 @@ void setup_menus (bool have_editor)
 }
 
 // build the menu displayed when the message window is selected
-void build_main_menu (HMENU hMenu, bool have_editor)
+void build_main_menu (HMENU hMenu)
 {
+  // at WM_CREATE the editor does not exist yet and has no menus: use the host's own File menu until it does
+  HMENU editFileMenu = EditGetMenu (GetFileMenu) ;
+
   clear_menu (hMenu) ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) (have_editor ? EditGetMenu (GetFileMenu) : hFileMenu), "&File") ;
+  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) (editFileMenu != NULL ? editFileMenu : hFileMenu), "&File") ;
   AppendMenu (hMenu, MF_POPUP, (UINT_PTR) hEditMenu, "&Edit") ;
   AppendMenu (hMenu, MF_POPUP, (UINT_PTR) hRenderMenu, "&Render") ;
   AppendMenu (hMenu, MF_POPUP, (UINT_PTR) hOptionsMenu, "&Options") ;

@@ -84,6 +84,7 @@
 #include "pvdialog.h"
 #include "pvguiext.h"
 #include "pvedit.h"
+#include "pvdpi.h"
 #include "backend/control/benchmark.h"
 #include "pvdisplay.h"
 #include "pvstartupfiles.h"
@@ -107,7 +108,6 @@
 #include "syspovdebug.h"
 
 typedef HRESULT (CALLBACK* DLLGETVERSIONPROC) (DLLVERSIONINFO *);
-typedef DWORD __stdcall shCopyType (HKEY, LPCTSTR, HKEY, DWORD) ;
 
 #ifndef SM_CMONITORS
 #define SM_XVIRTUALSCREEN       76
@@ -272,8 +272,6 @@ bool                    one_instance = true ;
 bool                    run_renderer ;
 bool                    use_toolbar = true ;
 bool                    use_tooltips = true ;
-bool                    use_editors = true ;
-bool                    editors_enabled = true;
 bool                    resizing ;
 bool                    drop_to_editor ;
 bool                    restore_command_line ;
@@ -302,7 +300,6 @@ bool                    check_new_version ;
 bool                    check_news ;
 bool                    send_system_info ;
 bool                    homeInferred = false ;
-bool                    editSettingsCopied = false ;
 bool                    FreshInstall = false;
 bool                    newVersionPending = false;      // this is the first start of a new version, but it has something to render
 bool                    output_to_file ;
@@ -355,6 +352,8 @@ unsigned                background_height ;
 unsigned                seconds = 0 ;
 unsigned                toolheight = 0 ;
 unsigned                statusheight = 0 ;
+int                     system_dpi = 96 ;       // round 3 (B6): the system DPI (96 while the process is DPI-unaware)
+int                     main_dpi = 96 ;         // the DPI the main window's own pixel sizes are scaled for (B7)
 unsigned                on_completion = CM_COMPLETION_NOTHING ;
 unsigned                window_count = 0 ;
 unsigned                ThreadCount = 2 ;
@@ -946,7 +945,7 @@ void getvars (ExternalVarStruct *v)
   v->use_threads = true ;
   v->use_toolbar = use_toolbar ;
   v->use_tooltips = use_tooltips ;
-  v->use_editors = use_editors ;
+  v->use_editors = TRUE ;           // the editor is always present; the field stays for the extension ABI
   v->drop_to_editor = drop_to_editor ;
   v->rendersleep = rendersleep ;
   v->ExtensionsEnabled = ExtensionsEnabled ;
@@ -1179,39 +1178,6 @@ bool reg_printf (bool useHKCU, char *keyName, char *valName, char *format, ...)
 }
 
 // conditional version of reg_printf
-bool cond_reg_printf (char *keyName, char *valName, char *format, ...)
-{
-  char                  str [2048] ;
-  DWORD                 len = sizeof (str) ;
-  HKEY                  hKey ;
-  va_list               arg_ptr ;
-
-  if (strlen (format) > sizeof (str) - 256)
-    return (false) ;
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, keyName, 0, KEY_READ, &hKey) == ERROR_SUCCESS)
-  {
-    if (RegQueryValueEx (hKey, valName, 0, NULL, (BYTE *) str, &len) == ERROR_SUCCESS)
-    {
-      RegCloseKey (hKey) ;
-      // it already exists - if it doesn't have zero length we don't update it
-      if (str [0])
-        return (true) ;
-    }
-    else
-      RegCloseKey (hKey) ;
-  }
-  if (RegCreateKeyEx (HKEY_CURRENT_USER, keyName, 0, "", REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hKey, NULL) == ERROR_SUCCESS)
-  {
-    va_start (arg_ptr, format) ;
-    vsprintf (str, format, arg_ptr) ;
-    va_end (arg_ptr) ;
-    RegSetValueEx (hKey, valName, 0, REG_SZ, (BYTE *) str, (int) strlen (str) + 1) ;
-    RegCloseKey (hKey) ;
-    return (true) ;
-  }
-  return (false) ;
-}
-
 static bool reg_dword (char *keyName, char *valName, DWORD value)
 {
   HKEY                  hKey ;
@@ -1405,149 +1371,6 @@ string getHome(const char* ver, const char* value = "Home")
   return string();
 }
 
-bool copyEditSettings(const char* ver)
-{
-  HKEY        hKeySrc ;
-  HKEY        hKeyDst ;
-  DWORD       result ;
-  HINSTANCE   hLib ;
-  shCopyType  *shCopyKey ;
-
-  if ((hLib = LoadLibrary ("shlwapi.dll")) == NULL)
-    return (false) ;
-  shCopyKey = (shCopyType *) GetProcAddress (hLib, "SHCopyKeyA") ;
-  if (shCopyKey == NULL)
-  {
-    FreeLibrary (hLib) ;
-    return (false) ;
-  }
-
-  std::string keyName = std::string("Software\\" REGKEY "\\") + ver;
-
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, keyName.c_str(), 0, KEY_READ, &hKeySrc) != ERROR_SUCCESS)
-  {
-    FreeLibrary (hLib) ;
-    return (false) ;
-  }
-
-  if (RegCreateKeyEx (HKEY_CURRENT_USER, "Software\\" REGKEY "\\" REGVERKEY "\\POV-Edit", 0, "", REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hKeyDst, NULL) != ERROR_SUCCESS)
-  {
-    RegCloseKey (hKeySrc) ;
-    FreeLibrary (hLib) ;
-    return (false) ;
-  }
-
-  result = shCopyKey (hKeySrc, "POV-Edit", hKeyDst, NULL) ;
-  RegCloseKey (hKeySrc) ;
-  RegCloseKey (hKeyDst) ;
-  FreeLibrary (hLib) ;
-
-  return (result == ERROR_SUCCESS) ;
-}
-
-bool checkEditKey (const char* ver)
-{
-  HKEY        key ;
-
-  std::string keyName = std::string("Software\\" REGKEY "\\") + ver + "\\POV-Edit";
-
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, keyName.c_str(), 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    RegCloseKey (key) ;
-    return (true) ;
-  }
-  return (false) ;
-}
-
-// takes the given files out of one of the lists that the editor keeps in the registry ("Open" or "Recent").
-// for the files that were open, the number of the tab in front is changed to match.
-static void cleanEditList (const char *list, int maxEntries, const std::vector<std::string>& unwanted)
-{
-  char                      name [32] ;
-  char                      value [2048] ;
-  DWORD                     type ;
-  DWORD                     len ;
-  DWORD                     currentTab = 0 ;
-  HKEY                      key ;
-  HKEY                      listKey ;
-  unsigned                  tab ;
-  const bool                isOpenList = strcmp (list, "Open") == 0 ;
-  std::vector<std::string>  entries ;
-
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, "Software\\" REGKEY "\\" REGVERKEY "\\POV-Edit", 0, KEY_READ | KEY_WRITE, &key) != ERROR_SUCCESS)
-    return ;
-  if (RegOpenKeyEx (key, list, 0, KEY_READ | KEY_WRITE, &listKey) != ERROR_SUCCESS)
-  {
-    RegCloseKey (key) ;
-    return ;
-  }
-
-  for (int i = 0 ; i < maxEntries ; i++)
-  {
-    sprintf (name, "%s%d", list, i) ;
-    len = sizeof (value) - 1 ;
-    if (RegQueryValueEx (listKey, name, 0, &type, (BYTE *) value, &len) != ERROR_SUCCESS || type != REG_SZ)
-      len = 0 ;
-    value [len] = '\0' ;
-    entries.push_back (value) ;
-  }
-  len = sizeof (currentTab) ;
-  if (!isOpenList || RegQueryValueEx (key, "CurrentTab", 0, &type, (BYTE *) &currentTab, &len) != ERROR_SUCCESS || type != REG_DWORD)
-    currentTab = 0 ;
-
-  tab = currentTab ;
-  if (RemoveFromFileList (entries, unwanted, tab))
-  {
-    for (int i = 0 ; i < maxEntries ; i++)
-    {
-      sprintf (name, "%s%d", list, i) ;
-      if (i < (int) entries.size ())
-        RegSetValueEx (listKey, name, 0, REG_SZ, (const BYTE *) entries [i].c_str (), (DWORD) entries [i].size () + 1) ;
-      else
-        RegDeleteValue (listKey, name) ;
-    }
-    currentTab = tab ;
-    if (isOpenList)
-      RegSetValueEx (key, "CurrentTab", 0, REG_DWORD, (const BYTE *) &currentTab, sizeof (currentTab)) ;
-  }
-  RegCloseKey (listKey) ;
-  RegCloseKey (key) ;
-}
-
-// takes the lists of changes that came with older versions out of the editor's lists of files. the editor's settings are
-// taken over from an older version, with the files that were open there, and its installer and the program itself had put
-// changes.txt and revision.txt among them; so without this they are opened again by every version that follows.
-static void dropOldChangeLists (void)
-{
-  std::string               parent (DocumentsPath) ;
-  std::vector<std::string>  folders ;
-  std::vector<std::string>  files ;
-
-  // the documents folders of the versions stand side by side, unless the user chose otherwise. (ours ends with a separator)
-  parent.erase (parent.find_last_of ("\\/", parent.size () - 2) + 1) ;
-
-  for (const char **oldVer = CanInheritFromVersions ; *oldVer != NULL ; ++oldVer)
-  {
-    folders.push_back (parent + *oldVer + "\\") ;
-    folders.push_back (getHome (*oldVer, "DocPath")) ;
-    folders.push_back (getHome (*oldVer)) ;
-  }
-  for (size_t i = 0 ; i < folders.size () ; i++)
-  {
-    if (folders [i].empty ())
-      continue ;
-    files.push_back (folders [i] + "changes.txt") ;
-    files.push_back (folders [i] + "revision.txt") ;
-  }
-  // our own: revision.txt is no longer kept up to date, nor installed, and the list of changes that is shown is the one
-  // in the program. what lies in the folder may be older.
-  files.push_back (std::string (DocumentsPath) + "changes.txt") ;
-  files.push_back (std::string (DocumentsPath) + "revision.txt") ;
-
-  cleanEditList ("Open", MAX_EDITORS, files) ;
-  cleanEditList ("Recent", 9, files) ;
-}
-
 // the list of changes is part of the program, as a resource. this makes it available under the same kind of name as the
 // other files that are built in.
 static void registerChangesFile (void)
@@ -1581,10 +1404,8 @@ bool CloneOptions (void)
 
   reg_printf (true, "Software\\" REGKEY "\\CurrentVersion\\Windows", VERSIONVAL, "%s", POV_RAY_SOURCE_VERSION) ;
 
-  cond_reg_printf ("Software\\" REGKEY "\\" REGVERKEY "\\POV-Edit\\Open",   "Open0",   "%sscenes\\advanced\\biscuit.pov,1,1,0,6,8,2", DocumentsPath) ;
-  cond_reg_printf ("Software\\" REGKEY "\\" REGVERKEY "\\POV-Edit\\Recent", "Recent0", "%sscenes\\advanced\\biscuit.pov,1,1,0,6,8,2", DocumentsPath) ;
-  cond_reg_printf ("Software\\" REGKEY "\\" REGVERKEY "\\POV-Edit\\Open",   "Open1",   "%sscenes\\advanced\\woodbox.pov,1,1,0,6,8,2", DocumentsPath) ;
-  cond_reg_printf ("Software\\" REGKEY "\\" REGVERKEY "\\POV-Edit\\Recent", "Recent1", "%sscenes\\advanced\\woodbox.pov,1,1,0,6,8,2", DocumentsPath) ;
+  // the editor's start-up files are no longer put into the registry: when pvedit.ini does not exist and no
+  // earlier version's POV-Edit key can be migrated, the editor writes them into pvedit.ini (cmedit/settings.cpp)
 
   return (true) ;
 }
@@ -2721,7 +2542,7 @@ void get_font (void)
     DeleteObject (message_font) ;
     message_font = hfont ;
     PovInvalidateRect (message_window, NULL, true) ;
-    message_font_size = -MulDiv (lf.lfHeight, 72, GetDeviceCaps (hdc, LOGPIXELSY)) ;
+    message_font_size = -MulDiv (lf.lfHeight, 72, main_dpi) ;
     message_font_weight = lf.lfWeight ;
     strncpy (message_font_name, lf.lfFaceName, sizeof (message_font_name) - 1) ;
   }
@@ -2748,7 +2569,7 @@ void DragFunction (HDROP handle)
       case filePOV :
       case fileINI :
       case fileINC :
-           if (!use_editors || !drop_to_editor)
+           if (!drop_to_editor)
              break ;
            if ((EditGetFlags () & EDIT_CAN_OPEN) == 0)
            {
@@ -2784,7 +2605,7 @@ void DragFunction (HDROP handle)
       default :
            if (!ExternalDragFunction (szFile, dfRealDrop))
            {
-             if (!use_editors || !drop_to_editor)
+             if (!drop_to_editor)
              {
                say_status_message (StatusMessage, "Dropped file ignored (must be .POV, .INC, or .INI if destination is renderer)") ;
                wrapped_printf ("Dropped file '%s' ignored (must be .POV, .INC, or .INI if destination is renderer).", szFile) ;
@@ -2858,6 +2679,7 @@ void detect_graphics_config (void)
   render_bitmap_depth = (GetDeviceCaps (hdc, BITSPIXEL) > 8 && renderwin_8bits == 0) ? 24 : 8 ;
   screen_width = GetDeviceCaps (hdc, HORZRES) ;
   screen_height = GetDeviceCaps (hdc, VERTRES) ;
+  system_dpi = DpiForSystem () ;
   if (GetSystemMetrics (SM_CMONITORS) > 1)
   {
     screen_origin_x = GetSystemMetrics (SM_XVIRTUALSCREEN) ;
@@ -2930,10 +2752,7 @@ void CalculateClientWindows (bool redraw)
 
   GetClientRect (main_window, &rect) ;
   rect.bottom -= toolheight + statusheight ;
-  if (!use_editors)
-    MoveWindow (message_window, 0, toolheight, rect.right, rect.bottom, redraw) ;
-  else
-    SetEditorPosition (0, toolheight, rect.right, rect.bottom) ;
+  SetEditorPosition (0, toolheight, rect.right, rect.bottom) ;
 }
 
 // handle a WM_CHAR message destined for the toolbar commandline edit control.
@@ -3017,6 +2836,7 @@ void SetupStatusPanel (HWND hDlg)
       // there's at least six rows available, so we show the progress bar
       item.size.cy = height - ypos - 1;
       MoveWindow (item.hwnd, 2, ypos + 1, width - 2, item.size.cy, false) ;
+      ShowWindow (item.hwnd, SW_SHOW) ;     // round 3 (B7): it may have been hidden at another DPI
   }
   else
   {
@@ -3040,6 +2860,45 @@ void SetStatusPanelItemText (int id, LPCSTR format, ...)
 /*                                  WINDOW PROCEDURES                                 */
 /**************************************************************************************/
 
+// round 3 (B7): the main window's DPI changed (WM_DPICHANGED under Per Monitor v2, or the CM_TESTDPI hook).
+// Every pixel size the host and the editor set themselves is redone for the new DPI; the render window is not
+// touched (it is gated on the display-race fix).
+void OnMainDpiChanged (int dpi, const RECT *suggested)
+{
+  RECT        rect ;
+
+  if (dpi <= 0 || main_window == NULL)
+    return ;
+  main_dpi = dpi ;
+  if (suggested != NULL)
+    SetWindowPos (main_window,
+                  NULL,
+                  suggested->left,
+                  suggested->top,
+                  suggested->right - suggested->left,
+                  suggested->bottom - suggested->top,
+                  SWP_NOZORDER | SWP_NOACTIVATE) ;
+  rebuild_message_fonts () ;
+  apply_toolbar_dpi (dpi) ;
+  if (StatusWindow != NULL)
+  {
+    SendMessage (StatusWindow, WM_SIZE, 0, 0) ;
+    GetClientRect (StatusWindow, &rect) ;
+    statusheight = rect.bottom - rect.top ;
+    ResizeStatusBar (StatusWindow) ;
+  }
+  EditDpiChanged (dpi) ;
+  if (use_toolbar && rebar_window != NULL)
+  {
+    GetClientRect (main_window, &rect) ;
+    SendMessage (rebar_window, WM_SIZE, 0, MAKELPARAM (rect.right, rect.bottom)) ;
+    GetClientRect (rebar_window, &rect) ;
+    toolheight = rect.bottom ;
+  }
+  CalculateClientWindows (true) ;
+  PovInvalidateRect (main_window, NULL, true) ;
+}
+
 /*
  * Return true if we are to return 0 to Windows, false if we are to continue.
  */
@@ -3047,7 +2906,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
 {
   int         n ;
   char        *s ;
-  char        filename [_MAX_PATH] ;
   HDIB        hDIB ;
   RECT        rect ;
   BITMAP      bm ;
@@ -3124,7 +2982,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            }
            else
            {
-             build_main_menu (hMainMenu, true) ;
+             build_main_menu (hMainMenu) ;
              PVEnableMenuItem (CM_FILESAVE, MF_GRAYED) ;
              PVEnableMenuItem (CM_FILECLOSE, MF_GRAYED) ;
              SetCaption (rendersleep ? "POV-Ray for Windows (paused)" : "POV-Ray for Windows") ;
@@ -3339,7 +3197,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          {
            if (EditSaveModified (NULL) == 0)
              return (true) ;
-           // EDIT_MSG_SELECTED is only ever set if use_editors == true
            if ((EditGetFlags () & EDIT_MSG_SELECTED) == 0)
            {
              if ((s = EditGetFilename(false)) == NULL || IsBuiltinFilePath (ASCIItoUCS2String (s)))
@@ -3417,39 +3274,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
 #endif
          PVEnableMenuItem (CM_RENDERHIDE, RenderwinIsChild ? MF_GRAYED : MF_ENABLED) ;
          PVEnableMenuItem (CM_RENDERACTIVE, RenderwinIsChild ? MF_GRAYED : MF_ENABLED) ;
-         return (true) ;
-
-    case CM_USEEDITOR :
-         editors_enabled = !editors_enabled;
-         PutHKCU ("General", "UseEditors", editors_enabled) ;
-         PVCheckMenuItem (CM_USEEDITOR, editors_enabled ? MF_CHECKED : MF_UNCHECKED) ;
-         if (editors_enabled == use_editors)
-           return true;
-         if (MessageBox (main_window,
-                        "POV-Ray for Windows needs to re-start for this to take effect immediately.\n\n"
-                        "Re-start POV-Ray ?",
-                        "Re-start POV-Ray for Windows ?",
-                        MB_ICONEXCLAMATION | MB_YESNO) == IDYES)
-         {
-           GetModuleFileName (hInstance, filename, sizeof (filename) - 1) ;
-           if (save_settings)
-           {
-             SendMessage (toolbar_combobox,
-                          CB_GETLBTEXT,
-                          SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0),
-                          (LPARAM) SecondaryRenderIniFileSection) ;
-             if (restore_command_line)
-             {
-               strcpy (command_line, old_command_line) ;
-               SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
-               restore_command_line = false ;
-             }
-             write_INI_settings () ;
-             EditSaveState () ;
-           }
-           DestroyWindow (main_window) ;
-           execute_tool (filename) ;
-         }
          return (true) ;
 
     case CM_HELPABOUT :
@@ -3863,6 +3687,17 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 
   switch (message)
   {
+    case WM_DPICHANGED :
+         // round 3 (B7), Per Monitor v2: new DPI in HIWORD (wParam), the suggested window rectangle in lParam
+         OnMainDpiChanged (HIWORD (wParam), (const RECT *) lParam) ;
+         return (0) ;
+
+    case WM_SETTINGCHANGE :
+    case WM_SYSCOLORCHANGE :
+         // round 3 (B6): Scintilla needs these from its container (ScintillaDoc.html, "Notifications")
+         EditForwardMessage (message, wParam, lParam) ;
+         break ;
+
     case WM_COPYDATA :
          cd = (COPYDATASTRUCT *) lParam ;
          // the data must hold a terminated string
@@ -4165,7 +4000,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
     case WM_CREATE :
          main_window = hwnd ;
          hMainMenu = CreateMenu () ;
-         build_main_menu (hMainMenu, false) ;
+         build_main_menu (hMainMenu) ;           // runs before the editor exists: see build_main_menu
          SetMenu (main_window, hMainMenu) ;
          break ;
 
@@ -4203,6 +4038,16 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          break ;
 
     case WM_COMMAND :
+         // PROTO-TEST (round 3, B7): lay the main window and the editor out for the DPI in lParam, as WM_DPICHANGED
+         // would (0 = back to the real DPI). No pointer, so a test script can post it. It checks our own layout
+         // arithmetic only: comctl32 and Scintilla keep drawing at the real DPI.
+         if (LOWORD (wParam) == CM_TESTDPI && HIWORD (wParam) == 0)
+         {
+           int dpi = (int) lParam ;
+           DpiTestOverride (dpi >= 72 && dpi <= 480 ? dpi : 0) ;
+           OnMainDpiChanged (DpiForWindowOrSystem (main_window), NULL) ;
+           return (0) ;
+         }
          if ((HANDLE) lParam == toolbar_cmdline)
          {
            // need to use EN_CHANGE rather than EN_KILLFOCUS as the command-line dialog
@@ -4803,7 +4648,7 @@ INT_PTR CALLBACK PovStatusPanelDialogProc (HWND hDlg, UINT message, WPARAM wPara
   switch (message)
   {
     case WM_INITDIALOG :
-         MoveWindow (hDlg, 0, 0, 204, 41, false) ;
+         MoveWindow (hDlg, 0, 0, ScaleForDpi (204, main_dpi), ScaleForDpi (41, main_dpi), false) ;
          SetupStatusPanel (hDlg) ;
          SetStatusPanelItemText (IDC_STATUS_DATA_FRAME, "N/A") ;
          return (false) ;
@@ -5517,7 +5362,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   char                  str [_MAX_PATH * 2] ;
   char                  *s = szCmdLine ;
   bool                  exit_loop = false ;
-  bool                  editSettingsCopied = false ;
   bool                  firstStart ;
   unsigned              n ;
   MSG                   msg ;
@@ -5630,17 +5474,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   sprintf(ToolIniFileName, "%sini\\pvtools.ini", DocumentsPath);
   sprintf(EngineIniFileName, "%sini\\pvengine.ini", DocumentsPath);
 
-  if (!checkEditKey(REGVERKEY))
-  {
-    for (const char **oldVer = CanInheritFromVersions; *oldVer != NULL; ++oldVer)
-    {
-      if (checkEditKey(*oldVer))
-      {
-        editSettingsCopied = copyEditSettings(*oldVer);
-        break;
-      }
-    }
-  }
+  // the editor's settings are migrated from the registry (read-only) by the editor itself, the first time it finds
+  // no pvedit.ini (MigrateEditorSettings in cmedit/settings.cpp); nothing is copied in the registry any more
 
   if (checkRegKey () == false || FreshInstall == true)
     if (!CloneOptions())
@@ -5658,7 +5493,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   }
 #endif
 
-#ifndef MAP_INI_TO_REGISTRY
   if (!fileExists(EngineIniFileName))
   {
     bool foundOld = false;
@@ -5689,7 +5523,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
       cloneOldIni("", DocumentsPath);
     }
   }
-#endif
 
   if (homeInferred)
   {
@@ -5856,7 +5689,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   SetThreadPriority (hMainThread, THREAD_PRIORITY_ABOVE_NORMAL) ;
   version_info.dwOSVersionInfoSize = sizeof (OSVERSIONINFO) ;
   GetVersionEx (&version_info) ;
-  use_editors = editors_enabled ;
 
   IsW98 = HaveWin98OrLater () ;
   IsWNT = HaveNT4OrLater () ;
@@ -5884,6 +5716,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   read_INI_settings () ;
 
   detect_graphics_config () ;
+  main_dpi = system_dpi ;
   clear_system_palette () ;
   hPalApp = WinLegacyDisplay::CreatePalette (NULL, 0, render_bitmap_depth != 24) ;
 
@@ -5957,8 +5790,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     if (_getcwd (str, sizeof (str) - 1) != NULL)
       debug_output("CWD is %s\n", str) ;
 
-  if (editors_enabled)
-    EditInitialise (hInst) ;
+  EditInitialise (hInst) ;
 
   GetHKCU("General", VERSIONVAL, "[unknown]", str, sizeof (str)) ;
   if (debugging)
@@ -5983,14 +5815,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     if (FreshInstall)
       reg_dword ("Software\\" REGKEY "\\" REGVERKEY "\\Windows", "FreshInstall", 1) ;
   }
-
-#ifndef POV_RAY_HOST_VERSION
-  // once for each version only, so that a user who opens one of these files on purpose keeps it. this has to be done
-  // before the editor restores the files of the last session. (a development version that works in the folder and with
-  // the settings of an installed one leaves its lists alone: the files in them are that version's own.)
-  if (firstStart || editSettingsCopied)
-    dropOldChangeLists () ;
-#endif
   registerChangesFile () ;
 
   if ((run_count = GetHKCU("General", "RunCount", 0)) == 0 || newVersion)
@@ -6026,7 +5850,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   w = mainwin_placement.rcNormalPosition.right - mainwin_placement.rcNormalPosition.left ;
   h = mainwin_placement.rcNormalPosition.bottom - mainwin_placement.rcNormalPosition.top ;
   if (w <= 128)
-    w = 700 ;
+    w = ScaleForDpi (700, main_dpi) ;
   if (h <= 128)
     h = screen_height - 75 ;
   main_window = CreateWindowEx (0,
@@ -6048,6 +5872,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     cleanup_all () ;
     return (1) ;
   }
+  main_dpi = DpiForWindowOrSystem (main_window) ;   // round 3: its monitor's DPI under Per Monitor v2
 
   EditSetNotifyBase (main_window, CM_FIRSTEDITNOTIFY) ;
 
@@ -6101,9 +5926,13 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   if (lastRenderName [0] != '\0' && !demo_mode && !benchmark_mode)
     joinPath (source_file_name, lastRenderPath, lastRenderName) ;
 
-  if (use_editors)
-    if ((tab_window = InitialiseEditor (main_window, StatusWindow, BinariesPath, DocumentsPath)) == NULL)
-      use_editors = false ;
+  // the editor is always present: failing to create it is a start-up error, as for the message window
+  if ((tab_window = InitialiseEditor (main_window, StatusWindow, BinariesPath, DocumentsPath)) == NULL)
+  {
+    MessageBox (NULL, "ERROR : Failed to create the editor window.", "Critical Error", MB_ICONSTOP) ;
+    cleanup_all () ;
+    return (1) ;
+  }
 
   message_window = CreateWindowEx (WS_EX_CLIENTEDGE,
                                    PovMessageWinClass,
@@ -6113,7 +5942,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
                                    0,
                                    0,
                                    0,
-                                   use_editors ? tab_window : main_window,
+                                   tab_window,
                                    NULL,
                                    hInst,
                                    NULL) ;
@@ -6154,24 +5983,13 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   if (tb_combo_sel == -1)
     tb_combo_sel = 0 ;
 
-  setup_menus (use_editors) ;
-  build_main_menu (hMainMenu, use_editors) ;
+  setup_menus () ;
+  build_main_menu (hMainMenu) ;
 
   set_toggles () ;
 
-  if (!use_editors)
-  {
-    SendMessage (toolbar_window, TB_ENABLEBUTTON, CM_FILENEW, 0L) ;
-    SendMessage (toolbar_window, TB_ENABLEBUTTON, CM_FILEOPEN, 0L) ;
-    SendMessage (toolbar_window, TB_ENABLEBUTTON, CM_FILESAVE, 0L) ;
-  }
-  else
-    EditRestoreState (!NoRestore) ;
-  if (!EditCanShowBuiltinFile ())
-    PVEnableMenuItem (CM_HELPCHANGES, MF_GRAYED) ;
+  EditRestoreState (!NoRestore) ;
 
-  if (editors_enabled)
-    PVCheckMenuItem (CM_USEEDITOR, MF_CHECKED) ;
   PVEnableMenuItem (CM_RENDERHIDE, RenderwinIsChild ? MF_GRAYED : MF_ENABLED) ;
   PVEnableMenuItem (CM_RENDERACTIVE, RenderwinIsChild ? MF_GRAYED : MF_ENABLED) ;
   PVCheckMenuItem (on_completion, MF_CHECKED) ;

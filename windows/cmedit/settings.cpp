@@ -41,6 +41,8 @@
 #include "menusupport.h"
 #include "editorinterface.h"
 #include "..\pvedit.h"
+#include "..\pvdpi.h"
+#include <stdio.h>
 
 CodemaxColors DefaultColours =
 {
@@ -146,7 +148,11 @@ bool                    PrintUsePageNumbers ;
 bool                    PrintUseDateTime ;
 bool                    PrintUseFileName ;
 bool                    PrintMarginUnitsMetric ;
+bool                    EditNoRestore ;
 EditConfigStruct        EditConfig ;
+CStdString              EditRegistryBase = "Software\\" REGKEY ;
+
+static const char * const *InheritVersions ;
 
 extern int              EditDragOffset ;
 extern int              EditStartDragOffset ;
@@ -163,170 +169,377 @@ extern CStdStringList   RecentFiles ;
 extern CStdStringList   OlderFiles ;
 
 //------------------------------------------------------------------------------------------------------------------------
+// CEditIni: pvedit.ini through the profile API
 
-CRegDef::CRegDef (LPCSTR Path)
+static const char       Absent [] = "\x01<absent>" ;
+
+// Written once, when the file is created. The empty sections fix the order of the sections in the file. The notes
+// are all at the top: the profile API adds a new key after the last line of its section, so a note inside a section
+// would end up below the keys.
+static const char       IniHeader [] =
+  "; POV-Ray for Windows editor settings.\r\n"
+  "; Written at exit when \"Save Settings on Exit\" is on. Only values that changed are rewritten, so comments\r\n"
+  "; and the order of lines are kept (the file lists are rewritten as a whole). Saved from POV-Ray's own editor,\r\n"
+  "; this file is read again at once. If it is deleted, the next start makes a new one from the settings of an\r\n"
+  "; earlier version in the registry, or from the defaults. Key bindings: pvedit-keys.ini; macros: pvedit-macros.ini.\r\n"
+  ";\r\n"
+  "; [Editor] SmallMessageWindowSize: height of the message pane under an editor, in pixels at 100% scaling.\r\n"
+  "; [Editor] FindHistory, ReplaceHistory: \\n separates the entries; \\\\ is a backslash.\r\n"
+  "; [Font] Size: in points, decimals allowed (8.25). Weight: 400 normal, 700 bold.\r\n"
+  "; [Colours] #RRGGBB, or empty for the Windows default colour.\r\n"
+  "; [Styles] normal, bold, italic, bold italic or underline.\r\n"
+  "; [Open Files], [Recent Files], [Older Files]: file,line,column,top line,language,tab size,indent style.\r\n"
+  "[Editor]\r\n"
+  "[Font]\r\n"
+  "[Colours]\r\n"
+  "[Styles]\r\n"
+  "[Print]\r\n" ;
+
+CEditIni::CEditIni (LPCSTR File, LPCSTR Section)
 {
-  m_Path = Path ;
-  if (m_Path [0] == '\\')
-    m_Path.Delete (0, 1) ;
-  m_Result = RegCreateKeyEx (HKEY_CURRENT_USER,
-                             m_Path,
-                             0,
-                             NULL,
-                             REG_OPTION_NON_VOLATILE,
-                             KEY_ALL_ACCESS,
-                             NULL,
-                             &m_hKey,
-                             NULL) == ERROR_SUCCESS ;
+  m_File = File ;
+  m_Section = Section ;
+  m_Writes = 0 ;
 }
 
-CRegDef::~CRegDef ()
+bool CEditIni::Exists (void)
 {
-  if (m_Result == ERROR_SUCCESS)
-    RegCloseKey (m_hKey) ;
+  return (GetFileAttributes (m_File) != INVALID_FILE_ATTRIBUTES) ;
 }
 
-bool CRegDef::DeleteValue (LPCSTR Name)
+bool CEditIni::CreateWithHeader (void)
 {
-  return (RegDeleteValue (m_hKey, Name) == ERROR_SUCCESS) ;
+  if (Exists ())
+    return (true) ;
+  FILE *f = fopen (m_File, "wb") ;
+  if (f == NULL)
+    return (false) ;
+  fwrite (IniHeader, 1, sizeof (IniHeader) - 1, f) ;
+  fclose (f) ;
+  m_Writes++ ;
+  return (true) ;
 }
 
-int CRegDef::ReadInt (LPCSTR Name, int defval)
+CStdString CEditIni::ReadString (LPCSTR Name, LPCSTR defval)
 {
-  int         data ;
-  bool        ok ;
-  DWORD       datalen = sizeof (int) ;
-  DWORD       datatype ;
+  char        buffer [4096] ;
 
-  ok = RegQueryValueEx (m_hKey,
-                        Name,
-                        NULL,
-                        &datatype,
-                        (unsigned char *) &data,
-                        &datalen) == ERROR_SUCCESS ;
-  if (!ok || datalen != sizeof (int) || datatype != REG_DWORD)
+  GetPrivateProfileString (m_Section, Name, Absent, buffer, sizeof (buffer), m_File) ;
+  if (strcmp (buffer, Absent) == 0)
+    return (CStdString (defval == NULL ? "" : defval)) ;
+  return (CStdString (buffer)) ;
+}
+
+bool CEditIni::HasValue (LPCSTR Name)
+{
+  char        buffer [16] ;
+
+  GetPrivateProfileString (m_Section, Name, Absent, buffer, sizeof (buffer), m_File) ;
+  return (strcmp (buffer, Absent) != 0) ;
+}
+
+int CEditIni::ReadInt (LPCSTR Name, int defval)
+{
+  char        *end ;
+  CStdString  s = ReadString (Name, "") ;
+
+  s.Trim () ;
+  if (s.IsEmpty ())
     return (defval) ;
-  return (data) ;
+  long val = strtol (s, &end, 0) ;
+  return (end == s.c_str () ? defval : (int) val) ;
 }
 
-bool CRegDef::ReadBool (LPCSTR Name, bool defval)
+bool CEditIni::ReadBool (LPCSTR Name, bool defval)
 {
-  int         data ;
-  bool        ok ;
-  DWORD       datalen = sizeof (int) ;
-  DWORD       datatype ;
+  return (ReadInt (Name, defval ? 1 : 0) != 0) ;
+}
 
-  ok = RegQueryValueEx (m_hKey,
-                        Name,
-                        NULL,
-                        &datatype,
-                        (unsigned char *) &data,
-                        &datalen) == ERROR_SUCCESS ;
-  if (!ok || datalen != sizeof (int) || datatype != REG_DWORD)
+bool CEditIni::WriteString (LPCSTR Name, LPCSTR data)
+{
+  char        buffer [4096] ;
+
+  GetPrivateProfileString (m_Section, Name, Absent, buffer, sizeof (buffer), m_File) ;
+  if (strcmp (buffer, data) == 0)
+    return (true) ;                                 // unchanged: the file is not touched
+  if (!CreateWithHeader ())
+    return (false) ;
+  m_Writes++ ;
+  return (WritePrivateProfileString (m_Section, Name, data, m_File) != 0) ;
+}
+
+bool CEditIni::WriteInt (LPCSTR Name, int val)
+{
+  char        str [32] ;
+
+  sprintf (str, "%d", val) ;
+  return (WriteString (Name, str)) ;
+}
+
+bool CEditIni::WriteBool (LPCSTR Name, bool val)
+{
+  return (WriteString (Name, val ? "1" : "0")) ;
+}
+
+bool CEditIni::DeleteValue (LPCSTR Name)
+{
+  if (!HasValue (Name))
+    return (true) ;
+  m_Writes++ ;
+  return (WritePrivateProfileString (m_Section, Name, NULL, m_File) != 0) ;
+}
+
+std::vector<std::string> CEditIni::ReadSection (void)
+{
+  std::vector<std::string> lines ;
+  std::vector<char>        buffer (65536) ;
+
+  for (;;)
+  {
+    DWORD n = GetPrivateProfileSection (m_Section, &buffer [0], (DWORD) buffer.size (), m_File) ;
+    if (n < buffer.size () - 2 || buffer.size () >= 16 * 1024 * 1024)
+      break ;
+    buffer.resize (buffer.size () * 4) ;
+  }
+  for (const char *s = &buffer [0] ; *s != '\0' ; s += strlen (s) + 1)
+    if (*s != ';')
+      lines.push_back (s) ;
+  return (lines) ;
+}
+
+bool CEditIni::WriteSection (const std::vector<std::string> &Lines)
+{
+  std::string block ;
+
+  if (Exists () && ReadSection () == Lines)
+    return (true) ;                                 // unchanged
+  if (!CreateWithHeader ())
+    return (false) ;
+  for (size_t i = 0 ; i < Lines.size () ; i++)
+    block += Lines [i] + '\0' ;
+  block += '\0' ;
+  if (Lines.empty ())
+    block += '\0' ;
+  m_Writes++ ;
+  return (WritePrivateProfileSection (m_Section, block.data (), m_File) != 0) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// pure converters
+
+static const char * const ColourNames [] =
+{
+  "WindowBackground", "LeftMarginBackground", "BookmarkForeground", "BookmarkBackground",
+  "TextForeground", "TextBackground", "NumberForeground", "NumberBackground",
+  "KeywordForeground", "KeywordBackground", "OperatorForeground", "OperatorBackground",
+  "ScopeKeywordForeground", "ScopeKeywordBackground", "CommentForeground", "CommentBackground",
+  "StringForeground", "StringBackground", "TagTextForeground", "TagTextBackground",
+  "TagEntityForeground", "TagEntityBackground", "TagElementNameForeground", "TagElementNameBackground",
+  "TagAttributeNameForeground", "TagAttributeNameBackground", "LineNumberForeground", "LineNumberBackground",
+  "HDividerLines", "VDividerLines", "HighlightedLine"
+} ;
+
+static const char * const FontStyleNames [] =
+{
+  "Text", "Number", "Keyword", "Operator", "ScopeKeyword", "Comment", "String",
+  "TagText", "TagEntity", "TagElementName", "TagAttributeName", "LineNumber"
+} ;
+
+static const char * const FontStyleWords [] = { "normal", "bold", "italic", "bold italic", "underline" } ;
+
+// The profile API trims spaces around a value, strips one pair of quotes around it, and cannot hold a line break.
+// The find and replace histories are lists of search texts separated by '\n', and a search text may well start with
+// a space or be a quoted string, so those two values are escaped: '\' as "\\", a line break as "\n", a carriage
+// return as "\r", and a space or quote at either end of the value as "\x20" or "\x22". Plain words read as they are.
+CStdString EscapeIniText (const char *Text)
+{
+  CStdString  out ;
+  size_t      n = strlen (Text) ;
+
+  for (size_t i = 0 ; i < n ; i++)
+  {
+    char c = Text [i] ;
+    bool edge = i == 0 || i == n - 1 ;
+    if (c == '\\')
+      out += "\\\\" ;
+    else if (c == '\n')
+      out += "\\n" ;
+    else if (c == '\r')
+      out += "\\r" ;
+    else if (edge && (c == ' ' || c == '\t' || c == '"' || c == '\''))
+    {
+      char hex [8] ;
+      sprintf (hex, "\\x%02X", (unsigned char) c) ;
+      out += hex ;
+    }
+    else
+      out += c ;
+  }
+  return (out) ;
+}
+
+CStdString UnescapeIniText (const char *Text)
+{
+  CStdString  out ;
+
+  for (const char *s = Text ; *s != '\0' ; s++)
+  {
+    if (*s != '\\' || s [1] == '\0')
+    {
+      out += *s ;
+      continue ;
+    }
+    s++ ;
+    if (*s == 'n')
+      out += '\n' ;
+    else if (*s == 'r')
+      out += '\r' ;
+    else if (*s == 'x' && isxdigit ((unsigned char) s [1]) && isxdigit ((unsigned char) s [2]))
+    {
+      char hex [3] = { s [1], s [2], '\0' } ;
+      out += (char) strtol (hex, NULL, 16) ;
+      s += 2 ;
+    }
+    else
+      out += *s ;                                   // "\\" and any other escaped character
+  }
+  return (out) ;
+}
+
+int ColourCount (void)
+{
+  return (sizeof (ColourNames) / sizeof (ColourNames [0])) ;
+}
+
+const char *ColourName (int Index)
+{
+  return (Index >= 0 && Index < ColourCount () ? ColourNames [Index] : "") ;
+}
+
+int FontStyleCount (void)
+{
+  return (sizeof (FontStyleNames) / sizeof (FontStyleNames [0])) ;
+}
+
+const char *FontStyleName (int Index)
+{
+  return (Index >= 0 && Index < FontStyleCount () ? FontStyleNames [Index] : "") ;
+}
+
+int LogFontHeightToCentiPoints (LONG Height)
+{
+  // every writer of the registry value was DPI-unaware, so its pixels are 96-DPI pixels: -11 -> 8.25 pt
+  if (Height < 0)
+    Height = -Height ;
+  return ((int) ((Height * 7200 + 48) / 96)) ;
+}
+
+CStdString CentiPointsToText (int Centi)
+{
+  CStdString  s ;
+
+  if (Centi % 100 == 0)
+    s.Format ("%d", Centi / 100) ;
+  else if (Centi % 10 == 0)
+    s.Format ("%d.%d", Centi / 100, (Centi % 100) / 10) ;
+  else
+    s.Format ("%d.%02d", Centi / 100, Centi % 100) ;
+  return (s) ;
+}
+
+int CentiPointsFromText (const char *Text, int defval)
+{
+  char        *end ;
+
+  if (Text == NULL)
     return (defval) ;
-  return (data != 0) ;
+  double pt = strtod (Text, &end) ;
+  if (end == Text || pt < 1.0 || pt > 400.0)
+    return (defval) ;
+  return ((int) (pt * 100.0 + 0.5)) ;
 }
 
-int CRegDef::ReadBin (LPCSTR Name, char *data, int len, char *defval)
+CStdString ColourToText (COLORREF Colour)
 {
-  bool        ok ;
-  DWORD       datalen ;
-  DWORD       datatype ;
+  CStdString  s ;
 
-  if (defval != NULL)
-    memcpy (data, defval, len) ;
-  if (RegQueryValueEx (m_hKey, Name, NULL, NULL, NULL, &datalen) == ERROR_SUCCESS)
+  if (Colour == CLR_INVALID)
+    return (s) ;
+  s.Format ("#%02X%02X%02X", GetRValue (Colour), GetGValue (Colour), GetBValue (Colour)) ;
+  return (s) ;
+}
+
+COLORREF ColourFromText (const char *Text, COLORREF defval)
+{
+  char        *end ;
+
+  while (*Text == ' ')
+    Text++ ;
+  if (*Text == '\0')
+    return (CLR_INVALID) ;
+  if (*Text != '#' || strlen (Text) < 7)
+    return (defval) ;
+  unsigned long v = strtoul (Text + 1, &end, 16) ;
+  if (end != Text + 7)
+    return (defval) ;
+  return (RGB ((v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff)) ;
+}
+
+CStdString FontStyleToText (int Style)
+{
+  return (CStdString (Style >= 0 && Style <= CODEMAX_FONT_UNDERLINE ? FontStyleWords [Style] : "normal")) ;
+}
+
+int FontStyleFromText (const char *Text, int defval)
+{
+  CStdString  s (Text) ;
+
+  s.Trim () ;
+  for (int i = 0 ; i <= CODEMAX_FONT_UNDERLINE ; i++)
+    if (_stricmp (s, FontStyleWords [i]) == 0)
+      return (i) ;
+  return (defval) ;
+}
+
+void ColoursToIni (const CodemaxColors *Colours, CEditIni *ini)
+{
+  const COLORREF *c = (const COLORREF *) Colours ;
+
+  ini->SetSection ("Colours") ;
+  for (int i = 0 ; i < ColourCount () ; i++)
+    ini->WriteString (ColourNames [i], ColourToText (c [i])) ;
+}
+
+void ColoursFromIni (CEditIni *ini, CodemaxColors *Colours, const CodemaxColors *Defaults)
+{
+  COLORREF       *c = (COLORREF *) Colours ;
+  const COLORREF *d = (const COLORREF *) Defaults ;
+
+  ini->SetSection ("Colours") ;
+  for (int i = 0 ; i < ColourCount () ; i++)
   {
-    if ((len != 0 && len != datalen) || datalen == -1)
-      return (defval == NULL ? 0 : len) ;
-    ok = RegQueryValueEx (m_hKey,
-                          Name,
-                          NULL,
-                          &datatype,
-                          (unsigned char *) data,
-                          &datalen) == ERROR_SUCCESS ;
-    if (ok && datatype == REG_BINARY)
-      return (datalen) ;
+    CStdString s = ini->ReadString (ColourNames [i], Absent) ;
+    c [i] = s == Absent ? d [i] : ColourFromText (s, d [i]) ;
   }
-  return (defval == NULL ? 0 : len) ;
 }
 
-int CRegDef::ReadBin (LPCSTR Name, char **data, int len, char *defval)
+void StylesToIni (const CodemaxFontStyles *Styles, CEditIni *ini)
 {
-  bool        ok ;
-  DWORD       datalen ;
-  DWORD       datatype ;
+  const BYTE *b = (const BYTE *) Styles ;
 
-  *data = NULL ;
-  if (RegQueryValueEx (m_hKey, Name, NULL, NULL, NULL, &datalen) != ERROR_SUCCESS || datalen == -1)
-  {
-    if (defval == NULL)
-      return (0) ;
-    *data = (char *) malloc (len) ;
-    memcpy (*data, defval, len) ;
-    return (len) ;
-  }
-  *data = (char *) malloc (datalen) ;
-  ok = RegQueryValueEx (m_hKey,
-                        Name,
-                        NULL,
-                        &datatype,
-                        (unsigned char *) *data,
-                        &datalen) == ERROR_SUCCESS ;
-  if (ok && datatype == REG_BINARY)
-    return (datalen) ;
-  free (*data) ;
-  *data = NULL ;
-  if (defval == NULL)
-    return (0) ;
-  *data = (char *) malloc (len) ;
-  memcpy (*data, defval, len) ;
-  return (len) ;
+  ini->SetSection ("Styles") ;
+  for (int i = 0 ; i < FontStyleCount () ; i++)
+    ini->WriteString (FontStyleNames [i], FontStyleToText (b [i])) ;
 }
 
-LPCTSTR CRegDef::ReadString (LPCSTR Name, LPCTSTR defval)
+void StylesFromIni (CEditIni *ini, CodemaxFontStyles *Styles, const CodemaxFontStyles *Defaults)
 {
-  bool        ok ;
-  DWORD       datalen ;
-  DWORD       datatype ;
-  static char buffer [2048] ;
+  BYTE       *b = (BYTE *) Styles ;
+  const BYTE *d = (const BYTE *) Defaults ;
 
-  datalen = sizeof (buffer) ;
-  ok = RegQueryValueEx (m_hKey,
-                        Name,
-                        NULL,
-                        &datatype,
-                        (unsigned char *) buffer,
-                        &datalen) == ERROR_SUCCESS ;
-  if (!ok || datatype != REG_SZ)
-  {
-    buffer [0] = '\0' ;
-    if (defval != NULL)
-      strcpy (buffer, defval) ;
-  }
-  return (buffer) ;
-}
-
-bool CRegDef::WriteInt (LPCSTR Name, int val)
-{
-  return (RegSetValueEx (m_hKey, Name, 0, REG_DWORD, (unsigned char *) &val, sizeof (int)) == ERROR_SUCCESS) ;
-}
-
-bool CRegDef::WriteBool (LPCSTR Name, bool val)
-{
-  int         data = val ? 1 : 0 ;
-
-  return (RegSetValueEx (m_hKey, Name, 0, REG_DWORD, (unsigned char *) &data, sizeof (int)) == ERROR_SUCCESS) ;
-}
-
-bool CRegDef::WriteBin (LPCSTR Name, char *data, int len)
-{
-  return (RegSetValueEx (m_hKey, Name, 0, REG_BINARY, (unsigned char *) data, len) == ERROR_SUCCESS) ;
-}
-
-bool CRegDef::WriteString (LPCSTR Name, LPCTSTR data)
-{
-  return (RegSetValueEx (m_hKey, Name, 0, REG_SZ, (unsigned char *) data, (DWORD) strlen (data) + 1) == ERROR_SUCCESS) ;
+  ini->SetSection ("Styles") ;
+  for (int i = 0 ; i < FontStyleCount () ; i++)
+    b [i] = (BYTE) FontStyleFromText (ini->ReadString (FontStyleNames [i], ""), d [i]) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -381,135 +594,130 @@ CStdString GetField (CStdString str, int FieldNo)
 
 //------------------------------------------------------------------------------------------------------------------------
 
-void MakeLogicalFont (HDC hdc, int size, char *facename, LOGFONT *lf)
+void SetDefaultSettings (EditConfigStruct *ec)
 {
-  memset (lf, 0, sizeof (LOGFONT)) ;
-  lf->lfHeight = -MulDiv (size, GetDeviceCaps (hdc, LOGPIXELSY), 72) ;
-  lf->lfWeight = FW_NORMAL ;
-  lf->lfPitchAndFamily = FIXED_PITCH | FF_MODERN ;
-  lf->lfCharSet = DEFAULT_CHARSET ;
-  lf->lfQuality = PROOF_QUALITY ;
-  strncpy (lf->lfFaceName, facename, sizeof (lf->lfFaceName) - 1) ;
+  ec->AutoIndent = (TAutoIndent) CODEMAX_INDENT_PREVLINE ;
+  ec->SyntaxHighlighting = true ;
+  ec->WhiteSpaceDisplay = false ;
+  ec->TabExpand = true ;
+  ec->LeftMarginVisible = true ;
+  ec->CaseSensitive = false ;
+  ec->WholeWordEnabled = false ;
+  ec->DragDropEnabled = true ;
+  ec->ColumnSelEnabled = true ;
+  ec->RegexpEnabled = false ;
+  ec->OvertypeCaret = true ;
+  ec->SelBoundsEnabled = false ;
+  ec->TabKeywordExpansion = true ;
+  ec->ScrollBars = tssBoth ;
+  ec->TabSize = 4 ;
+  ec->Colours = DefaultColours ;
+  ec->FontStyles = DefaultFontStyles ;
+  ec->FontFace = DEF_FONTFACE ;
+  ec->FontSizeCenti = DEF_FONTSIZECENTI ;
+  ec->FontWeight = FW_NORMAL ;
+  ec->FontItalic = false ;
+  ec->FindMRUList = "" ;
+  ec->ReplaceMRUList = "" ;
 }
 
-//------------------------------------------------------------------------------------------------------------------------
+// one file list section: File0, File1 ... in order, empty entries skipped
+static void ReadFileList (CEditIni *t, LPCSTR Section, int Max, CStdStringList &List)
+{
+  char        str [32] ;
 
-void GetSettings (CRegDef *t, EditConfigStruct *ec, bool RestoreFiles)
+  List.Clear () ;
+  t->SetSection (Section) ;
+  for (int i = 0 ; i < Max ; i++)
+  {
+    sprintf (str, "File%d", i) ;
+    CStdString item = t->ReadString (str, "") ;
+    if (item != "")
+      List.AppendItem (item) ;
+  }
+}
+
+void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles)
 {
   char                  str [256] ;
-  LOGFONT               lf ;
   CStdString            params ;
   CCodeMax              *e ;
+  EditConfigStruct      def ;
 
-  ec->AutoIndent = (TAutoIndent) t->ReadInt ("AutoIndent", CODEMAX_INDENT_PREVLINE) ;
-  ec->SyntaxHighlighting = t->ReadBool ("SyntaxHighlighting", true) ;
-  ec->WhiteSpaceDisplay = t->ReadBool ("WhiteSpaceDisplay", false) ;
-  ec->TabExpand = t->ReadBool ("TabExpand", true) ;
-  ec->SmoothScrolling = t->ReadBool ("SmoothScrolling", false) ;
-  ec->LineToolTips = t->ReadBool ("LineToolTips", true) ;
-  ec->LeftMarginVisible = t->ReadBool ("LeftMarginVisible", true) ;
-  ec->CaseSensitive = t->ReadBool ("CaseSensitive", false) ;
-  ec->PreserveCase = t->ReadBool ("PreserveCase", true) ;
-  ec->WholeWordEnabled = t->ReadBool ("WholeWordEnabled", false) ;
-  ec->DragDropEnabled = t->ReadBool ("DragDropEnabled", true) ;
-  ec->HSplitterEnabled = t->ReadBool ("HSplitterEnabled", true) ;
-  ec->VSplitterEnabled = t->ReadBool ("VSplitterEnabled", true) ;
-  ec->ColumnSelEnabled = t->ReadBool ("ColumnSelEnabled", true) ;
-  ec->RegexpEnabled = t->ReadBool ("RegexpEnabled", false) ;
-  ec->OvertypeCaret = t->ReadBool ("OvertypeCaret", true) ;
-  ec->SelBoundsEnabled = t->ReadBool ("SelBoundsEnabled", false) ;
-  ec->TabKeywordExpansion = t->ReadBool ("TabKeywordExpansion", true) ;
-  ec->ScrollBars = (TScrollStyle) t->ReadInt ("ScrollBars", tssBoth) ;
-  ec->TabSize = t->ReadInt ("TabSize", 4) ;
-  ec->UndoLimit = t->ReadInt ("UndoLimit", -1) ;
-  t->ReadBin ("Colours", (char *) &ec->Colours, sizeof (CodemaxColors), (char *) &DefaultColours) ;
-  t->ReadBin ("FontStyles", (char *) &ec->FontStyles, sizeof (CodemaxFontStyles), (char *) &DefaultFontStyles) ;
-  ec->HotKeyLen = t->ReadBin ("KeyBindings", &ec->HotKeys, 0, NULL) ;
-
-  // sanity-check the key bindings
-  if (ec->HotKeyLen > 0 && ec->HotKeyLen < 512)
-  {
-    ec->HotKeyLen = 0 ;
-    free (ec->HotKeys) ;
-    ec->HotKeys = NULL ;
-    ShowMessage ("Warning: Did not restore editor key bindings (possible corruption.)") ;
-  }
-
-  ec->FindMRUList = t->ReadString ("FindMRUList", "") ;
-  if (ec->FindMRUList == "<empty>")
-    ec->FindMRUList = "" ;
-  ec->ReplaceMRUList = t->ReadString ("ReplaceMRUList", "") ;
-  if (ec->ReplaceMRUList == "<empty>")
-    ec->ReplaceMRUList = "" ;
-
-  ec->HFont = NULL ;
-  if (t->ReadBin ("Font", (char *) &lf, 0, NULL) == sizeof (lf))
-  {
-    lf.lfQuality = PROOF_QUALITY ;
-    ec->HFont = CreateFontIndirect (&lf) ;
-  }
-  if (ec->HFont == NULL)
-  {
-    HDC hDC = GetDC (NULL) ;
-    MakeLogicalFont (hDC, 8, "Lucida Console", &lf) ;
-    ec->HFont = CreateFontIndirect (&lf) ;
-    if (ec->HFont == NULL)
-    {
-      MakeLogicalFont (hDC, 8, "Courier New", &lf) ;
-      ec->HFont = CreateFontIndirect (&lf) ;
-    }
-    if (ec->HFont == NULL)
-    {
-      MakeLogicalFont (hDC, 11, "Fixedsys", &lf) ;
-      ec->HFont = CreateFontIndirect (&lf) ;
-    }
-    if (ec->HFont == NULL)
-      ShowMessage ("Warning: could not create editor font. Set font manually from editor properties menu.") ;
-    ReleaseDC (NULL, hDC) ;
-  }
-
+  SetDefaultSettings (&def) ;
+  t->SetSection ("Editor") ;
+  ec->AutoIndent = (TAutoIndent) t->ReadInt ("AutoIndent", def.AutoIndent) ;
+  ec->SyntaxHighlighting = t->ReadBool ("SyntaxHighlighting", def.SyntaxHighlighting) ;
+  ec->WhiteSpaceDisplay = t->ReadBool ("WhiteSpaceDisplay", def.WhiteSpaceDisplay) ;
+  ec->TabExpand = t->ReadBool ("TabExpand", def.TabExpand) ;
+  ec->LeftMarginVisible = t->ReadBool ("LeftMarginVisible", def.LeftMarginVisible) ;
+  ec->CaseSensitive = t->ReadBool ("CaseSensitive", def.CaseSensitive) ;
+  ec->WholeWordEnabled = t->ReadBool ("WholeWordEnabled", def.WholeWordEnabled) ;
+  ec->DragDropEnabled = t->ReadBool ("DragDropEnabled", def.DragDropEnabled) ;
+  ec->ColumnSelEnabled = t->ReadBool ("ColumnSelEnabled", def.ColumnSelEnabled) ;
+  ec->RegexpEnabled = t->ReadBool ("RegexpEnabled", def.RegexpEnabled) ;
+  ec->OvertypeCaret = t->ReadBool ("OvertypeCaret", def.OvertypeCaret) ;
+  ec->SelBoundsEnabled = t->ReadBool ("SelBoundsEnabled", def.SelBoundsEnabled) ;
+  ec->TabKeywordExpansion = t->ReadBool ("TabKeywordExpansion", def.TabKeywordExpansion) ;
+  ec->ScrollBars = (TScrollStyle) t->ReadInt ("ScrollBars", def.ScrollBars) ;
+  if (ec->ScrollBars < tssNone || ec->ScrollBars > tssBoth)
+    ec->ScrollBars = def.ScrollBars ;
+  ec->TabSize = t->ReadInt ("TabSize", def.TabSize) ;
+  if (ec->TabSize < 1 || ec->TabSize > 64)
+    ec->TabSize = def.TabSize ;
+  ec->FindMRUList = UnescapeIniText (t->ReadString ("FindHistory", "")) ;
+  ec->ReplaceMRUList = UnescapeIniText (t->ReadString ("ReplaceHistory", "")) ;
   UndoAfterSave = t->ReadBool ("UndoAfterSave", true) ;
   AutoReload = t->ReadInt ("AutoReload", 1) ;
   CreateBackups = t->ReadBool ("CreateBackups", true) ;
-  EditStartDragOffset = EditDragOffset = t->ReadInt ("SmallMessageWindowSize", 96) ;
+  // stored in 96-DPI pixels, used in pixels of the editor's DPI
+  int pane = t->ReadInt ("SmallMessageWindowSize", 96) ;
+  EditStartDragOffset = EditDragOffset = ScaleForDpi (pane, EditCurrentDpi ()) ;
+  InitialDir = t->ReadString ("InitialDir", DocumentsPath + "Scenes") ;
+  bool cursorBeyondEOL = t->ReadBool ("CursorBeyondEOL", true) ;
+  bool showParseMessages = t->ReadBool ("ShowParseMessages", true) ;
+  bool autoLoadErrorFile = t->ReadBool ("AutoLoadErrorFile", true) ;
+  AutoSaveDelay = t->ReadInt ("AutoSaveTime", 0) * 60 ;
 
-  CRegDef *macroReg = new CRegDef (t->m_Path + "\\Macro") ;
-  for (int i = 0 ; i < CODEMAX_MACRO_LIMIT ; i++)
-  {
-    sprintf (str, "Macro%d", i) ;
-    ec->MacroLen [i] = macroReg->ReadBin (str, ec->Macros + i, 0, NULL) ;
-  }
-  delete macroReg ;
+  // the font is kept in points: the same physical size at every DPI, and no LOGFONT pixels to misread
+  t->SetSection ("Font") ;
+  ec->FontFace = t->ReadString ("Face", def.FontFace) ;
+  ec->FontFace.Trim () ;
+  if (ec->FontFace.IsEmpty ())
+    ec->FontFace = def.FontFace ;
+  ec->FontSizeCenti = CentiPointsFromText (t->ReadString ("Size", ""), def.FontSizeCenti) ;
+  ec->FontWeight = t->ReadInt ("Weight", def.FontWeight) ;
+  if (ec->FontWeight < 1 || ec->FontWeight > 1000)
+    ec->FontWeight = def.FontWeight ;
+  ec->FontItalic = t->ReadBool ("Italic", def.FontItalic) ;
 
-  OlderFiles.Clear () ;
-  CRegDef *olderReg = new CRegDef (t->m_Path + "\\Older") ;
-  for (int i = 0 ; i < MAX_OLDER_FILES ; i++)
-  {
-    sprintf (str, "Older%d", i) ;
-    CStdString older = olderReg->ReadString (str, "") ;
-    if (older != "")
-      OlderFiles.AppendItem (older) ;
-  }
-  delete olderReg ;
+  ColoursFromIni (t, &ec->Colours, &DefaultColours) ;
+  StylesFromIni (t, &ec->FontStyles, &DefaultFontStyles) ;
 
-  RecentFiles.Clear () ;
-  CRegDef *recentReg = new CRegDef (t->m_Path + "\\Recent") ;
-  for (int i = 0 ; i < 9 ; i++)
-  {
-    sprintf (str, "Recent%d", i) ;
-    CStdString recent = recentReg->ReadString (str, "") ;
-    if (recent != "")
-      RecentFiles.AppendItem (recent) ;
-  }
-  delete recentReg ;
+  t->SetSection ("Print") ;
+  PrintPointSize = t->ReadInt ("PointSize", 9) ;
+  PrintUseBorder = t->ReadInt ("UseBorder", 0) ;
+  PrintLeftMargin = t->ReadInt ("LeftMargin", -1) ;
+  PrintTopMargin = t->ReadInt ("TopMargin", -1) ;
+  PrintRightMargin = t->ReadInt ("RightMargin", -1) ;
+  PrintBottomMargin = t->ReadInt ("BottomMargin", -1) ;
+  PrintUseColor = t->ReadBool ("UseColor", true) ;
+  PrintUseFancyText = t->ReadBool ("UseFancyText", false) ;
+  PrintUsePageNumbers = t->ReadBool ("UsePageNumbers", true) ;
+  PrintUseDateTime = t->ReadBool ("UseDateTime", false) ;
+  PrintUseFileName = t->ReadBool ("UseFileName", true) ;
+  PrintMarginUnitsMetric = t->ReadBool ("MarginUnitsMetric", false) ;
 
+  ReadFileList (t, "Older Files", MAX_OLDER_FILES, OlderFiles) ;
+  ReadFileList (t, "Recent Files", 9, RecentFiles) ;
+
+  t->SetSection ("Open Files") ;
   if (RestoreFiles)
   {
-    CRegDef *openReg = new CRegDef (t->m_Path + "\\Open") ;
     for (int i = 0 ; i < MAX_EDITORS ; i++)
     {
-      sprintf (str, "Open%d", i) ;
-      params = openReg->ReadString (str, "") ;
+      sprintf (str, "File%d", i) ;
+      params = t->ReadString (str, "") ;
       if (params == "" || params [1] == ',')
         continue ;
       if ((e = CreateNewEditor (DecodeFilename(GetNextField(params)), false, false, false)) == NULL)
@@ -519,190 +727,352 @@ void GetSettings (CRegDef *t, EditConfigStruct *ec, bool RestoreFiles)
       e->SetTopLine (atoi (GetNextField (params))) ;
       e->SetLanguage ((TLanguage) atoi (GetNextField (params))) ;
     }
-    delete openReg ;
   }
 
   UpdateRecent () ;
 
-  InitialDir = t->ReadString ("InitialDir", DocumentsPath + "Scenes") ;
-  TabCtrl_SetCurSel (hTabWindow, t->ReadInt ("CurrentTab", 0)) ;
-  if (TabCtrl_GetCurSel (hTabWindow) < 0)
-    TabCtrl_SetCurSel (hTabWindow, 0) ;
+  if (hTabWindow != NULL && RestoreFiles)          // a reload (ReloadEditorSettings) keeps the tab the user is in
+  {
+    TabCtrl_SetCurSel (hTabWindow, t->ReadInt ("CurrentTab", 0)) ;
+    if (TabCtrl_GetCurSel (hTabWindow) < 0)
+      TabCtrl_SetCurSel (hTabWindow, 0) ;
+  }
 
-  CheckMenuItem (CM_CURSORBEYONDEOL, t->ReadBool ("CursorBeyondEOL", true)) ;
+  CheckMenuItem (CM_CURSORBEYONDEOL, cursorBeyondEOL) ;
   CheckMenuItem (CM_CONSTRAINCARET, ec->SelBoundsEnabled) ;
   if (ec->SelBoundsEnabled)
   {
     CheckMenuItem (CM_CURSORBEYONDEOL, false) ;
     EnableMenuItem (CM_CURSORBEYONDEOL, false) ;
   }
-  CheckMenuItem (CM_SHOWPARSEMESSAGES, t->ReadBool ("ShowParseMessages", true)) ;
-  CheckMenuItem (CM_AUTOLOADERRORFILE, t->ReadBool ("AutoLoadErrorFile", true)) ;
+  CheckMenuItem (CM_SHOWPARSEMESSAGES, showParseMessages) ;
+  CheckMenuItem (CM_AUTOLOADERRORFILE, autoLoadErrorFile) ;
   CheckMenuItem (CM_OVERLAYKEYWORDEXPANSION, ec->TabKeywordExpansion) ;
-  AutoSaveDelay = t->ReadInt ("AutoSaveTime", 0) * 60 ;
-
-  PrintPointSize = t->ReadInt ("PrintPointSize", 9) ;
-  PrintUseBorder = t->ReadInt ("PrintUseBorder", 0) ;
-  PrintLeftMargin = t->ReadInt ("PrintLeftMargin", -1) ;
-  PrintTopMargin = t->ReadInt ("PrintTopMargin", -1) ;
-  PrintRightMargin = t->ReadInt ("PrintRightMargin", -1) ;
-  PrintBottomMargin = t->ReadInt ("PrintBottomMargin", -1) ;
-  PrintUseColor = t->ReadBool ("PrintUseColor", true) ;
-  PrintUseFancyText = t->ReadBool ("PrintUseFancyText", false) ;
-  PrintUsePageNumbers = t->ReadBool ("PrintUsePageNumbers", true) ;
-  PrintUseDateTime = t->ReadBool ("PrintUseDateTime", false) ;
-  PrintUseFileName = t->ReadBool ("PrintUseFileName", true) ;
-  PrintMarginUnitsMetric = t->ReadBool ("PrintMarginUnitsMetric", false) ;
 
   SetMenuState () ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
 
-// whether the file in a tab can be opened again the next time: a tab that has no name yet cannot, nor can a built-in file
-static bool IsRestorable (CCodeMax *e)
+static void WriteFileList (CEditIni *t, LPCSTR Section, int Max, CStdStringList &List)
 {
-  return (e->m_Tag.LongName [0] != '\0' && !IsBuiltinName (e->m_Tag.LongName)) ;
+  std::vector<std::string> lines ;
+  char                     str [32] ;
+  int                      count = List.ItemCount () ;
+
+  for (int i = 0 ; i < count && i < Max ; i++)
+  {
+    sprintf (str, "File%d=", i) ;
+    lines.push_back (str + std::string ((LPCSTR) List [i])) ;
+  }
+  t->SetSection (Section) ;
+  t->WriteSection (lines) ;
 }
 
-void PutSettings (CRegDef *t, EditConfigStruct *ec)
+void PutSettings (CEditIni *t, EditConfigStruct *ec)
 {
-  int                   count ;
   char                  str [256] ;
-  LOGFONT               lf ;
   CCodeMax              *e ;
   CStdString            params ;
 
   if (Editor != NULL)
     Editor->GetConfigFromInstance (ec) ;
   CCodeMax::GetConfigFromCommonSettings (ec) ;
+
+  t->SetSection ("Editor") ;
+  t->WriteInt ("Version", EDIT_INI_VERSION) ;
   t->WriteInt ("AutoIndent", ec->AutoIndent) ;
+  t->WriteInt ("TabSize", ec->TabSize) ;
+  t->WriteBool ("TabExpand", ec->TabExpand) ;
   t->WriteBool ("SyntaxHighlighting", ec->SyntaxHighlighting) ;
   t->WriteBool ("WhiteSpaceDisplay", ec->WhiteSpaceDisplay) ;
-  t->WriteBool ("TabExpand", ec->TabExpand) ;
-  t->WriteBool ("SmoothScrolling", ec->SmoothScrolling) ;
-  t->WriteBool ("LineToolTips", ec->LineToolTips) ;
   t->WriteBool ("LeftMarginVisible", ec->LeftMarginVisible) ;
-  t->WriteBool ("CaseSensitive", ec->CaseSensitive) ;
-  t->WriteBool ("PreserveCase", ec->PreserveCase) ;
-  t->WriteBool ("WholeWordEnabled", ec->WholeWordEnabled) ;
+  t->WriteInt ("ScrollBars", (int) ec->ScrollBars) ;
   t->WriteBool ("DragDropEnabled", ec->DragDropEnabled) ;
-  t->WriteBool ("HSplitterEnabled", ec->HSplitterEnabled) ;
-  t->WriteBool ("VSplitterEnabled", ec->VSplitterEnabled) ;
   t->WriteBool ("ColumnSelEnabled", ec->ColumnSelEnabled) ;
-  t->WriteBool ("RegexpEnabled", ec->RegexpEnabled) ;
   t->WriteBool ("OvertypeCaret", ec->OvertypeCaret) ;
   t->WriteBool ("SelBoundsEnabled", ec->SelBoundsEnabled) ;
   t->WriteBool ("TabKeywordExpansion", ec->TabKeywordExpansion) ;
-  t->WriteInt ("ScrollBars", (int) ec->ScrollBars) ;
-  t->WriteInt ("TabSize", ec->TabSize) ;
-  t->WriteInt ("UndoLimit", ec->UndoLimit) ;
-  t->WriteBin ("Colours", (char *) &ec->Colours, sizeof (CodemaxColors)) ;
-  t->WriteBin ("FontStyles", (char *) &ec->FontStyles, sizeof (CodemaxFontStyles)) ;
-  if (ec->HotKeys && ec->HotKeyLen >= 512)
-    t->WriteBin ("KeyBindings", ec->HotKeys, ec->HotKeyLen) ;
-  t->WriteString ("FindMRUList", ec->FindMRUList == "" ? "<empty>" : ec->FindMRUList) ;
-  t->WriteString ("ReplaceMRUList", ec->ReplaceMRUList == "" ? "<empty>" : ec->ReplaceMRUList) ;
+  t->WriteBool ("CursorBeyondEOL", IsMenuItemChecked (CM_CURSORBEYONDEOL)) ;
+  t->WriteBool ("CaseSensitive", ec->CaseSensitive) ;
+  t->WriteBool ("WholeWordEnabled", ec->WholeWordEnabled) ;
+  t->WriteBool ("RegexpEnabled", ec->RegexpEnabled) ;
+  t->WriteInt ("AutoSaveTime", AutoSaveDelay / 60) ;
+  t->WriteInt ("AutoReload", AutoReload) ;
   t->WriteBool ("UndoAfterSave", UndoAfterSave) ;
   t->WriteBool ("CreateBackups", CreateBackups) ;
-  t->WriteInt ("AutoReload", AutoReload) ;
-  t->WriteInt ("SmallMessageWindowSize", EditDragOffset) ;
-  if (GetObject (ec->HFont, sizeof (LOGFONT), &lf))
-    t->WriteBin ("Font", (char *) &lf, sizeof (LOGFONT)) ;
-
-  CRegDef *macroReg = new CRegDef (t->m_Path + "\\Macro") ;
-  for (int i = 0 ; i < CODEMAX_MACRO_LIMIT ; i++)
-  {
-    sprintf (str, "Macro%d", i) ;
-    if (ec->MacroLen [i] == 0)
-    {
-      macroReg->DeleteValue (str) ;
-      continue ;
-    }
-    macroReg->WriteBin (str, ec->Macros [i], ec->MacroLen [i]) ;
-  }
-  delete macroReg ;
-
-  UpdateRecent () ;
-
-  count = RecentFiles.ItemCount () ;
-  CRegDef *recentReg = new CRegDef (t->m_Path + "\\Recent") ;
-  for (int i = 0 ; i < 9 ; i++)
-  {
-    sprintf (str, "Recent%d", i) ;
-    if (i >= count)
-    {
-      recentReg->DeleteValue (str) ;
-      continue ;
-    }
-    recentReg->WriteString (str, RecentFiles [i]) ;
-  }
-  delete recentReg ;
-
-  count = OlderFiles.ItemCount () ;
-  CRegDef *olderReg = new CRegDef (t->m_Path + "\\Older") ;
-  for (int i = 0 ; i < MAX_OLDER_FILES ; i++)
-  {
-    sprintf (str, "Older%d", i) ;
-    if (i >= count)
-    {
-      olderReg->DeleteValue (str) ;
-      continue ;
-    }
-    olderReg->WriteString (str, OlderFiles [i]) ;
-  }
-  delete olderReg ;
-
-  CRegDef *openReg = new CRegDef (t->m_Path + "\\Open") ;
-  for (int i = 0 ; i < MAX_EDITORS ; i++)
-  {
-    sprintf (str, "Open%d", i) ;
-    if (i >= EditorCount)
-    {
-      openReg->DeleteValue (str) ;
-      continue ;
-    }
-    e = Editors [i] ;
-    if (!IsRestorable (e))
-    {
-      openReg->DeleteValue (str) ;
-      continue ;
-    }
-    params.Format ("%s,%d,%d,%d,%d,%d,%d",
-                    EncodeFilename(e->m_Tag.LongName).c_str(),
-                    e->GetLineNo (),
-                    e->GetColNo (),
-                    e->GetTopLine (),
-                    (int) e->GetLanguage (),
-                    e->GetTabSize (),
-                    (int) e->GetAutoIndent ()) ;
-    openReg->WriteString (str, params) ;
-  }
-  delete openReg ;
-
-  t->WriteString ("InitialDir", InitialDir) ;
-  // tabs that will not be there the next time do not count. if one of them is in front, it is the one before it then.
-  int currentTab = TabCtrl_GetCurSel (hTabWindow) ;
-  for (int i = currentTab - 1 ; i >= 0 ; i--)
-    if (!IsRestorable (Editors [i]))
-      currentTab-- ;
-  t->WriteInt ("CurrentTab", currentTab) ;
-  t->WriteInt ("AutoSaveTime", AutoSaveDelay / 60) ;
   t->WriteBool ("ShowParseMessages", IsMenuItemChecked (CM_SHOWPARSEMESSAGES)) ;
   t->WriteBool ("AutoLoadErrorFile", IsMenuItemChecked (CM_AUTOLOADERRORFILE)) ;
-  t->WriteBool ("CursorBeyondEOL", IsMenuItemChecked (CM_CURSORBEYONDEOL)) ;
+  t->WriteInt ("SmallMessageWindowSize", UnscaleForDpi (EditDragOffset, EditCurrentDpi ())) ;
+  t->WriteString ("InitialDir", InitialDir) ;
+  t->WriteString ("FindHistory", EscapeIniText (ec->FindMRUList)) ;
+  t->WriteString ("ReplaceHistory", EscapeIniText (ec->ReplaceMRUList)) ;
 
-  t->WriteInt ("PrintPointSize", PrintPointSize) ;
-  t->WriteInt ("PrintUseBorder", PrintUseBorder) ;
-  t->WriteInt ("PrintLeftMargin", PrintLeftMargin) ;
-  t->WriteInt ("PrintTopMargin", PrintTopMargin) ;
-  t->WriteInt ("PrintRightMargin", PrintRightMargin) ;
-  t->WriteInt ("PrintBottomMargin", PrintBottomMargin) ;
-  t->WriteBool ("PrintUseColor", PrintUseColor) ;
-  t->WriteBool ("PrintUseFancyText", PrintUseFancyText) ;
-  t->WriteBool ("PrintUsePageNumbers", PrintUsePageNumbers) ;
-  t->WriteBool ("PrintUseDateTime", PrintUseDateTime) ;
-  t->WriteBool ("PrintUseFileName", PrintUseFileName) ;
-  t->WriteBool ("PrintMarginUnitsMetric", PrintMarginUnitsMetric) ;
+  t->SetSection ("Font") ;
+  t->WriteString ("Face", ec->FontFace) ;
+  t->WriteString ("Size", CentiPointsToText (ec->FontSizeCenti)) ;
+  t->WriteInt ("Weight", ec->FontWeight) ;
+  t->WriteBool ("Italic", ec->FontItalic) ;
+
+  ColoursToIni (&ec->Colours, t) ;
+  StylesToIni (&ec->FontStyles, t) ;
+
+  t->SetSection ("Print") ;
+  t->WriteInt ("PointSize", PrintPointSize) ;
+  t->WriteInt ("UseBorder", PrintUseBorder) ;
+  t->WriteInt ("LeftMargin", PrintLeftMargin) ;
+  t->WriteInt ("TopMargin", PrintTopMargin) ;
+  t->WriteInt ("RightMargin", PrintRightMargin) ;
+  t->WriteInt ("BottomMargin", PrintBottomMargin) ;
+  t->WriteBool ("UseColor", PrintUseColor) ;
+  t->WriteBool ("UseFancyText", PrintUseFancyText) ;
+  t->WriteBool ("UsePageNumbers", PrintUsePageNumbers) ;
+  t->WriteBool ("UseDateTime", PrintUseDateTime) ;
+  t->WriteBool ("UseFileName", PrintUseFileName) ;
+  t->WriteBool ("MarginUnitsMetric", PrintMarginUnitsMetric) ;
+
+  // B2: a /NORESTORE run (a batch render, say) did not open the user's files, so it must not replace the list
+  // the next normal start restores
+  if (!EditNoRestore)
+  {
+    std::vector<std::string> lines ;
+    sprintf (str, "CurrentTab=%d", hTabWindow != NULL ? TabCtrl_GetCurSel (hTabWindow) : 0) ;
+    lines.push_back (str) ;
+    for (int i = 0, n = 0 ; i < EditorCount ; i++)
+    {
+      e = Editors [i] ;
+      if (e->m_Tag.LongName [0] == '\0')
+        continue ;
+      params.Format ("File%d=%s,%d,%d,%d,%d,%d,%d",
+                      n++,
+                      EncodeFilename(e->m_Tag.LongName).c_str(),
+                      e->GetLineNo (),
+                      e->GetColNo (),
+                      e->GetTopLine (),
+                      (int) e->GetLanguage (),
+                      e->GetTabSize (),
+                      (int) e->GetAutoIndent ()) ;
+      lines.push_back ((LPCSTR) params) ;
+    }
+    t->SetSection ("Open Files") ;
+    t->WriteSection (lines) ;
+  }
+
+  UpdateRecent () ;
+  WriteFileList (t, "Recent Files", 9, RecentFiles) ;
+  WriteFileList (t, "Older Files", MAX_OLDER_FILES, OlderFiles) ;
 }
 
+//------------------------------------------------------------------------------------------------------------------------
+// B4: one-time migration from the registry key POV-Edit (read-only; the registry is never written)
+
+extern "C" void SetInheritVersions (const char * const *Versions)
+{
+  InheritVersions = Versions ;
+}
+
+static bool ReadKeyValues (HKEY Parent, LPCSTR SubKey, LegacyValues &Out)
+{
+  HKEY        key ;
+  char        name [256] ;
+  DWORD       nameLen ;
+  DWORD       type ;
+  DWORD       dataLen ;
+  std::vector<BYTE> data (65536) ;
+
+  if (RegOpenKeyEx (Parent, SubKey, 0, KEY_READ, &key) != ERROR_SUCCESS)
+    return (false) ;
+  for (DWORD i = 0 ; ; i++)
+  {
+    nameLen = sizeof (name) ;
+    dataLen = (DWORD) data.size () ;
+    LONG r = RegEnumValue (key, i, name, &nameLen, NULL, &type, &data [0], &dataLen) ;
+    if (r == ERROR_NO_MORE_ITEMS)
+      break ;
+    if (r != ERROR_SUCCESS)
+      continue ;
+    LegacyValue v ;
+    v.Type = type ;
+    v.Data.assign ((const char *) &data [0], dataLen) ;
+    if (type == REG_SZ && !v.Data.empty () && v.Data [v.Data.size () - 1] == '\0')
+      v.Data.resize (strlen (v.Data.c_str ())) ;
+    Out [name] = v ;
+  }
+  RegCloseKey (key) ;
+  return (true) ;
+}
+
+bool ReadLegacyEditKey (const char *Version, LegacyEditSettings *Out)
+{
+  HKEY        key ;
+  CStdString  path = EditRegistryBase + "\\" + Version + "\\POV-Edit" ;
+
+  if (RegOpenKeyEx (HKEY_CURRENT_USER, path, 0, KEY_READ, &key) != ERROR_SUCCESS)
+    return (false) ;
+  ReadKeyValues (key, NULL, Out->Main) ;
+  ReadKeyValues (key, "Open", Out->Open) ;
+  ReadKeyValues (key, "Recent", Out->Recent) ;
+  ReadKeyValues (key, "Older", Out->Older) ;
+  RegCloseKey (key) ;
+  return (true) ;
+}
+
+static const LegacyValue *FindLegacy (const LegacyValues &Values, LPCSTR Name, DWORD Type)
+{
+  LegacyValues::const_iterator it = Values.find (Name) ;
+  if (it == Values.end () || it->second.Type != Type)
+    return (NULL) ;
+  if (Type == REG_DWORD && it->second.Data.size () != sizeof (DWORD))
+    return (NULL) ;
+  return (&it->second) ;
+}
+
+static void MigrateList (const LegacyValues &Values, LPCSTR Prefix, int Max, LPCSTR FirstLine, std::vector<std::string> &Lines)
+{
+  char        str [32] ;
+  int         n = 0 ;
+
+  if (FirstLine != NULL)
+    Lines.push_back (FirstLine) ;
+  for (int i = 0 ; i < Max ; i++)
+  {
+    sprintf (str, "%s%d", Prefix, i) ;
+    const LegacyValue *v = FindLegacy (Values, str, REG_SZ) ;
+    if (v == NULL || v->Data.empty ())
+      continue ;
+    sprintf (str, "File%d=", n++) ;
+    Lines.push_back (str + v->Data) ;
+  }
+}
+
+void WriteMigratedSettings (const LegacyEditSettings &In, LPCSTR IniFile)
+{
+  // the DWORD values that keep their names in [Editor]; the dropped ones (SmoothScrolling, LineToolTips, UndoLimit,
+  // PreserveCase, H/VSplitterEnabled, KeyBindings, Macro\*) are simply not listed
+  static const char * const Scalars [] =
+  {
+    "AutoIndent", "TabSize", "TabExpand", "SyntaxHighlighting", "WhiteSpaceDisplay", "LeftMarginVisible", "ScrollBars",
+    "DragDropEnabled", "ColumnSelEnabled", "OvertypeCaret", "SelBoundsEnabled", "TabKeywordExpansion", "CursorBeyondEOL",
+    "CaseSensitive", "WholeWordEnabled", "RegexpEnabled", "AutoSaveTime", "AutoReload", "UndoAfterSave", "CreateBackups",
+    "ShowParseMessages", "AutoLoadErrorFile", "SmallMessageWindowSize", NULL
+  } ;
+  static const char * const PrintValues [] =
+  {
+    "PointSize", "UseBorder", "LeftMargin", "TopMargin", "RightMargin", "BottomMargin", "UseColor", "UseFancyText",
+    "UsePageNumbers", "UseDateTime", "UseFileName", "MarginUnitsMetric", NULL
+  } ;
+  const LegacyValue        *v ;
+  CEditIni                 ini (IniFile, "Editor") ;
+  std::vector<std::string> lines ;
+  char                     str [64] ;
+
+  ini.CreateWithHeader () ;
+  ini.WriteInt ("Version", EDIT_INI_VERSION) ;
+  for (int i = 0 ; Scalars [i] != NULL ; i++)
+    if ((v = FindLegacy (In.Main, Scalars [i], REG_DWORD)) != NULL)
+      ini.WriteInt (Scalars [i], *(const int *) v->Data.data ()) ;     // SmallMessageWindowSize: 96-DPI pixels already
+  if ((v = FindLegacy (In.Main, "InitialDir", REG_SZ)) != NULL)
+    ini.WriteString ("InitialDir", v->Data.c_str ()) ;
+  if ((v = FindLegacy (In.Main, "FindMRUList", REG_SZ)) != NULL)
+    ini.WriteString ("FindHistory", v->Data == "<empty>" ? "" : EscapeIniText (v->Data.c_str ())) ;
+  if ((v = FindLegacy (In.Main, "ReplaceMRUList", REG_SZ)) != NULL)
+    ini.WriteString ("ReplaceHistory", v->Data == "<empty>" ? "" : EscapeIniText (v->Data.c_str ())) ;
+
+  if ((v = FindLegacy (In.Main, "Font", REG_BINARY)) != NULL && v->Data.size () == sizeof (LOGFONTA))
+  {
+    const LOGFONTA *lf = (const LOGFONTA *) v->Data.data () ;
+    char face [LF_FACESIZE + 1] ;
+    memcpy (face, lf->lfFaceName, LF_FACESIZE) ;
+    face [LF_FACESIZE] = '\0' ;
+    ini.SetSection ("Font") ;
+    ini.WriteString ("Face", face) ;
+    ini.WriteString ("Size", CentiPointsToText (LogFontHeightToCentiPoints (lf->lfHeight))) ;
+    ini.WriteInt ("Weight", lf->lfWeight != 0 ? lf->lfWeight : FW_NORMAL) ;
+    ini.WriteBool ("Italic", lf->lfItalic != 0) ;
+  }
+  if ((v = FindLegacy (In.Main, "Colours", REG_BINARY)) != NULL && v->Data.size () == sizeof (CodemaxColors))
+    ColoursToIni ((const CodemaxColors *) v->Data.data (), &ini) ;
+  if ((v = FindLegacy (In.Main, "FontStyles", REG_BINARY)) != NULL && v->Data.size () == sizeof (CodemaxFontStyles))
+    StylesToIni ((const CodemaxFontStyles *) v->Data.data (), &ini) ;
+
+  ini.SetSection ("Print") ;
+  for (int i = 0 ; PrintValues [i] != NULL ; i++)
+  {
+    sprintf (str, "Print%s", PrintValues [i]) ;
+    if ((v = FindLegacy (In.Main, str, REG_DWORD)) != NULL)
+      ini.WriteInt (PrintValues [i], *(const int *) v->Data.data ()) ;
+  }
+
+  if ((v = FindLegacy (In.Main, "CurrentTab", REG_DWORD)) != NULL)
+    sprintf (str, "CurrentTab=%d", *(const int *) v->Data.data ()) ;
+  else
+    strcpy (str, "CurrentTab=0") ;
+  MigrateList (In.Open, "Open", MAX_EDITORS, str, lines) ;
+  ini.SetSection ("Open Files") ;
+  ini.WriteSection (lines) ;
+  lines.clear () ;
+  MigrateList (In.Recent, "Recent", 9, NULL, lines) ;
+  ini.SetSection ("Recent Files") ;
+  ini.WriteSection (lines) ;
+  lines.clear () ;
+  MigrateList (In.Older, "Older", MAX_OLDER_FILES, NULL, lines) ;
+  ini.SetSection ("Older Files") ;
+  ini.WriteSection (lines) ;
+}
+
+void WriteDefaultSettingsFile (LPCSTR IniFile, LPCSTR DocsPath)
+{
+  // what CloneOptions put into the registry for a new user: four files opened at the first start
+  static const char * const StartFiles [] =
+  {
+    "%sChanges.txt,1,1,0,0,8,2",
+    "%sRevision.txt,1,1,0,0,8,2",
+    "%sscenes\\advanced\\biscuit.pov,1,1,0,6,8,2",
+    "%sscenes\\advanced\\woodbox.pov,1,1,0,6,8,2"
+  } ;
+  CEditIni                 ini (IniFile, "Editor") ;
+  std::vector<std::string> open, recent ;
+  char                     str [_MAX_PATH + 64] ;
+
+  ini.CreateWithHeader () ;
+  ini.WriteInt ("Version", EDIT_INI_VERSION) ;
+  ini.SetSection ("Font") ;
+  ini.WriteString ("Face", DEF_FONTFACE) ;
+  ini.WriteString ("Size", CentiPointsToText (DEF_FONTSIZECENTI)) ;
+  open.push_back ("CurrentTab=0") ;
+  for (int i = 0 ; i < 4 ; i++)
+  {
+    sprintf (str, "File%d=", i) ;
+    std::string prefix (str) ;
+    _snprintf (str, sizeof (str) - 1, StartFiles [i], DocsPath) ;
+    str [sizeof (str) - 1] = '\0' ;
+    open.push_back (prefix + str) ;
+    recent.push_back (prefix + str) ;
+  }
+  ini.SetSection ("Open Files") ;
+  ini.WriteSection (open) ;
+  ini.SetSection ("Recent Files") ;
+  ini.WriteSection (recent) ;
+}
+
+CStdString MigrateEditorSettings (LPCSTR IniFile)
+{
+  LegacyEditSettings legacy ;
+
+  // this version's key first (it is what beta 2 of this version used), then the versions the host may inherit from
+  if (ReadLegacyEditKey (REGVERKEY, &legacy))
+  {
+    WriteMigratedSettings (legacy, IniFile) ;
+    return (CStdString (REGVERKEY)) ;
+  }
+  for (const char * const *v = InheritVersions ; v != NULL && *v != NULL ; v++)
+  {
+    if (ReadLegacyEditKey (*v, &legacy))
+    {
+      WriteMigratedSettings (legacy, IniFile) ;
+      return (CStdString (*v)) ;
+    }
+  }
+  WriteDefaultSettingsFile (IniFile, DocumentsPath) ;
+  return (CStdString ()) ;
+}

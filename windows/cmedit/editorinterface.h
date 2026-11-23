@@ -104,5 +104,12 @@ void SetWindowPosition (void) ;
 // round 3: the folder of the editor's own configuration files, and a file in it
 extern CStdString EditIniDir ;
 CStdString EditIniFile (const char *Name) ;
+void ReloadEditorSettings (void) ;                 // pvedit.ini saved from the editor: read and apply it again
+bool EditIniIsSettingsFile (const char *Path) ;    // Path names pvedit.ini
+
+// round 3 (B6, B7): the DPI the editor's own pixel constants (pane limits, divider, margin) are scaled for
+int EditCurrentDpi (void) ;
+extern "C" void EditorDpiChanged (int Dpi) ;      // new DPI: tab font, margins, divider, pane height, layout
+extern "C" void ForwardToEditors (UINT message, WPARAM wParam, LPARAM lParam) ;   // WM_SETTINGCHANGE, WM_SYSCOLORCHANGE
 
 #endif

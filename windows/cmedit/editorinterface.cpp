@@ -43,6 +43,7 @@
 #include "editorinterface.h"
 #include "dialogs.h"
 #include "..\pvedit.h"
+#include "..\pvdpi.h"
 #include "cscintilla_res.h"
 #include "keymap.h"
 // povlangdef.h retired: LexPOV word lists are built by CScintilla::SetKeywordLists
@@ -123,6 +124,18 @@ CStdString              POVRayIniPath ;
 CStdString              IncludeFilename ;
 CStdString              CommandLine ;
 CStdString              EditIniDir ;            // the folder of the editor's own files (pvedit-keys.ini, ...)
+static int              EditDpi = 96 ;          // DPI of the tab window: the pixel constants below are 96-DPI sizes
+static HFONT            hTabFont ;
+
+static int Px (int Pixels)
+{
+  return (ScaleForDpi (Pixels, EditDpi)) ;
+}
+
+int EditCurrentDpi (void)
+{
+  return (EditDpi) ;
+}
 CStdStringList          RecentFiles ;
 CStdStringList          OlderFiles ;
 CStdStringList          InsertMenuItems ;
@@ -892,13 +905,12 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
   TabIndex = 0 ;
   ResetWindowList();
 
-  ncm.cbSize = sizeof (NONCLIENTMETRICS) ;
-  if (SystemParametersInfo (SPI_GETNONCLIENTMETRICS, sizeof (NONCLIENTMETRICS), (void *) &ncm, 0) != 0)
+  EditDpi = DpiForWindowOrSystem (hTabWindow) ;
+  if (NonClientMetricsForDpi (&ncm, EditDpi))
   {
     // set the tab font to the same as that used for the status bar
-    HFONT hfont = CreateFontIndirect (&ncm.lfStatusFont) ;
-    if (hfont != NULL)
-      SendMessage (hTabWindow, WM_SETFONT, (WPARAM) hfont, FALSE) ;
+    if ((hTabFont = CreateFontIndirect (&ncm.lfStatusFont)) != NULL)
+      SendMessage (hTabWindow, WM_SETFONT, (WPARAM) hTabFont, FALSE) ;
   }
 
   OldTabWndProc = (WNDPROC) SetWindowLongPtr (hTabWindow, GWLP_WNDPROC, (LONG_PTR) TabWndProc) ;
@@ -987,7 +999,7 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
                                    0,
                                    0,
                                    rect.right,
-                                   4,
+                                   Px (4),
                                    hTabWindow,
                                    NULL,
                                    hInstance,
@@ -1014,11 +1026,11 @@ void SetWindowPosition (void)
   TabCtrl_AdjustRect (hTabWindow, FALSE, &rect) ;
   if (TabCtrl_GetCurSel (hTabWindow) > 0 && MessagePaneVisible)
   {
-    if (EditDragOffset > rect.bottom - 64)
-      EditDragOffset = rect.bottom - 64 ;
-    if (EditDragOffset < 32)
+    if (EditDragOffset > rect.bottom - Px (64))
+      EditDragOffset = rect.bottom - Px (64) ;
+    if (EditDragOffset < Px (32))
     {
-      EditDragOffset = 32 ;
+      EditDragOffset = Px (32) ;
       MessagePaneVisible = false ;
       MoveWindow (hMessageWindow, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
       ShowWindow (hMessageWindow, SW_HIDE) ;
@@ -1033,8 +1045,8 @@ void SetWindowPosition (void)
     else
     {
       rect.bottom -= EditDragOffset ;
-      MoveWindow (hMessageWindow, rect.left, rect.bottom + 4, rect.right - rect.left, EditDragOffset - 4, TRUE) ;
-      MoveWindow (hDividerWindow, rect.left, rect.bottom, rect.right - rect.left, 4, TRUE) ;
+      MoveWindow (hMessageWindow, rect.left, rect.bottom + Px (4), rect.right - rect.left, EditDragOffset - Px (4), TRUE) ;
+      MoveWindow (hDividerWindow, rect.left, rect.bottom, rect.right - rect.left, Px (4), TRUE) ;
     }
   }
   else
@@ -1066,13 +1078,58 @@ void SetMessageWindow (HWND MsgWindow)
   MoveWindow (hMessageWindow, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
 }
 
+// Round 3 (B7): the window's DPI changed (Per Monitor v2), or CM_TESTDPI asked for a layout at another DPI.
+// Scintilla rescales its own text (it receives WM_DPICHANGED_AFTERPARENT); only our pixel sizes are redone here.
+extern "C" void EditorDpiChanged (int Dpi)
+{
+  NONCLIENTMETRICS ncm ;
+
+  if (Dpi <= 0 || hTabWindow == NULL)
+    return ;
+  int old = EditDpi ;
+  EditDpi = Dpi ;
+  if (NonClientMetricsForDpi (&ncm, Dpi))
+  {
+    HFONT font = CreateFontIndirect (&ncm.lfStatusFont) ;
+    if (font != NULL)
+    {
+      SendMessage (hTabWindow, WM_SETFONT, (WPARAM) font, TRUE) ;
+      if (hTabFont != NULL)
+        DeleteObject (hTabFont) ;
+      hTabFont = font ;
+    }
+  }
+  // the message pane keeps its height in 96-DPI terms
+  EditDragOffset = MulDiv (EditDragOffset, Dpi, old) ;
+  EditStartDragOffset = MulDiv (EditStartDragOffset, Dpi, old) ;
+  for (int i = 0 ; i < EditorCount ; i++)
+    Editors [i]->SetMarginDpi (Dpi) ;
+  SetWindowPosition () ;
+}
+
+extern "C" void ForwardToEditors (UINT message, WPARAM wParam, LPARAM lParam)
+{
+  // Scintilla asks its container to pass these on (ScintillaDoc, "Notifications" / WM_SETTINGCHANGE)
+  for (int i = 0 ; i < EditorCount ; i++)
+    SendMessage (Editors [i]->m_hWnd, message, wParam, lParam) ;
+}
+
+// Round 3 (B3, B4): the editor's settings live in pvedit.ini beside pvengine.ini. The registry key POV-Edit is only
+// read, once, when the file does not exist yet (MigrateEditorSettings), so earlier versions keep their own settings.
 void RestoreState (int RestoreFiles)
 {
   debug ("RestoreState: %d\n", RestoreFiles) ;
 
-  CRegDef *r = new CRegDef ("Software\\" REGKEY "\\" REGVERKEY "\\POV-Edit") ;
-  GetSettings (r, &EditConfig, RestoreFiles != 0) ;
-  delete r ;
+  CStdString file = EditIniFile (EDIT_INI_NAME) ;
+  EditNoRestore = RestoreFiles == 0 ;               // B2: such a run leaves [Open Files] alone at exit
+  if (GetFileAttributes (file) == INVALID_FILE_ATTRIBUTES)
+  {
+    CreateDirectory ((LPCSTR) EditIniDir, NULL) ;
+    CStdString from = MigrateEditorSettings (file) ;
+    debug ("RestoreState: %s created from %s\n", (LPCSTR) file, from.IsEmpty () ? "the defaults" : (LPCSTR) from) ;
+  }
+  CEditIni ini (file, "Editor") ;
+  GetSettings (&ini, &EditConfig, RestoreFiles != 0) ;
 
   TabIndexChanged () ;
   MakeRecentMenus () ;
@@ -1085,9 +1142,30 @@ void SaveState (void)
 {
   debug ("SaveState\n") ;
 
-  CRegDef *r = new CRegDef ("Software\\" REGKEY "\\" REGVERKEY "\\POV-Edit") ;
-  PutSettings (r, &EditConfig) ;
-  delete r ;
+  CEditIni ini (EditIniFile (EDIT_INI_NAME), "Editor") ;
+  PutSettings (&ini, &EditConfig) ;
+}
+
+// pvedit.ini was saved from the editor: read it again and apply it to every open editor (the open-file list is not
+// reopened, and the current tab stays as it is)
+void ReloadEditorSettings (void)
+{
+  CEditIni ini (EditIniFile (EDIT_INI_NAME), "Editor") ;
+  GetSettings (&ini, &EditConfig, false) ;
+  CCodeMax::SetFindReplaceMRUList (EditConfig.FindMRUList, true) ;
+  CCodeMax::SetFindReplaceMRUList (EditConfig.ReplaceMRUList, false) ;
+  for (int i = 0 ; i < EditorCount ; i++)
+    Editors [i]->SetupEditor (&EditConfig, true, false) ;
+  MakeRecentMenus () ;
+  MakeOlderMenus () ;
+  SetMenuShortcuts () ;
+  if (hTabWindow != NULL)
+    SetWindowPosition () ;
+}
+
+bool EditIniIsSettingsFile (const char *Path)
+{
+  return (_stricmp (GetFullPath (Path), GetFullPath (EditIniFile (EDIT_INI_NAME))) == 0) ;
 }
 
 bool SelectFile (const char *FileName)
@@ -2664,7 +2742,7 @@ LRESULT CALLBACK DragPaneWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM
            break ;
          ReleaseCapture () ;
          EditPaneDragActive = false ;
-         if (EditDragOffset < 32)
+         if (EditDragOffset < Px (32))
          {
            EditDragOffset = EditStartDragOffset ;
            MessagePaneVisible = false ;
@@ -2684,10 +2762,10 @@ LRESULT CALLBACK DragPaneWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM
            GetClientRect (hTabWindow, &rect) ;
            TabCtrl_AdjustRect (hTabWindow, FALSE, &rect) ;
            int delta = EditStartDragY - GET_Y_LPARAM (lParam) ;
-           if (EditDragOffset + delta < 0 || EditDragOffset + delta > rect.bottom - 64)
+           if (EditDragOffset + delta < 0 || EditDragOffset + delta > rect.bottom - Px (64))
              return (0) ;
            EditDragOffset += delta ;
-           MoveWindow (hDividerWindow, rect.left, rect.bottom - EditDragOffset, rect.right - rect.left, 4, TRUE) ;
+           MoveWindow (hDividerWindow, rect.left, rect.bottom - EditDragOffset, rect.right - rect.left, Px (4), TRUE) ;
            SetWindowPosition () ;
          }
          return (0) ;

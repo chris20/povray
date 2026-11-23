@@ -286,8 +286,12 @@ public:
   LRESULT GetColors (CodemaxColors *pColors) { *pColors = m_Colours; return CODEMAX_SUCCESS; }
   LRESULT SetFontStyles (const CodemaxFontStyles *pFontStyles);
   LRESULT GetFontStyles (CodemaxFontStyles *pFontStyles) { *pFontStyles = m_FontStyles; return CODEMAX_SUCCESS; }
-  HFONT GetFont (void) { return m_Font; }
-  void SetFont (HFONT font);                          // LOGFONT -> STYLE_DEFAULT, then re-apply styles
+  // the font is held in points (hundredths), as pvedit.ini stores it; Scintilla scales it to the window's DPI
+  void SetFontSpec (const char *Face, int SizeCenti, int Weight, bool Italic);
+  void GetFontSpec (CStdString &Face, int &SizeCenti, int &Weight, bool &Italic) const
+    { Face = m_FontFace; SizeCenti = m_FontSizeCenti; Weight = m_FontWeight; Italic = m_FontItalic; }
+  void SetFont (HFONT font);                          // a LOGFONT in pixels of this window's DPI -> points
+  void SetMarginDpi (int Dpi);                        // pixel sizes this class sets itself (margin 1), B6/B7
   LRESULT SetFontOwnership (BOOL) { return CODEMAX_SUCCESS; }   // Scintilla never owns an HFONT
 
   // search options: state only, read and written by the find dialog
@@ -360,7 +364,11 @@ private:
   TAutoIndent           m_AutoIndent;
   CodemaxColors         m_Colours;
   CodemaxFontStyles     m_FontStyles;
-  HFONT                 m_Font;
+  CStdString            m_FontFace;
+  int                   m_FontSizeCenti;              // hundredths of a point
+  int                   m_FontWeight;
+  bool                  m_FontItalic;
+  int                   m_Dpi;                        // DPI for the host's pixel constants (margin 1)
   int                   m_UndoLimit;
   bool                  m_ColourSyntax;
   bool                  m_LeftMargin;

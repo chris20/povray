@@ -29,5 +29,14 @@
     <supportedOS Id="{35138b9a-5d96-4fbd-8e2d-a2440225f93a}"/> <!-- Windows 7 -->
   </application>
 </compatibility>
+<application xmlns="urn:schemas-microsoft-com:asm.v3">
+  <windowsSettings>
+    <!-- round 3 (B6): system DPI awareness; the editor font is in points and the host scales its own pixel sizes -->
+    <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true</dpiAware>
+    <!-- round 3 (B7): Per Monitor v2 on Windows 10 1703 and later; older Windows keep the system awareness above.
+         This one line is the switch between the two stages. -->
+    <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, System</dpiAwareness>
+  </windowsSettings>
+</application>
 </assembly> 
 

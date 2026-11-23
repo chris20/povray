@@ -86,7 +86,6 @@ extern char             parse_error_sound [_MAX_PATH] ;
 extern char             render_error_sound [_MAX_PATH] ;
 extern char             queued_files [MAX_QUEUE] [_MAX_PATH] ;
 extern bool             IsW95UserInterface ;
-extern bool             use_editors;
 extern bool             running_demo ;
 extern bool             render_complete_sound_enabled ;
 extern bool             parse_error_sound_enabled  ;
@@ -277,31 +276,21 @@ INT_PTR CALLBACK PovCommandLineDialogProc (HWND hDlg, UINT message, WPARAM wPara
     case WM_INITDIALOG :
          had_region = false ;
          hh_aklink.pszKeywords = "command-line options" ;
-         if (use_editors)
+         if ((EditGetFlags () & EDIT_MSG_SELECTED) == 0)
          {
-           if ((EditGetFlags () & EDIT_MSG_SELECTED) == 0)
+           if ((s = EditGetFilename(false)) != NULL && !pov_base::IsBuiltinFilePath (pov_base::ASCIItoUCS2String (s)))
            {
-             if ((s = EditGetFilename(false)) != NULL && !pov_base::IsBuiltinFilePath (pov_base::ASCIItoUCS2String (s)))
-             {
-               EnableWindow (GetDlgItem (hDlg, IDC_PRESETSOURCEPATH), false) ;
-               EnableWindow (GetDlgItem (hDlg, IDC_PRESETSOURCENAME), false) ;
-               EnableWindow (GetDlgItem (hDlg, IDC_SOURCEDEFAULT), false) ;
-               EnableWindow (GetDlgItem (hDlg, IDC_BROWSESOURCEFILE), false) ;
-               EnableWindow (GetDlgItem (hDlg, IDC_EDITRENDER), false) ;
-               splitpath (s, lastRenderPath, lastRenderName) ;
-               EnableWindow (GetDlgItem (hDlg, IDC_EDITRENDER), false) ;
-             }
+             EnableWindow (GetDlgItem (hDlg, IDC_PRESETSOURCEPATH), false) ;
+             EnableWindow (GetDlgItem (hDlg, IDC_PRESETSOURCENAME), false) ;
+             EnableWindow (GetDlgItem (hDlg, IDC_SOURCEDEFAULT), false) ;
+             EnableWindow (GetDlgItem (hDlg, IDC_BROWSESOURCEFILE), false) ;
+             EnableWindow (GetDlgItem (hDlg, IDC_EDITRENDER), false) ;
+             splitpath (s, lastRenderPath, lastRenderName) ;
+             EnableWindow (GetDlgItem (hDlg, IDC_EDITRENDER), false) ;
            }
-           SetDlgItemText (hDlg, IDC_PRESETSOURCEPATH, lastRenderPath) ;
-           SetDlgItemText (hDlg, IDC_PRESETSOURCENAME, lastRenderName) ;
          }
-         else
-         {
-           SetDlgItemText (hDlg, IDC_PRESETSOURCEPATH, lastRenderPath) ;
-           SetDlgItemText (hDlg, IDC_PRESETSOURCENAME, lastRenderName) ;
-           EnableWindow (GetDlgItem (hDlg, IDC_EDITRENDER), false) ;
-           EnableWindow (GetDlgItem (hDlg, IDC_EDITINI), false) ;
-         }
+         SetDlgItemText (hDlg, IDC_PRESETSOURCEPATH, lastRenderPath) ;
+         SetDlgItemText (hDlg, IDC_PRESETSOURCENAME, lastRenderName) ;
          SendDlgItemMessage (hDlg, IDC_PRESETSOURCENAME, EM_LIMITTEXT, 64, 0L) ;
          SendDlgItemMessage (hDlg, IDC_INIFILENAME, EM_LIMITTEXT, 64, 0L) ;
          _strupr (SecondaryRenderIniFileName) ;

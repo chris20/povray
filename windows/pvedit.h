@@ -116,7 +116,6 @@ void EditSetMessageWindow (HWND MessageWindow) ;
 void EditRestoreState (int RestoreFiles) ;
 void EditSaveState (void) ;
 bool EditSelectFile (char *FileName) ;
-bool EditCanShowBuiltinFile (void) ;
 bool EditShowBuiltinFile (const char *Path) ;
 bool EditBrowseFile (bool CreateNewWindow) ;
 bool EditOpenFile (char *FileName) ;
@@ -129,8 +128,6 @@ char *EditGetFilename (bool IncludeModifiedIndicator) ;
 void EditNextTab (bool Forward) ;
 bool EditCanClose (bool AllFiles) ;
 bool EditSaveModified (char *FileName) ;
-bool EditEnabled (void) ;
-void EditSetState (bool on) ;
 bool EditShowMessages (bool on) ;
 void EditDispatchMenuId (DWORD id) ;
 void EditSetVisible (bool visible) ;
@@ -144,6 +141,8 @@ bool EditShowParseError (const char *FileName, const char *Message, int Line, in
 bool EditPassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD *rVal) ;
 void EditSetKeywords (LPCSTR SDLKeywords, LPCSTR INIKeywords) ;
 const char **EditGetWindowList(void);
+void EditDpiChanged (int Dpi) ;
+void EditForwardMessage (UINT message, WPARAM wParam, LPARAM lParam) ;
 
 }
 

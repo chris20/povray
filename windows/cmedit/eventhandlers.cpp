@@ -153,7 +153,6 @@ void FindClick ()
 {
   Editor->Find () ;
   EditConfig.WholeWordEnabled = Editor->IsWholeWordEnabled () ;
-  EditConfig.PreserveCase = Editor->IsPreserveCaseEnabled () ;
   EditConfig.CaseSensitive = Editor->IsCaseSensitiveEnabled () ;
   EditConfig.RegexpEnabled = Editor->IsRegExpEnabled () ;
 }
@@ -162,7 +161,6 @@ void ReplaceClick ()
 {
   Editor->Replace () ;
   EditConfig.WholeWordEnabled = Editor->IsWholeWordEnabled () ;
-  EditConfig.PreserveCase = Editor->IsPreserveCaseEnabled () ;
   EditConfig.CaseSensitive = Editor->IsCaseSensitiveEnabled () ;
   EditConfig.RegexpEnabled = Editor->IsRegExpEnabled () ;
 }

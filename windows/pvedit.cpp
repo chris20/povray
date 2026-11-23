@@ -65,8 +65,6 @@ using namespace pov_parser;
 
 extern bool             debugging ;
 extern HWND             main_window ;
-extern bool             use_editors;
-extern bool             editors_enabled;
 
 static bool             EditorInitialised ;
 
@@ -104,11 +102,16 @@ extern "C"
   bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD *rVal) ;
   void SetKeywords (LPCSTR SDLKeywordList, LPCSTR INIKeywords) ;
   const char **GetWindowList (void) ;
+  void SetInheritVersions (const char * const *Versions) ;
+  void EditorDpiChanged (int Dpi) ;
+  void ForwardToEditors (UINT message, WPARAM wParam, LPARAM lParam) ;
 }
+
+extern const char       *CanInheritFromVersions[] ;
 
 void EditInitialise (HINSTANCE hInst)
 {
-  if (!editors_enabled || EditorInitialised)
+  if (EditorInitialised)
     return ;
   CMEditInitialise (hInst) ;
   EditorInitialised = true ;
@@ -193,9 +196,6 @@ HWND InitialiseEditor (HWND ParentWindow, HWND StatusWindow, const char *Binarie
 {
   HWND        hwnd ;
 
-  if (!editors_enabled || !use_editors)
-    return (NULL) ;
-
   char *s1 = Get_User_Keywords(DocumentsPath);
   char *s2 = Get_Reserved_Words(s1) ;
   char *s3 = Get_INI_Keywords() ;
@@ -203,45 +203,31 @@ HWND InitialiseEditor (HWND ParentWindow, HWND StatusWindow, const char *Binarie
   free(s1) ;
   free(s2);
   free(s3);
-  if ((hwnd = CreateTabWindow (ParentWindow, StatusWindow, BinariesPath, DocumentsPath)) == NULL)
-  {
-    PovMessageBox ("TabWindow error: see the 'Built-In Editors' section in the help file", "Important!") ;
-    return (NULL) ;
-  }
+  // the earlier versions whose registry settings the editor may migrate once into pvedit.ini
+  SetInheritVersions (CanInheritFromVersions) ;
+  // NULL is a critical start-up error, reported by WinMain
+  hwnd = CreateTabWindow (ParentWindow, StatusWindow, BinariesPath, DocumentsPath) ;
   return (hwnd) ;
 }
 
 void SetEditorPosition (int x, int y, int w, int h)
 {
-  if (!use_editors)
-    return ;
   SetWindowPosition (x, y, w, h) ;
 }
 
 void EditSetMessageWindow (HWND MessageWindow)
 {
-  if (!use_editors)
-    return ;
   SetMessageWindow (MessageWindow) ;
 }
 
 void EditRestoreState (int RestoreFiles)
 {
-  if (!use_editors)
-    return ;
   RestoreState (RestoreFiles) ;
 }
 
 void EditSaveState (void)
 {
-  if (!use_editors)
-    return ;
   SaveState () ;
-}
-
-bool EditCanShowBuiltinFile (void)
-{
-  return (use_editors && ShowBuiltinText != NULL) ;
 }
 
 // shows a file that is built into the program, such as <builtin>/changes.txt, in a tab of its own. it cannot be changed
@@ -250,7 +236,7 @@ bool EditShowBuiltinFile (const char *Path)
 {
   std::string           text ;
 
-  if (!EditCanShowBuiltinFile ())
+  if (!EditorInitialised)
     return (false) ;
   try
   {
@@ -270,60 +256,44 @@ bool EditShowBuiltinFile (const char *Path)
 
 bool EditSelectFile (char *FileName)
 {
-  if (!use_editors)
-    return (false) ;
   return (SelectFile (FileName)) ;
 }
 
 bool EditBrowseFile (bool CreateNewWindow)
 {
-  if (!use_editors)
-    return (false) ;
   return (BrowseFile (CreateNewWindow)) ;
 }
 
 // NULL means create a new, untitled, editor window.
 bool EditOpenFile (char *FileName)
 {
-  if (!use_editors)
-    return (false) ;
   return (LoadFile (FileName)) ;
 }
 
 // NULL means currently selected file
 bool EditCloseFile (char *FileName)
 {
-  if (!use_editors)
-    return (false) ;
   return (CloseFile (FileName)) ;
 }
 
 // NULL means currently selected file
 bool EditSaveFile (char *FileName)
 {
-  if (!use_editors)
-    return (false) ;
   return (SaveFile (FileName)) ;
 }
 
 bool EditExternalOpenFile (char *ParamString)
 {
-  if (!use_editors)
-    return (false) ;
   return (ExternalLoadFile (ParamString)) ;
 }
 
 DWORD EditGetTab (void)
 {
-  if (!use_editors)
-    return (0) ;
   return (GetTab ()) ;
 }
 
 DWORD EditGetFlags (void)
 {
-  if (!use_editors)
-    return (EDIT_MSG_SELECTED) ;
   return (GetFlags ()) ;
 }
 
@@ -332,8 +302,6 @@ char *EditGetFilename (bool IncludeModifiedIndicator)
   char                  *s;
   static char           str [_MAX_PATH + 2] ;
 
-  if (!use_editors)
-    return (NULL) ;
   s = GetFilename();
   if (IncludeModifiedIndicator == false || s == NULL || *s == '\0')
     return s;
@@ -346,86 +314,62 @@ char *EditGetFilename (bool IncludeModifiedIndicator)
 
 void EditNextTab (bool Forward)
 {
-  if (!use_editors)
-    return ;
   NextTab (Forward) ;
 }
 
 bool EditCanClose (bool AllFiles)
 {
-  if (!use_editors)
-    return (true) ;
   return (CanClose (AllFiles)) ;
 }
 
 bool EditSaveModified (char *FileName)
 {
-  if (!use_editors)
-    return (true) ;
   return (SaveModified (FileName)) ;
 }
 
 bool EditShowMessages (bool on)
 {
   // return true if the caller should show the message window themselves
-  if (!use_editors)
-    return (true) ;
   return (ShowMessages (on)) ;
 }
 
 void EditDispatchMenuId (DWORD id)
 {
-  if (!use_editors)
-    return ;
   DispatchMenuId (id) ;
 }
 
 void EditUpdateMenus (HMENU MenuHandle)
 {
-  if (!use_editors)
-    return ;
   UpdateMenus (MenuHandle) ;
 }
 
 void EditSetFocus (void)
 {
-  if (!use_editors)
-    return ;
   SetTabFocus () ;
 }
 
 HMENU EditGetMenu (int which)
 {
-  if (!use_editors)
-    return (NULL) ;
   return (GetMenuHandle (which)) ;
 }
 
 void EditSetNotifyBase (HWND WindowHandle, int MessageBase)
 {
-  if (!use_editors)
-    return ;
   SetNotifyBase (WindowHandle, MessageBase) ;
 }
 
 void EditContextHelp (void)
 {
-  if (!use_editors)
-    return ;
   GetContextHelp () ;
 }
 
 bool EditShowParseError (const char *FileName, const char *Message, int Line, int Col)
 {
-  if (!use_editors)
-    return (false) ;
   return (ShowParseError (const_cast<char *> (FileName), const_cast<char *> (Message), Line, Col)) ;
 }
 
 bool EditPassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD *rVal)
 {
-  if (!use_editors)
-    return (false) ;
   return (PassOnMessage (hwnd, message, wParam, lParam, rVal)) ;
 }
 
@@ -436,25 +380,25 @@ void EditUnload (void)
   EditorInitialised = false ;
 }
 
-bool EditEnabled (void)
-{
-  return (use_editors) ;
-}
-
-void EditSetState (bool on)
-{
-  use_editors = on ;
-}
-
 void EditSetKeywords (LPCSTR SDLKeywordList, LPCSTR INIKeywordList)
 {
   SetKeywords (SDLKeywordList, INIKeywordList) ;
 }
 
+// round 3 (B7): the main window moved to another DPI (or CM_TESTDPI): the editor redoes its own pixel sizes
+void EditDpiChanged (int Dpi)
+{
+  EditorDpiChanged (Dpi) ;
+}
+
+// round 3 (B6): WM_SETTINGCHANGE and WM_SYSCOLORCHANGE, which Scintilla wants from its container
+void EditForwardMessage (UINT message, WPARAM wParam, LPARAM lParam)
+{
+  ForwardToEditors (message, wParam, lParam) ;
+}
+
 const char **EditGetWindowList (void)
 {
-  if (!use_editors)
-    return NULL;
   return GetWindowList();
 }
 

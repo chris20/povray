@@ -16,6 +16,7 @@
 #include "editorinterface.h"
 #include "dialogs.h"
 #include "..\pvedit.h"
+#include "..\pvdpi.h"
 #include "ILexer.h"           // Scintilla::ILexer5, needed before Lexilla.h
 #include "Lexilla.h"
 #include "cscintilla_res.h"
@@ -315,7 +316,10 @@ CScintilla::CScintilla (HWND parent)
   m_Tag.ShortName [0] = '\0' ;
   m_LanguageName [0] = '\0' ;
   m_AutoIndent = taiPrevLine ;
-  m_Font = NULL ;
+  m_FontSizeCenti = 0 ;                             // no font until SetFontSpec (an empty face leaves Scintilla's own)
+  m_FontWeight = FW_NORMAL ;
+  m_FontItalic = false ;
+  m_Dpi = 96 ;
   m_UndoLimit = -1 ;
   m_ColourSyntax = true ;
   m_LeftMargin = true ;
@@ -361,6 +365,7 @@ CScintilla::CScintilla (HWND parent)
   Call (SCI_AUTOCSETCHOOSESINGLE, 1) ;              // SingleKeywordMatch (editorinterface.cpp:1970)
   Call (SCI_AUTOCSETIGNORECASE, 0) ;                // POV-Ray keywords are case-sensitive
   m_OldWndProc = (WNDPROC) SetWindowLongPtrW (m_hWnd, GWLP_WNDPROC, (LONG_PTR) StaticWndProc) ;
+  m_Dpi = DpiForWindowOrSystem (m_hWnd) ;           // the host's pixel constants follow it (SetMarginDpi)
 }
 
 CScintilla::~CScintilla ()
@@ -882,22 +887,21 @@ void CScintilla::EnableColorSyntax (bool State)
 
 void CScintilla::ApplyStyles (void)
 {
-  LOGFONT             lf ;
   const CodemaxColors &c = m_Colours ;
   const StyleMap      *map = NULL ;
   COLORREF            back = Pick (c.WindowBackground, GetSysColor (COLOR_WINDOW)) ;
   COLORREF            text = Pick (c.TextForeground, GetSysColor (COLOR_WINDOWTEXT)) ;
 
-  if (m_Font != NULL && GetObject (m_Font, sizeof (lf), &lf) == sizeof (lf))
+  // round 3: the size is in points (hundredths) and goes to Scintilla as it is; Scintilla scales it to the window's
+  // DPI. Round 2 converted a pixel LOGFONT here with the window DC's LOGPIXELSY, which under DPI awareness would have
+  // shrunk a beta-2 font (11 px read at 168 DPI is 4.7 pt).
+  if (!m_FontFace.IsEmpty () && m_FontSizeCenti > 0)
   {
-    HDC hdc = GetDC (m_hWnd) ;
-    int size = MulDiv (lf.lfHeight < 0 ? -lf.lfHeight : lf.lfHeight, 72 * SC_FONT_SIZE_MULTIPLIER, GetDeviceCaps (hdc, LOGPIXELSY)) ;
-    ReleaseDC (m_hWnd, hdc) ;
-    std::string face = Recode (lf.lfFaceName, GetSystemCodePage (), CP_UTF8) ;   // SCI_STYLESETFONT takes UTF-8
+    std::string face = Recode (m_FontFace, GetSystemCodePage (), CP_UTF8) ;   // SCI_STYLESETFONT takes UTF-8
     Call (SCI_STYLESETFONT, STYLE_DEFAULT, (sptr_t) face.c_str ()) ;
-    Call (SCI_STYLESETSIZEFRACTIONAL, STYLE_DEFAULT, size) ;
-    Call (SCI_STYLESETWEIGHT, STYLE_DEFAULT, lf.lfWeight) ;
-    Call (SCI_STYLESETITALIC, STYLE_DEFAULT, lf.lfItalic) ;
+    Call (SCI_STYLESETSIZEFRACTIONAL, STYLE_DEFAULT, m_FontSizeCenti * SC_FONT_SIZE_MULTIPLIER / 100) ;
+    Call (SCI_STYLESETWEIGHT, STYLE_DEFAULT, m_FontWeight) ;
+    Call (SCI_STYLESETITALIC, STYLE_DEFAULT, m_FontItalic) ;
   }
   // the system code page's character set, not the font's: it decides how typed text becomes bytes (see DocumentCodePage)
   Call (SCI_STYLESETCHARACTERSET, STYLE_DEFAULT, SystemCharacterSet ()) ;
@@ -955,16 +959,36 @@ LRESULT CScintilla::SetFontStyles (const CodemaxFontStyles *pFontStyles)
   return (CODEMAX_SUCCESS) ;
 }
 
+void CScintilla::SetFontSpec (const char *Face, int SizeCenti, int Weight, bool Italic)
+{
+  m_FontFace = Face != NULL ? Face : "" ;
+  m_FontSizeCenti = SizeCenti ;
+  m_FontWeight = Weight > 0 ? Weight : FW_NORMAL ;
+  m_FontItalic = Italic ;
+  ApplyStyles () ;
+}
+
 void CScintilla::SetFont (HFONT font)
 {
-  m_Font = font ;
-  ApplyStyles () ;
+  LOGFONT     lf ;
+
+  // a LOGFONT's height is in pixels of the DPI it was made for: this window's
+  if (font == NULL || GetObject (font, sizeof (lf), &lf) != sizeof (lf))
+    return ;
+  int height = lf.lfHeight < 0 ? -lf.lfHeight : lf.lfHeight ;
+  SetFontSpec (lf.lfFaceName, MulDiv (height, 7200, DpiForWindowOrSystem (m_hWnd)), lf.lfWeight, lf.lfItalic != 0) ;
+}
+
+void CScintilla::SetMarginDpi (int Dpi)
+{
+  m_Dpi = Dpi > 0 ? Dpi : 96 ;
+  EnableLeftMargin (m_LeftMargin) ;
 }
 
 void CScintilla::EnableLeftMargin (bool State)
 {
   m_LeftMargin = State ;
-  Call (SCI_SETMARGINWIDTHN, 1, State ? 16 : 0) ;
+  Call (SCI_SETMARGINWIDTHN, 1, State ? ScaleForDpi (16, m_Dpi) : 0) ;   // 16 px at 100%
 }
 
 void CScintilla::UpdateCaretStyle (void)
@@ -1467,8 +1491,6 @@ void CScintilla::GetConfigFromCommonSettings (EditConfigStruct *ec)
 {
   ec->FindMRUList = GetFindReplaceMRUList (true) ;
   ec->ReplaceMRUList = GetFindReplaceMRUList (false) ;
-  // HotKeys and Macros are left as GetSettings read them, so PutSettings writes the
-  // CodeMax blobs back unchanged (settings.cpp:596-597, 607-618)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -1480,20 +1502,22 @@ void CScintilla::ShowProperties (void)
   CHOOSEFONT  cf ;
   LOGFONT     lf ;
 
+  // the font chooser works in LOGFONT pixels: convert the point size with the DPI of this window, and take the
+  // chosen size back in points (iPointSize, tenths of a point), so nothing depends on the DPI afterwards
   memset (&cf, 0, sizeof (cf)) ;
   memset (&lf, 0, sizeof (lf)) ;
-  if (m_Font != NULL)
-    GetObject (m_Font, sizeof (lf), &lf) ;
+  strncpy (lf.lfFaceName, m_FontFace, LF_FACESIZE - 1) ;
+  lf.lfHeight = -MulDiv (m_FontSizeCenti > 0 ? m_FontSizeCenti : 825, DpiForWindowOrSystem (m_hWnd), 7200) ;
+  lf.lfWeight = m_FontWeight ;
+  lf.lfItalic = m_FontItalic ;
+  lf.lfCharSet = DEFAULT_CHARSET ;
   cf.lStructSize = sizeof (cf) ;
   cf.hwndOwner = hMainWindow ;
   cf.lpLogFont = &lf ;
   cf.Flags = CF_SCREENFONTS | CF_FIXEDPITCHONLY | CF_INITTOLOGFONTSTRUCT ;
   if (!ChooseFont (&cf))
     return ;
-  HFONT font = CreateFontIndirect (&lf) ;
-  if (font == NULL)
-    return ;
-  SetFont (font) ;
+  SetFontSpec (lf.lfFaceName, cf.iPointSize * 10, lf.lfWeight, lf.lfItalic != 0) ;
   EditorPropertiesChanged () ;                      // the CODEMAX_NOTIFY_PROPSCHANGE body, now a function
 }
 
@@ -1827,31 +1851,19 @@ void CCodeMax::SetupEditor (const EditConfigStruct *ec, bool PropsChange, bool I
     SetAutoIndent (ec->AutoIndent) ;
     SetTabSize (ec->TabSize) ;
   //}
-  if (ec->HFont != NULL)
-    SetFont (ec->HFont) ;
-  SetFontOwnership (false) ;
+  SetFontSpec (ec->FontFace, ec->FontSizeCenti, ec->FontWeight, ec->FontItalic) ;
   EnableTabExpand (ec->TabExpand) ;
   EnableColorSyntax (ec->SyntaxHighlighting) ;
   EnableWhitespaceDisplay (ec->WhiteSpaceDisplay) ;
-  EnableSmoothScrolling (ec->SmoothScrolling) ;
-  EnableLineToolTips (ec->LineToolTips) ;
   EnableLeftMargin (ec->LeftMarginVisible) ;
   EnableCaseSensitive (ec->CaseSensitive) ;
-  EnablePreserveCase (ec->PreserveCase) ;
   EnableWholeWord (ec->WholeWordEnabled) ;
   EnableDragDrop (ec->DragDropEnabled) ;
   EnableColumnSel (ec->ColumnSelEnabled) ;
   EnableRegExp (ec->RegexpEnabled) ;
   EnableOvertypeCaret (ec->OvertypeCaret) ;
   EnableSelBounds (ec->SelBoundsEnabled) ;
-  SetUndoLimit (ec->UndoLimit) ;
-
-  // set scroll bars before splitters
   SetScrollBars (ec->ScrollBars) ;
-
-  // splitters must be set up after scroll bars
-  EnableHSplitter (ec->HSplitterEnabled) ;
-  EnableVSplitter (ec->VSplitterEnabled) ;
 
   SetColors (&ec->Colours) ;
   SetFontStyles (&ec->FontStyles) ;
@@ -1859,14 +1871,8 @@ void CCodeMax::SetupEditor (const EditConfigStruct *ec, bool PropsChange, bool I
   {
     RegisterCommand (CMD_NEXT_KEYWORD, "ExpandNextKeyword", "Expands the next keyword in the keyword list") ;
     RegisterCommand (CMD_PREV_KEYWORD, "ExpandPrevKeyword", "Expands the previous keyword in the keyword list") ;
-    if (ec->HotKeyLen > 0 && ec->HotKeys != NULL)
-      SetHotKeys (ec->HotKeys) ;
-    SetDefaultHotKeys () ;
     SetFindReplaceMRUList (ec->FindMRUList, true) ;
     SetFindReplaceMRUList (ec->ReplaceMRUList, false) ;
-    for (int i = 0 ; i < CODEMAX_MACRO_LIMIT ; i++)
-      if (ec->Macros [i] != NULL)
-        SetMacro (i, ec->Macros [i]) ;
   }
 }
 
@@ -1879,22 +1885,16 @@ void CCodeMax::GetConfigFromInstance (EditConfigStruct *ec)
   ec->WhiteSpaceDisplay = IsWhitespaceDisplayEnabled () ;
   ec->TabExpand = IsTabExpandEnabled () ;
   ec->LeftMarginVisible = IsLeftMarginEnabled () ;
-  ec->SmoothScrolling = IsSmoothScrollingEnabled () ;
-  ec->LineToolTips = IsLineToolTipsEnabled () ;
   ec->CaseSensitive = IsCaseSensitiveEnabled () ;
-  ec->PreserveCase = IsPreserveCaseEnabled () ;
   ec->WholeWordEnabled = IsWholeWordEnabled () ;
   ec->DragDropEnabled = IsDragDropEnabled () ;
-  ec->HSplitterEnabled = IsHSplitterEnabled () ;
-  ec->VSplitterEnabled = IsVSplitterEnabled () ;
   ec->ColumnSelEnabled = IsColumnSelEnabled () ;
   ec->RegexpEnabled = IsRegExpEnabled () ;
   ec->OvertypeCaret = IsOvertypeCaretEnabled () ;
   ec->SelBoundsEnabled = IsSelBoundsEnabled () ;
   ec->ScrollBars = GetScrollBars () ;
   ec->TabSize = GetTabSize () ;
-  ec->UndoLimit = GetUndoLimit () ;
-  ec->HFont = GetFont () ;
+  GetFontSpec (ec->FontFace, ec->FontSizeCenti, ec->FontWeight, ec->FontItalic) ;
   GetColors (&ec->Colours) ;
   GetFontStyles (&ec->FontStyles) ;
 }

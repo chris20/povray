@@ -49,6 +49,7 @@
 #include "resource.h"
 #include "pvguiext.h"
 #include "pvedit.h"
+#include "pvdpi.h"
 
 // this must be the last file included
 #include "syspovdebug.h"
@@ -145,6 +146,8 @@ extern HWND             statuspanel ;
 extern HWND             StatusWindow ;
 extern HWND             StatusTooltip ;
 extern HWND             toolbar_cmdline ;
+extern HWND             toolbar_window ;
+extern int              main_dpi ;
 extern bool             IsWin32 ;
 extern bool             fast_scroll ;
 extern bool             tile_background ;
@@ -836,7 +839,7 @@ void paint_display_window (HDC hdc)
 void get_logfont (HDC hdc, LOGFONT *lf)
 {
   memset (lf, 0, sizeof (LOGFONT)) ;
-  lf->lfHeight = -MulDiv (message_font_size, GetDeviceCaps (hdc, LOGPIXELSY), 72) ;
+  lf->lfHeight = -MulDiv (message_font_size, main_dpi, 72) ;     // round 3: the main window's DPI (B7)
   lf->lfWeight = message_font_weight ;
   lf->lfPitchAndFamily = FIXED_PITCH | FF_MODERN ;
   lf->lfCharSet = DEFAULT_CHARSET ;
@@ -847,7 +850,7 @@ void get_logfont (HDC hdc, LOGFONT *lf)
 void get_lblogfont (HDC hdc, LOGFONT *lf)
 {
   memset (lf, 0, sizeof (LOGFONT)) ;
-  lf->lfHeight = -MulDiv (listbox_font_size, GetDeviceCaps (hdc, LOGPIXELSY), 72) ;
+  lf->lfHeight = -MulDiv (listbox_font_size, main_dpi, 72) ;
   lf->lfWeight = listbox_font_weight ;
   lf->lfPitchAndFamily = FIXED_PITCH | FF_MODERN ;
   lf->lfCharSet = DEFAULT_CHARSET ;
@@ -883,6 +886,36 @@ int create_listbox_font (HDC hdc, LOGFONT *lf)
   listbox_ychar = tm.tmHeight + tm.tmExternalLeading ;
   SelectObject (hdc, hfontOld) ;
   return (0) ;
+}
+
+// round 3 (B7): the message and list fonts again, for the main window's new DPI
+void rebuild_message_fonts (void)
+{
+  LOGFONT     lf ;
+  HFONT       oldMessage = message_font ;
+  HFONT       oldListbox = listbox_font ;
+
+  if (message_window == NULL)
+    return ;
+  HDC hdc = GetDC (message_window) ;
+  get_logfont (hdc, &lf) ;
+  if (create_message_font (hdc, &lf) == 0)
+  {
+    if (oldMessage != NULL)
+      DeleteObject (oldMessage) ;
+  }
+  else
+    message_font = oldMessage ;
+  get_lblogfont (hdc, &lf) ;
+  if (create_listbox_font (hdc, &lf) == 0)
+  {
+    if (oldListbox != NULL)
+      DeleteObject (oldListbox) ;
+  }
+  else
+    listbox_font = oldListbox ;
+  ReleaseDC (message_window, hdc) ;
+  PovInvalidateRect (message_window, NULL, true) ;
 }
 
 int initialise_message_display (void)
@@ -1502,7 +1535,7 @@ char *preparse_commandline (char *s)
       {
         if ((s = extract_file (filename, sizeof (filename), s)) == NULL)
           return (filename_too_long (commandstr)) ;
-        // ignored since the editor was compiled into pvengine.exe
+        // a silent no-op since the editor was compiled into pvengine.exe, kept so old shortcuts and scripts still work
         while (*s == ' ')
           s++ ;
         continue ;
@@ -1678,6 +1711,160 @@ char *preparse_instance_commandline (char *s)
 
 INT_PTR CALLBACK PovStatusPanelDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam);
 
+// ---- round 3 (B6, B7): DPI scaling of the toolbars and the status panel --------------------------------------------
+
+// the toolbar bitmaps are 8-bit pictures with a magenta key: they are enlarged by a whole number only, so every
+// source pixel becomes a k x k block and the magenta mask stays exact (175% -> 2, 150% -> 2, 125% -> 1)
+int toolbar_image_scale (int dpi)
+{
+  int k = (dpi + 48) / 96 ;
+  return (k < 1 ? 1 : k) ;
+}
+
+static HBITMAP enlarge_bitmap (HBITMAP src, int k)
+{
+  BITMAP      bm ;
+
+  if (k <= 1 || GetObject (src, sizeof (bm), &bm) == 0)
+    return (NULL) ;
+  HDC screen = GetDC (NULL) ;
+  HDC from = CreateCompatibleDC (screen) ;
+  HDC to = CreateCompatibleDC (screen) ;
+  HBITMAP dst = CreateCompatibleBitmap (screen, bm.bmWidth * k, bm.bmHeight * k) ;
+  ReleaseDC (NULL, screen) ;
+  if (dst != NULL)
+  {
+    HGDIOBJ oldFrom = SelectObject (from, src) ;
+    HGDIOBJ oldTo = SelectObject (to, dst) ;
+    SetStretchBltMode (to, COLORONCOLOR) ;
+    StretchBlt (to, 0, 0, bm.bmWidth * k, bm.bmHeight * k, from, 0, 0, bm.bmWidth, bm.bmHeight, SRCCOPY) ;
+    SelectObject (from, oldFrom) ;
+    SelectObject (to, oldTo) ;
+  }
+  DeleteDC (from) ;
+  DeleteDC (to) ;
+  return (dst) ;
+}
+
+// (re)builds a toolbar's image list at k times the bitmaps' size; the old list is destroyed. The button size is set
+// too when the toolbar has no buttons yet (create_toolbar); rebuild_toolbar sets it itself.
+static HIMAGELIST set_toolbar_images (HWND toolbar, toolbarStruct *tools, int width, int height, int initial, int k, bool buttonSize)
+{
+  HIMAGELIST  list ;
+
+  if ((list = ImageList_Create (width * k, height * k, (screen_depth < 8 ? ILC_COLOR4 : ILC_COLOR24) | ILC_MASK, 0, initial)) == NULL)
+    return (NULL) ;
+  for (toolbarStruct *st = tools ; st->text != NULL ; st++)
+  {
+    HBITMAP hbmp = LoadBitmap (hInstance, MAKEINTRESOURCE (st->resid)) ;
+    HBITMAP big = enlarge_bitmap (hbmp, k) ;
+    ImageList_AddMasked (list, big != NULL ? big : hbmp, RGB (255, 0, 255)) ;
+    if (big != NULL)
+      DeleteObject (big) ;
+    DeleteObject (hbmp) ;
+  }
+  SendMessage (toolbar, TB_SETBITMAPSIZE, 0, (LPARAM) MAKELONG (width * k, height * k)) ;
+  if (buttonSize)
+    SendMessage (toolbar, TB_SETBUTTONSIZE, 0, (LPARAM) MAKELONG (width * k, height * k)) ;
+  HIMAGELIST old = (HIMAGELIST) SendMessage (toolbar, TB_SETIMAGELIST, 0, (LPARAM) list) ;
+  if (old != NULL && old != list)
+    ImageList_Destroy (old) ;
+  return (list) ;
+}
+
+// B7: a toolbar for another image scale. Found by trial on Windows 11 (comctl32 6): deleting and re-adding the
+// buttons, or setting the button size to the picture size, loses the button text for good once the pictures have
+// grown; setting only the bitmap size keeps the text and gets the height right, but never narrows the buttons.
+// So the bitmap size goes first; then, for a toolbar with the text under the pictures (the main one), the button
+// size with the height comctl32 chose and the wider of the picture and the longest label. A list-style toolbar
+// (text beside the pictures, the aux one) keeps the width comctl32 gives it: it does not narrow again.
+static HIMAGELIST rebuild_toolbar (HWND toolbar, toolbarStruct *tools, int width, int height, int initial, int k, int dpi)
+{
+  SIZE        size ;
+  int         label = 0 ;
+
+  HIMAGELIST list = set_toolbar_images (toolbar, tools, width, height, initial, k, false) ;
+  if ((GetWindowLong (toolbar, GWL_STYLE) & TBSTYLE_LIST) == 0)
+  {
+    HDC hdc = GetDC (toolbar) ;
+    HFONT font = (HFONT) SendMessage (toolbar, WM_GETFONT, 0, 0) ;
+    HGDIOBJ old = SelectObject (hdc, font != NULL ? font : (HFONT) GetStockObject (DEFAULT_GUI_FONT)) ;
+    for (toolbarStruct *st = tools ; st->text != NULL ; st++)
+      if (GetTextExtentPoint32 (hdc, st->text, (int) strlen (st->text), &size) && size.cx > label)
+        label = size.cx ;
+    SelectObject (hdc, old) ;
+    ReleaseDC (toolbar, hdc) ;
+    label += ScaleForDpi (6, dpi) ;
+    LRESULT current = SendMessage (toolbar, TB_GETBUTTONSIZE, 0, 0) ;
+    SendMessage (toolbar, TB_SETBUTTONSIZE, 0, (LPARAM) MAKELONG (width * k > label ? width * k : label, HIWORD (current))) ;
+  }
+  SendMessage (toolbar, TB_AUTOSIZE, 0, 0) ;
+  return (list) ;
+}
+
+static int band_index (HWND rebar, HWND child)
+{
+  REBARBANDINFO rb ;
+  int           n = (int) SendMessage (rebar, RB_GETBANDCOUNT, 0, 0) ;
+
+  for (int i = 0 ; i < n ; i++)
+  {
+    rb.cbSize = sizeof (rb) ;
+    rb.fMask = RBBIM_CHILD ;
+    if (SendMessage (rebar, RB_GETBANDINFO, i, (LPARAM) &rb) && rb.hwndChild == child)
+      return (i) ;
+  }
+  return (-1) ;
+}
+
+static void set_band_size (HWND rebar, HWND child, int cx, int cxMin, int cyMin)
+{
+  REBARBANDINFO rb ;
+  int           i = band_index (rebar, child) ;
+
+  if (i < 0)
+    return ;
+  rb.cbSize = sizeof (rb) ;
+  rb.fMask = RBBIM_CHILDSIZE | (cx > 0 ? RBBIM_SIZE : 0) ;
+  rb.cx = cx ;
+  rb.cxMinChild = cxMin ;
+  rb.cyMinChild = cyMin ;
+  SendMessage (rebar, RB_SETBANDINFO, i, (LPARAM) &rb) ;
+}
+
+// the status panel: a dialog whose rows SetupStatusPanel measures from its font, inside a fixed band
+void size_status_panel (int dpi)
+{
+  if (statuspanel == NULL)
+    return ;
+  MoveWindow (statuspanel, 0, 0, ScaleForDpi (204, dpi), ScaleForDpi (41, dpi), false) ;
+  SetupStatusPanel (statuspanel) ;
+}
+
+// B7: everything create_toolbar sized in pixels, again for another DPI (it may run any number of times)
+void apply_toolbar_dpi (int dpi)
+{
+  RECT        rect ;
+  HWND        rebar = GetParent (toolbar_window) ;
+  int         k = toolbar_image_scale (dpi) ;
+
+  if (toolbar_window == NULL || rebar == NULL)
+    return ;
+  ToolImages1 = rebuild_toolbar (toolbar_window, maintools, 38, 21, 16, k, dpi) ;
+  SendMessage (toolbar_window, TB_GETITEMRECT, MAX_MAIN_TOOLS - 1, (LPARAM) &rect) ;
+  set_band_size (rebar, toolbar_window, rect.right + ScaleForDpi (15, dpi), 1, rect.bottom) ;
+
+  size_status_panel (dpi) ;
+  set_band_size (rebar, statuspanel, ScaleForDpi (200, dpi), ScaleForDpi (200, dpi), ScaleForDpi (42, dpi)) ;
+
+  if (aux_toolbar_window != NULL)
+  {
+    ToolImages2 = rebuild_toolbar (aux_toolbar_window, auxtools, 14, 14, 8, k, dpi) ;
+    SendMessage (aux_toolbar_window, TB_GETITEMRECT, MAX_AUX_TOOLS - 1, (LPARAM) &rect) ;
+    set_band_size (rebar, aux_toolbar_window, 0, 1, rect.bottom) ;
+  }
+}
+
 HWND create_toolbar (HWND hwndParent)
 {
   int                   fontWidth ;
@@ -1687,7 +1874,6 @@ HWND create_toolbar (HWND hwndParent)
   RECT                  rect ;
   HFONT                 hFontOld ;
   HFONT                 hParentFont ;
-  HBITMAP               hbmp ;
   TBBUTTON              main_tbb [MAX_MAIN_TOOLS] ;
   TBBUTTON              aux_tbb [MAX_AUX_TOOLS] ;
   TBBUTTON              *dt ;
@@ -1730,23 +1916,20 @@ HWND create_toolbar (HWND hwndParent)
   if (hwnd == NULL)
     return (NULL) ;
   SendMessage (hwnd, TB_BUTTONSTRUCTSIZE, sizeof (TBBUTTON), 0) ;
-  SendMessage (hwnd, TB_SETBITMAPSIZE, 0, (LPARAM) MAKELONG (38, 21)) ;
-  SendMessage (hwnd, TB_SETBUTTONSIZE, 0, (LPARAM) MAKELONG (38, 21)) ;
 
-  if ((ToolImages1 = ImageList_Create (38, 21, (screen_depth < 8 ? ILC_COLOR4 : ILC_COLOR24) | ILC_MASK, 0, 16)) == NULL)
+  // round 3 (B6): the 38 x 21 pictures enlarged by a whole number for the DPI (2 at 175%)
+  if ((ToolImages1 = set_toolbar_images (hwnd, maintools, 38, 21, 16, toolbar_image_scale (main_dpi), true)) == NULL)
     return (NULL) ;
   for (dt = main_tbb, st = maintools ; st->text != NULL ; st++, dt++)
   {
-    dt->iBitmap = ImageList_AddMasked (ToolImages1, hbmp = LoadBitmap (hInstance, MAKEINTRESOURCE (st->resid)), RGB (255, 0, 255)) ;
+    dt->iBitmap = (int) (dt - main_tbb) ;
     dt->iString = SendMessage (hwnd, TB_ADDSTRING, 0, (LPARAM) st->text) ;
     dt->idCommand = st->id ;
     dt->fsState = TBSTATE_ENABLED ;
     dt->fsStyle = st->flags & 0x01 ? TBSTYLE_CHECK : TBSTYLE_BUTTON ;
     dt->fsState = st->flags & 0x02 ? TBSTATE_HIDDEN | TBSTATE_ENABLED : TBSTATE_ENABLED ;
     dt->dwData = 0 ;
-    DeleteObject (hbmp) ;
   }
-  SendMessage (hwnd, TB_SETIMAGELIST, 0, (LPARAM) ToolImages1) ;
   SendMessage (hwnd, TB_ADDBUTTONS, MAX_MAIN_TOOLS, (LPARAM) main_tbb) ;
   SendMessage (hwnd, TB_AUTOSIZE, 0, 0) ;
 
@@ -1756,18 +1939,17 @@ HWND create_toolbar (HWND hwndParent)
   SendMessage (hwnd, TB_GETITEMRECT, MAX_MAIN_TOOLS - 1, (LPARAM) &rect) ;
   rbBand.cxMinChild = 1 ;
   rbBand.cyMinChild = rect.bottom ;
-  rbBand.cx = rect.right + 15 ;
+  rbBand.cx = rect.right + ScaleForDpi (15, main_dpi) ;
   rbBand.wID = 0 ;
   SendMessage (hwndParent, RB_INSERTBAND, (UINT) -1, (LPARAM) (LPREBARBANDINFO) &rbBand) ;
-  DeleteObject (hbmp) ;
 
   statuspanel = CreateDialog (hInstance, MAKEINTRESOURCE (IDD_STATUSPANEL), hwnd, PovStatusPanelDialogProc) ;
   rbBand.fMask = RBBIM_COLORS | RBBIM_CHILD | RBBIM_CHILDSIZE | RBBIM_STYLE | RBBIM_ID | RBBIM_SIZE ;
   rbBand.fStyle = RBBS_NOVERT | RBBS_CHILDEDGE | RBBS_FIXEDSIZE ;
   rbBand.hwndChild = statuspanel ;
-  rbBand.cx = 200 ;
-  rbBand.cxMinChild = 200 ;
-  rbBand.cyMinChild = 42 ;
+  rbBand.cx = ScaleForDpi (200, main_dpi) ;
+  rbBand.cxMinChild = ScaleForDpi (200, main_dpi) ;
+  rbBand.cyMinChild = ScaleForDpi (42, main_dpi) ;
   rbBand.wID++;
   SendMessage (hwndParent, RB_INSERTBAND, (UINT) -1, (LPARAM) (LPREBARBANDINFO) &rbBand) ;
 
@@ -1858,22 +2040,18 @@ HWND create_toolbar (HWND hwndParent)
     return (NULL) ;
 
   SendMessage (aux_toolbar_window, TB_BUTTONSTRUCTSIZE, sizeof (TBBUTTON), 0) ;
-  SendMessage (aux_toolbar_window, TB_SETBITMAPSIZE, 0, (LPARAM) MAKELONG (14, 14)) ;
-  SendMessage (aux_toolbar_window, TB_SETBUTTONSIZE, 0, (LPARAM) MAKELONG (14, 14)) ;
 
-  if ((ToolImages2 = ImageList_Create (14, 14, (screen_depth < 8 ? ILC_COLOR4 : ILC_COLOR24) | ILC_MASK, 0, 8)) == NULL)
+  if ((ToolImages2 = set_toolbar_images (aux_toolbar_window, auxtools, 14, 14, 8, toolbar_image_scale (main_dpi), true)) == NULL)
     return (hwnd) ;
   for (dt = aux_tbb, st = auxtools ; st->text != NULL ; st++, dt++)
   {
-    dt->iBitmap = ImageList_AddMasked (ToolImages2, hbmp = LoadBitmap (hInstance, MAKEINTRESOURCE (st->resid)), RGB (255, 0, 255)) ;
+    dt->iBitmap = (int) (dt - aux_tbb) ;
     dt->iString = SendMessage (aux_toolbar_window, TB_ADDSTRING, 0, (LPARAM) st->text) ;
     dt->idCommand = st->id ;
     dt->fsState = TBSTATE_ENABLED ;
     dt->fsStyle = st->flags & 0x01 ? TBSTYLE_CHECK : TBSTYLE_BUTTON ;
     dt->dwData = 0 ;
-    DeleteObject (hbmp) ;
   }
-  SendMessage (aux_toolbar_window, TB_SETIMAGELIST, 0, (LPARAM) ToolImages2) ;
   SendMessage (aux_toolbar_window, TB_ADDBUTTONS, MAX_AUX_TOOLS, (LPARAM) aux_tbb) ;
   SendMessage (aux_toolbar_window, TB_AUTOSIZE, 0, 0) ;
 
@@ -1883,7 +2061,7 @@ HWND create_toolbar (HWND hwndParent)
   SendMessage (aux_toolbar_window, TB_GETITEMRECT, MAX_AUX_TOOLS - 1, (LPARAM) &rect) ;
   rbBand.cxMinChild = 1 ;
   rbBand.cyMinChild = rect.bottom ;
-  rbBand.cx = rect.right + 15 ;
+  rbBand.cx = rect.right + ScaleForDpi (15, main_dpi) ;
   rbBand.wID++;
   if (bandWidths[rbBand.wID] > 10)
     rbBand.cx = bandWidths[rbBand.wID] ;
@@ -1970,14 +2148,17 @@ void ResizeStatusBar (HWND hwnd)
   int                   i ;
   int                   total = 0 ;
   RECT                  rect ;
-  static const int      widths [] = {0, 65, 50, 50, 50, 50, 95, 135} ;
-  static const int      all = 495 ;
+  static const int      widths [] = {0, 65, 50, 50, 50, 50, 95, 135} ;    // at 96 DPI
+  int                   all = 0 ;
 
+  // round 3 (B6): the part widths are 96-DPI sizes, scaled for the main window's DPI
+  for (i = 0 ; i < sizeof (parts) / sizeof (int) ; i++)
+    all += ScaleForDpi (widths [i], main_dpi) ;
   GetClientRect (hwnd, &rect) ;
   rect.right -= all ;
   for (i = 0 ; i < sizeof (parts) / sizeof (int) ; i++)
   {
-    total += widths [i] ;
+    total += ScaleForDpi (widths [i], main_dpi) ;
     parts [i] = total + rect.right ;
   }
   SendMessage (hwnd, SB_SETPARTS, sizeof (parts) / sizeof (int), (LPARAM) parts) ;

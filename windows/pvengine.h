@@ -378,9 +378,9 @@ bool PVCheckMenuRadioItem (UINT idFirst, UINT idLast, UINT idItem) ;
 bool PVModifyMenu (UINT idItem, UINT flags, UINT idNewItem, LPCSTR lpNewItem) ;
 bool PVDeleteMenuItem (UINT idItem) ;
 void init_menus (void) ;
-void setup_menus (bool have_editor) ;
+void setup_menus (void) ;
 void clear_menu (HMENU hMenu) ;
-void build_main_menu (HMENU hMenu, bool have_editor) ;
+void build_main_menu (HMENU hMenu) ;
 void build_editor_menu (HMENU hMenu) ;
 void set_newuser_menus (bool hide) ;
 void swap_renderwin_menu (void) ;
@@ -395,6 +395,12 @@ void say_status_message (int section, const char *message) ;
 void handle_menu_select (WPARAM wParam, LPARAM lParam) ;
 char *clean_str (const char *s) ;
 HWND create_toolbar (HWND hwndParent) ;
+int toolbar_image_scale (int dpi) ;                 // round 3: whole-number enlargement of the toolbar pictures
+void apply_toolbar_dpi (int dpi) ;                  // round 3 (B7): toolbars and status panel for another DPI
+void size_status_panel (int dpi) ;
+void SetupStatusPanel (HWND hDlg) ;
+void OnMainDpiChanged (int dpi, const RECT *suggested) ;
+void rebuild_message_fonts (void) ;
 HWND create_tabbed_window (HWND hwndParent) ;
 void initialise_tabbed_window (HWND hwnd) ;
 unsigned add_window_to_tab (HWND hwnd, void *editor, char *s) ;

@@ -125,6 +125,10 @@
 #include <map>
 
 #define EDIT_INI_NAME             "pvedit.ini"
+
+// round 4 (coder D): a profile-API value read in full, however long (the buffer grows; GetPrivateProfileString itself
+// would cut it at the buffer's size)
+std::string ProfileString (LPCSTR File, LPCSTR Section, LPCSTR Name, LPCSTR Default) ;
 #define EDIT_INI_VERSION          1
 #define DEF_FONTFACE              "Lucida Console"
 #define DEF_FONTSIZECENTI         825       // 8.25 pt: the 11 pixels beta 2 drew at 100% (its LOGFONT height was -11)
@@ -139,6 +143,7 @@ public:
   CStdString m_File ;
   CStdString m_Section ;
   int        m_Writes ;                     // writes actually made (the harness checks that a second save makes none)
+  int        m_Failures ;                   // round 4: writes that failed (each also reported, once per file per run)
 
 public:
   CEditIni (LPCSTR File, LPCSTR Section) ;
@@ -155,6 +160,7 @@ public:
   std::vector<std::string> ReadSection (void) ;                 // "key=value" lines, comments left out
   bool WriteSection (const std::vector<std::string> &Lines) ;  // replaces the section; skipped when equal
   bool CreateWithHeader (void) ;                               // writes the comment header if the file is absent
+  bool Failed (void) ;                                         // round 4: count and report a failed write; returns false
 } ;
 
 typedef struct _EditConfigStruct

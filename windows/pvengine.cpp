@@ -3014,6 +3014,15 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
       case NotifyExitRequest :
            handle_main_command (CM_FILEEXIT, 0) ;
            break ;
+
+      case NotifyEditorMessage :
+           // round 4: a notice from the editor (problems in its settings files, a file it could not write)
+           if (lParam != 0)
+           {
+             buffer_message (mIDE, (const char *) lParam) ;
+             buffer_message (mIDE, "\n") ;
+           }
+           break ;
     }
     return (true) ;
   }
@@ -4040,7 +4049,9 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
     case WM_COMMAND :
          // PROTO-TEST (round 3, B7): lay the main window and the editor out for the DPI in lParam, as WM_DPICHANGED
          // would (0 = back to the real DPI). No pointer, so a test script can post it. It checks our own layout
-         // arithmetic only: comctl32 and Scintilla keep drawing at the real DPI.
+         // arithmetic only: comctl32 and Scintilla keep drawing at the real DPI. Compiled only with
+         // POVWIN_PROTO_TEST_HOOKS (pvedit.h).
+#ifdef POVWIN_PROTO_TEST_HOOKS
          if (LOWORD (wParam) == CM_TESTDPI && HIWORD (wParam) == 0)
          {
            int dpi = (int) lParam ;
@@ -4048,6 +4059,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            OnMainDpiChanged (DpiForWindowOrSystem (main_window), NULL) ;
            return (0) ;
          }
+#endif
          if ((HANDLE) lParam == toolbar_cmdline)
          {
            // need to use EN_CHANGE rather than EN_KILLFOCUS as the command-line dialog

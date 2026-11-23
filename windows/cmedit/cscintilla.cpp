@@ -197,8 +197,8 @@ bool CScintilla::TranslateKey (CScintilla *e, UINT vk)
   if (GetKeyState (VK_MENU) < 0)
     mods |= HOTKEYF_ALT ;
   int at = FindKey (ActiveKeys, mods, vk) ;
-  if (at < 0)
-    return (false) ;
+  if (at < 0 || FindSystemKey (mods, vk) >= 0)
+    return (false) ;                                // round 4: Alt+F4, F10 ... always reach Windows
   int command = ActiveKeys [at].Command ;
   const EditCommand &c = EditCommands [command] ;
   if (c.Post == 0 && !e->m_ColumnSel && IsRectangularCommand (c.Sci))
@@ -412,6 +412,7 @@ LRESULT CScintilla::WndProc (UINT message, WPARAM wParam, LPARAM lParam)
 
   if (message == WM_KEYDOWN || message == WM_SYSKEYDOWN)
   {
+    EditNoticeKeyPressed () ;                       // round 4: a kept start-up notice has been seen by now
     m_SwallowChar = false ;
     if (message == WM_KEYDOWN && wParam == VK_TAB && EditConfig.TabKeywordExpansion && Call (SCI_AUTOCACTIVE) == 0 &&
         GetKeyState (VK_CONTROL) >= 0 && GetKeyState (VK_MENU) >= 0 && TabExpansion (GetKeyState (VK_SHIFT) < 0))

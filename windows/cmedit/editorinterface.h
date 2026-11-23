@@ -38,6 +38,9 @@
 #ifndef __EDITORINTERFACE_H__
 #define __EDITORINTERFACE_H__
 
+#include <string>
+#include <vector>
+
 extern "C" HWND CreateTabWindow (HWND mainWindow, HWND StatusWindow, const char *BinariesPath, const char *DocumentsPath) ;
 extern "C" void SetWindowPosition (int x, int y, int w, int h) ;
 extern "C" void SetMessageWindow (HWND MsgWindow) ;
@@ -106,6 +109,26 @@ extern CStdString EditIniDir ;
 CStdString EditIniFile (const char *Name) ;
 void ReloadEditorSettings (void) ;                 // pvedit.ini saved from the editor: read and apply it again
 bool EditIniIsSettingsFile (const char *Path) ;    // Path names pvedit.ini
+
+// round 4 (coder D): notices the user should see without a message box. The status text is shown at once and, if the
+// status bar's message part is later found empty, shown again (on the 250 ms timer) until the first key press in an
+// editor; the detail lines go to the message window (through NotifyEditorMessage) on the first timer tick, so they
+// come after pvengine's start-up banner.
+void EditNotice (const char *Status, const std::vector<std::string> &Details) ;
+void EditNoticeKeyPressed (void) ;
+void EditNoticeTimer (void) ;                         // PassOnMessage (WM_TIMER)
+void EditMessageLine (const char *Text) ;             // one line to the message window, now
+// A settings file of the editor could not be written: said once per file per run (status bar and message window).
+// Returns true if this call reported it.
+bool EditReportWriteFailure (const char *File) ;
+bool EditFileWritable (const char *File) ;            // false: it exists and cannot be opened for writing
+void EditCheckSettingsFilesWritable (void) ;          // at start-up: pvedit.ini, pvedit-keys.ini, pvedit-macros.ini
+void EditResetWriteFailures (void) ;                  // harness: forget which files were reported
+
+// round 4 (coder D): the editor tabs. Tab 0 is the Messages tab; file tab i + 1 shows Editors [i].
+bool MoveEditorTab (int FromTab, int ToTab) ;         // tab indices; false if not a move between file tabs
+void SetMultiLineTabs (bool MultiLine) ;
+bool GetMultiLineTabs (void) ;
 
 // round 3 (B6, B7): the DPI the editor's own pixel constants (pane limits, divider, margin) are scaled for
 int EditCurrentDpi (void) ;

@@ -132,7 +132,7 @@ static void EndRecording (void)
 
 void MacroStopRecording (bool AskToSave)
 {
-  char        str [128] ;
+  std::string str ;
   int         slot ;
   std::string name ;
 
@@ -152,13 +152,13 @@ void MacroStopRecording (bool AskToSave)
     Macros [slot] = Recording ;
     MacroNames [slot] = name ;
     if (MacrosSave (slot))
-      sprintf (str, "Macro saved as %d (%u steps)", slot + 1, (unsigned) Recording.size ()) ;
+      str = "Macro saved as " + std::to_string (slot + 1) + " (" + std::to_string (Recording.size ()) + " steps)" ;
     else
-      sprintf (str, "Macro %d could not be written to pvedit-macros.ini", slot + 1) ;
+      str = "Macro " + std::to_string (slot + 1) + " could not be written to pvedit-macros.ini" ;
   }
   else
-    sprintf (str, "Macro recorded (%u steps): Editor > Play Macro > Play Last Recording", (unsigned) Recording.size ()) ;
-  PutStatusMessage (str) ;
+    str = "Macro recorded (" + std::to_string (Recording.size ()) + " steps): Editor > Play Macro > Play Last Recording" ;
+  PutStatusMessage (str.c_str ()) ;
   MacroUpdateMenu () ;                              // the new name in Play Macro
 }
 
@@ -583,14 +583,15 @@ void MacrosLoad (void)
   std::string       file = MacrosFileName () ;
   std::vector<char> buf (262144) ;
   char              section [16] ;
-  char              str [64] ;
 
   MacroProblems.clear () ;
   for (int slot = 0 ; slot <= MACRO_LAST ; slot++)
   {
     Macros [slot].clear () ;
     MacroNames [slot] = "" ;
-    DWORD n = GetPrivateProfileSection (SectionName (slot, section), &buf [0], (DWORD) buf.size (), file.c_str ()) ;
+    // round 4: the name comes from SectionName's result; round 3 printed the buffer, which [Last] never fills
+    std::string sectionName = SectionName (slot, section) ;
+    DWORD n = GetPrivateProfileSection (sectionName.c_str (), &buf [0], (DWORD) buf.size (), file.c_str ()) ;
     int line = 0 ;
     for (const char *p = &buf [0] ; p < &buf [0] + n && *p != '\0' ; p += strlen (p) + 1)
     {
@@ -600,7 +601,13 @@ void MacrosLoad (void)
       std::string name (p, eq - p) ;
       if (_stricmp (name.c_str (), "Name") == 0)
       {
+        // round 4 (coder D): a hand-edited name is cut to the length the Save Macro dialog allows
         MacroNames [slot] = eq + 1 ;
+        if (MacroNames [slot].size () > MACRO_NAME_MAX)
+        {
+          MacroNames [slot].resize (MACRO_NAME_MAX) ;
+          MacroProblems.push_back ("pvedit-macros.ini [" + sectionName + "] Name: longer than " + std::to_string (MACRO_NAME_MAX) + " characters (shortened)") ;
+        }
         continue ;
       }
       line++ ;
@@ -612,8 +619,7 @@ void MacrosLoad (void)
       {
         if (problem == "")
           problem = "'" + name + "' is not Name or StepN" ;
-        sprintf (str, "pvedit-macros.ini [%s] ", section) ;
-        MacroProblems.push_back (str + name + ": " + problem + " (skipped)") ;
+        MacroProblems.push_back ("pvedit-macros.ini [" + sectionName + "] " + name + ": " + problem + " (skipped)") ;
       }
     }
   }
@@ -634,13 +640,21 @@ bool MacrosSave (int Slot)
   {
     HANDLE h = CreateFile (file.c_str (), GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL) ;
     if (h == INVALID_HANDLE_VALUE)
+    {
+      EditReportWriteFailure (file.c_str ()) ;
       return (false) ;
+    }
     DWORD wrote ;
     WriteFile (h, MacrosFileHeader, (DWORD) strlen (MacrosFileHeader), &wrote, NULL) ;
     CloseHandle (h) ;
   }
   if (Macros [Slot].empty ())
-    return (WritePrivateProfileSection (SectionName (Slot, section), NULL, file.c_str ()) != 0) ;
+  {
+    if (WritePrivateProfileSection (SectionName (Slot, section), NULL, file.c_str ()) != 0)
+      return (true) ;
+    EditReportWriteFailure (file.c_str ()) ;
+    return (false) ;
+  }
   if (Slot != MACRO_LAST)
     lines += "Name=" + MacroNames [Slot] + std::string (1, '\0') ;
   for (size_t i = 0 ; i < Macros [Slot].size () ; i++)
@@ -650,7 +664,10 @@ bool MacrosSave (int Slot)
   }
   lines += std::string (1, '\0') ;
   // one call replaces the whole section, so steps of a longer old macro do not linger
-  return (WritePrivateProfileSection (SectionName (Slot, section), lines.c_str (), file.c_str ()) != 0) ;
+  if (WritePrivateProfileSection (SectionName (Slot, section), lines.c_str (), file.c_str ()) != 0)
+    return (true) ;
+  EditReportWriteFailure (file.c_str ()) ;          // round 4: said once per run (status bar and message window)
+  return (false) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -671,7 +688,7 @@ std::string MacroMenuText (int Slot)
   if (MacroNames [Slot] == "")
     return (std::string (str) + "Macro " + std::to_string (Slot + 1)) ;
   std::string name ;
-  for (size_t i = 0 ; i < MacroNames [Slot].size () && i < 60 ; i++)
+  for (size_t i = 0 ; i < MacroNames [Slot].size () && i < MACRO_NAME_MAX ; i++)
   {
     if (MacroNames [Slot] [i] == '&')
       name += '&' ;                                 // a literal '&' in a menu item
@@ -710,7 +727,8 @@ typedef struct
 static INT_PTR CALLBACK SaveMacroDlgProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
   SaveMacroParams *p = (SaveMacroParams *) GetWindowLongPtr (hDlg, DWLP_USER) ;
-  char            str [128] ;
+  std::string     str ;
+  char            name [MACRO_NAME_MAX + 1] ;
 
   switch (message)
   {
@@ -719,13 +737,14 @@ static INT_PTR CALLBACK SaveMacroDlgProc (HWND hDlg, UINT message, WPARAM wParam
          p = (SaveMacroParams *) lParam ;
          for (int i = 0 ; i < MACRO_SLOTS ; i++)
          {
-           sprintf (str, "%d: %s", i + 1, Macros [i].empty () ? "(empty)" : MacroNames [i] == "" ? "(no name)" : MacroNames [i].c_str ()) ;
-           SendDlgItemMessage (hDlg, IDC_SAVEMACRO_SLOT, CB_ADDSTRING, 0, (LPARAM) str) ;
+           // round 4 (coder D): was sprintf into char [128] with a name of any length from the file (review 5.4)
+           str = std::to_string (i + 1) + ": " + (Macros [i].empty () ? "(empty)" : MacroNames [i] == "" ? "(no name)" : MacroNames [i].substr (0, MACRO_NAME_MAX)) ;
+           SendDlgItemMessage (hDlg, IDC_SAVEMACRO_SLOT, CB_ADDSTRING, 0, (LPARAM) str.c_str ()) ;
          }
          SendDlgItemMessage (hDlg, IDC_SAVEMACRO_SLOT, CB_SETCURSEL, p->Slot, 0) ;
-         sprintf (str, "%u steps recorded. Discard keeps them only as the last recording.", (unsigned) Recording.size ()) ;
-         SetDlgItemText (hDlg, IDC_SAVEMACRO_STEPS, str) ;
-         SendDlgItemMessage (hDlg, IDC_SAVEMACRO_NAME, EM_LIMITTEXT, 60, 0) ;
+         str = std::to_string (Recording.size ()) + " steps recorded. Discard keeps them only as the last recording." ;
+         SetDlgItemText (hDlg, IDC_SAVEMACRO_STEPS, str.c_str ()) ;
+         SendDlgItemMessage (hDlg, IDC_SAVEMACRO_NAME, EM_LIMITTEXT, MACRO_NAME_MAX, 0) ;
          SetDlgItemText (hDlg, IDC_SAVEMACRO_NAME, p->Name.c_str ()) ;
          return (TRUE) ;
 
@@ -734,8 +753,8 @@ static INT_PTR CALLBACK SaveMacroDlgProc (HWND hDlg, UINT message, WPARAM wParam
          {
            case IDOK :
                 p->Slot = (int) SendDlgItemMessage (hDlg, IDC_SAVEMACRO_SLOT, CB_GETCURSEL, 0, 0) ;
-                GetDlgItemText (hDlg, IDC_SAVEMACRO_NAME, str, sizeof (str)) ;
-                p->Name = str ;
+                GetDlgItemText (hDlg, IDC_SAVEMACRO_NAME, name, sizeof (name)) ;
+                p->Name = name ;
                 if (p->Slot < 0 || p->Slot >= MACRO_SLOTS)
                 {
                   MessageBeep (MB_ICONEXCLAMATION) ;

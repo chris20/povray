@@ -160,6 +160,9 @@ std::string KeyDialogStatus (const KeyMapVector &Map, int Command, const Capture
   if (!c.Have)
     return ("Press the new key in the field above; click another control to leave it.") ;
   std::string key = KeyToString (c.Mods, c.Vk) ;
+  int sk = FindSystemKey (c.Mods, c.Vk) ;
+  if (sk >= 0)
+    return ("Not allowed: " + key + " belongs to Windows (" + SystemKeys [sk].Text + ")") ;
   int r = FindReservedKey (c.Mods, c.Vk) ;
   if (r >= 0)
     return ("Fixed: main window (" + key + ": " + ReservedKeys [r].Text + ")") ;
@@ -176,10 +179,13 @@ std::string KeyDialogStatus (const KeyMapVector &Map, int Command, const Capture
     s = key + ": used by " + EditCommands [Map [at].Command].Label ;
   if (v == kvAltGr)
     s += ". Warning: Ctrl+Alt is AltGr on some keyboards" ;
+  std::string menu = MenuForMnemonic (c.Mods, c.Vk) ;
+  if (menu != "")
+    s += ". Warning: it opens the " + menu + " menu" ;
   return (s) ;
 }
 
-int KeyDialogAssign (KeyMapVector &Map, int Command, BYTE Mods, UINT Vk, bool Move)
+int KeyDialogAssign (KeyMapVector &Map, int Command, BYTE Mods, UINT Vk, bool Move, bool TakeMenuKey)
 {
   KeyBinding  b ;
 
@@ -187,10 +193,13 @@ int KeyDialogAssign (KeyMapVector &Map, int Command, BYTE Mods, UINT Vk, bool Mo
     return (kaNothing) ;
   switch (KeyValidity (Mods, Vk))
   {
+    case kvSystem :    return (kaRefusedSystem) ;
     case kvReserved :  return (kaRefusedReserved) ;
     case kvPrintable : return (kaRefusedPrintable) ;
   }
   int at = FindKey (Map, Mods, Vk) ;
+  if (!TakeMenuKey && MenuForMnemonic (Mods, Vk) != "" && (at < 0 || Map [at].Command != Command))
+    return (kaNeedsMenuKeyConfirm) ;
   if (at >= 0)
   {
     if (Map [at].Command == Command)
@@ -264,7 +273,7 @@ static std::string RowKeys (int Row)
 static void FillCurrent (void)
 {
   HWND        list = GetDlgItem (Dlg->hDlg, IDC_KEYS_CURRENT) ;
-  char        str [160] ;
+  std::string str ;
 
   SendMessage (list, LB_RESETCONTENT, 0, 0) ;
   for (size_t i = 0 ; Dlg->Command >= 0 && i < Dlg->Keys.size () ; i++)
@@ -281,12 +290,12 @@ static void FillCurrent (void)
   EnableWindow (GetDlgItem (Dlg->hDlg, IDC_KEYS_ASSIGN), editable) ;
   if (Dlg->Command >= 0 && (EditCommands [Dlg->Command].Sci == SCI_TAB || EditCommands [Dlg->Command].Sci == SCI_BACKTAB ||
                             EditCommands [Dlg->Command].Post == ID_KEYWORDEXPAND || EditCommands [Dlg->Command].Post == ID_KEYWORDEXPANDBACK))
-    sprintf (str, "Name in pvedit-keys.ini: %s. Keyword expansion follows the Tab key itself, ahead of any binding.", EditCommands [Dlg->Command].Name) ;
+    str = std::string ("Name in pvedit-keys.ini: ") + EditCommands [Dlg->Command].Name + ". Keyword expansion follows the Tab key itself, ahead of any binding." ;
   else if (Dlg->Command >= 0)
-    sprintf (str, "Command name in pvedit-keys.ini: %s", EditCommands [Dlg->Command].Name) ;
+    str = std::string ("Command name in pvedit-keys.ini: ") + EditCommands [Dlg->Command].Name ;
   else
-    strcpy (str, "Main-window keys are fixed: pvengine handles them before the editor sees them.") ;
-  SetDlgItemText (Dlg->hDlg, IDC_KEYS_HELP, str) ;
+    str = "Main-window keys are fixed: pvengine handles them before the editor sees them." ;
+  SetDlgItemText (Dlg->hDlg, IDC_KEYS_HELP, str.c_str ()) ;
 }
 
 static void UpdateRow (int Row)
@@ -398,7 +407,22 @@ static void Assign (void)
     MessageBeep (MB_ICONEXCLAMATION) ;
     return ;
   }
+  bool takeMenuKey = false ;
   int result = KeyDialogAssign (Dlg->Keys, Dlg->Command, Dlg->Capture.Mods, Dlg->Capture.Vk, false) ;
+  if (result == kaNeedsMenuKeyConfirm)
+  {
+    // round 4 (coder D): Alt + a menu-bar letter may be bound, but the user is told what it takes over first
+    std::string key = KeyToString (Dlg->Capture.Mods, Dlg->Capture.Vk) ;
+    std::string menu = MenuForMnemonic (Dlg->Capture.Mods, Dlg->Capture.Vk) ;
+    std::string q = key + " opens the " + menu + " menu.\n\nIf you bind it, " + key + " runs '" + EditCommands [Dlg->Command].Label +
+                    "' while you type in the editor, and the " + menu + " menu no longer opens with it there. The menu "
+                    "still opens with the mouse, or by pressing and releasing Alt and then the letter.\n\nTake " + key +
+                    " from the " + menu + " menu?" ;
+    if (MessageBox (Dlg->hDlg, q.c_str (), "Key Bindings", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+      return ;
+    takeMenuKey = true ;
+    result = KeyDialogAssign (Dlg->Keys, Dlg->Command, Dlg->Capture.Mods, Dlg->Capture.Vk, false, true) ;
+  }
   if (result == kaNeedsMove)
   {
     int other = Dlg->Keys [FindKey (Dlg->Keys, Dlg->Capture.Mods, Dlg->Capture.Vk)].Command ;
@@ -406,7 +430,7 @@ static void Assign (void)
                     "'.\n\nMove it to '" + EditCommands [Dlg->Command].Label + "'?" ;
     if (MessageBox (Dlg->hDlg, q.c_str (), "Key Bindings", MB_YESNO | MB_ICONQUESTION) != IDYES)
       return ;
-    result = KeyDialogAssign (Dlg->Keys, Dlg->Command, Dlg->Capture.Mods, Dlg->Capture.Vk, true) ;
+    result = KeyDialogAssign (Dlg->Keys, Dlg->Command, Dlg->Capture.Mods, Dlg->Capture.Vk, true, takeMenuKey) ;
     UpdateRow (other) ;
   }
   if (result != kaAdded)

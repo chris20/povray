@@ -46,6 +46,7 @@
 #include "..\pvdpi.h"
 #include "cscintilla_res.h"
 #include "keymap.h"
+#include "tabdrag.h"
 // povlangdef.h retired: LexPOV word lists are built by CScintilla::SetKeywordLists
 
 #include <windowsx.h>
@@ -227,6 +228,116 @@ void ShowMessage (const char *str, int type)
 void PutStatusMessage (const char *Message)
 {
   SendMessage (hStatusWindow, SB_SETTEXT, StatusMessage, (LPARAM) Message) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// Round 4 (coder D): notices without a message box. Problems found in the editor's own files at start-up used to go to
+// the status bar only, where the rest of start-up overwrote them before anyone saw them (round-3 review 5.3).
+
+static std::string              NoticeStatus ;      // shown again while the status text is empty, until a key press
+static std::vector<std::string> NoticeLines ;       // for the message window, sent on the first timer tick
+static bool                     NoticeTimerRunning ;
+static std::vector<std::string> WriteFailures ;     // files already reported this run (full path, lower case)
+
+void EditMessageLine (const char *Text)
+{
+  if (hNotifyWindow != NULL && Text != NULL)
+    SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + NotifyEditorMessage, (LPARAM) Text) ;
+}
+
+static void FlushNoticeLines (void)
+{
+  for (size_t i = 0 ; i < NoticeLines.size () ; i++)
+    EditMessageLine (NoticeLines [i].c_str ()) ;
+  NoticeLines.clear () ;
+}
+
+void EditNotice (const char *Status, const std::vector<std::string> &Details)
+{
+  NoticeStatus = Status ;
+  PutStatusMessage (Status) ;
+  NoticeLines.push_back (std::string ("Editor: ") + Status) ;
+  for (size_t i = 0 ; i < Details.size () && i < 50 ; i++)
+    NoticeLines.push_back ("  " + Details [i]) ;
+  if (Details.size () > 50)
+    NoticeLines.push_back ("  (and " + std::to_string (Details.size () - 50) + " more)") ;
+  if (NoticeTimerRunning)
+    FlushNoticeLines () ;                           // start-up is over: no need to wait for the banner
+}
+
+void EditNoticeKeyPressed (void)
+{
+  NoticeStatus.clear () ;
+}
+
+void EditNoticeTimer (void)
+{
+  NoticeTimerRunning = true ;
+  FlushNoticeLines () ;
+  if (NoticeStatus.empty () || hStatusWindow == NULL)
+    return ;
+  if (LOWORD (SendMessage (hStatusWindow, SB_GETTEXTLENGTH, StatusMessage, 0)) == 0)
+    PutStatusMessage (NoticeStatus.c_str ()) ;      // something cleared it: the notice has not been read yet
+}
+
+static CStdString WhatIsNotSaved (const char *File)
+{
+  CStdString name = GetBaseName (File) ;
+  if (name.CompareNoCase ("pvedit-keys.ini") == 0)
+    return ("key bindings") ;
+  if (name.CompareNoCase ("pvedit-macros.ini") == 0)
+    return ("macros") ;
+  return ("editor settings") ;
+}
+
+bool EditReportWriteFailure (const char *File)
+{
+  CStdString full = GetFullPath (File) ;
+  full.ToLower () ;
+  for (size_t i = 0 ; i < WriteFailures.size () ; i++)
+    if (WriteFailures [i] == (LPCSTR) full)
+      return (false) ;                              // once per file per run
+  WriteFailures.push_back ((LPCSTR) full) ;
+  CStdString status = GetBaseName (File) + " cannot be written (read-only?): " + WhatIsNotSaved (File) + " are not being saved" ;
+  std::vector<std::string> details ;
+  details.push_back (std::string ("File: ") + (LPCSTR) GetFullPath (File)) ;
+  details.push_back ("Changes made in this session are kept until POV-Ray closes. Make the file writable to keep them.") ;
+  EditNotice (status, details) ;
+  return (true) ;
+}
+
+void EditResetWriteFailures (void)
+{
+  WriteFailures.clear () ;
+  NoticeStatus.clear () ;
+  NoticeLines.clear () ;
+}
+
+bool EditFileWritable (const char *File)
+{
+  DWORD attributes = GetFileAttributes (File) ;
+  if (attributes == INVALID_FILE_ATTRIBUTES)
+    return (true) ;                                 // not there yet: made when first needed
+  if ((attributes & FILE_ATTRIBUTE_READONLY) != 0)
+    return (false) ;
+  // opening for writing and closing again changes neither the contents nor the time stamp
+  HANDLE h = CreateFile (File, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL) ;
+  if (h == INVALID_HANDLE_VALUE)
+    return (GetLastError () != ERROR_ACCESS_DENIED) ;
+  CloseHandle (h) ;
+  return (true) ;
+}
+
+void EditCheckSettingsFilesWritable (void)
+{
+  const char *files [] = { EDIT_INI_NAME, "pvedit-keys.ini", "pvedit-macros.ini" } ;
+
+  for (int i = 0 ; i < 3 ; i++)
+  {
+    CStdString file = EditIniFile (files [i]) ;
+    if (!EditFileWritable (file))
+      EditReportWriteFailure (file) ;
+  }
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -856,6 +967,11 @@ void TabIndexChanged (void)
   SetStatusLine () ;
   SetMenuState () ;
   SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + NotifyTabChange, GetFlags ()) ;
+  // round 4: the host has now put up the menu bar for this tab; while an editor is current, its letters are the
+  // Alt + letter keys the Key Bindings dialog warns about
+  HMENU bar = hMainWindow != NULL ? GetMenu (hMainWindow) : NULL ;
+  if (Editor != NULL && bar != NULL)
+    KeymapSetMenuBar (MenuBarMnemonics (bar)) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -932,8 +1048,8 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
   AppendMenu(hTabMenu, MF_STRING, cmSaveThisFile, "&Save This File");
   AppendMenu(hTabMenu, MF_STRING, cmCloseThisFile, "Close &This File");
   AppendMenu(hTabMenu, MF_STRING, cmCloseOtherFiles, "Close &All But This");
-  AppendMenu(hTabMenu, MF_STRING, cmShiftTabLeft, "Shift Tab &Left");
-  AppendMenu(hTabMenu, MF_STRING, cmShiftTabRight, "Shift Tab &Right");
+  AppendMenu(hTabMenu, MF_STRING, cmShiftTabLeft, "Move Tab &Left");
+  AppendMenu(hTabMenu, MF_STRING, cmShiftTabRight, "Move Tab &Right");
 
   // round 3: before the first editor is created (its constructor installs the key map), after the menus are loaded
   // (both set menu text)
@@ -950,8 +1066,8 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
   CCodeMax::RegisterCommand (CM_CLOSECURRENTFILE, "CloseFile", "Closes the current editor window, prompting for save if need be") ;
   CCodeMax::RegisterCommand (CM_CLOSEALLFILES, "CloseAllFiles", "Closes all editor windows, prompting for save as needed") ;
   CCodeMax::RegisterCommand (CM_CLOSEALLBUTTHIS, "CloseAllButThis", "Closes all editor windows other than the current one, prompting for save as needed") ;
-  CCodeMax::RegisterCommand (CM_SHIFTLEFT, "ShiftTabLeft", "Shifts the current tab window towards the start of the tab list") ;
-  CCodeMax::RegisterCommand (CM_SHIFTRIGHT, "ShiftTabRight", "Shifts the current tab window towards the end of the tab list") ;
+  CCodeMax::RegisterCommand (CM_SHIFTLEFT, "MoveTabLeft", "Moves the current tab one place towards the start of the tab list") ;
+  CCodeMax::RegisterCommand (CM_SHIFTRIGHT, "MoveTabRight", "Moves the current tab one place towards the end of the tab list") ;
   CCodeMax::RegisterCommand (CM_PRINT, "Print", "Displays the 'Print File' dialog") ;
   CCodeMax::RegisterCommand (CM_PAGESETUP, "PageSetup", "Displays the 'Page Setup' dialog") ;
 
@@ -1136,6 +1252,7 @@ void RestoreState (int RestoreFiles)
   MakeOlderMenus () ;
   SetMenuShortcuts () ;
   SetStatusLine () ;
+  EditCheckSettingsFilesWritable () ;              // round 4: say so now if a settings file cannot be written
 }
 
 void SaveState (void)
@@ -1483,28 +1600,79 @@ bool CloseAll (CCodeMax *except /* = NULL */)
   return (!cancel) ;
 }
 
+// the tab at index moves one place left or right (the tab context menu, Window > Move Tab Left / Right)
 void ShiftTab(bool left, int index)
 {
-  int substitute = left ? index - 1 : index + 1;
-  CCodeMax *e = Editors[index - 1];
-  TCITEM item;
+  MoveEditorTab (index, left ? index - 1 : index + 1) ;
+}
 
-  if (index < 1 || index > EditorCount || substitute < 1 || substitute > EditorCount)
-    return;
-  item.mask = TCIF_TEXT ;
-  item.pszText = Editors[substitute - 1]->m_Tag.ShortName;
-  TabCtrl_SetItem (hTabWindow, index, &item) ;
-  item.pszText = Editors[index - 1]->m_Tag.ShortName;
-  TabCtrl_SetItem (hTabWindow, substitute, &item) ;
-  Editors[index - 1] = Editors[substitute - 1];
-  Editors[index - 1]->m_Index = index - 1;
-  Editors[substitute - 1] = e;
-  Editors[substitute - 1]->m_Index = substitute - 1;
-  if (Editor == Editors[index - 1] || Editor == Editors[substitute - 1])
+// Round 4 (coder D): the one place that reorders the file tabs (dragging, Move Tab Left / Right, the tab menu). Every
+// list keyed by tab position moves together:
+//   - Editors [] and each editor's m_Index (tab i + 1 shows Editors [i]);
+//   - the tab items' text (TCIF_TEXT, the file's short name; the tab control has no images or item data here);
+//   - the current tab (TabIndex and the control's selection follow the current editor; the editor shown, its
+//     modified flag, read-only state and macro recording belong to the editor and move with it);
+//   - the tooltips, which TTN_GETDISPINFO reads from Editors [idFrom - 1] when they are shown;
+//   - [Open Files] in pvedit.ini, written from Editors [] in order with CurrentTab at exit (PutSettings).
+// Not keyed by position, so untouched: the Window menu (WindowList, most recently used first, by file name), the
+// recent and older file lists (by file name), Move Tab Left / Right's greying (from m_Index at each SetMenuState).
+bool MoveEditorTab (int FromTab, int ToTab)
+{
+  int                       count = EditorCount + 1 ;
+  std::vector<CCodeMax *>   tabs (count) ;
+  TCITEM                    item ;
+
+  if (hTabWindow == NULL || !TabMoveValid (count, 1, FromTab, ToTab))
+    return (false) ;
+  tabs [0] = NULL ;                                 // the Messages tab: fixed
+  for (int i = 0 ; i < EditorCount ; i++)
+    tabs [i + 1] = Editors [i] ;
+  TabModelMove (&tabs [0], count, 1, FromTab, ToTab) ;
+  for (int i = 0 ; i < EditorCount ; i++)
   {
-    TabCtrl_SetCurSel (hTabWindow, TabIndex = substitute) ;
-    TabIndexChanged () ;
+    Editors [i] = tabs [i + 1] ;
+    Editors [i]->m_Index = i ;
   }
+  int rows = TabCtrl_GetRowCount (hTabWindow) ;
+  for (int t = FromTab < ToTab ? FromTab : ToTab ; t <= (FromTab < ToTab ? ToTab : FromTab) ; t++)
+  {
+    item.mask = TCIF_TEXT ;
+    item.pszText = Editors [t - 1]->m_Tag.ShortName ;
+    TabCtrl_SetItem (hTabWindow, t, &item) ;
+  }
+  TabIndex = Editor != NULL ? Editor->m_Index + 1 : 0 ;
+  TabCtrl_SetCurSel (hTabWindow, TabIndex) ;
+  if (TabCtrl_GetRowCount (hTabWindow) != rows)
+    SetWindowPosition () ;                          // with tabs in rows, other widths can need another row
+  SetMenuState () ;
+  return (true) ;
+}
+
+// round 4 (coder D): the file tabs in as many rows as they need (TCS_MULTILINE, as before), or in one row that scrolls
+// with the control's arrows. Window > Multi-line Tabs; [Editor] MultiLineTabs in pvedit.ini.
+static bool MultiLineTabs = true ;
+
+bool GetMultiLineTabs (void)
+{
+  return (MultiLineTabs) ;
+}
+
+void SetMultiLineTabs (bool MultiLine)
+{
+  MultiLineTabs = MultiLine ;
+  if (hTabWindow == NULL)
+    return ;
+  LONG_PTR style = GetWindowLongPtr (hTabWindow, GWL_STYLE) ;
+  LONG_PTR want = MultiLine ? (style | TCS_MULTILINE) : (style & ~(LONG_PTR) TCS_MULTILINE) ;
+  if (want == style)
+    return ;
+  SetWindowLongPtr (hTabWindow, GWL_STYLE, want) ;
+  SetWindowPos (hTabWindow, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED) ;
+  RECT r ;
+  GetClientRect (hTabWindow, &r) ;
+  SendMessage (hTabWindow, WM_SIZE, SIZE_RESTORED, MAKELPARAM (r.right, r.bottom)) ;   // the control lays its tabs out again
+  SetWindowPosition () ;
+  InvalidateRect (hTabWindow, NULL, TRUE) ;
 }
 
 bool CloseFile (int index)
@@ -2400,6 +2568,7 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
   switch (message)
   {
     case WM_TIMER :
+         EditNoticeTimer () ;                       // round 4: a kept notice, and lines for the message window
          if (count++ % 4 != 3)
            break ;
          if (AutoSaveDelay != 0)
@@ -2483,7 +2652,7 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
                           break;
 
                         case cmShiftTabRight:
-                          if (tab < EditorCount - 1)
+                          if (tab < EditorCount)    // round 4: was EditorCount - 1, so the next-to-last tab could not move right
                             ShiftTab(false, tab);
                           break;
                       }
@@ -2614,6 +2783,23 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
   CodemaxRange                  range ;
 
   ClearBMPHint (message, wParam, lParam) ;
+
+  // round 4 (coder D): a file tab can be dragged to a new place (tabdrag.cpp). A press that turns out to be a plain click
+  // is handed to the control afterwards, so it selects the tab as before; the Messages tab (tab 0) neither moves nor
+  // takes a dropped tab, and a press on it goes to the control at once.
+  if (message == WM_LBUTTONDOWN && !TabDragActive ())
+  {
+    POINT pt = { GET_X_LPARAM (lParam), GET_Y_LPARAM (lParam) } ;
+    TCHITTESTINFO ht = { pt, 0 } ;
+    int tab = TabCtrl_HitTest (hWnd, &ht) ;
+    if (tab >= 1 && tab <= EditorCount)
+    {
+      TabDragTrack (hWnd, tab, pt, 1, wParam, lParam) ;
+      return (0) ;
+    }
+  }
+  if (message == WM_CAPTURECHANGED)
+    TabDragCaptureChanged ((HWND) lParam) ;
 
   if (message == WM_MBUTTONUP && wParam == 0)
   {

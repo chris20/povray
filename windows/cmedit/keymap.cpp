@@ -40,6 +40,7 @@
 #include "keymap.h"
 #include "menusupport.h"
 #include "editorinterface.h"
+#include "settings.h"
 #include "..\pvedit.h"
 
 #include <string>
@@ -162,8 +163,11 @@ const EditCommand EditCommands [] =
   { "CloseAllFiles",            "Close all files",                             ccFile,      0, CM_CLOSEALLFILES,                     CM_CLOSEALLFILES,     0, "" },
   { "CloseAllButThis",          "Close all other files",                       ccFile,      0, CM_CLOSEALLBUTTHIS,                   CM_CLOSEALLBUTTHIS,   0, "" },
   { "PageSetup",                "Page setup ...",                              ccFile,      0, CM_PAGESETUP,                         CM_PAGESETUP,         0, "" },
-  { "ShiftTabLeft",             "Move the tab left",                           ccWindow,    0, CM_SHIFTLEFT,                         CM_SHIFTLEFT,         0, "" },
-  { "ShiftTabRight",            "Move the tab right",                          ccWindow,    0, CM_SHIFTRIGHT,                        CM_SHIFTRIGHT,        0, "" },
+  // round 4 (coder D): were ShiftTabLeft / ShiftTabRight with no key (the old names are still read, FindCommandByName);
+  // Ctrl+Shift+PageUp / PageDown were free in this table and in help 1.2.7.6.2, and move tabs in several other editors
+  { "MoveTabLeft",              "Move the tab left",                           ccWindow,    0, CM_SHIFTLEFT,                         CM_SHIFTLEFT,         0, "Ctrl+Shift+PageUp" },
+  { "MoveTabRight",             "Move the tab right",                          ccWindow,    0, CM_SHIFTRIGHT,                        CM_SHIFTRIGHT,        0, "Ctrl+Shift+PageDown" },
+  { "ToggleMultiLineTabs",      "Tabs in several rows (else one row that scrolls)", ccWindow, 0, CM_MULTILINETABS,                    CM_MULTILINETABS,     0, "" },
   { "KeyBindings",              "Key bindings ...",                            ccView,      0, CM_KEYBINDINGS,                       CM_KEYBINDINGS,       0, "" },
   { "PlayMacro1",               "Play macro 1",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO1,               CM_PLAYMACRO1,        0, "" },
   { "PlayMacro2",               "Play macro 2",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO2,               CM_PLAYMACRO2,        0, "" },
@@ -276,6 +280,27 @@ const ReservedKey ReservedKeys [] =
 } ;
 
 const int ReservedKeyCount = sizeof (ReservedKeys) / sizeof (ReservedKeys [0]) ;
+
+// Round 4 (coder D): keys Windows itself needs. A binding would take them from DefWindowProc (TranslateKey consumes a
+// bound WM_SYSKEYDOWN and its WM_SYSCHAR), so they are refused in the dialog and in pvedit-keys.ini. Alt+Tab, Alt+Esc and
+// Ctrl+Esc never reach a program, so a binding would never run.
+const ReservedKey SystemKeys [] =
+{
+  { A_,       VK_F4,      "Windows: closes POV-Ray" },
+  { A_,       VK_SPACE,   "Windows: opens the window menu" },
+  { 0,        VK_F10,     "Windows: goes to the menu bar" },
+  { S_,       VK_F10,     "Windows: opens the context menu" },
+  { 0,        VK_APPS,    "Windows: opens the context menu" },
+  { A_,       VK_TAB,     "Windows: switches programs" },
+  { A_ | S_,  VK_TAB,     "Windows: switches programs" },
+  { A_,       VK_ESCAPE,  "Windows: switches programs" },
+  { C_,       VK_ESCAPE,  "Windows: opens the Start menu" },
+} ;
+
+const int SystemKeyCount = sizeof (SystemKeys) / sizeof (SystemKeys [0]) ;
+
+// the menu bar shown while an editor is current: "F" "File" pairs, one per line (see KeymapSetMenuBar)
+static std::string        MenuBarKeys ;
 
 KeyMapVector              ActiveKeys ;
 KeyMapVector              DefaultKeys ;
@@ -479,8 +504,79 @@ int FindReservedKey (BYTE Mods, UINT Vk)
   return (-1) ;
 }
 
+int FindSystemKey (BYTE Mods, UINT Vk)
+{
+  for (int i = 0 ; i < SystemKeyCount ; i++)
+    if (SystemKeys [i].Vk == Vk && SystemKeys [i].Mods == Mods)
+      return (i) ;
+  return (-1) ;
+}
+
+// the letter of each top-level item of a menu bar, and the item's name without the '&'
+std::string MenuBarMnemonics (HMENU Bar)
+{
+  std::string result ;
+  char        text [256] ;
+
+  if (Bar == NULL)
+    return (result) ;
+  int count = GetMenuItemCount (Bar) ;
+  for (int i = 0 ; i < count ; i++)
+  {
+    if (GetMenuString (Bar, i, text, sizeof (text), MF_BYPOSITION) <= 0)
+      continue ;
+    std::string name ;
+    char        letter = 0 ;
+    for (const char *s = text ; *s != '\0' && *s != '\t' ; s++)
+    {
+      if (*s == '&' && s [1] == '&')
+      {
+        name += '&' ;
+        s++ ;
+        continue ;
+      }
+      if (*s == '&' && s [1] != '\0')
+      {
+        if (letter == 0)
+          letter = (char) toupper ((unsigned char) s [1]) ;
+        continue ;
+      }
+      name += *s ;
+    }
+    if ((letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9'))
+      result += std::string (1, letter) + name + "\n" ;
+  }
+  return (result) ;
+}
+
+void KeymapSetMenuBar (const std::string &Mnemonics)
+{
+  MenuBarKeys = Mnemonics ;
+}
+
+// Alt+letter and Alt+Shift+letter open a menu (Windows matches the mnemonic in WM_SYSCHAR, case ignored)
+std::string MenuForMnemonic (BYTE Mods, UINT Vk)
+{
+  if (Mods != HOTKEYF_ALT && Mods != (HOTKEYF_ALT | HOTKEYF_SHIFT))
+    return ("") ;
+  if (!((Vk >= 'A' && Vk <= 'Z') || (Vk >= '0' && Vk <= '9')))
+    return ("") ;
+  for (size_t start = 0 ; start < MenuBarKeys.size () ; )
+  {
+    size_t end = MenuBarKeys.find ('\n', start) ;
+    if (end == std::string::npos)
+      end = MenuBarKeys.size () ;
+    if (end > start && (UINT) (unsigned char) MenuBarKeys [start] == Vk)
+      return (MenuBarKeys.substr (start + 1, end - start - 1)) ;
+    start = end + 1 ;
+  }
+  return ("") ;
+}
+
 int KeyValidity (BYTE Mods, UINT Vk)
 {
+  if (FindSystemKey (Mods, Vk) >= 0)
+    return (kvSystem) ;
   if (FindReservedKey (Mods, Vk) >= 0)
     return (kvReserved) ;
   if (IsPrintableKey (Vk))
@@ -493,36 +589,34 @@ int KeyValidity (BYTE Mods, UINT Vk)
   return (kvOk) ;
 }
 
-// the key code Scintilla's key map is indexed by: KeyTranslate in scintilla/win32/ScintillaWin.cxx (5.6.9), line for line
+// The key code Scintilla's key map is indexed by (SCI_ASSIGNCMDKEY). ScintillaDoc.html, "Keyboard commands": a key is
+// either one of the SCK_* codes below or a character. Our own table, written from that list: the Windows key for each
+// SCK_* code. Round 4 (coder D) replaced round 3's copy of KeyTranslate (ScintillaWin.cxx) with it.
+typedef struct { int Sci ; UINT Vk ; } SciKeyCode ;
+
+static const SciKeyCode SciKeyCodes [] =
+{
+  { SCK_DOWN,     VK_DOWN },      { SCK_UP,       VK_UP },        { SCK_LEFT,     VK_LEFT },      { SCK_RIGHT,    VK_RIGHT },
+  { SCK_HOME,     VK_HOME },      { SCK_END,      VK_END },       { SCK_PRIOR,    VK_PRIOR },     { SCK_NEXT,     VK_NEXT },
+  { SCK_DELETE,   VK_DELETE },    { SCK_INSERT,   VK_INSERT },    { SCK_ESCAPE,   VK_ESCAPE },    { SCK_BACK,     VK_BACK },
+  { SCK_TAB,      VK_TAB },       { SCK_RETURN,   VK_RETURN },    { SCK_ADD,      VK_ADD },       { SCK_SUBTRACT, VK_SUBTRACT },
+  { SCK_DIVIDE,   VK_DIVIDE },    { SCK_WIN,      VK_LWIN },      { SCK_RWIN,     VK_RWIN },      { SCK_MENU,     VK_APPS },
+} ;
+
 int SciKeyFromVk (UINT Vk)
 {
-  switch (Vk)
+  for (size_t i = 0 ; i < sizeof (SciKeyCodes) / sizeof (SciKeyCodes [0]) ; i++)
+    if (SciKeyCodes [i].Vk == Vk)
+      return (SciKeyCodes [i].Sci) ;
+  // The "character" of a key: letters and digits are their own virtual-key codes. Of the punctuation keys, Scintilla's
+  // Windows layer gives the five whose US character is / ` [ \ ] that character (its key map's defaults use Ctrl+[ and
+  // Ctrl+] and so on); the others it passes on as their virtual-key codes. The character is the key's name in our own
+  // key-name table, which holds the US character for these keys.
+  if (Vk == VK_OEM_2 || Vk == VK_OEM_3 || Vk == VK_OEM_4 || Vk == VK_OEM_5 || Vk == VK_OEM_6)
   {
-    case VK_DOWN :      return (SCK_DOWN) ;
-    case VK_UP :        return (SCK_UP) ;
-    case VK_LEFT :      return (SCK_LEFT) ;
-    case VK_RIGHT :     return (SCK_RIGHT) ;
-    case VK_HOME :      return (SCK_HOME) ;
-    case VK_END :       return (SCK_END) ;
-    case VK_PRIOR :     return (SCK_PRIOR) ;
-    case VK_NEXT :      return (SCK_NEXT) ;
-    case VK_DELETE :    return (SCK_DELETE) ;
-    case VK_INSERT :    return (SCK_INSERT) ;
-    case VK_ESCAPE :    return (SCK_ESCAPE) ;
-    case VK_BACK :      return (SCK_BACK) ;
-    case VK_TAB :       return (SCK_TAB) ;
-    case VK_RETURN :    return (SCK_RETURN) ;
-    case VK_ADD :       return (SCK_ADD) ;
-    case VK_SUBTRACT :  return (SCK_SUBTRACT) ;
-    case VK_DIVIDE :    return (SCK_DIVIDE) ;
-    case VK_LWIN :      return (SCK_WIN) ;
-    case VK_RWIN :      return (SCK_RWIN) ;
-    case VK_APPS :      return (SCK_MENU) ;
-    case VK_OEM_2 :     return ('/') ;
-    case VK_OEM_3 :     return ('`') ;
-    case VK_OEM_4 :     return ('[') ;
-    case VK_OEM_5 :     return ('\\') ;
-    case VK_OEM_6 :     return (']') ;
+    std::string name = KeyToString (0, Vk) ;
+    if (name.size () == 1)
+      return ((unsigned char) name [0]) ;
   }
   return ((int) Vk) ;
 }
@@ -539,9 +633,15 @@ bool SciKeyDirect (UINT Vk)
 
 int FindCommandByName (const char *Name)
 {
+  // round 4 (coder D): names a command had before, still read in pvedit-keys.ini and pvedit-macros.ini
+  static const char * const OldNames [] = { "ShiftTabLeft", "MoveTabLeft", "ShiftTabRight", "MoveTabRight", NULL } ;
+
   for (int i = 0 ; i < EditCommandCount ; i++)
     if (_stricmp (EditCommands [i].Name, Name) == 0)
       return (i) ;
+  for (int i = 0 ; OldNames [i] != NULL ; i += 2)
+    if (_stricmp (OldNames [i], Name) == 0)
+      return (FindCommandByName (OldNames [i + 1])) ;
   return (-1) ;
 }
 
@@ -695,9 +795,21 @@ void KeymapParse (const char *Section, KeyMapVector &Map, std::vector<std::strin
              Problems.push_back (name + ": " + KeyToString (b.Mods, b.Vk) + " is fixed (main window: " +
                                  ReservedKeys [FindReservedKey (b.Mods, b.Vk)].Text + ")") ;
              continue ;
+
+        case kvSystem :
+             Problems.push_back (name + ": " + KeyToString (b.Mods, b.Vk) + " cannot be bound (" +
+                                 SystemKeys [FindSystemKey (b.Mods, b.Vk)].Text + ")") ;
+             continue ;
       }
       b.Command = command ;
       fl.Keys.push_back (b) ;
+    }
+    // Round 4 (coder D): a line with keys, none of which could be used, is a typo, not a wish for "no key": the command
+    // keeps its default keys (an empty value still means "no key")
+    if (!keys.empty () && fl.Keys.empty ())
+    {
+      Problems.back () += std::string ("; nothing on the line could be used, so ") + EditCommands [command].Name + " keeps its default keys" ;
+      continue ;
     }
     for (size_t i = 0 ; i < lines.size () ; i++)
     {
@@ -761,9 +873,10 @@ void KeymapLoad (void)
     KeymapProblems.push_back ("pvedit-keys.ini: " + problems [i]) ;
   if (!KeymapProblems.empty ())
   {
-    char str [128] ;
-    sprintf (str, "pvedit-keys.ini: %u problem(s) (see Editor > Key Bindings)", (unsigned) KeymapProblems.size ()) ;
-    PutStatusMessage (str) ;
+    // round 4 (coder D): at start-up this runs before the rest of start-up writes its own status text, so the notice is
+    // kept and shown again until the first key press, and the problems themselves go to the message window
+    std::string status = "pvedit-keys.ini: " + std::to_string (KeymapProblems.size ()) + " problem(s) (see Editor > Key Bindings)" ;
+    EditNotice (status.c_str (), KeymapProblems) ;
   }
 }
 
@@ -799,19 +912,23 @@ bool KeymapSave (const KeyMapVector &Map)
 {
   std::string file = KeysFileName () ;
   bool        ok = KeymapCreateFile () ;
-  char        current [1024] ;
+  std::string current ;
 
   if (!ok)
+  {
+    EditReportWriteFailure (file.c_str ()) ;
     return (false) ;
-  GetPrivateProfileString ("Keys", "Version", "", current, sizeof (current), file.c_str ()) ;
-  if (strcmp (current, "1") != 0)
+  }
+  current = ProfileString (file.c_str (), "Keys", "Version", "") ;
+  if (current != "1")
     ok &= WritePrivateProfileString ("Keys", "Version", "1", file.c_str ()) != 0 ;
   for (int i = 0 ; i < EditCommandCount ; i++)
   {
     const char *name = EditCommands [i].Name ;
-    // a probe default that no value can have tells a missing line from an empty one
-    GetPrivateProfileString ("Keys", name, "\x01", current, sizeof (current), file.c_str ()) ;
-    bool present = strcmp (current, "\x01") != 0 ;
+    // a probe default that no value can have tells a missing line from an empty one (round 4: read in full, however
+    // long a hand-edited line is)
+    current = ProfileString (file.c_str (), "Keys", name, "\x01") ;
+    bool present = current != "\x01" ;
     if (SameKeys (Map, DefaultKeys, i))
     {
       if (present)
@@ -822,6 +939,8 @@ bool KeymapSave (const KeyMapVector &Map)
     if (!present || value != current)
       ok &= WritePrivateProfileString ("Keys", name, value.c_str (), file.c_str ()) != 0 ;
   }
+  if (!ok)
+    EditReportWriteFailure (file.c_str ()) ;
   return (ok) ;
 }
 
@@ -845,8 +964,6 @@ static bool SamePath (const std::string &a, const char *b)
 // called after the editor saved a file: the editor's own configuration files take effect at once
 void EditConfigFileSaved (const char *Path)
 {
-  char str [160] ;
-
   if (SamePath (KeysFileName (), Path))
   {
     KeymapLoad () ;
@@ -855,8 +972,8 @@ void EditConfigFileSaved (const char *Path)
       PutStatusMessage ("File saved; key bindings reloaded") ;
     else
     {
-      sprintf (str, "File saved; key bindings reloaded with %u problem(s) (see Editor > Key Bindings)", (unsigned) KeymapProblems.size ()) ;
-      PutStatusMessage (str) ;
+      std::string str = "File saved; key bindings reloaded with " + std::to_string (KeymapProblems.size ()) + " problem(s) (see Editor > Key Bindings)" ;
+      PutStatusMessage (str.c_str ()) ;
     }
   }
   else if (EditIniIsSettingsFile (Path))

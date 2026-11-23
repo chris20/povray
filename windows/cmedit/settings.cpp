@@ -204,6 +204,7 @@ CEditIni::CEditIni (LPCSTR File, LPCSTR Section)
   m_File = File ;
   m_Section = Section ;
   m_Writes = 0 ;
+  m_Failures = 0 ;
 }
 
 bool CEditIni::Exists (void)
@@ -217,21 +218,35 @@ bool CEditIni::CreateWithHeader (void)
     return (true) ;
   FILE *f = fopen (m_File, "wb") ;
   if (f == NULL)
-    return (false) ;
+    return (Failed ()) ;
   fwrite (IniHeader, 1, sizeof (IniHeader) - 1, f) ;
   fclose (f) ;
   m_Writes++ ;
   return (true) ;
 }
 
+std::string ProfileString (LPCSTR File, LPCSTR Section, LPCSTR Name, LPCSTR Default)
+{
+  std::vector<char> buffer (4096) ;
+
+  for (;;)
+  {
+    DWORD n = GetPrivateProfileString (Section, Name, Default, &buffer [0], (DWORD) buffer.size (), File) ;
+    // a value cut short comes back with exactly size - 1 characters: try again with more room
+    if (n < buffer.size () - 1 || buffer.size () >= 16 * 1024 * 1024)
+      return (std::string (&buffer [0], n)) ;
+    buffer.resize (buffer.size () * 4) ;
+  }
+}
+
+// round 4 (coder D): the 4 KB buffers here cut a long value (a long find history) short; the buffer now grows
 CStdString CEditIni::ReadString (LPCSTR Name, LPCSTR defval)
 {
-  char        buffer [4096] ;
+  std::string value = ProfileString (m_File, m_Section, Name, Absent) ;
 
-  GetPrivateProfileString (m_Section, Name, Absent, buffer, sizeof (buffer), m_File) ;
-  if (strcmp (buffer, Absent) == 0)
+  if (value == Absent)
     return (CStdString (defval == NULL ? "" : defval)) ;
-  return (CStdString (buffer)) ;
+  return (CStdString (value.c_str ())) ;
 }
 
 bool CEditIni::HasValue (LPCSTR Name)
@@ -261,15 +276,22 @@ bool CEditIni::ReadBool (LPCSTR Name, bool defval)
 
 bool CEditIni::WriteString (LPCSTR Name, LPCSTR data)
 {
-  char        buffer [4096] ;
-
-  GetPrivateProfileString (m_Section, Name, Absent, buffer, sizeof (buffer), m_File) ;
-  if (strcmp (buffer, data) == 0)
+  if (ProfileString (m_File, m_Section, Name, Absent) == data)
     return (true) ;                                 // unchanged: the file is not touched
   if (!CreateWithHeader ())
-    return (false) ;
+    return (Failed ()) ;
   m_Writes++ ;
-  return (WritePrivateProfileString (m_Section, Name, data, m_File) != 0) ;
+  if (WritePrivateProfileString (m_Section, Name, data, m_File) == 0)
+    return (Failed ()) ;
+  return (true) ;
+}
+
+// round 4 (coder D): a write that fails (a read-only pvedit.ini, say) is reported once per run, not silently dropped
+bool CEditIni::Failed (void)
+{
+  m_Failures++ ;
+  EditReportWriteFailure (m_File) ;
+  return (false) ;
 }
 
 bool CEditIni::WriteInt (LPCSTR Name, int val)
@@ -290,7 +312,9 @@ bool CEditIni::DeleteValue (LPCSTR Name)
   if (!HasValue (Name))
     return (true) ;
   m_Writes++ ;
-  return (WritePrivateProfileString (m_Section, Name, NULL, m_File) != 0) ;
+  if (WritePrivateProfileString (m_Section, Name, NULL, m_File) == 0)
+    return (Failed ()) ;
+  return (true) ;
 }
 
 std::vector<std::string> CEditIni::ReadSection (void)
@@ -318,14 +342,16 @@ bool CEditIni::WriteSection (const std::vector<std::string> &Lines)
   if (Exists () && ReadSection () == Lines)
     return (true) ;                                 // unchanged
   if (!CreateWithHeader ())
-    return (false) ;
+    return (Failed ()) ;
   for (size_t i = 0 ; i < Lines.size () ; i++)
     block += Lines [i] + '\0' ;
   block += '\0' ;
   if (Lines.empty ())
     block += '\0' ;
   m_Writes++ ;
-  return (WritePrivateProfileSection (m_Section, block.data (), m_File) != 0) ;
+  if (WritePrivateProfileSection (m_Section, block.data (), m_File) == 0)
+    return (Failed ()) ;
+  return (true) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -430,6 +456,12 @@ const char *FontStyleName (int Index)
   return (Index >= 0 && Index < FontStyleCount () ? FontStyleNames [Index] : "") ;
 }
 
+// DPI-NOTE (round 4, coder D; review 5.6, not changed, needs a measurement): this assumes beta 2 always saw 96 DPI, as
+// it does where Windows virtualises DPI for an unaware program (Chris's 175% screen: -11 px gave 8.25 pt, as expected).
+// At 125%, older Windows used "XP-style" scaling by default, under which an unaware program sees 120 DPI and would have
+// stored a height 25% larger, so the font would migrate 25% too large. To decide: on a Windows 10 / 11 machine set to
+// 125% (sign out and in), run beta 2, note its LOGFONT height in HKCU\Software\POV-Ray\v3.8-beta\POV-Edit\Font and the
+// font size its font dialog shows; if GetDeviceCaps (LOGPIXELSY) in beta 2 reports 120 there, divide by 120, not 96.
 int LogFontHeightToCentiPoints (LONG Height)
 {
   // every writer of the registry value was DPI-unaware, so its pixels are 96-DPI pixels: -11 -> 8.25 pt
@@ -740,6 +772,7 @@ void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles)
   bool showParseMessages = t->ReadBool ("ShowParseMessages", true) ;
   bool autoLoadErrorFile = t->ReadBool ("AutoLoadErrorFile", true) ;
   AutoSaveDelay = t->ReadInt ("AutoSaveTime", 0) * 60 ;
+  SetMultiLineTabs (t->ReadBool ("MultiLineTabs", true)) ;   // round 4 (coder D): Window > Multi-line Tabs
 
   // the font is kept in points: the same physical size at every DPI, and no LOGFONT pixels to misread
   t->SetSection ("Font") ;
@@ -861,6 +894,7 @@ void PutSettings (CEditIni *t, EditConfigStruct *ec)
   t->WriteBool ("WholeWordEnabled", ec->WholeWordEnabled) ;
   t->WriteBool ("RegexpEnabled", ec->RegexpEnabled) ;
   t->WriteInt ("AutoSaveTime", AutoSaveDelay / 60) ;
+  t->WriteBool ("MultiLineTabs", GetMultiLineTabs ()) ;
   t->WriteInt ("AutoReload", AutoReload) ;
   t->WriteBool ("UndoAfterSave", UndoAfterSave) ;
   t->WriteBool ("CreateBackups", CreateBackups) ;
@@ -899,14 +933,19 @@ void PutSettings (CEditIni *t, EditConfigStruct *ec)
   // the next normal start restores
   if (!EditNoRestore)
   {
+    // Round 4 (coder D): the files are written in tab order, so a reordered tab strip comes back in the same order.
+    // CurrentTab counts the tabs as they will be restored: an untitled tab is not written, so it is not counted
+    // (before, a tab after an untitled one came back one place off).
     std::vector<std::string> lines ;
-    sprintf (str, "CurrentTab=%d", hTabWindow != NULL ? TabCtrl_GetCurSel (hTabWindow) : 0) ;
-    lines.push_back (str) ;
+    int current = 0 ;
+    lines.push_back ("") ;
     for (int i = 0, n = 0 ; i < EditorCount ; i++)
     {
       e = Editors [i] ;
       if (e->m_Tag.LongName [0] == '\0')
         continue ;
+      if (e == Editor)
+        current = n + 1 ;
       params.Format ("File%d=%s,%d,%d,%d,%d,%d,%d",
                       n++,
                       EncodeFilename(e->m_Tag.LongName).c_str(),
@@ -918,6 +957,8 @@ void PutSettings (CEditIni *t, EditConfigStruct *ec)
                       (int) e->GetAutoIndent ()) ;
       lines.push_back ((LPCSTR) params) ;
     }
+    sprintf (str, "CurrentTab=%d", current) ;
+    lines [0] = str ;
     t->SetSection ("Open Files") ;
     t->WriteSection (lines) ;
   }

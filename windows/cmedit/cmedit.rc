@@ -278,8 +278,9 @@ BEGIN
         MENUITEM "&Split Left/Right",           CM_SPLITHORIZONTALLY
         MENUITEM "Split &Top/Bottom",           CM_SPLITVERTICALLY
         MENUITEM SEPARATOR
-        MENUITEM "Shift Tab &Left",             CM_SHIFTLEFT
-        MENUITEM "Shift Tab &Right",            CM_SHIFTRIGHT
+        MENUITEM "&Move Tab Left",              CM_SHIFTLEFT
+        MENUITEM "Move Tab &Right",             CM_SHIFTRIGHT
+        MENUITEM "M&ulti-line Tabs",            CM_MULTILINETABS
         MENUITEM SEPARATOR
     END
 END
@@ -837,8 +838,9 @@ END
 
 STRINGTABLE
 BEGIN
-    CM_SHIFTLEFT            "Shifts the current tab towards the start of the tab list"
-    CM_SHIFTRIGHT           "Shifts the current tab toward the end of the tab list"
+    CM_SHIFTLEFT            "Moves the current tab one place towards the start of the tab list (or drag a tab with the mouse)"
+    CM_SHIFTRIGHT           "Moves the current tab one place towards the end of the tab list (or drag a tab with the mouse)"
+    CM_MULTILINETABS        "Shows the file tabs in as many rows as they need; when off, one row that scrolls"
 END
 
 #endif    // English (Australia) resources

@@ -40,6 +40,10 @@
 
 #include "povwin_version.h"
 
+// PROTO-TEST: the prototype's test hooks (CM_TESTDPI in pvengine.cpp, CM_TESTERRORLINE in cmedit/eventhandlers.cpp),
+// which the GUI test scripts post. Delete this one line and every hook is compiled out. (Round 4, coder D.)
+#define POVWIN_PROTO_TEST_HOOKS   1
+
 #define MAX_EDITORS               32
 
 #define EDIT_CAN_OPEN             0x01
@@ -93,7 +97,8 @@ enum
   NotifyEditStateChange,
   NotifyModifiedChange,
   NotifyExitRequest,
-  NotifyFocusSaveModified
+  NotifyFocusSaveModified,
+  NotifyEditorMessage                     // round 4: lParam = const char *, one line for the message window
 } ;
 
 typedef enum

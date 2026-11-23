@@ -334,6 +334,7 @@ void SetMenuShortcuts (void)
   SetMenuShortcut (CM_CLOSEALLBUTTHIS, CM_CLOSEALLBUTTHIS) ;
   SetMenuShortcut (CM_SHIFTLEFT, CM_SHIFTLEFT) ;
   SetMenuShortcut (CM_SHIFTRIGHT, CM_SHIFTRIGHT) ;
+  SetMenuShortcut (CM_MULTILINETABS, CM_MULTILINETABS) ;
   SetMenuShortcut (CM_KEYBINDINGS, CM_KEYBINDINGS) ;
   SetMenuShortcut (CM_PLAYLASTMACRO, CM_PLAYLASTMACRO) ;
   DisplayMenuShortcuts () ;                         // round 3, coder C: zoom, fold, the Display toggles
@@ -385,6 +386,7 @@ void SetMenuState (void)
   CheckMenuItem (CM_SHOWWHITESPACE, Editor != NULL && Editor->IsWhitespaceDisplayEnabled ()) ;
   CheckMenuItem (CM_UNDOAFTERSAVE, UndoAfterSave) ;
   CheckMenuItem (CM_CREATEBACKUPS, CreateBackups) ;
+  CheckMenuItem (CM_MULTILINETABS, GetMultiLineTabs ()) ;  // round 4
   DisplayUpdateMenu () ;                            // round 3, coder C: Editor > Display ticks
 
   SetMenuItemText (CM_SHOWMESSAGES, MessagePaneVisible ? "Hide Message &Window" : "Show Message &Window") ;

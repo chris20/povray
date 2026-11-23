@@ -45,6 +45,7 @@ typedef BOOL (WINAPI *SystemParametersInfoForDpiFn) (UINT, UINT, PVOID, UINT, UI
 typedef HANDLE (WINAPI *GetThreadDpiAwarenessContextFn) (void) ;
 typedef int (WINAPI *GetAwarenessFromDpiAwarenessContextFn) (HANDLE) ;
 typedef BOOL (WINAPI *AreDpiAwarenessContextsEqualFn) (HANDLE, HANDLE) ;
+typedef int (WINAPI *GetSystemMetricsForDpiFn) (int, UINT) ;
 
 static bool                                   Looked ;
 static GetDpiForWindowFn                      pGetDpiForWindow ;
@@ -53,6 +54,7 @@ static SystemParametersInfoForDpiFn           pSystemParametersInfoForDpi ;
 static GetThreadDpiAwarenessContextFn         pGetThreadDpiAwarenessContext ;
 static GetAwarenessFromDpiAwarenessContextFn  pGetAwarenessFromDpiAwarenessContext ;
 static AreDpiAwarenessContextsEqualFn         pAreDpiAwarenessContextsEqual ;
+static GetSystemMetricsForDpiFn               pGetSystemMetricsForDpi ;
 static int                                    TestDpi ;
 
 static void LookUp (void)
@@ -69,6 +71,7 @@ static void LookUp (void)
   pGetThreadDpiAwarenessContext = (GetThreadDpiAwarenessContextFn) GetProcAddress (user32, "GetThreadDpiAwarenessContext") ;
   pGetAwarenessFromDpiAwarenessContext = (GetAwarenessFromDpiAwarenessContextFn) GetProcAddress (user32, "GetAwarenessFromDpiAwarenessContext") ;
   pAreDpiAwarenessContextsEqual = (AreDpiAwarenessContextsEqualFn) GetProcAddress (user32, "AreDpiAwarenessContextsEqual") ;
+  pGetSystemMetricsForDpi = (GetSystemMetricsForDpiFn) GetProcAddress (user32, "GetSystemMetricsForDpi") ;
 }
 
 void DpiTestOverride (int Dpi)
@@ -150,6 +153,19 @@ BOOL NonClientMetricsForDpi (NONCLIENTMETRICS *Metrics, int Dpi)
     ScaleLogFont (&Metrics->lfMessageFont, from, Dpi) ;
   }
   return (TRUE) ;
+}
+
+// round 4 (coder D): a system metric (SM_CXDRAG, ...) for a window at Dpi. GetSystemMetrics gives it at the system DPI.
+int SystemMetricForDpi (int Index, int Dpi)
+{
+  LookUp () ;
+  if (TestDpi == 0 && pGetSystemMetricsForDpi != NULL && Dpi > 0)
+    return (pGetSystemMetricsForDpi (Index, (UINT) Dpi)) ;
+  int system = TestDpi ;
+  TestDpi = 0 ;
+  int from = DpiForSystem () ;
+  TestDpi = system ;
+  return (MulDiv (GetSystemMetrics (Index), Dpi > 0 ? Dpi : from, from)) ;
 }
 
 const char *DpiAwarenessText (void)

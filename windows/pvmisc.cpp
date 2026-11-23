@@ -439,6 +439,15 @@ int saved_geometry_dpi (void)
   return (dpi) ;
 }
 
+// DPI-NOTE (round 4, coder D; review 5.5, not changed, needs a second monitor): under Per Monitor v2 the saved values are
+// physical desktop coordinates, and `DPI` is the DPI of the monitor the window was on (main_dpi), but they are rescaled
+// here by the system DPI over that DPI. Right for a beta-2 file on one monitor (what this was written for). Wrong when
+// POV-Ray was closed on a monitor whose scale differs from the primary's, for example a 100% external screen beside a
+// 175% laptop panel: the next start multiplies the position by 1.75 and the window can open off-screen. Suggested fix:
+// rescale only a file from the DPI-unaware beta 2 (the DPICheck test fails or DPI is absent), and otherwise take the
+// position as it is and let SetWindowPlacement and WM_DPICHANGED size it. To measure: two monitors at different
+// scales; close POV-Ray on the secondary one; record [MainWindow] in pvengine.ini; start again and compare the window's
+// GetWindowRect with the saved rectangle, with and without the fix.
 static int rescale_geometry (int value, int to, int from, int sentinel)
 {
   return (value == sentinel || to == from ? value : MulDiv (value, to, from)) ;
@@ -584,6 +593,8 @@ void write_INI_settings (bool noreset)
   PutINISigned("MainWindow", "NormalPositionRight", mainwin_placement.rcNormalPosition.right) ;
   PutINISigned("MainWindow", "NormalPositionBottom", mainwin_placement.rcNormalPosition.bottom) ;
   // round 3 (B6): the DPI these pixels belong to, and the check value that tells a later reader they are ours
+  // (DPI-NOTE, round 4: on a mixed-DPI desk this is the window's monitor's DPI, not the system DPI that
+  // read_INI_settings divides by; see the note above rescale_geometry)
   PutINISigned("MainWindow", "DPI", main_dpi) ;
   PutINISigned("MainWindow", "DPICheck", mainwin_placement.rcNormalPosition.right) ;
   PutINISigned("RenderWindow", "NormalPositionX", renderwin_left) ;

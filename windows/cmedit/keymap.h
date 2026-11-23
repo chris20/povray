@@ -125,12 +125,24 @@ int FindKey (const KeyMapVector &Map, BYTE Mods, UINT Vk) ;            // index 
 int FindReservedKey (BYTE Mods, UINT Vk) ;                            // index into ReservedKeys, -1 if not reserved
 bool IsPrintableKey (UINT Vk) ;                                        // a key that types a character
 bool IsModifierKey (UINT Vk) ;
-int SciKeyFromVk (UINT Vk) ;                                           // = KeyTranslate in ScintillaWin.cxx
+int SciKeyFromVk (UINT Vk) ;                                           // the key code Scintilla's key map uses (SCK_*)
 bool SciKeyDirect (UINT Vk) ;                                          // false: Scintilla cannot tell the key apart
 bool SameKeys (const KeyMapVector &a, const KeyMapVector &b, int Command) ;
 
-enum { kvOk, kvPrintable, kvReserved, kvAltGr } ;
+enum { kvOk, kvPrintable, kvReserved, kvAltGr, kvSystem } ;
 int KeyValidity (BYTE Mods, UINT Vk) ;
+
+// round 4 (coder D): keys Windows needs (Alt+F4, Alt+Space, F10 ...) are refused outright
+extern const ReservedKey        SystemKeys [] ;
+extern const int                SystemKeyCount ;
+int FindSystemKey (BYTE Mods, UINT Vk) ;                               // index into SystemKeys, -1 if not one
+
+// round 4 (coder D): Alt + a letter that opens a menu of the menu bar shown while an editor is current. Such a key may
+// be bound, but only after a warning. KeymapMenuBar holds the letters and the menu names ("F&File\nE&Edit\n..."); it is
+// taken from the real menu bar each time an editor becomes current (TabIndexChanged).
+std::string MenuBarMnemonics (HMENU Bar) ;                             // "FFile\nEEdit\n": letter, then the name without '&'
+void KeymapSetMenuBar (const std::string &Mnemonics) ;
+std::string MenuForMnemonic (BYTE Mods, UINT Vk) ;                     // "Edit" if Alt(+Shift)+E opens the Edit menu, else ""
 
 // pvedit-keys.ini
 void KeymapSetDefaults (KeyMapVector &Map) ;
@@ -154,8 +166,9 @@ typedef struct
 LRESULT CaptureKeyMessage (CaptureState *s, UINT Message, WPARAM wParam, LPARAM lParam) ;
 std::vector<int> KeyDialogRows (const KeyMapVector &Map, const char *Filter) ;   // command index, or -1 - reserved index
 std::string KeyDialogStatus (const KeyMapVector &Map, int Command, const CaptureState &c) ;
-enum { kaAdded, kaNeedsMove, kaRefusedPrintable, kaRefusedReserved, kaAlready, kaNothing } ;
-int KeyDialogAssign (KeyMapVector &Map, int Command, BYTE Mods, UINT Vk, bool Move) ;
+enum { kaAdded, kaNeedsMove, kaRefusedPrintable, kaRefusedReserved, kaAlready, kaNothing, kaRefusedSystem, kaNeedsMenuKeyConfirm } ;
+// TakeMenuKey: the user has agreed that an Alt + menu letter key may take that menu's key in the editor
+int KeyDialogAssign (KeyMapVector &Map, int Command, BYTE Mods, UINT Vk, bool Move, bool TakeMenuKey = false) ;
 void KeyDialogRemove (KeyMapVector &Map, int Command, BYTE Mods, UINT Vk) ;
 void KeyDialogResetCommand (KeyMapVector &Map, int Command) ;
 void ShowKeyBindingsDialog (void) ;
@@ -165,6 +178,7 @@ void ShowKeyBindingsDialog (void) ;
 
 #define MACRO_SLOTS           10
 #define MACRO_LAST            10          // index of the last recording in Macros []
+#define MACRO_NAME_MAX        60          // round 4: the longest macro name, typed or read from pvedit-macros.ini
 
 enum { msSci, msText, msCmd, msFind, msReplace } ;
 enum { mfCase = 1, mfWord = 2, mfRegExp = 4, mfUp = 8, mfAll = 16 } ;

@@ -530,14 +530,19 @@ bool HandleCommand (WPARAM wParam, LPARAM lParam)
          CloseAll (Editor) ;
          return (true) ;
 
-    case CM_SHIFTLEFT:
+    case CM_SHIFTLEFT:                              // Move Tab Left (round 4: MoveTabLeft, Ctrl+Shift+PageUp)
          if (Editor != NULL && Editor->m_Index > 0)
-           ShiftTab(true, Editor->m_Index + 1);
+           MoveEditorTab (Editor->m_Index + 1, Editor->m_Index) ;
          return (true) ;
 
-    case CM_SHIFTRIGHT:
+    case CM_SHIFTRIGHT:                             // Move Tab Right (round 4: MoveTabRight, Ctrl+Shift+PageDown)
          if (Editor != NULL && Editor->m_Index < EditorCount - 1)
-           ShiftTab(false, Editor->m_Index + 1);
+           MoveEditorTab (Editor->m_Index + 1, Editor->m_Index + 2) ;
+         return (true) ;
+
+    case CM_MULTILINETABS:                          // round 4: tabs in rows, or one row that scrolls
+         SetMultiLineTabs (!GetMultiLineTabs ()) ;
+         SetMenuState () ;
          return (true) ;
 
     case CM_PAGESETUP:
@@ -587,11 +592,17 @@ bool HandleCommand (WPARAM wParam, LPARAM lParam)
   if (DisplayCommand (LOWORD (wParam)))             // round 3, coder C: Editor > Display, zoom, fold (display.cpp)
     return (true) ;
 
-  if (LOWORD (wParam) == CM_TESTERRORLINE)          // PROTO-TEST (round 3, coder C): the GUI script's way to show a
-  {                                                 // parse error without a render (with /EXIT a render ends pvengine)
-    ShowParseError (Editor->m_Tag.LongName, (char *) "Parse Error: Expected 'object or directive', undeclared identifier 'Sphere' found instead", (int) lParam, 3) ;
+#ifdef POVWIN_PROTO_TEST_HOOKS
+  // PROTO-TEST (round 3, coder C): the GUI script's way to show a parse error without a render (with /EXIT a render
+  // ends pvengine). Round 4: checks Editor itself rather than relying on the test above it, and is compiled only with
+  // POVWIN_PROTO_TEST_HOOKS (pvedit.h).
+  if (LOWORD (wParam) == CM_TESTERRORLINE)
+  {
+    if (Editor != NULL)
+      ShowParseError (Editor->m_Tag.LongName, (char *) "Parse Error: Expected 'object or directive', undeclared identifier 'Sphere' found instead", (int) lParam, 3) ;
     return (true) ;
   }
+#endif
 
   if (LOWORD (wParam) >= CM_FIRSTINSERTMENUITEM && LOWORD (wParam) <= CM_LASTINSERTMENUITEM)
   {

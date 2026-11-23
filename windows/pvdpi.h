@@ -60,6 +60,7 @@ int  DpiForWindowOrSystem (HWND Window) ;          // GetDpiForWindow, else the 
 int  ScaleForDpi (int Pixels, int Dpi) ;           // a size in 96-DPI pixels -> pixels at Dpi (MulDiv, rounded)
 int  UnscaleForDpi (int Pixels, int Dpi) ;         // pixels at Dpi -> 96-DPI pixels
 BOOL NonClientMetricsForDpi (NONCLIENTMETRICS *Metrics, int Dpi) ;   // fonts and sizes at Dpi
+int  SystemMetricForDpi (int Index, int Dpi) ;     // round 4: GetSystemMetricsForDpi, else GetSystemMetrics rescaled
 const char *DpiAwarenessText (void) ;              // "unaware", "system", "per-monitor", "per-monitor v2" (logging)
 
 // Test hook (harness and the prototype's CM_TESTDPI only): while non-zero, DpiForSystem and DpiForWindowOrSystem

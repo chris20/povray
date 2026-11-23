@@ -78,9 +78,9 @@ const EditCommand EditCommands [] =
   // CodeMax default keys that run host (cmedit) code
   { "Find",                     "Find ...",                                    ccSearch,    0, CODEMAX_CMD_FIND,                     CM_FIND,              0, "Ctrl+F, Alt+F3" },
   { "FindNext",                 "Find next",                                   ccSearch,    0, CODEMAX_CMD_FINDNEXT,                 CM_FINDNEXT,          0, "F3" },
-  { "FindPrevious",             "Find previous",                               ccSearch,    0, 0,                                    ID_FINDPREV,          0, "Shift+F3" },
-  { "FindWordNext",             "Find next: the word at the caret",            ccSearch,    1, 0,                                    ID_FINDNEXTWORD,      0, "Ctrl+F3" },
-  { "FindWordPrevious",         "Find previous: the word at the caret",        ccSearch,    1, 0,                                    ID_FINDPREVWORD,      0, "Ctrl+Shift+F3" },
+  { "FindPrevious",             "Find previous",                               ccSearch,    0, CM_FINDPREVIOUS,                      ID_FINDPREV,          0, "Shift+F3" },
+  { "FindWordNext",             "Find next: the word at the caret",            ccSearch,    1, CM_FINDWORDNEXT,                      ID_FINDNEXTWORD,      0, "Ctrl+F3" },
+  { "FindWordPrevious",         "Find previous: the word at the caret",        ccSearch,    1, CM_FINDWORDPREV,                      ID_FINDPREVWORD,      0, "Ctrl+Shift+F3" },
   { "Replace",                  "Replace ...",                                 ccSearch,    0, CODEMAX_CMD_FINDREPLACE,              CM_REPLACE,           0, "Ctrl+H, Ctrl+Alt+F3" },
   { "GoToLine",                 "Go to line ...",                              ccNavigate,  0, CODEMAX_CMD_GOTOLINE,                 CM_GOTOLINE,          0, "Ctrl+G" },
   { "GoToMatchingBrace",        "Go to the matching brace",                    ccNavigate,  1, CODEMAX_CMD_GOTOMATCHBRACE,           CM_MATCHBRACE,        0, "Ctrl+]" },
@@ -90,10 +90,10 @@ const EditCommand EditCommands [] =
   { "ToggleBookmark",           "Toggle bookmark",                             ccBookmarks, 1, CODEMAX_CMD_BOOKMARKTOGGLE,           CM_TOGGLEBOOKMARK,    0, "Ctrl+F2" },
   { "NextBookmark",             "Next bookmark",                               ccBookmarks, 1, CODEMAX_CMD_BOOKMARKNEXT,             CM_NEXTBOOKMARK,      0, "F2" },
   { "PreviousBookmark",         "Previous bookmark",                           ccBookmarks, 1, CODEMAX_CMD_BOOKMARKPREV,             CM_PREVIOUSBOOKMARK,  0, "Shift+F2" },
-  { "Properties",               "Editor preferences ...",                      ccView,      0, CODEMAX_CMD_PROPERTIES,               CM_PROPERTIES,        0, "Alt+Enter" },
+  { "Options",                  "Options ... (editor settings)",               ccView,      0, CODEMAX_CMD_PROPERTIES,               CM_PROPERTIES,        0, "Alt+Enter" },
   { "CodeList",                 "Keyword list",                                ccEdit,      0, 0,                                    ID_CODELIST,          0, "Ctrl+Space" },
-  { "LineOpenAbove",            "Open a line above",                           ccEdit,      1, 0,                                    ID_LINEOPENABOVE,     0, "Ctrl+Shift+N" },
-  { "SelectLine",               "Select the line text",                        ccSelect,    1, 0,                                    ID_SELECTLINE,        0, "Ctrl+Alt+F8" },
+  { "LineOpenAbove",            "Open a line above",                           ccEdit,      1, CM_LINEBLANKABOVE,                    ID_LINEOPENABOVE,     0, "Ctrl+Shift+N" },
+  { "SelectLine",               "Select the line text",                        ccSelect,    1, CM_SELECTLINE,                        ID_SELECTLINE,        0, "Ctrl+Alt+F8" },
   { "ScrollLeft",               "Scroll left",                                 ccView,      0, 0,                                    ID_SCROLLLEFT,        0, "Ctrl+PageUp" },
   { "ScrollRight",              "Scroll right",                                ccView,      0, 0,                                    ID_SCROLLRIGHT,       0, "Ctrl+PageDown" },
   { "SentenceCut",              "Cut the paragraph",                           ccEdit,      1, 0,                                    ID_SENTENCECUT,       0, "Ctrl+Alt+K" },
@@ -182,14 +182,14 @@ const EditCommand EditCommands [] =
   { "PlayLastMacro",            "Play the last recording",                     ccMacros,    0, CM_PLAYLASTMACRO,                     CM_PLAYLASTMACRO,     0, "" },
   // Scintilla's other recordable keyboard commands
   { "LineDuplicate",            "Duplicate line",                              ccEdit,      0, 0, 0, SCI_LINEDUPLICATE,            "" },
-  { "LineDelete",               "Delete line",                                 ccEdit,      0, 0, 0, SCI_LINEDELETE,               "" },
+  { "LineDelete",               "Delete line",                                 ccEdit,      0, CM_LINEDELETE, 0, SCI_LINEDELETE,   "" },
   { "LineCut",                  "Cut line",                                    ccEdit,      0, 0, 0, SCI_LINECUT,                  "" },
   { "LineCopy",                 "Copy line",                                   ccEdit,      0, 0, 0, SCI_LINECOPY,                 "" },
-  { "LineTranspose",            "Swap the line with the one above",            ccEdit,      0, 0, 0, SCI_LINETRANSPOSE,            "" },
+  { "LineTranspose",            "Swap the line with the one above",            ccEdit,      0, CM_LINETRANSPOSE, 0, SCI_LINETRANSPOSE, "" },
   { "LineReverse",              "Reverse the order of the selected lines",     ccEdit,      0, 0, 0, SCI_LINEREVERSE,              "" },
-  { "SelectionDuplicate",       "Duplicate the selection",                     ccEdit,      0, 0, 0, SCI_SELECTIONDUPLICATE,       "" },
-  { "MoveSelectedLinesUp",      "Move the selected lines up",                  ccEdit,      0, 0, 0, SCI_MOVESELECTEDLINESUP,      "" },
-  { "MoveSelectedLinesDown",    "Move the selected lines down",                ccEdit,      0, 0, 0, SCI_MOVESELECTEDLINESDOWN,    "" },
+  { "SelectionDuplicate",       "Duplicate the line, or the selection",        ccEdit,      0, CM_LINEDUPLICATE, 0, SCI_SELECTIONDUPLICATE, "Ctrl+D" },
+  { "MoveSelectedLinesUp",      "Move the selected lines up",                  ccEdit,      0, CM_LINEMOVEUP, 0, SCI_MOVESELECTEDLINESUP, "Ctrl+Shift+Up" },
+  { "MoveSelectedLinesDown",    "Move the selected lines down",                ccEdit,      0, CM_LINEMOVEDOWN, 0, SCI_MOVESELECTEDLINESDOWN, "Ctrl+Shift+Down" },
   { "LineIndent",               "Indent the line",                             ccEdit,      0, 0, 0, SCI_LINEINDENT,               "" },
   { "LineDedent",               "Unindent the line",                           ccEdit,      0, 0, 0, SCI_LINEDEDENT,               "" },
   { "DelWordRightEnd",          "Delete to the end of the word",               ccEdit,      0, 0, 0, SCI_DELWORDRIGHTEND,          "" },
@@ -253,6 +253,37 @@ const EditCommand EditCommands [] =
   { "ToggleDeclaredNames",      "Declared names in the keyword list",          ccEdit,      0, CM_COMPLETEIDENTIFIERS,               CM_COMPLETEIDENTIFIERS, 0, "" },
   { "FoldAll",                  "Fold all blocks",                             ccView,      0, CM_FOLDALL,                           CM_FOLDALL,           0, "" },
   { "UnfoldAll",                "Unfold all blocks",                           ccView,      0, CM_UNFOLDALL,                         CM_UNFOLDALL,         0, "" },
+  // round 4, coder E: the new Edit, Search, Text and Editor menu commands (editcmds.cpp). Default keys: Ctrl+D, Ctrl+J,
+  // Ctrl+Q and Ctrl+Shift+Q as Notepad++ has them, Ctrl+Shift+Up / Down (above, on the Scintilla rows) as several editors;
+  // all were free in this table, in the main window's accelerators and in help 1.2.7.6.2
+  { "JoinLines",                "Join lines",                                  ccEdit,      1, CM_LINEJOIN,                          CM_LINEJOIN,          0, "Ctrl+J" },
+  { "LineOpenBelow",            "Open a line below",                           ccEdit,      1, CM_LINEBLANKBELOW,                    CM_LINEBLANKBELOW,    0, "" },
+  { "SortLinesAscending",       "Sort lines, A to Z (all lines if none selected)", ccEdit,  1, CM_LINESORTASC,                       CM_LINESORTASC,       0, "" },
+  { "SortLinesDescending",      "Sort lines, Z to A (all lines if none selected)", ccEdit,  1, CM_LINESORTDESC,                      CM_LINESORTDESC,      0, "" },
+  { "RemoveDuplicateLines",     "Remove duplicate lines",                      ccEdit,      1, CM_LINEDEDUP,                         CM_LINEDEDUP,         0, "" },
+  { "RemoveBlankLines",         "Remove blank lines",                          ccEdit,      1, CM_LINEREMOVEBLANK,                   CM_LINEREMOVEBLANK,   0, "" },
+  { "TrimTrailingSpace",        "Remove spaces at line ends",                  ccEdit,      1, CM_LINETRIMTRAILING,                  CM_LINETRIMTRAILING,  0, "" },
+  { "TitleCase",                "Title case",                                  ccEdit,      1, CM_TITLECASE,                         CM_TITLECASE,         0, "" },
+  { "InvertCase",               "Invert case",                                 ccEdit,      1, CM_INVERTCASE,                        CM_INVERTCASE,        0, "" },
+  { "ToggleLineComment",        "Comment or uncomment the lines",              ccEdit,      1, CM_COMMENTTOGGLE,                     CM_COMMENTTOGGLE,     0, "Ctrl+Q" },
+  { "BlockComment",             "Block comment the selection",                 ccEdit,      1, CM_COMMENTBLOCK,                      CM_COMMENTBLOCK,      0, "Ctrl+Shift+Q" },
+  { "Uncomment",                "Uncomment",                                   ccEdit,      1, CM_UNCOMMENT,                         CM_UNCOMMENT,         0, "" },
+  { "SelectWord",               "Select the word",                             ccSelect,    1, CM_SELECTWORD,                        CM_SELECTWORD,        0, "" },
+  { "SelectToBrace",            "Select to the matching brace",                ccSelect,    1, CM_SELECTTOBRACE,                     CM_SELECTTOBRACE,     0, "" },
+  { "SelectBlock",              "Select the enclosing { } block",              ccSelect,    1, CM_SELECTBLOCK,                       CM_SELECTBLOCK,       0, "" },
+  { "MarkAll",                  "Mark every occurrence of the word",           ccSearch,    0, CM_MARKALL,                           CM_MARKALL,           0, "" },
+  { "ClearMarks",               "Clear the marks",                             ccSearch,    0, CM_CLEARMARKS,                        CM_CLEARMARKS,        0, "" },
+  { "ToggleFold",               "Fold or unfold the current block",            ccView,      0, CM_TOGGLEFOLD,                        CM_TOGGLEFOLD,        0, "" },
+  { "FoldLevel1",               "Fold level 1 (the outermost blocks)",         ccView,      0, CM_FOLDLEVEL1,                        CM_FOLDLEVEL1,        0, "" },
+  { "FoldLevel2",               "Fold level 2",                                ccView,      0, CM_FOLDLEVEL2,                        CM_FOLDLEVEL2,        0, "" },
+  { "FoldLevel3",               "Fold level 3",                                ccView,      0, CM_FOLDLEVEL3,                        CM_FOLDLEVEL3,        0, "" },
+  { "InsertDateTime",           "Insert the date and time",                    ccEdit,      1, CM_INSERTDATETIME,                    CM_INSERTDATETIME,    0, "" },
+  { "InsertFileName",           "Insert the file name",                        ccEdit,      1, CM_INSERTFILENAME,                    CM_INSERTFILENAME,    0, "" },
+  { "InsertFilePath",           "Insert the full path of the file",            ccEdit,      1, CM_INSERTFILEPATH,                    CM_INSERTFILEPATH,    0, "" },
+  { "LineEndsCRLF",             "Line ends: CR LF (Windows)",                  ccEdit,      1, CM_EOLCRLF,                           CM_EOLCRLF,           0, "" },
+  { "LineEndsLF",               "Line ends: LF (Unix)",                        ccEdit,      1, CM_EOLLF,                             CM_EOLLF,             0, "" },
+  { "ToggleSyntaxHighlighting", "Display: syntax colouring",                   ccView,      0, CM_SYNTAXHIGHLIGHT,                   CM_SYNTAXHIGHLIGHT,   0, "" },
+  { "ToggleBookmarkMargin",     "Display: bookmark margin",                    ccView,      0, CM_BOOKMARKMARGIN,                    CM_BOOKMARKMARGIN,    0, "" },
 } ;
 
 const int EditCommandCount = sizeof (EditCommands) / sizeof (EditCommands [0]) ;
@@ -634,7 +665,7 @@ bool SciKeyDirect (UINT Vk)
 int FindCommandByName (const char *Name)
 {
   // round 4 (coder D): names a command had before, still read in pvedit-keys.ini and pvedit-macros.ini
-  static const char * const OldNames [] = { "ShiftTabLeft", "MoveTabLeft", "ShiftTabRight", "MoveTabRight", NULL } ;
+  static const char * const OldNames [] = { "ShiftTabLeft", "MoveTabLeft", "ShiftTabRight", "MoveTabRight", "Properties", "Options", NULL } ;
 
   for (int i = 0 ; i < EditCommandCount ; i++)
     if (_stricmp (EditCommands [i].Name, Name) == 0)

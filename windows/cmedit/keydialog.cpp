@@ -40,6 +40,7 @@
 #include "keymap.h"
 #include "editorinterface.h"
 #include "..\pvedit.h"
+#include "options.h"
 
 #include <string>
 #include <vector>
@@ -235,22 +236,38 @@ void KeyDialogResetCommand (KeyMapVector &Map, int Command)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// the dialog
+// the dialog: since round 4 (coder E) the Keyboard page of the Options dialog (options.cpp). A change is saved in
+// pvedit-keys.ini and applied to every editor at once; there is no OK or Cancel any more.
+//
+// The capture field (round 3 swallowed every key, Tab and Escape included, so a keyboard user could not leave it): it
+// takes keys only while armed, by the Press New Key button or F2 in the command list. It takes one key; it lets go of
+// the keyboard when that key is released (so the key's own character does not reach the dialog) and the focus moves to
+// Assign. Clicking elsewhere disarms it too.
 
 typedef struct
 {
   HWND          hDlg ;
-  KeyMapVector  Keys ;              // the copy every edit is made on; Cancel discards it
+  KeyMapVector  Keys ;              // ActiveKeys as last saved; every edit is made on it, saved and read back
   int           Command ;           // selected command, -1 for none or a main-window row
   CaptureState  Capture ;
   WNDPROC       OldCaptureProc ;
+  bool          Armed ;             // the capture field takes the next key
+  UINT          HeldVk ;            // the key just taken: the field keeps the keyboard until it is released
 } KeyDialogData ;
 
 static KeyDialogData *Dlg ;
 
 static void SetStatus (void)
 {
-  SetDlgItemText (Dlg->hDlg, IDC_KEYS_STATUS, KeyDialogStatus (Dlg->Keys, Dlg->Command, Dlg->Capture).c_str ()) ;
+  std::string s ;
+
+  if (Dlg->Armed && !Dlg->Capture.Have)
+    s = "Press the key now (any key, Tab and Escape included, is taken)." ;
+  else if (!Dlg->Capture.Have)
+    s = "Press New Key (or F2 in the list), then the key; Assign gives it to the selected command." ;
+  else
+    s = KeyDialogStatus (Dlg->Keys, Dlg->Command, Dlg->Capture) ;
+  SetDlgItemText (Dlg->hDlg, IDC_KEYS_STATUS, s.c_str ()) ;
 }
 
 static std::string RowLabel (int Row)
@@ -288,6 +305,7 @@ static void FillCurrent (void)
   EnableWindow (GetDlgItem (Dlg->hDlg, IDC_KEYS_REMOVE), editable && SendMessage (list, LB_GETCOUNT, 0, 0) > 0) ;
   EnableWindow (GetDlgItem (Dlg->hDlg, IDC_KEYS_RESETONE), editable) ;
   EnableWindow (GetDlgItem (Dlg->hDlg, IDC_KEYS_ASSIGN), editable) ;
+  EnableWindow (GetDlgItem (Dlg->hDlg, IDC_KEYS_SETKEY), editable) ;
   if (Dlg->Command >= 0 && (EditCommands [Dlg->Command].Sci == SCI_TAB || EditCommands [Dlg->Command].Sci == SCI_BACKTAB ||
                             EditCommands [Dlg->Command].Post == ID_KEYWORDEXPAND || EditCommands [Dlg->Command].Post == ID_KEYWORDEXPANDBACK))
     str = std::string ("Name in pvedit-keys.ini: ") + EditCommands [Dlg->Command].Name + ". Keyword expansion follows the Tab key itself, ahead of any binding." ;
@@ -373,29 +391,84 @@ static void ShowProblems (void)
   ShowWindow (GetDlgItem (Dlg->hDlg, IDC_KEYS_PROBLEMS), KeymapProblems.empty () ? SW_HIDE : SW_SHOW) ;
 }
 
+// the edited map goes to pvedit-keys.ini and back: the file is the truth, and every editor gets it at once
+static bool Commit (void)
+{
+  bool ok = KeymapSave (Dlg->Keys) ;                // a failure is reported by KeymapSave (status bar, message window)
+  KeymapLoad () ;
+  KeymapApply () ;
+  if (ok)
+    Dlg->Keys = ActiveKeys ;
+  else
+    SetDlgItemText (Dlg->hDlg, IDC_KEYS_STATUS, ("Not saved: " + KeysFileName () + " cannot be written; the change lasts until POV-Ray closes").c_str ()) ;
+  ShowProblems () ;
+  return (ok) ;
+}
+
+static void Arm (bool On)
+{
+  HWND capture = GetDlgItem (Dlg->hDlg, IDC_KEYS_CAPTURE) ;
+
+  Dlg->Armed = On ;
+  Dlg->HeldVk = 0 ;
+  if (On)
+  {
+    Dlg->Capture.Have = false ;
+    SetWindowText (capture, "(press a key)") ;
+    SetFocus (capture) ;
+  }
+  else if (!Dlg->Capture.Have)
+    SetWindowText (capture, "") ;
+  SetStatus () ;
+}
+
 static LRESULT CALLBACK CaptureProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
   switch (message)
   {
     case WM_GETDLGCODE :
-         return (CaptureKeyMessage (&Dlg->Capture, message, wParam, lParam)) ;
+         if (Dlg->Armed || Dlg->HeldVk != 0)
+           return (CaptureKeyMessage (&Dlg->Capture, message, wParam, lParam)) ;
+         break ;                                    // not armed: an ordinary read-only field, Tab moves on
 
     case WM_KEYDOWN :
     case WM_SYSKEYDOWN :
+         if (!Dlg->Armed)
+           break ;
          if (CaptureKeyMessage (&Dlg->Capture, message, wParam, lParam))
          {
            SetWindowText (hWnd, KeyToString (Dlg->Capture.Mods, Dlg->Capture.Vk).c_str ()) ;
+           Dlg->Armed = false ;
+           Dlg->HeldVk = (UINT) wParam ;            // keep the keyboard until this key is released
            SetStatus () ;
          }
          return (0) ;
 
     case WM_KEYUP :
     case WM_SYSKEYUP :
+         if (Dlg->HeldVk != 0 && (UINT) wParam == Dlg->HeldVk)
+         {
+           Dlg->HeldVk = 0 ;
+           SetFocus (GetDlgItem (Dlg->hDlg, IDC_KEYS_ASSIGN)) ;
+           return (0) ;
+         }
+         if (Dlg->Armed || Dlg->HeldVk != 0)
+           return (0) ;
+         break ;
+
     case WM_CHAR :
     case WM_SYSCHAR :
     case WM_DEADCHAR :
     case WM_SYSDEADCHAR :
-         return (0) ;                               // nothing reaches the edit control or DefWindowProc (Alt+F4, Alt+Space)
+         if (Dlg->Armed || Dlg->HeldVk != 0)
+           return (0) ;                             // nothing reaches the edit control or DefWindowProc (Alt+F4, Alt+Space)
+         break ;
+
+    case WM_KILLFOCUS :
+         if (Dlg->Armed)
+           Arm (false) ;
+         Dlg->HeldVk = 0 ;
+         break ;
   }
   return (CallWindowProc (Dlg->OldCaptureProc, hWnd, message, wParam, lParam)) ;
 }
@@ -407,6 +480,7 @@ static void Assign (void)
     MessageBeep (MB_ICONEXCLAMATION) ;
     return ;
   }
+  HWND owner = GetAncestor (Dlg->hDlg, GA_ROOT) ;
   bool takeMenuKey = false ;
   int result = KeyDialogAssign (Dlg->Keys, Dlg->Command, Dlg->Capture.Mods, Dlg->Capture.Vk, false) ;
   if (result == kaNeedsMenuKeyConfirm)
@@ -418,38 +492,77 @@ static void Assign (void)
                     "' while you type in the editor, and the " + menu + " menu no longer opens with it there. The menu "
                     "still opens with the mouse, or by pressing and releasing Alt and then the letter.\n\nTake " + key +
                     " from the " + menu + " menu?" ;
-    if (MessageBox (Dlg->hDlg, q.c_str (), "Key Bindings", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+    if (MessageBox (owner, q.c_str (), "Key Bindings", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
       return ;
     takeMenuKey = true ;
     result = KeyDialogAssign (Dlg->Keys, Dlg->Command, Dlg->Capture.Mods, Dlg->Capture.Vk, false, true) ;
   }
+  int other = -1 ;
   if (result == kaNeedsMove)
   {
-    int other = Dlg->Keys [FindKey (Dlg->Keys, Dlg->Capture.Mods, Dlg->Capture.Vk)].Command ;
+    other = Dlg->Keys [FindKey (Dlg->Keys, Dlg->Capture.Mods, Dlg->Capture.Vk)].Command ;
     std::string q = KeyToString (Dlg->Capture.Mods, Dlg->Capture.Vk) + " is used by '" + EditCommands [other].Label +
                     "'.\n\nMove it to '" + EditCommands [Dlg->Command].Label + "'?" ;
-    if (MessageBox (Dlg->hDlg, q.c_str (), "Key Bindings", MB_YESNO | MB_ICONQUESTION) != IDYES)
+    if (MessageBox (owner, q.c_str (), "Key Bindings", MB_YESNO | MB_ICONQUESTION) != IDYES)
       return ;
     result = KeyDialogAssign (Dlg->Keys, Dlg->Command, Dlg->Capture.Mods, Dlg->Capture.Vk, true, takeMenuKey) ;
-    UpdateRow (other) ;
   }
   if (result != kaAdded)
   {
     MessageBeep (MB_ICONEXCLAMATION) ;              // the status line already says why
     return ;
   }
+  Commit () ;
+  if (other >= 0)
+    UpdateRow (other) ;
   UpdateRow (Dlg->Command) ;
   FillCurrent () ;
   SetStatus () ;
 }
 
-static INT_PTR CALLBACK KeyDlgProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
+void KeyPageRestoreDefaults (void)
+{
+  if (Dlg == NULL)
+  {
+    KeymapSave (DefaultKeys) ;
+    KeymapLoad () ;
+    KeymapApply () ;
+    return ;
+  }
+  Dlg->Keys = DefaultKeys ;
+  Commit () ;
+  UpdateAllRows () ;
+  FillCurrent () ;
+  SetStatus () ;
+}
+
+void KeyPageSelectCommand (int Command)
+{
+  if (Dlg == NULL || Command < 0 || Command >= EditCommandCount)
+    return ;
+  Dlg->Command = Command ;
+  SetDlgItemText (Dlg->hDlg, IDC_KEYS_FILTER, EditCommands [Command].Name) ;   // EN_CHANGE refills the list
+  FillList () ;
+  FillCurrent () ;
+  SetStatus () ;
+  SetFocus (GetDlgItem (Dlg->hDlg, IDC_KEYS_SETKEY)) ;
+}
+
+INT_PTR CALLBACK KeyPageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
   switch (message)
   {
     case WM_INITDIALOG :
          {
+           Dlg = new KeyDialogData ;
            Dlg->hDlg = hDlg ;
+           Dlg->Keys = ActiveKeys ;
+           Dlg->Command = FindCommandByName ("Find") ;
+           Dlg->Capture.Mods = 0 ;
+           Dlg->Capture.Vk = 0 ;
+           Dlg->Capture.Have = false ;
+           Dlg->Armed = false ;
+           Dlg->HeldVk = 0 ;
            HWND lv = GetDlgItem (hDlg, IDC_KEYS_LIST) ;
            ListView_SetExtendedListViewStyle (lv, LVS_EX_FULLROWSELECT) ;
            RECT r ;
@@ -468,17 +581,25 @@ static INT_PTR CALLBACK KeyDlgProc (HWND hDlg, UINT message, WPARAM wParam, LPAR
            col.cx = w - w * 18 / 100 - w * 50 / 100 ;
            ListView_InsertColumn (lv, 2, &col) ;
            Dlg->OldCaptureProc = (WNDPROC) SetWindowLongPtr (GetDlgItem (hDlg, IDC_KEYS_CAPTURE), GWLP_WNDPROC, (LONG_PTR) CaptureProc) ;
-           Dlg->Command = FindCommandByName ("Find") ;
            FillList () ;
            ShowProblems () ;
            SetStatus () ;
          }
-         return (TRUE) ;
+         return (FALSE) ;
+
+    case WM_DESTROY :
+         if (Dlg != NULL && Dlg->hDlg == hDlg)
+         {
+           SetWindowLongPtr (GetDlgItem (hDlg, IDC_KEYS_CAPTURE), GWLP_WNDPROC, (LONG_PTR) Dlg->OldCaptureProc) ;
+           delete Dlg ;
+           Dlg = NULL ;
+         }
+         break ;
 
     case WM_NOTIFY :
          {
            NMHDR *nm = (NMHDR *) lParam ;
-           if (nm->idFrom != IDC_KEYS_LIST)
+           if (nm->idFrom != IDC_KEYS_LIST || Dlg == NULL)
              break ;
            if (nm->code == LVN_ITEMCHANGED)
            {
@@ -489,6 +610,11 @@ static INT_PTR CALLBACK KeyDlgProc (HWND hDlg, UINT message, WPARAM wParam, LPAR
                FillCurrent () ;
                SetStatus () ;
              }
+             return (TRUE) ;
+           }
+           if (nm->code == LVN_KEYDOWN && ((NMLVKEYDOWN *) lParam)->wVKey == VK_F2 && Dlg->Command >= 0)
+           {
+             Arm (true) ;
              return (TRUE) ;
            }
            if (nm->code == NM_CUSTOMDRAW)
@@ -506,11 +632,17 @@ static INT_PTR CALLBACK KeyDlgProc (HWND hDlg, UINT message, WPARAM wParam, LPAR
          break ;
 
     case WM_COMMAND :
+         if (Dlg == NULL)
+           break ;
          switch (LOWORD (wParam))
          {
            case IDC_KEYS_FILTER :
                 if (HIWORD (wParam) == EN_CHANGE)
                   FillList () ;
+                return (TRUE) ;
+
+           case IDC_KEYS_SETKEY :
+                Arm (true) ;
                 return (TRUE) ;
 
            case IDC_KEYS_ASSIGN :
@@ -519,6 +651,7 @@ static INT_PTR CALLBACK KeyDlgProc (HWND hDlg, UINT message, WPARAM wParam, LPAR
 
            case IDC_KEYS_CLEAR :
                 Dlg->Capture.Have = false ;
+                Arm (false) ;
                 SetDlgItemText (hDlg, IDC_KEYS_CAPTURE, "") ;
                 SetStatus () ;
                 return (TRUE) ;
@@ -531,6 +664,7 @@ static INT_PTR CALLBACK KeyDlgProc (HWND hDlg, UINT message, WPARAM wParam, LPAR
                     return (TRUE) ;
                   LPARAM data = SendMessage (list, LB_GETITEMDATA, item, 0) ;
                   KeyDialogRemove (Dlg->Keys, Dlg->Command, (BYTE) HIWORD (data), LOWORD (data)) ;
+                  Commit () ;
                   UpdateRow (Dlg->Command) ;
                   FillCurrent () ;
                   SetStatus () ;
@@ -541,6 +675,7 @@ static INT_PTR CALLBACK KeyDlgProc (HWND hDlg, UINT message, WPARAM wParam, LPAR
                 if (Dlg->Command >= 0)
                 {
                   KeyDialogResetCommand (Dlg->Keys, Dlg->Command) ;
+                  Commit () ;
                   UpdateRow (Dlg->Command) ;
                   FillCurrent () ;
                   SetStatus () ;
@@ -548,33 +683,17 @@ static INT_PTR CALLBACK KeyDlgProc (HWND hDlg, UINT message, WPARAM wParam, LPAR
                 return (TRUE) ;
 
            case IDC_KEYS_RESETALL :
-                if (MessageBox (hDlg, "Put every key binding back to the default?", "Key Bindings", MB_YESNO | MB_ICONQUESTION) == IDYES)
-                {
-                  Dlg->Keys = DefaultKeys ;
-                  UpdateAllRows () ;
-                  FillCurrent () ;
-                  SetStatus () ;
-                }
+                if (MessageBox (GetAncestor (hDlg, GA_ROOT), "Put every key binding back to the default?\n\nThis cannot be undone.", "Key Bindings", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES)
+                  KeyPageRestoreDefaults () ;
                 return (TRUE) ;
 
            case IDC_KEYS_EDITFILE :
-                EndDialog (hDlg, IDC_KEYS_EDITFILE) ;   // as Cancel: the copy is dropped, the file opens in the editor
-                return (TRUE) ;
-
-           case IDOK :
-                if (!KeymapSave (Dlg->Keys))
+                if (!KeymapCreateFile ())
                 {
-                  std::string msg = "The key bindings could not be written to\n" + KeysFileName () ;
-                  MessageBox (hDlg, msg.c_str (), "Key Bindings", MB_OK | MB_ICONEXCLAMATION) ;
+                  ShowMessage (("Could not create " + KeysFileName ()).c_str (), MB_ICONEXCLAMATION) ;
                   return (TRUE) ;
                 }
-                KeymapLoad () ;                       // the file is the truth: read back what was written
-                KeymapApply () ;
-                EndDialog (hDlg, IDOK) ;
-                return (TRUE) ;
-
-           case IDCANCEL :
-                EndDialog (hDlg, IDCANCEL) ;
+                OptionsCloseAndOpen (KeysFileName ().c_str ()) ;   // the dialog closes, then the file opens in the editor
                 return (TRUE) ;
          }
          break ;
@@ -582,30 +701,8 @@ static INT_PTR CALLBACK KeyDlgProc (HWND hDlg, UINT message, WPARAM wParam, LPAR
   return (FALSE) ;
 }
 
+// Editor > Key Bindings: the Options dialog on its Keyboard page
 void ShowKeyBindingsDialog (void)
 {
-  KeyDialogData data ;
-
-  data.hDlg = NULL ;
-  data.Keys = ActiveKeys ;
-  data.Command = -1 ;
-  data.Capture.Mods = 0 ;
-  data.Capture.Vk = 0 ;
-  data.Capture.Have = false ;
-  data.OldCaptureProc = NULL ;
-  Dlg = &data ;
-  INT_PTR result = DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_KEYBINDINGS), hMainWindow, KeyDlgProc, 0) ;
-  Dlg = NULL ;
-  if (result == IDOK)
-    PutStatusMessage (KeymapProblems.empty () ? "Key bindings saved" : "Key bindings saved; pvedit-keys.ini still has problems") ;
-  if (result == IDC_KEYS_EDITFILE)
-  {
-    std::string file = KeysFileName () ;
-    if (!KeymapCreateFile ())
-    {
-      ShowMessage (("Could not create " + file).c_str (), MB_ICONEXCLAMATION) ;
-      return ;
-    }
-    LoadFile ((char *) file.c_str ()) ;
-  }
+  ShowOptionsDialog (OptionsPageKeys) ;
 }

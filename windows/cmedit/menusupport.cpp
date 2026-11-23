@@ -44,6 +44,7 @@
 #include "..\pvedit.h"
 #include "cscintilla_res.h"
 #include "keymap.h"
+#include "editcmds.h"
 
 extern int              EditorCount ;
 extern int              EditDragOffset ;
@@ -275,69 +276,77 @@ void SetMenuShortcut (DWORD idItem, WORD Command)
   SetMenuItemText (idItem, text) ;
 }
 
+// the menu items of the commands of round 2 and earlier and the command whose keys each shows (a CODEMAX_CMD_* id
+// for the editor commands, the CM_* id itself for the host ones); round 4 (coder E) made the list a table, so the
+// harness can check every menu item against the command table
+const MenuShortcutPair MenuShortcuts [] =
+{
+  { CM_UNDO,                     CODEMAX_CMD_UNDO },
+  { CM_REDO,                     CODEMAX_CMD_REDO },
+  { CM_CUT,                      CODEMAX_CMD_CUT },
+  { CM_COPY,                     CODEMAX_CMD_COPY },
+  { CM_PASTE,                    CODEMAX_CMD_PASTE },
+  { CM_DELETE,                   CODEMAX_CMD_DELETE },
+  { CM_SELECTALL,                CODEMAX_CMD_SELECTALL },
+  { CM_FIND,                     CODEMAX_CMD_FIND },
+  { CM_REPLACE,                  CODEMAX_CMD_FINDREPLACE },
+  { CM_FINDNEXT,                 CODEMAX_CMD_FINDNEXT },
+  { CM_MATCHBRACE,               CODEMAX_CMD_GOTOMATCHBRACE },
+  { CM_GOTOLINE,                 CODEMAX_CMD_GOTOLINE },
+  { CM_PROPERTIES,               CODEMAX_CMD_PROPERTIES },
+  { CM_INDENTSELECTION,          CODEMAX_CMD_INDENTSELECTION },
+  { CM_INDENTSELECTIONPREVIOUS,  CODEMAX_CMD_INDENTTOPREV },
+  { CM_UNDENTSELECTION,          CODEMAX_CMD_UNINDENTSELECTION },
+  { CM_UPPERCASESELECTION,       CODEMAX_CMD_UPPERCASESELECTION },
+  { CM_LOWERCASESELECTION,       CODEMAX_CMD_LOWERCASESELECTION },
+  { CM_SPACESTOTABS,             CODEMAX_CMD_TABIFYSELECTION },
+  { CM_TABSTOSPACES,             CODEMAX_CMD_UNTABIFYSELECTION },
+  { CM_SHOWWHITESPACE,           CODEMAX_CMD_TOGGLEWHITESPACEDISPLAY },
+  { CM_SETREPEATCOUNT,           CODEMAX_CMD_SETREPEATCOUNT },
+  { CM_RECORDMACRO,              CODEMAX_CMD_RECORDMACRO },
+  { CM_PLAYMACRO1,               CODEMAX_CMD_PLAYMACRO1 },
+  { CM_PLAYMACRO2,               CODEMAX_CMD_PLAYMACRO2 },
+  { CM_PLAYMACRO3,               CODEMAX_CMD_PLAYMACRO3 },
+  { CM_PLAYMACRO4,               CODEMAX_CMD_PLAYMACRO4 },
+  { CM_PLAYMACRO5,               CODEMAX_CMD_PLAYMACRO5 },
+  { CM_PLAYMACRO6,               CODEMAX_CMD_PLAYMACRO6 },
+  { CM_PLAYMACRO7,               CODEMAX_CMD_PLAYMACRO7 },
+  { CM_PLAYMACRO8,               CODEMAX_CMD_PLAYMACRO8 },
+  { CM_PLAYMACRO9,               CODEMAX_CMD_PLAYMACRO9 },
+  { CM_PLAYMACRO10,              CODEMAX_CMD_PLAYMACRO10 },
+  { CM_CLEARALLBOOKMARKS,        CODEMAX_CMD_BOOKMARKCLEARALL },
+  { CM_FIRSTBOOKMARK,            CODEMAX_CMD_BOOKMARKJUMPTOFIRST },
+  { CM_LASTBOOKMARK,             CODEMAX_CMD_BOOKMARKJUMPTOLAST },
+  { CM_NEXTBOOKMARK,             CODEMAX_CMD_BOOKMARKNEXT },
+  { CM_PREVIOUSBOOKMARK,         CODEMAX_CMD_BOOKMARKPREV },
+  { CM_TOGGLEBOOKMARK,           CODEMAX_CMD_BOOKMARKTOGGLE },
+  { CM_SAVE,                     CM_SAVE },
+  { CM_SAVEAS,                   CM_SAVEAS },
+  { CM_SAVEALL,                  CM_SAVEALL },
+  { CM_EXIT,                     CM_EXIT },
+  { CM_SHOWMESSAGES,             CM_SHOWMESSAGES },
+  { CM_NEWFILE,                  CM_NEWFILE },
+  { CM_OPENFILE,                 CM_OPENFILE },
+  { CM_PRINT,                    CM_PRINT },
+  { CM_PAGESETUP,                CM_PAGESETUP },
+  { CM_CLOSECURRENTFILE,         CM_CLOSECURRENTFILE },
+  { CM_CLOSEALLFILES,            CM_CLOSEALLFILES },
+  { CM_CLOSEALLBUTTHIS,          CM_CLOSEALLBUTTHIS },
+  { CM_SHIFTLEFT,                CM_SHIFTLEFT },
+  { CM_SHIFTRIGHT,               CM_SHIFTRIGHT },
+  { CM_MULTILINETABS,            CM_MULTILINETABS },
+  { CM_KEYBINDINGS,              CM_KEYBINDINGS },
+  { CM_PLAYLASTMACRO,            CM_PLAYLASTMACRO },
+} ;
+
+const int MenuShortcutCount = sizeof (MenuShortcuts) / sizeof (MenuShortcuts [0]) ;
+
 void SetMenuShortcuts (void)
 {
-  SetMenuShortcut (CM_UNDO, CODEMAX_CMD_UNDO) ;
-  SetMenuShortcut (CM_REDO, CODEMAX_CMD_REDO) ;
-  SetMenuShortcut (CM_CUT, CODEMAX_CMD_CUT) ;
-  SetMenuShortcut (CM_COPY, CODEMAX_CMD_COPY) ;
-  SetMenuShortcut (CM_PASTE, CODEMAX_CMD_PASTE) ;
-  SetMenuShortcut (CM_DELETE, CODEMAX_CMD_DELETE) ;
-  SetMenuShortcut (CM_SELECTALL, CODEMAX_CMD_SELECTALL) ;
-  SetMenuShortcut (CM_FIND, CODEMAX_CMD_FIND) ;
-  SetMenuShortcut (CM_REPLACE, CODEMAX_CMD_FINDREPLACE) ;
-  SetMenuShortcut (CM_FINDNEXT, CODEMAX_CMD_FINDNEXT) ;
-  SetMenuShortcut (CM_MATCHBRACE, CODEMAX_CMD_GOTOMATCHBRACE) ;
-  SetMenuShortcut (CM_GOTOLINE, CODEMAX_CMD_GOTOLINE) ;
-  SetMenuShortcut (CM_PROPERTIES, CODEMAX_CMD_PROPERTIES) ;
-
-  SetMenuShortcut (CM_INDENTSELECTION, CODEMAX_CMD_INDENTSELECTION) ;
-  SetMenuShortcut (CM_INDENTSELECTIONPREVIOUS, CODEMAX_CMD_INDENTTOPREV) ;
-  SetMenuShortcut (CM_UNDENTSELECTION, CODEMAX_CMD_UNINDENTSELECTION) ;
-  SetMenuShortcut (CM_UPPERCASESELECTION, CODEMAX_CMD_UPPERCASESELECTION) ;
-  SetMenuShortcut (CM_LOWERCASESELECTION, CODEMAX_CMD_LOWERCASESELECTION) ;
-  SetMenuShortcut (CM_SPACESTOTABS, CODEMAX_CMD_TABIFYSELECTION) ;
-  SetMenuShortcut (CM_TABSTOSPACES, CODEMAX_CMD_UNTABIFYSELECTION) ;
-
-  SetMenuShortcut (CM_SHOWWHITESPACE, CODEMAX_CMD_TOGGLEWHITESPACEDISPLAY) ;
-  SetMenuShortcut (CM_SETREPEATCOUNT, CODEMAX_CMD_SETREPEATCOUNT) ;
-  SetMenuShortcut (CM_RECORDMACRO, CODEMAX_CMD_RECORDMACRO) ;
-  SetMenuShortcut (CM_PLAYMACRO1, CODEMAX_CMD_PLAYMACRO1) ;
-  SetMenuShortcut (CM_PLAYMACRO2, CODEMAX_CMD_PLAYMACRO2) ;
-  SetMenuShortcut (CM_PLAYMACRO3, CODEMAX_CMD_PLAYMACRO3) ;
-  SetMenuShortcut (CM_PLAYMACRO4, CODEMAX_CMD_PLAYMACRO4) ;
-  SetMenuShortcut (CM_PLAYMACRO5, CODEMAX_CMD_PLAYMACRO5) ;
-  SetMenuShortcut (CM_PLAYMACRO6, CODEMAX_CMD_PLAYMACRO6) ;
-  SetMenuShortcut (CM_PLAYMACRO7, CODEMAX_CMD_PLAYMACRO7) ;
-  SetMenuShortcut (CM_PLAYMACRO8, CODEMAX_CMD_PLAYMACRO8) ;
-  SetMenuShortcut (CM_PLAYMACRO9, CODEMAX_CMD_PLAYMACRO9) ;
-  SetMenuShortcut (CM_PLAYMACRO10, CODEMAX_CMD_PLAYMACRO10) ;
-  SetMenuShortcut (CM_CLEARALLBOOKMARKS, CODEMAX_CMD_BOOKMARKCLEARALL) ;
-  SetMenuShortcut (CM_FIRSTBOOKMARK, CODEMAX_CMD_BOOKMARKJUMPTOFIRST) ;
-  SetMenuShortcut (CM_LASTBOOKMARK, CODEMAX_CMD_BOOKMARKJUMPTOLAST) ;
-  SetMenuShortcut (CM_NEXTBOOKMARK, CODEMAX_CMD_BOOKMARKNEXT) ;
-  SetMenuShortcut (CM_PREVIOUSBOOKMARK, CODEMAX_CMD_BOOKMARKPREV) ;
-  SetMenuShortcut (CM_TOGGLEBOOKMARK, CODEMAX_CMD_BOOKMARKTOGGLE) ;
-
-  SetMenuShortcut (CM_SAVE, CM_SAVE) ;
-  SetMenuShortcut (CM_SAVEAS, CM_SAVEAS) ;
-  SetMenuShortcut (CM_SAVEALL, CM_SAVEALL) ;
-  SetMenuShortcut (CM_EXIT, CM_EXIT) ;
-  SetMenuShortcut (CM_SHOWMESSAGES, CM_SHOWMESSAGES) ;
-  SetMenuShortcut (CM_NEWFILE, CM_NEWFILE) ;
-  SetMenuShortcut (CM_OPENFILE, CM_OPENFILE) ;
-  SetMenuShortcut (CM_PRINT, CM_PRINT) ;
-  SetMenuShortcut (CM_PAGESETUP, CM_PAGESETUP) ;
-
-  SetMenuShortcut (CM_CLOSECURRENTFILE, CM_CLOSECURRENTFILE) ;
-  SetMenuShortcut (CM_CLOSEALLFILES, CM_CLOSEALLFILES) ;
-  SetMenuShortcut (CM_CLOSEALLBUTTHIS, CM_CLOSEALLBUTTHIS) ;
-  SetMenuShortcut (CM_SHIFTLEFT, CM_SHIFTLEFT) ;
-  SetMenuShortcut (CM_SHIFTRIGHT, CM_SHIFTRIGHT) ;
-  SetMenuShortcut (CM_MULTILINETABS, CM_MULTILINETABS) ;
-  SetMenuShortcut (CM_KEYBINDINGS, CM_KEYBINDINGS) ;
-  SetMenuShortcut (CM_PLAYLASTMACRO, CM_PLAYLASTMACRO) ;
+  for (int i = 0 ; i < MenuShortcutCount ; i++)
+    SetMenuShortcut (MenuShortcuts [i].Item, MenuShortcuts [i].Command) ;
   DisplayMenuShortcuts () ;                         // round 3, coder C: zoom, fold, the Display toggles
+  EditCmdMenuShortcuts () ;                         // round 4, coder E: the new edit commands
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -388,6 +397,7 @@ void SetMenuState (void)
   CheckMenuItem (CM_CREATEBACKUPS, CreateBackups) ;
   CheckMenuItem (CM_MULTILINETABS, GetMultiLineTabs ()) ;  // round 4
   DisplayUpdateMenu () ;                            // round 3, coder C: Editor > Display ticks
+  EditCmdUpdateMenu () ;                            // round 4, coder E: greying of the new edit commands, their ticks
 
   SetMenuItemText (CM_SHOWMESSAGES, MessagePaneVisible ? "Hide Message &Window" : "Show Message &Window") ;
   SetMenuShortcut (CM_SHOWMESSAGES, CM_SHOWMESSAGES) ;

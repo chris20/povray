@@ -37,9 +37,13 @@ BEGIN
         MENUITEM "Cu&t",                        CM_CUT
         MENUITEM "&Copy",                       CM_COPY
         MENUITEM "&Paste",                      CM_PASTE
+        MENUITEM "Select &All",                 CM_SELECTALL
         MENUITEM SEPARATOR
         MENUITEM "&Undo",                       CM_UNDO
         MENUITEM "&Redo",                       CM_REDO
+        MENUITEM SEPARATOR
+        MENUITEM "Toggle &Line Comment",        CM_COMMENTTOGGLE
+        MENUITEM "Dupl&icate Line or Selection", CM_LINEDUPLICATE
         MENUITEM SEPARATOR
         POPUP "&Bookmark"
         BEGIN
@@ -77,13 +81,21 @@ BEGIN
             MENUITEM "&Lowercase",                  CM_LOWERCASESELECTION
             MENUITEM "Convert &Spaces To Tabs",     CM_SPACESTOTABS
             MENUITEM "Convert &Tabs To Spaces",     CM_TABSTOSPACES
+            MENUITEM "Title Cas&e",                 CM_TITLECASE
+            MENUITEM "In&vert Case",                CM_INVERTCASE
+        END
+        POPUP "Foldin&g"
+        BEGIN
+            MENUITEM "&Toggle Current Fold",        CM_TOGGLEFOLD
+            MENUITEM "&Fold All",                   CM_FOLDALL
+            MENUITEM "&Unfold All",                 CM_UNFOLDALL
         END
         MENUITEM SEPARATOR
         MENUITEM "Open Inclu&de File Under Cursor", CM_OPENFILEUNDERCURSOR
         MENUITEM "Cl&ose Current File",         CM_CLOSECURRENTFILE
         MENUITEM "Context &Help",               CM_CONTEXTHELP
         MENUITEM "Show &Messages",              CM_SHOWMESSAGES
-        MENUITEM "Prop&erties (Colors, Keys, etc.) ...", CM_PROPERTIES
+        MENUITEM "&Editor Options ...",         CM_PROPERTIES
     END
 END
 
@@ -127,6 +139,13 @@ BEGIN
         MENUITEM "&Delete",                     CM_DELETE
         MENUITEM SEPARATOR
         MENUITEM "Select &All",                 CM_SELECTALL
+        POPUP "Se&lect"
+        BEGIN
+            MENUITEM "&Word",                       CM_SELECTWORD
+            MENUITEM "&Line",                       CM_SELECTLINE
+            MENUITEM "To Matching &Brace",          CM_SELECTTOBRACE
+            MENUITEM "&Enclosing { } Block",        CM_SELECTBLOCK
+        END
         POPUP "&Selection"
         BEGIN
             MENUITEM "&Indent",                     CM_INDENTSELECTION
@@ -134,8 +153,45 @@ BEGIN
             MENUITEM "&Undent",                     CM_UNDENTSELECTION
             MENUITEM "Upper&case",                  CM_UPPERCASESELECTION
             MENUITEM "&Lowercase",                  CM_LOWERCASESELECTION
+            MENUITEM "Title Cas&e",                 CM_TITLECASE
+            MENUITEM "In&vert Case",                CM_INVERTCASE
             MENUITEM "Convert &Spaces To Tabs",     CM_SPACESTOTABS
             MENUITEM "Convert &Tabs To Spaces",     CM_TABSTOSPACES
+        END
+        MENUITEM SEPARATOR
+        POPUP "Li&ne Operations"
+        BEGIN
+            MENUITEM "&Duplicate Line or Selection", CM_LINEDUPLICATE
+            MENUITEM "D&elete Line",                CM_LINEDELETE
+            MENUITEM "Move Line(s) &Up",            CM_LINEMOVEUP
+            MENUITEM "Move Line(s) D&own",          CM_LINEMOVEDOWN
+            MENUITEM "&Transpose With Line Above",  CM_LINETRANSPOSE
+            MENUITEM "&Join Lines",                 CM_LINEJOIN
+            MENUITEM "Insert Blank Line &Above",    CM_LINEBLANKABOVE
+            MENUITEM "Insert Blank Line &Below",    CM_LINEBLANKBELOW
+            MENUITEM SEPARATOR
+            MENUITEM "&Sort Lines A To Z",          CM_LINESORTASC
+            MENUITEM "Sort Lines &Z To A",          CM_LINESORTDESC
+            MENUITEM "Remove Duplicate &Lines",     CM_LINEDEDUP
+            MENUITEM "Remove Blank Li&nes",         CM_LINEREMOVEBLANK
+            MENUITEM "T&rim Trailing Spaces",       CM_LINETRIMTRAILING
+        END
+        POPUP "Co&mment"
+        BEGIN
+            MENUITEM "&Toggle Line Comment",        CM_COMMENTTOGGLE
+            MENUITEM "&Block Comment",              CM_COMMENTBLOCK
+            MENUITEM "&Uncomment",                  CM_UNCOMMENT
+        END
+        POPUP "Line Endin&gs"
+        BEGIN
+            MENUITEM "&Windows (CR LF)",            CM_EOLCRLF
+            MENUITEM "&Unix (LF)",                  CM_EOLLF
+        END
+        POPUP "&Insert"
+        BEGIN
+            MENUITEM "&Date and Time",              CM_INSERTDATETIME
+            MENUITEM "File &Name",                  CM_INSERTFILENAME
+            MENUITEM "Full &Path",                  CM_INSERTFILEPATH
         END
     END
     POPUP "&Search"
@@ -145,6 +201,12 @@ BEGIN
         MENUITEM "&Find ...",                   CM_FIND
         MENUITEM "&Replace ...",                CM_REPLACE
         MENUITEM "Find &Next",                  CM_FINDNEXT
+        MENUITEM "Find &Previous",              CM_FINDPREVIOUS
+        MENUITEM SEPARATOR
+        MENUITEM "Next Occurrence of &Word",    CM_FINDWORDNEXT
+        MENUITEM "Previous Occurrence of W&ord", CM_FINDWORDPREV
+        MENUITEM "Mar&k All Occurrences",       CM_MARKALL
+        MENUITEM "C&lear Marks",                CM_CLEARMARKS
         MENUITEM SEPARATOR
         MENUITEM "&Match Brace",                CM_MATCHBRACE
         MENUITEM "&Go To Line ...",             CM_GOTOLINE
@@ -164,6 +226,13 @@ BEGIN
         END
         MENUITEM "F&old All",                   CM_FOLDALL
         MENUITEM "U&nfold All",                 CM_UNFOLDALL
+        MENUITEM "Toggle &Current Fold",        CM_TOGGLEFOLD
+        POPUP "Fold &Level"
+        BEGIN
+            MENUITEM "Level &1 (Outermost Blocks)", CM_FOLDLEVEL1
+            MENUITEM "Level &2",                    CM_FOLDLEVEL2
+            MENUITEM "Level &3",                    CM_FOLDLEVEL3
+        END
         MENUITEM SEPARATOR
         POPUP "&Indent"
         BEGIN
@@ -218,7 +287,7 @@ BEGIN
         END
         POPUP "&Color Scheme"
         BEGIN
-            MENUITEM "&1. Custom",                  CM_CUSTOMCOLOURS
+            MENUITEM "&1. Custom ...",              CM_CUSTOMCOLOURS
             MENUITEM "&2. Black On White",          CM_BLACKONWHITE
             MENUITEM "&3. White On Black",          CM_WHITEONBLACK
         END
@@ -238,6 +307,9 @@ BEGIN
             MENUITEM "Show &Line Endings",          CM_SHOWLINEENDS
             MENUITEM SEPARATOR
             MENUITEM "&Declared Names In Keyword List", CM_COMPLETEIDENTIFIERS
+            MENUITEM SEPARATOR
+            MENUITEM "&Syntax Colouring",           CM_SYNTAXHIGHLIGHT
+            MENUITEM "Boo&kmark Margin",            CM_BOOKMARKMARGIN
         END
         MENUITEM SEPARATOR
         MENUITEM "Record &Macro",               CM_RECORDMACRO
@@ -258,7 +330,7 @@ BEGIN
         END
         MENUITEM SEPARATOR
         MENUITEM "&Key Bindings ...",           CM_KEYBINDINGS
-        MENUITEM "Editor &Preferences (Colors, Keystrokes, etc.) ...", CM_PROPERTIES
+        MENUITEM "O&ptions ...",                CM_PROPERTIES
     END
     POPUP "&Insert"
     BEGIN
@@ -650,7 +722,7 @@ END
 
 STRINGTABLE
 BEGIN
-    CM_CUSTOMCOLOURS        "Create your own color scheme"
+    CM_CUSTOMCOLOURS        "Set each colour of the editor yourself (Options, Fonts and Colours)"
     CM_BLACKONWHITE         "Black text on a white background"
     CM_WHITEONBLACK         "White text on a black background"
 END
@@ -691,7 +763,7 @@ END
 STRINGTABLE
 BEGIN
     CM_CONTEXTHELP          "Attempt to find a topic related to the word underneath the edit caret"
-    CM_PROPERTIES           "Set editor preferences"
+    CM_PROPERTIES           "All the editor's settings in one dialog (saved in pvedit.ini at once)"
 END
 
 STRINGTABLE
@@ -778,7 +850,7 @@ END
 STRINGTABLE
 BEGIN
     CM_RECORDMACRO          "Start recording a keyboard macro"
-    CM_KEYBINDINGS          "Change the editor's key bindings (saved in pvedit-keys.ini)"
+    CM_KEYBINDINGS          "Change the editor's key bindings (Options, Keyboard; saved in pvedit-keys.ini)"
     CM_PLAYLASTMACRO        "Play the last recorded macro"
 END
 
@@ -841,6 +913,48 @@ BEGIN
     CM_SHIFTLEFT            "Moves the current tab one place towards the start of the tab list (or drag a tab with the mouse)"
     CM_SHIFTRIGHT           "Moves the current tab one place towards the end of the tab list (or drag a tab with the mouse)"
     CM_MULTILINETABS        "Shows the file tabs in as many rows as they need; when off, one row that scrolls"
+END
+
+STRINGTABLE
+BEGIN
+    CM_LINEDUPLICATE        "Duplicate the selection, or the caret line when nothing is selected"
+    CM_LINEDELETE           "Delete the caret line"
+    CM_LINEMOVEUP           "Move the selected lines (or the caret line) up one line"
+    CM_LINEMOVEDOWN         "Move the selected lines (or the caret line) down one line"
+    CM_LINETRANSPOSE        "Swap the caret line with the line above"
+    CM_LINEJOIN             "Join the selected lines, or the caret line and the next, with one space"
+    CM_LINEBLANKABOVE       "Insert an empty line above the caret line"
+    CM_LINEBLANKBELOW       "Insert an empty line below the caret line"
+    CM_LINESORTASC          "Sort the selected lines (all lines if none are selected) A to Z, ignoring case"
+    CM_LINESORTDESC         "Sort the selected lines (all lines if none are selected) Z to A, ignoring case"
+    CM_LINEDEDUP            "Remove repeated lines, keeping the first of each (selected lines, or all)"
+    CM_LINEREMOVEBLANK      "Remove empty lines and lines of only spaces or tabs (selected lines, or all)"
+    CM_LINETRIMTRAILING     "Remove spaces and tabs at the ends of lines (selected lines, or all)"
+    CM_TITLECASE            "Make the first letter of each selected word upper case, the rest lower case"
+    CM_INVERTCASE           "Swap upper and lower case in the selection"
+    CM_COMMENTTOGGLE        "Comment the selected lines (or the caret line) with // (; in INI files), or uncomment them"
+    CM_COMMENTBLOCK         "Put /* and */ round the selection"
+    CM_UNCOMMENT            "Remove /* */ round the selection, or // from the selected lines"
+    CM_SELECTWORD           "Select the word at the caret"
+    CM_SELECTLINE           "Select the caret line from its first non-blank character to its end"
+    CM_SELECTTOBRACE        "Select from the brace at the caret to its partner"
+    CM_SELECTBLOCK          "Select the { } block round the caret; again for the block round that"
+    CM_FINDPREVIOUS         "Find the previous occurrence of the text last searched for"
+    CM_FINDWORDNEXT         "Find the next occurrence of the selection or the word at the caret"
+    CM_FINDWORDPREV         "Find the previous occurrence of the selection or the word at the caret"
+    CM_MARKALL              "Mark every occurrence of the selection or the word at the caret in this file"
+    CM_CLEARMARKS           "Remove the marks of Mark All Occurrences"
+    CM_TOGGLEFOLD           "Fold or unfold the { } block the caret is in (needs the fold margin)"
+    CM_FOLDLEVEL1           "Fold every outermost block, unfold the rest"
+    CM_FOLDLEVEL2           "Fold every block one level in, unfold the rest"
+    CM_FOLDLEVEL3           "Fold every block two levels in, unfold the rest"
+    CM_INSERTDATETIME       "Insert the date and time (2026-11-24 09:30)"
+    CM_INSERTFILENAME       "Insert the name of this file"
+    CM_INSERTFILEPATH       "Insert the full path of this file"
+    CM_EOLCRLF              "Use Windows line ends (CR LF) in this file, converting the ones there"
+    CM_EOLLF                "Use Unix line ends (LF) in this file, converting the ones there"
+    CM_SYNTAXHIGHLIGHT      "Colour POV-Ray and INI files by syntax (all files)"
+    CM_BOOKMARKMARGIN       "Show the margin with the bookmarks (all files)"
 END
 
 #endif    // English (Australia) resources

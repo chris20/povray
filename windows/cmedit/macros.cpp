@@ -43,6 +43,7 @@
 #include "eventhandlers.h"
 #include "editorinterface.h"
 #include "dialogs.h"
+#include "editcmds.h"
 #include "..\pvedit.h"
 
 #include <string>
@@ -249,8 +250,18 @@ MacroCommandScope::MacroCommandScope (WORD Id)
   {
     if (Id == CM_UNDO || Id == CM_REDO)
       MacroNoteUndo () ;
-    else
+    else if (FindCommandByPost (Id) >= 0)
       MacroRecordCommand (FindCommandByPost (Id)) ;
+    else
+    {
+      // round 4 (coder E): the menu item of a row that Scintilla or a local action runs (Edit > Line Operations >
+      // Duplicate, Search > Find Previous ...): recorded as the row itself, as its key would be
+      int row = EditCmdMenuRow (Id) ;
+      if (row >= 0 && EditCommands [row].Post == 0 && EditCommands [row].Sci != 0)
+        Append (Step (msSci, row)) ;
+      else if (row >= 0)
+        MacroRecordCommand (row) ;
+    }
   }
   HostActionDepth++ ;
 }

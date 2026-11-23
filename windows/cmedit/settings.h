@@ -197,6 +197,7 @@ CStdString EncodeFilename(CStdString str);
 CStdString DecodeFilename(CStdString str);
 void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles) ;
 void PutSettings (CEditIni *t, EditConfigStruct *ec) ;
+void PutOptionSettings (CEditIni *t, EditConfigStruct *ec) ;   // round 4: [Editor] to [Display] only (the Options dialog)
 void SetDefaultSettings (EditConfigStruct *ec) ;               // the values GetSettings uses for missing keys
 
 // B2: set by RestoreState from the /NORESTORE switch; PutSettings then leaves [Open Files] as it is

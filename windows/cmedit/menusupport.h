@@ -55,4 +55,9 @@ void AddToRecent (LPCTSTR FileName) ;
 void UpdateRecent (void) ;
 void UpdateWindowMenu (void) ;
 
+// round 4 (coder E): the menu items whose shortcut text SetMenuShortcuts sets, and the command whose keys each shows
+typedef struct { DWORD Item ; WORD Command ; } MenuShortcutPair ;
+extern const MenuShortcutPair MenuShortcuts [] ;
+extern const int MenuShortcutCount ;
+
 #endif

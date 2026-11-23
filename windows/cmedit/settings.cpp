@@ -865,12 +865,10 @@ static void WriteFileList (CEditIni *t, LPCSTR Section, int Max, CStdStringList 
   t->WriteSection (lines) ;
 }
 
-void PutSettings (CEditIni *t, EditConfigStruct *ec)
+// Round 4 (coder E): the settings sections, [Editor] to [Display], without the file lists. The Options dialog writes
+// these after every change; PutSettings (at exit) writes them and the file lists.
+void PutOptionSettings (CEditIni *t, EditConfigStruct *ec)
 {
-  char                  str [256] ;
-  CCodeMax              *e ;
-  CStdString            params ;
-
   if (Editor != NULL)
     Editor->GetConfigFromInstance (ec) ;
   CCodeMax::GetConfigFromCommonSettings (ec) ;
@@ -928,6 +926,15 @@ void PutSettings (CEditIni *t, EditConfigStruct *ec)
   t->WriteBool ("UseDateTime", PrintUseDateTime) ;
   t->WriteBool ("UseFileName", PrintUseFileName) ;
   t->WriteBool ("MarginUnitsMetric", PrintMarginUnitsMetric) ;
+}
+
+void PutSettings (CEditIni *t, EditConfigStruct *ec)
+{
+  char                  str [256] ;
+  CCodeMax              *e ;
+  CStdString            params ;
+
+  PutOptionSettings (t, ec) ;
 
   // B2: a /NORESTORE run (a batch render, say) did not open the user's files, so it must not replace the list
   // the next normal start restores

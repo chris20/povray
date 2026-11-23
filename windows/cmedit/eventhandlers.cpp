@@ -45,6 +45,8 @@
 #include "..\pvedit.h"
 #include "cscintilla_res.h"
 #include "keymap.h"
+#include "editcmds.h"
+#include "options.h"
 
 using namespace povwin;
 
@@ -288,13 +290,13 @@ void PrintClick (void)
   }
 }
 
-void PageSetupClick (void)
+void PageSetupClick (HWND Owner)
 {
   PAGESETUPDLG          psd ;
 
   ZeroMemory (&psd, sizeof (psd)) ;
   psd.lStructSize = sizeof (psd) ;
-  psd.hwndOwner = hMainWindow ;
+  psd.hwndOwner = Owner != NULL ? Owner : hMainWindow ;
   psd.hDevMode = hPrinterDevMode ;
   psd.hDevNames = hPrinterDevName ;
   psd.Flags = PSD_ENABLEPAGESETUPHOOK | PSD_ENABLEPAGESETUPTEMPLATE ;
@@ -554,7 +556,15 @@ bool HandleCommand (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_KEYBINDINGS:
-         ShowKeyBindingsDialog () ;
+         ShowKeyBindingsDialog () ;                 // round 4: the Options dialog, on its Keyboard page
+         return (true) ;
+
+    case CM_PROPERTIES:                             // round 4 (coder E): Editor > Options, on the page last shown
+         ShowOptionsDialog (-1) ;
+         return (true) ;
+
+    case CM_CUSTOMCOLOURS:                          // Color Scheme > Custom: the Fonts and Colours page
+         ShowOptionsDialog (OptionsPageColours) ;
          return (true) ;
 
     case CM_FILEMENUHELP:
@@ -586,6 +596,9 @@ bool HandleCommand (WPARAM wParam, LPARAM lParam)
          return (true) ;
   }
 
+  if (EditCmdHandle (LOWORD (wParam)))             // round 4, coder E: the new edit commands (editcmds.cpp)
+    return (true) ;
+
   if (Editor == NULL)
     return (false) ;
 
@@ -613,9 +626,16 @@ bool HandleCommand (WPARAM wParam, LPARAM lParam)
   switch (LOWORD (wParam))
   {
     case CM_SHOWPARSEMESSAGES :
-    case CM_CURSORBEYONDEOL :
     case CM_AUTOLOADERRORFILE :
          ToggleMenuItem (LOWORD (wParam)) ;
+         return (true) ;
+
+    case CM_CURSORBEYONDEOL :
+         // round 4 (coder E): the editors read the tick in UpdateVirtualSpace; before, the change waited for the next
+         // file opened or setting applied
+         ToggleMenuItem (LOWORD (wParam)) ;
+         for (int i = 0 ; i < EditorCount ; i++)
+           Editors [i]->EnableSelBounds (Editors [i]->IsSelBoundsEnabled ()) ;
          return (true) ;
 
     case CM_CUT:
@@ -738,11 +758,6 @@ bool HandleCommand (WPARAM wParam, LPARAM lParam)
     case CM_SHOWMESSAGES:
          MessagePaneVisible = !MessagePaneVisible ;
          ShowMessagePane () ;
-         return (true) ;
-
-    case CM_PROPERTIES:
-    case CM_CUSTOMCOLOURS:
-         Editor->ShowProperties () ;
          return (true) ;
 
     case CM_OLDERFILES:

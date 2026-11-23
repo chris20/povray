@@ -422,6 +422,18 @@ static void Arm (bool On)
   SetStatus () ;
 }
 
+// Round 4 review fix: the dialog manager (IsDialogMessage) translates a key before this window gets it, so the key's
+// WM_CHAR or WM_SYSCHAR is already waiting in the queue, and IsDialogMessage acts on a WM_SYSCHAR as one of the
+// dialog's mnemonics whatever WM_GETDLGCODE says (seen in the GUI: Alt+L pressed C&lear, Alt+N Press &New Key, Alt+E
+// &Edit File, which closed the dialog). A key the field takes leaves nothing behind.
+static void DropPendingChars (HWND hWnd)
+{
+  MSG m ;
+
+  while (PeekMessage (&m, hWnd, WM_CHAR, WM_DEADCHAR, PM_REMOVE)) ;
+  while (PeekMessage (&m, hWnd, WM_SYSCHAR, WM_SYSDEADCHAR, PM_REMOVE)) ;
+}
+
 static LRESULT CALLBACK CaptureProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
   switch (message)
@@ -434,7 +446,12 @@ static LRESULT CALLBACK CaptureProc (HWND hWnd, UINT message, WPARAM wParam, LPA
     case WM_KEYDOWN :
     case WM_SYSKEYDOWN :
          if (!Dlg->Armed)
-           break ;
+         {
+           if (Dlg->HeldVk == 0)
+             break ;
+           DropPendingChars (hWnd) ;                // the held key repeating, or another key while it is held
+           return (0) ;
+         }
          if (CaptureKeyMessage (&Dlg->Capture, message, wParam, lParam))
          {
            SetWindowText (hWnd, KeyToString (Dlg->Capture.Mods, Dlg->Capture.Vk).c_str ()) ;
@@ -442,6 +459,7 @@ static LRESULT CALLBACK CaptureProc (HWND hWnd, UINT message, WPARAM wParam, LPA
            Dlg->HeldVk = (UINT) wParam ;            // keep the keyboard until this key is released
            SetStatus () ;
          }
+         DropPendingChars (hWnd) ;
          return (0) ;
 
     case WM_KEYUP :

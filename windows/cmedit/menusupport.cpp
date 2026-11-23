@@ -42,6 +42,8 @@
 #include "eventhandlers.h"
 #include "editorinterface.h"
 #include "..\pvedit.h"
+#include "cscintilla_res.h"
+#include "keymap.h"
 
 extern int              EditorCount ;
 extern int              EditDragOffset ;
@@ -243,7 +245,6 @@ CStdString HotKeyString (WORD Command)
 {
   int                   count ;
   CodemaxHotkey         *hotkeys ;
-  CodemaxHotkey         lastKey ;
   CodemaxHotkey         key ;
   CStdString            str ;
 
@@ -251,22 +252,10 @@ CStdString HotKeyString (WORD Command)
     return (str) ;
   hotkeys = new CodemaxHotkey [count] ;
   CCodeMax::GetHotKeysForCmd (Command, hotkeys) ;
-  while (count--)
-  {
-    key = hotkeys [count] ;
-    if (str != "")
-    {
-      bool lastIsChar = lastKey.VirtKey1 >= '0' && lastKey.VirtKey1 <= 'Z' ;
-      bool thisIsChar = key.VirtKey1 >= '0' && key.VirtKey1 <= 'Z' ;
-      if (lastIsChar && !thisIsChar)
-        continue ;
-      if (lastIsChar && thisIsChar)
-        if (lastKey.VirtKey1 < key.VirtKey1)
-          continue ;
-    }
-    str = CCodeMax::GetHotKeyString (key) ;
-    lastKey = key ;
-  }
+  // round 3: the menu shows the command's first key, so the user chooses it (key dialog, pvedit-keys.ini). CodeMax
+  // preferred the lowest letter key; with the default keys both rules give the same text for every menu item
+  key = hotkeys [0] ;
+  str = CCodeMax::GetHotKeyString (key) ;
   delete [] hotkeys ;
   return (str) ;
 }
@@ -345,6 +334,8 @@ void SetMenuShortcuts (void)
   SetMenuShortcut (CM_CLOSEALLBUTTHIS, CM_CLOSEALLBUTTHIS) ;
   SetMenuShortcut (CM_SHIFTLEFT, CM_SHIFTLEFT) ;
   SetMenuShortcut (CM_SHIFTRIGHT, CM_SHIFTRIGHT) ;
+  SetMenuShortcut (CM_KEYBINDINGS, CM_KEYBINDINGS) ;
+  SetMenuShortcut (CM_PLAYLASTMACRO, CM_PLAYLASTMACRO) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -377,16 +368,7 @@ void SetMenuState (void)
   EnableMenuItem (CM_DELETE, canCut) ;
   EnableMenuItem (CM_COPY, Editor != NULL && Editor->CanCopy ()) ;
   EnableMenuItem (CM_PASTE, Editor != NULL && Editor->CanPaste ()) ;
-  EnableMenuItem (CM_PLAYMACRO1, CCodeMax::GetMacro (0, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO2, CCodeMax::GetMacro (1, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO3, CCodeMax::GetMacro (2, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO4, CCodeMax::GetMacro (3, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO5, CCodeMax::GetMacro (4, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO6, CCodeMax::GetMacro (5, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO7, CCodeMax::GetMacro (6, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO8, CCodeMax::GetMacro (7, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO9, CCodeMax::GetMacro (8, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO10, CCodeMax::GetMacro (9, NULL) > 0) ;
+  MacroUpdateMenu () ;                              // names, greying and "Stop Recording" (macros.cpp)
 
   EnableMenuItem (CM_SPLITHORIZONTALLY, Editor != NULL && Editor->IsHSplitterEnabled() && Editor->GetHSplitterPos() == 0) ;
   EnableMenuItem (CM_SPLITVERTICALLY, Editor != NULL && Editor->IsVSplitterEnabled() && Editor->GetVSplitterPos() == 0) ;

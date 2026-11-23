@@ -1,0 +1,587 @@
+//******************************************************************************
+///
+/// @file windows/cmedit/keydialog.cpp
+///
+/// The Key Bindings dialog (Editor > Key Bindings) and its key-capture field.
+/// PROTOTYPE, round 3 (23 Nov 2026).
+///
+/// @copyright
+/// @parblock
+///
+/// Persistence of Vision Ray Tracer ('POV-Ray') version 3.8.
+/// Copyright 1991-2017 Persistence of Vision Raytracer Pty. Ltd.
+///
+/// POV-Ray is free software: you can redistribute it and/or modify
+/// it under the terms of the GNU Affero General Public License as
+/// published by the Free Software Foundation, either version 3 of the
+/// License, or (at your option) any later version.
+///
+/// POV-Ray is distributed in the hope that it will be useful,
+/// but WITHOUT ANY WARRANTY; without even the implied warranty of
+/// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+/// GNU Affero General Public License for more details.
+///
+/// You should have received a copy of the GNU Affero General Public License
+/// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+///
+/// ----------------------------------------------------------------------------
+///
+/// POV-Ray is based on the popular DKB raytracer version 2.12.
+/// DKBTrace was originally written by David K. Buck.
+/// DKBTrace Ver 2.0-2.12 were written by David K. Buck & Aaron A. Collins.
+///
+/// @endparblock
+///
+//******************************************************************************
+
+#include "cmedit.h"
+#include "cscintilla.h"
+#include "cscintilla_res.h"
+#include "keymap.h"
+#include "editorinterface.h"
+#include "..\pvedit.h"
+
+#include <string>
+#include <vector>
+#include <algorithm>
+
+// Learned from (no code taken): Programmer's Notepad 2 (a list of commands, the keys of the selected one in a small list
+// with Remove, a capture field and a live "currently used by" line), Notepad++'s Shortcut Mapper (the filter box that
+// matches words against name and key; refusing bare printable keys), Geany (the "move it?" question when a key is in use).
+// The standard hot key control (msctls_hotkey32) cannot be used: it gives Enter, Tab, Space, Delete, Escape and
+// Backspace to DefWindowProc, and POV-Ray's defaults use all of them.
+
+extern HWND             hMainWindow ;
+extern HINSTANCE        hInstance ;
+
+//------------------------------------------------------------------------------------------------------------------------
+// the capture field's logic: the subclass below feeds it every keyboard message
+
+LRESULT CaptureKeyMessage (CaptureState *s, UINT Message, WPARAM wParam, LPARAM lParam)
+{
+  switch (Message)
+  {
+    case WM_GETDLGCODE :
+         return (DLGC_WANTALLKEYS) ;                // Tab, Enter and Escape come here, not to the dialog manager
+
+    case WM_KEYDOWN :
+    case WM_SYSKEYDOWN :
+         if (IsModifierKey ((UINT) wParam) || wParam == VK_PROCESSKEY)
+           return (0) ;                             // a modifier alone is not a key
+         s->Mods = 0 ;
+         if (GetKeyState (VK_CONTROL) < 0)
+           s->Mods |= HOTKEYF_CONTROL ;
+         if (GetKeyState (VK_SHIFT) < 0)
+           s->Mods |= HOTKEYF_SHIFT ;
+         if (GetKeyState (VK_MENU) < 0)
+           s->Mods |= HOTKEYF_ALT ;
+         s->Vk = (UINT) wParam ;
+         s->Have = true ;
+         return (1) ;
+  }
+  return (0) ;                                      // WM_CHAR, WM_SYSCHAR, WM_KEYUP ...: swallowed by the caller
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// the dialog's logic, on a copy of the key map (reachable from the harness)
+
+static std::string Lower (std::string s)
+{
+  for (size_t i = 0 ; i < s.size () ; i++)
+    s [i] = (char) tolower ((unsigned char) s [i]) ;
+  return (s) ;
+}
+
+typedef struct
+{
+  int         Row ;
+  int         Category ;
+  std::string Label ;
+} SortRow ;
+
+static bool RowLess (const SortRow &a, const SortRow &b)
+{
+  if (a.Category != b.Category)
+    return (a.Category < b.Category) ;
+  return (_stricmp (a.Label.c_str (), b.Label.c_str ()) < 0) ;
+}
+
+std::vector<int> KeyDialogRows (const KeyMapVector &Map, const char *Filter)
+{
+  std::vector<std::string> tokens ;
+  std::vector<SortRow>     rows ;
+  std::string              f = Lower (Filter != NULL ? Filter : "") ;
+
+  for (size_t start = 0 ; start < f.size () ; )
+  {
+    size_t end = f.find (' ', start) ;
+    if (end == std::string::npos)
+      end = f.size () ;
+    if (end > start)
+      tokens.push_back (f.substr (start, end - start)) ;
+    start = end + 1 ;
+  }
+  for (int r = -ReservedKeyCount ; r < EditCommandCount ; r++)
+  {
+    SortRow     row ;
+    std::string text ;
+    if (r < 0)
+    {
+      const ReservedKey &k = ReservedKeys [-r - 1] ;
+      row.Row = r ;
+      row.Category = ccMainWindow ;
+      row.Label = k.Text ;
+      text = std::string (EditCategoryNames [ccMainWindow]) + "\n" + k.Text + "\n" + KeyToString (k.Mods, k.Vk) ;
+    }
+    else
+    {
+      const EditCommand &c = EditCommands [r] ;
+      row.Row = r ;
+      row.Category = c.Category ;
+      row.Label = c.Label ;
+      text = std::string (EditCategoryNames [c.Category]) + "\n" + c.Label + "\n" + c.Name + "\n" + KeysForCommand (Map, r) ;
+    }
+    text = Lower (text) ;
+    bool match = true ;
+    for (size_t t = 0 ; t < tokens.size () && match ; t++)
+      match = text.find (tokens [t]) != std::string::npos ;
+    if (match)
+      rows.push_back (row) ;
+  }
+  std::stable_sort (rows.begin (), rows.end (), RowLess) ;
+  std::vector<int> result ;
+  for (size_t i = 0 ; i < rows.size () ; i++)
+    result.push_back (rows [i].Row) ;
+  return (result) ;
+}
+
+std::string KeyDialogStatus (const KeyMapVector &Map, int Command, const CaptureState &c)
+{
+  if (!c.Have)
+    return ("Press the new key in the field above; click another control to leave it.") ;
+  std::string key = KeyToString (c.Mods, c.Vk) ;
+  int r = FindReservedKey (c.Mods, c.Vk) ;
+  if (r >= 0)
+    return ("Fixed: main window (" + key + ": " + ReservedKeys [r].Text + ")") ;
+  int v = KeyValidity (c.Mods, c.Vk) ;
+  if (v == kvPrintable)
+    return ("Not allowed: " + key + " types a character") ;
+  std::string s ;
+  int at = FindKey (Map, c.Mods, c.Vk) ;
+  if (at < 0)
+    s = key + ": not used" ;
+  else if (Map [at].Command == Command)
+    s = key + ": already a key of this command" ;
+  else
+    s = key + ": used by " + EditCommands [Map [at].Command].Label ;
+  if (v == kvAltGr)
+    s += ". Warning: Ctrl+Alt is AltGr on some keyboards" ;
+  return (s) ;
+}
+
+int KeyDialogAssign (KeyMapVector &Map, int Command, BYTE Mods, UINT Vk, bool Move)
+{
+  KeyBinding  b ;
+
+  if (Command < 0 || Command >= EditCommandCount || Vk == 0)
+    return (kaNothing) ;
+  switch (KeyValidity (Mods, Vk))
+  {
+    case kvReserved :  return (kaRefusedReserved) ;
+    case kvPrintable : return (kaRefusedPrintable) ;
+  }
+  int at = FindKey (Map, Mods, Vk) ;
+  if (at >= 0)
+  {
+    if (Map [at].Command == Command)
+      return (kaAlready) ;
+    if (!Move)
+      return (kaNeedsMove) ;
+    Map.erase (Map.begin () + at) ;
+  }
+  b.Mods = Mods ;
+  b.Vk = Vk ;
+  b.Command = Command ;
+  Map.push_back (b) ;
+  return (kaAdded) ;
+}
+
+void KeyDialogRemove (KeyMapVector &Map, int Command, BYTE Mods, UINT Vk)
+{
+  int at = FindKey (Map, Mods, Vk) ;
+
+  if (at >= 0 && Map [at].Command == Command)
+    Map.erase (Map.begin () + at) ;
+}
+
+// back to the command's default keys; a default key that another command has now is left with it
+void KeyDialogResetCommand (KeyMapVector &Map, int Command)
+{
+  for (size_t i = Map.size () ; i-- > 0 ; )
+    if (Map [i].Command == Command)
+      Map.erase (Map.begin () + i) ;
+  for (size_t i = 0 ; i < DefaultKeys.size () ; i++)
+    if (DefaultKeys [i].Command == Command && FindKey (Map, DefaultKeys [i].Mods, DefaultKeys [i].Vk) < 0)
+      Map.push_back (DefaultKeys [i]) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// the dialog
+
+typedef struct
+{
+  HWND          hDlg ;
+  KeyMapVector  Keys ;              // the copy every edit is made on; Cancel discards it
+  int           Command ;           // selected command, -1 for none or a main-window row
+  CaptureState  Capture ;
+  WNDPROC       OldCaptureProc ;
+} KeyDialogData ;
+
+static KeyDialogData *Dlg ;
+
+static void SetStatus (void)
+{
+  SetDlgItemText (Dlg->hDlg, IDC_KEYS_STATUS, KeyDialogStatus (Dlg->Keys, Dlg->Command, Dlg->Capture).c_str ()) ;
+}
+
+static std::string RowLabel (int Row)
+{
+  if (Row < 0)
+    return (ReservedKeys [-Row - 1].Text) ;
+  std::string s = EditCommands [Row].Label ;
+  if (!SameKeys (Dlg->Keys, DefaultKeys, Row))
+    s += " *" ;                                     // changed from the default
+  return (s) ;
+}
+
+static std::string RowKeys (int Row)
+{
+  if (Row < 0)
+    return (KeyToString (ReservedKeys [-Row - 1].Mods, ReservedKeys [-Row - 1].Vk)) ;
+  return (KeysForCommand (Dlg->Keys, Row)) ;
+}
+
+static void FillCurrent (void)
+{
+  HWND        list = GetDlgItem (Dlg->hDlg, IDC_KEYS_CURRENT) ;
+  char        str [160] ;
+
+  SendMessage (list, LB_RESETCONTENT, 0, 0) ;
+  for (size_t i = 0 ; Dlg->Command >= 0 && i < Dlg->Keys.size () ; i++)
+  {
+    if (Dlg->Keys [i].Command != Dlg->Command)
+      continue ;
+    int item = (int) SendMessage (list, LB_ADDSTRING, 0, (LPARAM) KeyToString (Dlg->Keys [i].Mods, Dlg->Keys [i].Vk).c_str ()) ;
+    SendMessage (list, LB_SETITEMDATA, item, MAKELONG (Dlg->Keys [i].Vk, Dlg->Keys [i].Mods)) ;
+  }
+  SendMessage (list, LB_SETCURSEL, 0, 0) ;
+  bool editable = Dlg->Command >= 0 ;
+  EnableWindow (GetDlgItem (Dlg->hDlg, IDC_KEYS_REMOVE), editable && SendMessage (list, LB_GETCOUNT, 0, 0) > 0) ;
+  EnableWindow (GetDlgItem (Dlg->hDlg, IDC_KEYS_RESETONE), editable) ;
+  EnableWindow (GetDlgItem (Dlg->hDlg, IDC_KEYS_ASSIGN), editable) ;
+  if (Dlg->Command >= 0 && (EditCommands [Dlg->Command].Sci == SCI_TAB || EditCommands [Dlg->Command].Sci == SCI_BACKTAB ||
+                            EditCommands [Dlg->Command].Post == ID_KEYWORDEXPAND || EditCommands [Dlg->Command].Post == ID_KEYWORDEXPANDBACK))
+    sprintf (str, "Name in pvedit-keys.ini: %s. Keyword expansion follows the Tab key itself, ahead of any binding.", EditCommands [Dlg->Command].Name) ;
+  else if (Dlg->Command >= 0)
+    sprintf (str, "Command name in pvedit-keys.ini: %s", EditCommands [Dlg->Command].Name) ;
+  else
+    strcpy (str, "Main-window keys are fixed: pvengine handles them before the editor sees them.") ;
+  SetDlgItemText (Dlg->hDlg, IDC_KEYS_HELP, str) ;
+}
+
+static void UpdateRow (int Row)
+{
+  HWND        lv = GetDlgItem (Dlg->hDlg, IDC_KEYS_LIST) ;
+  LVFINDINFO  fi ;
+
+  fi.flags = LVFI_PARAM ;
+  fi.lParam = Row ;
+  int item = ListView_FindItem (lv, -1, &fi) ;
+  if (item < 0)
+    return ;
+  std::string label = RowLabel (Row) ;
+  std::string keys = RowKeys (Row) ;
+  ListView_SetItemText (lv, item, 1, (LPSTR) label.c_str ()) ;
+  ListView_SetItemText (lv, item, 2, (LPSTR) keys.c_str ()) ;
+}
+
+static void UpdateAllRows (void)
+{
+  for (int r = -ReservedKeyCount ; r < EditCommandCount ; r++)
+    UpdateRow (r) ;
+}
+
+static void FillList (void)
+{
+  HWND        lv = GetDlgItem (Dlg->hDlg, IDC_KEYS_LIST) ;
+  char        filter [256] ;
+  int         select = 0 ;
+
+  GetDlgItemText (Dlg->hDlg, IDC_KEYS_FILTER, filter, sizeof (filter)) ;
+  std::vector<int> rows = KeyDialogRows (Dlg->Keys, filter) ;
+  SendMessage (lv, WM_SETREDRAW, FALSE, 0) ;
+  ListView_DeleteAllItems (lv) ;
+  for (size_t i = 0 ; i < rows.size () ; i++)
+  {
+    std::string category = EditCategoryNames [rows [i] < 0 ? ccMainWindow : EditCommands [rows [i]].Category] ;
+    std::string label = RowLabel (rows [i]) ;
+    std::string keys = RowKeys (rows [i]) ;
+    LVITEM item ;
+    memset (&item, 0, sizeof (item)) ;
+    item.mask = LVIF_TEXT | LVIF_PARAM ;
+    item.iItem = (int) i ;
+    item.pszText = (LPSTR) category.c_str () ;
+    item.lParam = rows [i] ;
+    int at = ListView_InsertItem (lv, &item) ;
+    ListView_SetItemText (lv, at, 1, (LPSTR) label.c_str ()) ;
+    ListView_SetItemText (lv, at, 2, (LPSTR) keys.c_str ()) ;
+    if (rows [i] == Dlg->Command)
+      select = (int) i ;
+  }
+  SendMessage (lv, WM_SETREDRAW, TRUE, 0) ;
+  if (rows.empty ())
+  {
+    Dlg->Command = -1 ;
+    FillCurrent () ;
+    SetStatus () ;
+  }
+  else
+  {
+    ListView_SetItemState (lv, select, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED) ;
+    ListView_EnsureVisible (lv, select, FALSE) ;
+  }
+}
+
+static void ShowProblems (void)
+{
+  std::string s ;
+
+  for (size_t i = 0 ; i < KeymapProblems.size () && i < 2 ; i++)
+    s += (i ? "\r\n" : "") + KeymapProblems [i] ;
+  if (KeymapProblems.size () > 2)
+    s += " (and " + std::to_string (KeymapProblems.size () - 2) + " more)" ;
+  SetDlgItemText (Dlg->hDlg, IDC_KEYS_PROBLEMS, s.c_str ()) ;
+  ShowWindow (GetDlgItem (Dlg->hDlg, IDC_KEYS_PROBLEMS), KeymapProblems.empty () ? SW_HIDE : SW_SHOW) ;
+}
+
+static LRESULT CALLBACK CaptureProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
+{
+  switch (message)
+  {
+    case WM_GETDLGCODE :
+         return (CaptureKeyMessage (&Dlg->Capture, message, wParam, lParam)) ;
+
+    case WM_KEYDOWN :
+    case WM_SYSKEYDOWN :
+         if (CaptureKeyMessage (&Dlg->Capture, message, wParam, lParam))
+         {
+           SetWindowText (hWnd, KeyToString (Dlg->Capture.Mods, Dlg->Capture.Vk).c_str ()) ;
+           SetStatus () ;
+         }
+         return (0) ;
+
+    case WM_KEYUP :
+    case WM_SYSKEYUP :
+    case WM_CHAR :
+    case WM_SYSCHAR :
+    case WM_DEADCHAR :
+    case WM_SYSDEADCHAR :
+         return (0) ;                               // nothing reaches the edit control or DefWindowProc (Alt+F4, Alt+Space)
+  }
+  return (CallWindowProc (Dlg->OldCaptureProc, hWnd, message, wParam, lParam)) ;
+}
+
+static void Assign (void)
+{
+  if (Dlg->Command < 0 || !Dlg->Capture.Have)
+  {
+    MessageBeep (MB_ICONEXCLAMATION) ;
+    return ;
+  }
+  int result = KeyDialogAssign (Dlg->Keys, Dlg->Command, Dlg->Capture.Mods, Dlg->Capture.Vk, false) ;
+  if (result == kaNeedsMove)
+  {
+    int other = Dlg->Keys [FindKey (Dlg->Keys, Dlg->Capture.Mods, Dlg->Capture.Vk)].Command ;
+    std::string q = KeyToString (Dlg->Capture.Mods, Dlg->Capture.Vk) + " is used by '" + EditCommands [other].Label +
+                    "'.\n\nMove it to '" + EditCommands [Dlg->Command].Label + "'?" ;
+    if (MessageBox (Dlg->hDlg, q.c_str (), "Key Bindings", MB_YESNO | MB_ICONQUESTION) != IDYES)
+      return ;
+    result = KeyDialogAssign (Dlg->Keys, Dlg->Command, Dlg->Capture.Mods, Dlg->Capture.Vk, true) ;
+    UpdateRow (other) ;
+  }
+  if (result != kaAdded)
+  {
+    MessageBeep (MB_ICONEXCLAMATION) ;              // the status line already says why
+    return ;
+  }
+  UpdateRow (Dlg->Command) ;
+  FillCurrent () ;
+  SetStatus () ;
+}
+
+static INT_PTR CALLBACK KeyDlgProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
+{
+  switch (message)
+  {
+    case WM_INITDIALOG :
+         {
+           Dlg->hDlg = hDlg ;
+           HWND lv = GetDlgItem (hDlg, IDC_KEYS_LIST) ;
+           ListView_SetExtendedListViewStyle (lv, LVS_EX_FULLROWSELECT) ;
+           RECT r ;
+           GetClientRect (lv, &r) ;
+           int w = r.right - GetSystemMetrics (SM_CXVSCROLL) ;
+           LVCOLUMN col ;
+           memset (&col, 0, sizeof (col)) ;
+           col.mask = LVCF_TEXT | LVCF_WIDTH ;
+           col.pszText = (LPSTR) "Category" ;
+           col.cx = w * 18 / 100 ;
+           ListView_InsertColumn (lv, 0, &col) ;
+           col.pszText = (LPSTR) "Command" ;
+           col.cx = w * 50 / 100 ;
+           ListView_InsertColumn (lv, 1, &col) ;
+           col.pszText = (LPSTR) "Keys" ;
+           col.cx = w - w * 18 / 100 - w * 50 / 100 ;
+           ListView_InsertColumn (lv, 2, &col) ;
+           Dlg->OldCaptureProc = (WNDPROC) SetWindowLongPtr (GetDlgItem (hDlg, IDC_KEYS_CAPTURE), GWLP_WNDPROC, (LONG_PTR) CaptureProc) ;
+           Dlg->Command = FindCommandByName ("Find") ;
+           FillList () ;
+           ShowProblems () ;
+           SetStatus () ;
+         }
+         return (TRUE) ;
+
+    case WM_NOTIFY :
+         {
+           NMHDR *nm = (NMHDR *) lParam ;
+           if (nm->idFrom != IDC_KEYS_LIST)
+             break ;
+           if (nm->code == LVN_ITEMCHANGED)
+           {
+             NMLISTVIEW *lv = (NMLISTVIEW *) lParam ;
+             if ((lv->uNewState & LVIS_SELECTED) != 0 && (lv->uOldState & LVIS_SELECTED) == 0)
+             {
+               Dlg->Command = (int) lv->lParam >= 0 ? (int) lv->lParam : -1 ;
+               FillCurrent () ;
+               SetStatus () ;
+             }
+             return (TRUE) ;
+           }
+           if (nm->code == NM_CUSTOMDRAW)
+           {
+             NMLVCUSTOMDRAW *cd = (NMLVCUSTOMDRAW *) lParam ;
+             LRESULT result = CDRF_DODEFAULT ;
+             if (cd->nmcd.dwDrawStage == CDDS_PREPAINT)
+               result = CDRF_NOTIFYITEMDRAW ;
+             else if (cd->nmcd.dwDrawStage == CDDS_ITEMPREPAINT && (int) cd->nmcd.lItemlParam < 0)
+               cd->clrText = GetSysColor (COLOR_GRAYTEXT ) ;   // main-window keys: fixed
+             SetWindowLongPtr (hDlg, DWLP_MSGRESULT, result) ;
+             return (TRUE) ;
+           }
+         }
+         break ;
+
+    case WM_COMMAND :
+         switch (LOWORD (wParam))
+         {
+           case IDC_KEYS_FILTER :
+                if (HIWORD (wParam) == EN_CHANGE)
+                  FillList () ;
+                return (TRUE) ;
+
+           case IDC_KEYS_ASSIGN :
+                Assign () ;
+                return (TRUE) ;
+
+           case IDC_KEYS_CLEAR :
+                Dlg->Capture.Have = false ;
+                SetDlgItemText (hDlg, IDC_KEYS_CAPTURE, "") ;
+                SetStatus () ;
+                return (TRUE) ;
+
+           case IDC_KEYS_REMOVE :
+                {
+                  HWND list = GetDlgItem (hDlg, IDC_KEYS_CURRENT) ;
+                  int item = (int) SendMessage (list, LB_GETCURSEL, 0, 0) ;
+                  if (item < 0 || Dlg->Command < 0)
+                    return (TRUE) ;
+                  LPARAM data = SendMessage (list, LB_GETITEMDATA, item, 0) ;
+                  KeyDialogRemove (Dlg->Keys, Dlg->Command, (BYTE) HIWORD (data), LOWORD (data)) ;
+                  UpdateRow (Dlg->Command) ;
+                  FillCurrent () ;
+                  SetStatus () ;
+                }
+                return (TRUE) ;
+
+           case IDC_KEYS_RESETONE :
+                if (Dlg->Command >= 0)
+                {
+                  KeyDialogResetCommand (Dlg->Keys, Dlg->Command) ;
+                  UpdateRow (Dlg->Command) ;
+                  FillCurrent () ;
+                  SetStatus () ;
+                }
+                return (TRUE) ;
+
+           case IDC_KEYS_RESETALL :
+                if (MessageBox (hDlg, "Put every key binding back to the default?", "Key Bindings", MB_YESNO | MB_ICONQUESTION) == IDYES)
+                {
+                  Dlg->Keys = DefaultKeys ;
+                  UpdateAllRows () ;
+                  FillCurrent () ;
+                  SetStatus () ;
+                }
+                return (TRUE) ;
+
+           case IDC_KEYS_EDITFILE :
+                EndDialog (hDlg, IDC_KEYS_EDITFILE) ;   // as Cancel: the copy is dropped, the file opens in the editor
+                return (TRUE) ;
+
+           case IDOK :
+                if (!KeymapSave (Dlg->Keys))
+                {
+                  std::string msg = "The key bindings could not be written to\n" + KeysFileName () ;
+                  MessageBox (hDlg, msg.c_str (), "Key Bindings", MB_OK | MB_ICONEXCLAMATION) ;
+                  return (TRUE) ;
+                }
+                KeymapLoad () ;                       // the file is the truth: read back what was written
+                KeymapApply () ;
+                EndDialog (hDlg, IDOK) ;
+                return (TRUE) ;
+
+           case IDCANCEL :
+                EndDialog (hDlg, IDCANCEL) ;
+                return (TRUE) ;
+         }
+         break ;
+  }
+  return (FALSE) ;
+}
+
+void ShowKeyBindingsDialog (void)
+{
+  KeyDialogData data ;
+
+  data.hDlg = NULL ;
+  data.Keys = ActiveKeys ;
+  data.Command = -1 ;
+  data.Capture.Mods = 0 ;
+  data.Capture.Vk = 0 ;
+  data.Capture.Have = false ;
+  data.OldCaptureProc = NULL ;
+  Dlg = &data ;
+  INT_PTR result = DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_KEYBINDINGS), hMainWindow, KeyDlgProc, 0) ;
+  Dlg = NULL ;
+  if (result == IDOK)
+    PutStatusMessage (KeymapProblems.empty () ? "Key bindings saved" : "Key bindings saved; pvedit-keys.ini still has problems") ;
+  if (result == IDC_KEYS_EDITFILE)
+  {
+    std::string file = KeysFileName () ;
+    if (!KeymapCreateFile ())
+    {
+      ShowMessage (("Could not create " + file).c_str (), MB_ICONEXCLAMATION) ;
+      return ;
+    }
+    LoadFile ((char *) file.c_str ()) ;
+  }
+}

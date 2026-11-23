@@ -43,6 +43,8 @@
 #include "editorinterface.h"
 #include "dialogs.h"
 #include "..\pvedit.h"
+#include "cscintilla_res.h"
+#include "keymap.h"
 
 using namespace povwin;
 
@@ -476,6 +478,7 @@ void OlderFilesClick (int id)
 bool HandleCommand (WPARAM wParam, LPARAM lParam)
 {
   PutStatusMessage ("") ;
+  MacroCommandScope scope (LOWORD (wParam)) ;     // records a whitelisted command once; nothing it sends to Scintilla
 
   if (LOWORD (wParam) >= CM_FIRSTRECENTFILE && LOWORD (wParam) <= CM_LASTRECENTFILE)
   {
@@ -545,6 +548,10 @@ bool HandleCommand (WPARAM wParam, LPARAM lParam)
 
     case CM_EXIT:
          SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + NotifyExitRequest, 0) ;
+         return (true) ;
+
+    case CM_KEYBINDINGS:
+         ShowKeyBindingsDialog () ;
          return (true) ;
 
     case CM_FILEMENUHELP:
@@ -736,7 +743,7 @@ bool HandleCommand (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_SETREPEATCOUNT:
-         Editor->ExecuteCommand (CODEMAX_CMD_SETREPEATCOUNT, 0) ;
+         MacroSetRepeatCount () ;
          return (true) ;
 
     case CM_SETTABSIZE:
@@ -797,7 +804,7 @@ bool HandleCommand (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_RECORDMACRO:
-         Editor->ExecuteCommand (CODEMAX_CMD_RECORDMACRO, 0) ;
+         MacroToggleRecording () ;
          return (true) ;
 
     case CM_PLAYMACRO1:
@@ -810,7 +817,11 @@ bool HandleCommand (WPARAM wParam, LPARAM lParam)
     case CM_PLAYMACRO8:
     case CM_PLAYMACRO9:
     case CM_PLAYMACRO10:
-         Editor->ExecuteCommand ((WORD) (CODEMAX_CMD_PLAYMACRO1 + LOWORD (wParam) - CM_PLAYMACRO1), 0) ;
+         MacroPlaySlot ((LOWORD (wParam) - CM_PLAYMACRO1) / (CM_PLAYMACRO2 - CM_PLAYMACRO1)) ;
+         return (true) ;
+
+    case CM_PLAYLASTMACRO:
+         MacroPlaySlot (MACRO_LAST) ;
          return (true) ;
 
     case CM_EDITINSERTMENU:

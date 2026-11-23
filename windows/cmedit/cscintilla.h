@@ -320,12 +320,12 @@ public:
 
   // ---- statics: keymap, MRU, macros, start-up ----------------------------------
   static void Initialise (HINSTANCE hInst);           // replaces CMRegisterControl()
-  // PROTO-STUB: user-definable keymap and keystroke macros are not implemented: the keymap is the static table in
-  // cscintilla.cpp, the CodeMax "KeyBindings" and "Macro*" registry blobs are read and written back untouched
-  static LRESULT RegisterCommand (WORD, LPCTSTR, LPCTSTR) { return CODEMAX_SUCCESS; }   // keymap is static now
-  static int GetHotKeysForCmd (WORD Command, CodemaxHotkey *HotKeys);   // from the static keymap
+  // round 3: the key map is ActiveKeys (keymap.cpp, pvedit-keys.ini) and macros are in macros.cpp (pvedit-macros.ini);
+  // the CodeMax "KeyBindings" and "Macro*" registry blobs are still read and written back untouched (coder B removes them)
+  static LRESULT RegisterCommand (WORD, LPCTSTR, LPCTSTR) { return CODEMAX_SUCCESS; }   // commands are in EditCommands
+  static int GetHotKeysForCmd (WORD Command, CodemaxHotkey *HotKeys);   // from ActiveKeys, by EditCommand.MenuCmd
   static CStdString GetHotKeyString (CodemaxHotkey &cmHotKey);          // kept verbatim
-  static bool TranslateKey (CScintilla *e, UINT vk);  // static keymap -> WM_COMMAND / local action
+  static bool TranslateKey (CScintilla *e, UINT vk);  // ActiveKeys -> WM_COMMAND / local action
   static int KeyMapRows (int *Posted, int *Local, int *Assigned);   // counts, for the harness
   // encoding (cscintilla.cpp, before OpenFile)
   static UINT (WINAPI *GetSystemCodePage) (void);     // GetACP; replaced only by the test harness
@@ -335,7 +335,7 @@ public:
   static void SetDefaultHotKeys (void) {}
   static int GetHotKeys (char *) { return 0; }        // 0: PutSettings leaves "KeyBindings" untouched
   static LRESULT SetMacro (int, char *) { return 0; }
-  static int GetMacro (int, char *) { return 0; }     // 0: Play Macro items stay greyed
+  static int GetMacro (int, char *) { return 0; }     // CodeMax blob: unused (MacroUpdateMenu greys the items)
   static void SetFindReplaceMRUList (LPCTSTR List, bool IsFind);        // '\n'-separated, newest first
   static CStdString GetFindReplaceMRUList (bool IsFind);
   static void GetConfigFromCommonSettings (struct _EditConfigStruct *ec);   // MRU only; macros left as read
@@ -343,6 +343,14 @@ public:
 
   // notification entry point, called from TabWndProc for WM_NOTIFY from m_hWnd
   bool HandleNotify (const SCNotification *scn, LRESULT *result);
+
+  // ---- round 3: key map and macros (keymap.cpp, macros.cpp) --------------------
+  sptr_t Send (unsigned int msg, uptr_t w = 0, sptr_t l = 0) const { return m_Fn (m_Ptr, msg, w, l); }
+  void InstallKeyMap (void);                          // SCI_CLEARALLCMDKEYS, then SCI_ASSIGNCMDKEY per ActiveKeys entry
+  void LocalKeyAction (WORD Action);                  // ID_* commands (keymap.h) that are not one Scintilla message
+  bool MacroFind (const std::string &What, int Flags);              // a macro's Find step; false if nothing found
+  void MacroReplace (const std::string &What, const std::string &With, int Flags);
+  int MacroFlags (void);                              // the search options as mf* bits
 
   enum { MarkerBookmark = 1, MarkerErrorLine = 2 };
 
@@ -378,8 +386,8 @@ private:
   void UpdateVirtualSpace (void);
   void AutoIndentChar (int ch);                       // SCN_CHARADDED: '\n' copies indent, '}' outdents (scope mode)
   void ShowCompletion (void);                         // Ctrl+Space: SCI_AUTOCSHOW with the keyword list
-  void InstallKeyMap (void);                          // SCI_CLEARALLCMDKEYS, then SCI_ASSIGNCMDKEY per KeyMap row
-  void LocalKeyAction (WORD Action);                  // KeyMap rows whose command is not one Scintilla message
+  bool TabExpansion (bool Reverse);                   // the Tab key's keyword expansion, recorded once
+  void SetMacroFlags (int Flags);
   std::string ToDocument (const std::string &Ansi);   // system code page -> document encoding (UTF-8 documents only)
   std::string FromDocument (const std::string &Text);
   void SelectedLines (Sci_Position &First, Sci_Position &Last);

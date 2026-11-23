@@ -43,6 +43,8 @@
 #include "editorinterface.h"
 #include "dialogs.h"
 #include "..\pvedit.h"
+#include "cscintilla_res.h"
+#include "keymap.h"
 // povlangdef.h retired: LexPOV word lists are built by CScintilla::SetKeywordLists
 
 #include <windowsx.h>
@@ -120,6 +122,7 @@ CStdString              InsertPath ;
 CStdString              POVRayIniPath ;
 CStdString              IncludeFilename ;
 CStdString              CommandLine ;
+CStdString              EditIniDir ;            // the folder of the editor's own files (pvedit-keys.ini, ...)
 CStdStringList          RecentFiles ;
 CStdStringList          OlderFiles ;
 CStdStringList          InsertMenuItems ;
@@ -355,6 +358,11 @@ CStdString GetFullPath (LPCSTR str)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
+
+CStdString EditIniFile (const char *Name)
+{
+  return (FixPath (EditIniDir + Name)) ;
+}
 
 CStdString FixPath (CStdString Name)
 {
@@ -830,6 +838,7 @@ void TabIndexChanged (void)
     UpdateWindowList(MessageWinTitle);
   }
 
+  MacroEditorChanged (Editor) ;                     // a recording stops when its tab is left
   ShowMessagePane () ;
   SetStatusLine () ;
   SetMenuState () ;
@@ -859,6 +868,7 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
 
   InsertPath = FixPath (DocumentsPath + "Insert Menu") ;
   POVRayIniPath = FixPath (DocumentsPath + "ini\\povray.ini") ;
+  EditIniDir = FixPath (DocumentsPath + "ini\\") ;  // beside pvengine.ini; a later /CONFIG option only has to set this
 
   icex.dwSize = sizeof (INITCOMMONCONTROLSEX) ;
   icex.dwICC = ICC_WIN95_CLASSES ;
@@ -912,6 +922,11 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
   AppendMenu(hTabMenu, MF_STRING, cmCloseOtherFiles, "Close &All But This");
   AppendMenu(hTabMenu, MF_STRING, cmShiftTabLeft, "Shift Tab &Left");
   AppendMenu(hTabMenu, MF_STRING, cmShiftTabRight, "Shift Tab &Right");
+
+  // round 3: before the first editor is created (its constructor installs the key map), after the menus are loaded
+  // (both set menu text)
+  KeymapLoad () ;
+  MacrosLoad () ;
 
   CCodeMax::RegisterCommand (CM_SAVE, "Save", "Save the current file") ;
   CCodeMax::RegisterCommand (CM_SAVEAS, "SaveAs", "Save the current file under a different file name") ;
@@ -2611,6 +2626,10 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
           case SCN_CHARADDED :
                // auto-indent, which CodeMax did inside the control
                Editor->HandleNotify (scn, NULL) ;
+               return (true) ;
+
+          case SCN_MACRORECORD :
+               MacroRecordNotify (Editor, scn) ;
                return (true) ;
         }
       }

@@ -1,6 +1,7 @@
 // Microsoft Visual C++ generated resource script.
 //
 #include "resource.h"
+#include "cscintilla_res.h"
 
 #define APSTUDIO_READONLY_SYMBOLS
 /////////////////////////////////////////////////////////////////////////////
@@ -227,8 +228,11 @@ BEGIN
             MENUITEM "Play Macro &8",               CM_PLAYMACRO8
             MENUITEM "Play Macro &9",               CM_PLAYMACRO9
             MENUITEM "Play Macro 1&0",              CM_PLAYMACRO10
+            MENUITEM SEPARATOR
+            MENUITEM "Play &Last Recording",        CM_PLAYLASTMACRO
         END
         MENUITEM SEPARATOR
+        MENUITEM "&Key Bindings ...",           CM_KEYBINDINGS
         MENUITEM "Editor &Preferences (Colors, Keystrokes, etc.) ...", CM_PROPERTIES
     END
     POPUP "&Insert"
@@ -748,6 +752,8 @@ END
 STRINGTABLE
 BEGIN
     CM_RECORDMACRO          "Start recording a keyboard macro"
+    CM_KEYBINDINGS          "Change the editor's key bindings (saved in pvedit-keys.ini)"
+    CM_PLAYLASTMACRO        "Play the last recorded macro"
 END
 
 STRINGTABLE

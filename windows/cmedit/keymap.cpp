@@ -1,0 +1,854 @@
+//******************************************************************************
+///
+/// @file windows/cmedit/keymap.cpp
+///
+/// The editor's command table, key strings, the run-time key map and the key
+/// bindings file pvedit-keys.ini. PROTOTYPE, round 3 (23 Nov 2026).
+///
+/// @copyright
+/// @parblock
+///
+/// Persistence of Vision Ray Tracer ('POV-Ray') version 3.8.
+/// Copyright 1991-2017 Persistence of Vision Raytracer Pty. Ltd.
+///
+/// POV-Ray is free software: you can redistribute it and/or modify
+/// it under the terms of the GNU Affero General Public License as
+/// published by the Free Software Foundation, either version 3 of the
+/// License, or (at your option) any later version.
+///
+/// POV-Ray is distributed in the hope that it will be useful,
+/// but WITHOUT ANY WARRANTY; without even the implied warranty of
+/// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+/// GNU Affero General Public License for more details.
+///
+/// You should have received a copy of the GNU Affero General Public License
+/// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+///
+/// ----------------------------------------------------------------------------
+///
+/// POV-Ray is based on the popular DKB raytracer version 2.12.
+/// DKBTrace was originally written by David K. Buck.
+/// DKBTrace Ver 2.0-2.12 were written by David K. Buck & Aaron A. Collins.
+///
+/// @endparblock
+///
+//******************************************************************************
+
+#include "cmedit.h"
+#include "cscintilla.h"
+#include "cscintilla_res.h"
+#include "keymap.h"
+#include "menusupport.h"
+#include "editorinterface.h"
+#include "..\pvedit.h"
+
+#include <string>
+#include <vector>
+#include <algorithm>
+
+extern CCodeMax         *Editors [MAX_EDITORS] ;
+extern int              EditorCount ;
+
+//------------------------------------------------------------------------------------------------------------------------
+// The command table. The first 87 default keys are the round-2 static keymap (help 1.2.7.6.2 "Default Key Mappings",
+// CodeMax's default table and cmedit's own host keys), now written as text. The rows after them have no default key:
+// Scintilla's other recordable keyboard commands (Editor::NotifyMacroRecord, Editor.cxx:2997) and host commands that
+// only had a menu item. The table is also the macro whitelist: a macro step can only name a row of it.
+
+const char *EditCategoryNames [] =
+{
+  "File", "Edit", "Search", "Navigate", "Select", "Bookmarks", "View", "Macros", "Window", "Main window"
+} ;
+
+const EditCommand EditCommands [] =
+{
+  // host commands (CCodeMax's DefHotKeys, ccodemax.cpp:77-85)
+  { "Save",                     "Save",                                        ccFile,      0, CM_SAVE,                              CM_SAVE,              0, "Ctrl+S" },
+  { "SaveAs",                   "Save as ...",                                 ccFile,      0, CM_SAVEAS,                            CM_SAVEAS,            0, "Ctrl+Shift+A" },
+  { "SaveAll",                  "Save all",                                    ccFile,      0, CM_SAVEALL,                           CM_SAVEALL,           0, "Ctrl+Shift+V" },
+  { "Exit",                     "Exit POV-Ray",                                ccFile,      0, CM_EXIT,                              CM_EXIT,              0, "Alt+X" },
+  { "ShowMessages",             "Show or hide the message pane",               ccView,      0, CM_SHOWMESSAGES,                      CM_SHOWMESSAGES,      0, "Alt+M" },
+  { "NewFile",                  "New file",                                    ccFile,      0, CM_NEWFILE,                           CM_NEWFILE,           0, "Ctrl+N" },
+  { "OpenFile",                 "Open file ...",                               ccFile,      0, CM_OPENFILE,                          CM_OPENFILE,          0, "Ctrl+O" },
+  { "CloseFile",                "Close file",                                  ccFile,      0, CM_CLOSECURRENTFILE,                  CM_CLOSECURRENTFILE,  0, "Ctrl+W" },
+  { "Print",                    "Print ...",                                   ccFile,      0, CM_PRINT,                             CM_PRINT,             0, "Ctrl+P" },
+  // CodeMax default keys that run host (cmedit) code
+  { "Find",                     "Find ...",                                    ccSearch,    0, CODEMAX_CMD_FIND,                     CM_FIND,              0, "Ctrl+F, Alt+F3" },
+  { "FindNext",                 "Find next",                                   ccSearch,    0, CODEMAX_CMD_FINDNEXT,                 CM_FINDNEXT,          0, "F3" },
+  { "FindPrevious",             "Find previous",                               ccSearch,    0, 0,                                    ID_FINDPREV,          0, "Shift+F3" },
+  { "FindWordNext",             "Find next: the word at the caret",            ccSearch,    1, 0,                                    ID_FINDNEXTWORD,      0, "Ctrl+F3" },
+  { "FindWordPrevious",         "Find previous: the word at the caret",        ccSearch,    1, 0,                                    ID_FINDPREVWORD,      0, "Ctrl+Shift+F3" },
+  { "Replace",                  "Replace ...",                                 ccSearch,    0, CODEMAX_CMD_FINDREPLACE,              CM_REPLACE,           0, "Ctrl+H, Ctrl+Alt+F3" },
+  { "GoToLine",                 "Go to line ...",                              ccNavigate,  0, CODEMAX_CMD_GOTOLINE,                 CM_GOTOLINE,          0, "Ctrl+G" },
+  { "GoToMatchingBrace",        "Go to the matching brace",                    ccNavigate,  1, CODEMAX_CMD_GOTOMATCHBRACE,           CM_MATCHBRACE,        0, "Ctrl+]" },
+  { "SpacesToTabs",             "Spaces to tabs in the selected lines",        ccEdit,      1, CODEMAX_CMD_TABIFYSELECTION,          CM_SPACESTOTABS,      0, "Ctrl+Shift+T" },
+  { "TabsToSpaces",             "Tabs to spaces in the selected lines",        ccEdit,      1, CODEMAX_CMD_UNTABIFYSELECTION,        CM_TABSTOSPACES,      0, "Ctrl+Shift+Space" },
+  { "ShowWhiteSpace",           "Show white space",                            ccView,      0, CODEMAX_CMD_TOGGLEWHITESPACEDISPLAY,  CM_SHOWWHITESPACE,    0, "Ctrl+Alt+T" },
+  { "ToggleBookmark",           "Toggle bookmark",                             ccBookmarks, 1, CODEMAX_CMD_BOOKMARKTOGGLE,           CM_TOGGLEBOOKMARK,    0, "Ctrl+F2" },
+  { "NextBookmark",             "Next bookmark",                               ccBookmarks, 1, CODEMAX_CMD_BOOKMARKNEXT,             CM_NEXTBOOKMARK,      0, "F2" },
+  { "PreviousBookmark",         "Previous bookmark",                           ccBookmarks, 1, CODEMAX_CMD_BOOKMARKPREV,             CM_PREVIOUSBOOKMARK,  0, "Shift+F2" },
+  { "Properties",               "Editor preferences ...",                      ccView,      0, CODEMAX_CMD_PROPERTIES,               CM_PROPERTIES,        0, "Alt+Enter" },
+  { "CodeList",                 "Keyword list",                                ccEdit,      0, 0,                                    ID_CODELIST,          0, "Ctrl+Space" },
+  { "LineOpenAbove",            "Open a line above",                           ccEdit,      1, 0,                                    ID_LINEOPENABOVE,     0, "Ctrl+Shift+N" },
+  { "SelectLine",               "Select the line text",                        ccSelect,    1, 0,                                    ID_SELECTLINE,        0, "Ctrl+Alt+F8" },
+  { "ScrollLeft",               "Scroll left",                                 ccView,      0, 0,                                    ID_SCROLLLEFT,        0, "Ctrl+PageUp" },
+  { "ScrollRight",              "Scroll right",                                ccView,      0, 0,                                    ID_SCROLLRIGHT,       0, "Ctrl+PageDown" },
+  { "SentenceCut",              "Cut the paragraph",                           ccEdit,      1, 0,                                    ID_SENTENCECUT,       0, "Ctrl+Alt+K" },
+  { "RecordMacro",              "Record a macro, or stop recording",           ccMacros,    0, CODEMAX_CMD_RECORDMACRO,              ID_RECORDMACRO,       0, "Ctrl+Shift+R" },
+  { "SetRepeatCount",           "Set the repeat count of the next macro",      ccMacros,    0, CODEMAX_CMD_SETREPEATCOUNT,           ID_REPEATCOUNT,       0, "Ctrl+R" },
+  // CodeMax default keys that Scintilla runs (SCI_ASSIGNCMDKEY)
+  { "Undo",                     "Undo",                                        ccEdit,      0, CODEMAX_CMD_UNDO,                     0, SCI_UNDO,                 "Ctrl+Z, Alt+Backspace" },
+  { "Redo",                     "Redo",                                        ccEdit,      0, CODEMAX_CMD_REDO,                     0, SCI_REDO,                 "Ctrl+Y" },
+  { "Cut",                      "Cut",                                         ccEdit,      0, CODEMAX_CMD_CUT,                      0, SCI_CUT,                  "Ctrl+X, Shift+Delete, Ctrl+Alt+W" },
+  { "Copy",                     "Copy",                                        ccEdit,      0, CODEMAX_CMD_COPY,                     0, SCI_COPY,                 "Ctrl+C, Ctrl+Insert" },
+  { "Paste",                    "Paste",                                       ccEdit,      0, CODEMAX_CMD_PASTE,                    0, SCI_PASTE,                "Ctrl+V, Shift+Insert" },
+  { "Clear",                    "Delete the selection or the next character",  ccEdit,      0, CODEMAX_CMD_DELETE,                   0, SCI_CLEAR,                "Delete" },
+  { "DeleteBack",               "Delete the previous character",               ccEdit,      0, 0,                                    0, SCI_DELETEBACK,           "Backspace, Shift+Backspace" },
+  { "DelWordLeft",              "Delete to the start of the word",             ccEdit,      0, 0,                                    0, SCI_DELWORDLEFT,          "Ctrl+Backspace" },
+  { "DelWordRight",             "Delete to the start of the next word",        ccEdit,      0, 0,                                    0, SCI_DELWORDRIGHT,         "Ctrl+Delete" },
+  { "SelectAll",                "Select all",                                  ccSelect,    0, CODEMAX_CMD_SELECTALL,                0, SCI_SELECTALL,            "Ctrl+A" },
+  { "UpperCase",                "Upper case",                                  ccEdit,      0, CODEMAX_CMD_UPPERCASESELECTION,       0, SCI_UPPERCASE,            "Ctrl+Shift+U" },
+  { "LowerCase",                "Lower case",                                  ccEdit,      0, CODEMAX_CMD_LOWERCASESELECTION,       0, SCI_LOWERCASE,            "Ctrl+U" },
+  { "Tab",                      "Tab, or indent the selected lines",           ccEdit,      0, CODEMAX_CMD_INDENTSELECTION,          0, SCI_TAB,                  "Tab" },
+  { "BackTab",                  "Unindent the selected lines",                 ccEdit,      0, CODEMAX_CMD_UNINDENTSELECTION,        0, SCI_BACKTAB,              "Shift+Tab" },
+  { "EditToggleOvertype",       "Insert or overtype",                          ccEdit,      0, 0,                                    0, SCI_EDITTOGGLEOVERTYPE,   "Insert" },
+  { "SwapMainAnchorCaret",      "Swap the ends of the selection",              ccSelect,    0, 0,                                    0, SCI_SWAPMAINANCHORCARET,  "Ctrl+Shift+X" },
+  { "CharLeft",                 "Left",                                        ccNavigate,  0, 0,                                    0, SCI_CHARLEFT,             "Left" },
+  { "CharLeftExtend",           "Extend left",                                 ccSelect,    0, 0,                                    0, SCI_CHARLEFTEXTEND,       "Shift+Left" },
+  { "CharRight",                "Right",                                       ccNavigate,  0, 0,                                    0, SCI_CHARRIGHT,            "Right" },
+  { "CharRightExtend",          "Extend right",                                ccSelect,    0, 0,                                    0, SCI_CHARRIGHTEXTEND,      "Shift+Right" },
+  { "WordLeft",                 "Word left",                                   ccNavigate,  0, 0,                                    0, SCI_WORDLEFT,             "Ctrl+Left" },
+  { "WordLeftExtend",           "Extend a word left",                          ccSelect,    0, 0,                                    0, SCI_WORDLEFTEXTEND,       "Ctrl+Shift+Left" },
+  { "WordRight",                "Word right",                                  ccNavigate,  0, 0,                                    0, SCI_WORDRIGHT,            "Ctrl+Right" },
+  { "WordRightExtend",          "Extend a word right",                         ccSelect,    0, 0,                                    0, SCI_WORDRIGHTEXTEND,      "Ctrl+Shift+Right" },
+  { "ParaUp",                   "Paragraph up (CodeMax: sentence left)",       ccNavigate,  0, 0,                                    0, SCI_PARAUP,               "Ctrl+Alt+Left" },
+  { "ParaDown",                 "Paragraph down (CodeMax: sentence right)",    ccNavigate,  0, 0,                                    0, SCI_PARADOWN,             "Ctrl+Alt+Right" },
+  { "LineUp",                   "Line up",                                     ccNavigate,  0, 0,                                    0, SCI_LINEUP,               "Up" },
+  { "LineUpExtend",             "Extend a line up",                            ccSelect,    0, 0,                                    0, SCI_LINEUPEXTEND,         "Shift+Up" },
+  { "LineDown",                 "Line down",                                   ccNavigate,  0, 0,                                    0, SCI_LINEDOWN,             "Down" },
+  { "LineDownExtend",           "Extend a line down",                          ccSelect,    0, 0,                                    0, SCI_LINEDOWNEXTEND,       "Shift+Down" },
+  { "LineScrollUp",             "Scroll up one line",                          ccView,      0, 0,                                    0, SCI_LINESCROLLUP,         "Ctrl+Up" },
+  { "LineScrollDown",           "Scroll down one line",                        ccView,      0, 0,                                    0, SCI_LINESCROLLDOWN,       "Ctrl+Down" },
+  { "VCHome",                   "Line text start, then line start",            ccNavigate,  0, 0,                                    0, SCI_VCHOME,               "Home" },
+  { "VCHomeExtend",             "Extend to the line text start",               ccSelect,    0, 0,                                    0, SCI_VCHOMEEXTEND,         "Shift+Home" },
+  { "LineEnd",                  "Line end",                                    ccNavigate,  0, 0,                                    0, SCI_LINEEND,              "End" },
+  { "LineEndExtend",            "Extend to the line end",                      ccSelect,    0, 0,                                    0, SCI_LINEENDEXTEND,        "Shift+End" },
+  { "DocumentStart",            "Document start",                              ccNavigate,  0, 0,                                    0, SCI_DOCUMENTSTART,        "Ctrl+Home" },
+  { "DocumentStartExtend",      "Extend to the document start",                ccSelect,    0, 0,                                    0, SCI_DOCUMENTSTARTEXTEND,  "Ctrl+Shift+Home" },
+  { "DocumentEnd",              "Document end",                                ccNavigate,  0, 0,                                    0, SCI_DOCUMENTEND,          "Ctrl+End" },
+  { "DocumentEndExtend",        "Extend to the document end",                  ccSelect,    0, 0,                                    0, SCI_DOCUMENTENDEXTEND,    "Ctrl+Shift+End" },
+  { "PageUp",                   "Page up",                                     ccNavigate,  0, 0,                                    0, SCI_PAGEUP,               "PageUp" },
+  { "PageUpExtend",             "Extend a page up",                            ccSelect,    0, 0,                                    0, SCI_PAGEUPEXTEND,         "Shift+PageUp" },
+  { "PageDown",                 "Page down",                                   ccNavigate,  0, 0,                                    0, SCI_PAGEDOWN,             "PageDown" },
+  { "PageDownExtend",           "Extend a page down",                          ccSelect,    0, 0,                                    0, SCI_PAGEDOWNEXTEND,       "Shift+PageDown" },
+  // not in CodeMax's table because CodeMax handled them inside the control; Scintilla needs them bound
+  { "NewLine",                  "New line",                                    ccEdit,      0, 0,                                    0, SCI_NEWLINE,              "Enter, Shift+Enter" },
+  { "Cancel",                   "Cancel (closes the keyword list)",            ccEdit,      0, 0,                                    0, SCI_CANCEL,               "Escape" },
+
+  // ---- no default key from here on ----
+  // host commands that only had a menu item
+  { "IndentToPrevious",         "Indent to the words of the line above",       ccEdit,      1, CODEMAX_CMD_INDENTTOPREV,             CM_INDENTSELECTIONPREVIOUS, 0, "" },
+  { "FirstBookmark",            "First bookmark",                              ccBookmarks, 1, CODEMAX_CMD_BOOKMARKJUMPTOFIRST,      CM_FIRSTBOOKMARK,     0, "" },
+  { "LastBookmark",             "Last bookmark",                               ccBookmarks, 1, CODEMAX_CMD_BOOKMARKJUMPTOLAST,       CM_LASTBOOKMARK,      0, "" },
+  { "ClearBookmarks",           "Clear all bookmarks",                         ccBookmarks, 1, CODEMAX_CMD_BOOKMARKCLEARALL,         CM_CLEARALLBOOKMARKS, 0, "" },
+  { "KeywordExpand",            "Expand the keyword at the caret (or Tab)",    ccEdit,      1, 0,                                    ID_KEYWORDEXPAND,     0, "" },
+  { "KeywordExpandBack",        "Previous keyword expansion (or Shift+Tab)",   ccEdit,      1, 0,                                    ID_KEYWORDEXPANDBACK, 0, "" },
+  { "CloseAllFiles",            "Close all files",                             ccFile,      0, CM_CLOSEALLFILES,                     CM_CLOSEALLFILES,     0, "" },
+  { "CloseAllButThis",          "Close all other files",                       ccFile,      0, CM_CLOSEALLBUTTHIS,                   CM_CLOSEALLBUTTHIS,   0, "" },
+  { "PageSetup",                "Page setup ...",                              ccFile,      0, CM_PAGESETUP,                         CM_PAGESETUP,         0, "" },
+  { "ShiftTabLeft",             "Move the tab left",                           ccWindow,    0, CM_SHIFTLEFT,                         CM_SHIFTLEFT,         0, "" },
+  { "ShiftTabRight",            "Move the tab right",                          ccWindow,    0, CM_SHIFTRIGHT,                        CM_SHIFTRIGHT,        0, "" },
+  { "KeyBindings",              "Key bindings ...",                            ccView,      0, CM_KEYBINDINGS,                       CM_KEYBINDINGS,       0, "" },
+  { "PlayMacro1",               "Play macro 1",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO1,               CM_PLAYMACRO1,        0, "" },
+  { "PlayMacro2",               "Play macro 2",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO2,               CM_PLAYMACRO2,        0, "" },
+  { "PlayMacro3",               "Play macro 3",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO3,               CM_PLAYMACRO3,        0, "" },
+  { "PlayMacro4",               "Play macro 4",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO4,               CM_PLAYMACRO4,        0, "" },
+  { "PlayMacro5",               "Play macro 5",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO5,               CM_PLAYMACRO5,        0, "" },
+  { "PlayMacro6",               "Play macro 6",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO6,               CM_PLAYMACRO6,        0, "" },
+  { "PlayMacro7",               "Play macro 7",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO7,               CM_PLAYMACRO7,        0, "" },
+  { "PlayMacro8",               "Play macro 8",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO8,               CM_PLAYMACRO8,        0, "" },
+  { "PlayMacro9",               "Play macro 9",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO9,               CM_PLAYMACRO9,        0, "" },
+  { "PlayMacro10",              "Play macro 10",                               ccMacros,    0, CODEMAX_CMD_PLAYMACRO10,              CM_PLAYMACRO10,       0, "" },
+  { "PlayLastMacro",            "Play the last recording",                     ccMacros,    0, CM_PLAYLASTMACRO,                     CM_PLAYLASTMACRO,     0, "" },
+  // Scintilla's other recordable keyboard commands
+  { "LineDuplicate",            "Duplicate line",                              ccEdit,      0, 0, 0, SCI_LINEDUPLICATE,            "" },
+  { "LineDelete",               "Delete line",                                 ccEdit,      0, 0, 0, SCI_LINEDELETE,               "" },
+  { "LineCut",                  "Cut line",                                    ccEdit,      0, 0, 0, SCI_LINECUT,                  "" },
+  { "LineCopy",                 "Copy line",                                   ccEdit,      0, 0, 0, SCI_LINECOPY,                 "" },
+  { "LineTranspose",            "Swap the line with the one above",            ccEdit,      0, 0, 0, SCI_LINETRANSPOSE,            "" },
+  { "LineReverse",              "Reverse the order of the selected lines",     ccEdit,      0, 0, 0, SCI_LINEREVERSE,              "" },
+  { "SelectionDuplicate",       "Duplicate the selection",                     ccEdit,      0, 0, 0, SCI_SELECTIONDUPLICATE,       "" },
+  { "MoveSelectedLinesUp",      "Move the selected lines up",                  ccEdit,      0, 0, 0, SCI_MOVESELECTEDLINESUP,      "" },
+  { "MoveSelectedLinesDown",    "Move the selected lines down",                ccEdit,      0, 0, 0, SCI_MOVESELECTEDLINESDOWN,    "" },
+  { "LineIndent",               "Indent the line",                             ccEdit,      0, 0, 0, SCI_LINEINDENT,               "" },
+  { "LineDedent",               "Unindent the line",                           ccEdit,      0, 0, 0, SCI_LINEDEDENT,               "" },
+  { "DelWordRightEnd",          "Delete to the end of the word",               ccEdit,      0, 0, 0, SCI_DELWORDRIGHTEND,          "" },
+  { "DelLineLeft",              "Delete to the line start",                    ccEdit,      0, 0, 0, SCI_DELLINELEFT,              "" },
+  { "DelLineRight",             "Delete to the line end",                      ccEdit,      0, 0, 0, SCI_DELLINERIGHT,             "" },
+  { "DeleteBackNotLine",        "Delete the previous character, not a line end", ccEdit,    0, 0, 0, SCI_DELETEBACKNOTLINE,        "" },
+  { "FormFeed",                 "Insert a form feed",                          ccEdit,      0, 0, 0, SCI_FORMFEED,                 "" },
+  { "CopyAllowLine",            "Copy (the line if nothing is selected)",      ccEdit,      0, 0, 0, SCI_COPYALLOWLINE,            "" },
+  { "CutAllowLine",             "Cut (the line if nothing is selected)",       ccEdit,      0, 0, 0, SCI_CUTALLOWLINE,             "" },
+  { "ParaUpExtend",             "Extend a paragraph up",                       ccSelect,    0, 0, 0, SCI_PARAUPEXTEND,             "" },
+  { "ParaDownExtend",           "Extend a paragraph down",                     ccSelect,    0, 0, 0, SCI_PARADOWNEXTEND,           "" },
+  { "WordPartLeft",             "Word part left",                              ccNavigate,  0, 0, 0, SCI_WORDPARTLEFT,             "" },
+  { "WordPartLeftExtend",       "Extend a word part left",                     ccSelect,    0, 0, 0, SCI_WORDPARTLEFTEXTEND,       "" },
+  { "WordPartRight",            "Word part right",                             ccNavigate,  0, 0, 0, SCI_WORDPARTRIGHT,            "" },
+  { "WordPartRightExtend",      "Extend a word part right",                    ccSelect,    0, 0, 0, SCI_WORDPARTRIGHTEXTEND,      "" },
+  { "WordLeftEnd",              "Word end left",                               ccNavigate,  0, 0, 0, SCI_WORDLEFTEND,              "" },
+  { "WordLeftEndExtend",        "Extend to the word end left",                 ccSelect,    0, 0, 0, SCI_WORDLEFTENDEXTEND,        "" },
+  { "WordRightEnd",             "Word end right",                              ccNavigate,  0, 0, 0, SCI_WORDRIGHTEND,             "" },
+  { "WordRightEndExtend",       "Extend to the word end right",                ccSelect,    0, 0, 0, SCI_WORDRIGHTENDEXTEND,       "" },
+  { "Home",                     "Line start",                                  ccNavigate,  0, 0, 0, SCI_HOME,                     "" },
+  { "HomeExtend",               "Extend to the line start",                    ccSelect,    0, 0, 0, SCI_HOMEEXTEND,               "" },
+  { "HomeWrap",                 "Wrapped line start",                          ccNavigate,  0, 0, 0, SCI_HOMEWRAP,                 "" },
+  { "HomeWrapExtend",           "Extend to the wrapped line start",            ccSelect,    0, 0, 0, SCI_HOMEWRAPEXTEND,           "" },
+  { "VCHomeWrap",               "Wrapped line text start",                     ccNavigate,  0, 0, 0, SCI_VCHOMEWRAP,               "" },
+  { "VCHomeWrapExtend",         "Extend to the wrapped line text start",       ccSelect,    0, 0, 0, SCI_VCHOMEWRAPEXTEND,         "" },
+  { "LineEndWrap",              "Wrapped line end",                            ccNavigate,  0, 0, 0, SCI_LINEENDWRAP,              "" },
+  { "LineEndWrapExtend",        "Extend to the wrapped line end",              ccSelect,    0, 0, 0, SCI_LINEENDWRAPEXTEND,        "" },
+  { "HomeDisplay",              "Display line start",                          ccNavigate,  0, 0, 0, SCI_HOMEDISPLAY,              "" },
+  { "HomeDisplayExtend",        "Extend to the display line start",            ccSelect,    0, 0, 0, SCI_HOMEDISPLAYEXTEND,        "" },
+  { "LineEndDisplay",           "Display line end",                            ccNavigate,  0, 0, 0, SCI_LINEENDDISPLAY,           "" },
+  { "LineEndDisplayExtend",     "Extend to the display line end",              ccSelect,    0, 0, 0, SCI_LINEENDDISPLAYEXTEND,     "" },
+  { "VCHomeDisplay",            "Display line text start",                     ccNavigate,  0, 0, 0, SCI_VCHOMEDISPLAY,            "" },
+  { "VCHomeDisplayExtend",      "Extend to the display line text start",       ccSelect,    0, 0, 0, SCI_VCHOMEDISPLAYEXTEND,      "" },
+  { "StutteredPageUp",          "Page up, top of page first",                  ccNavigate,  0, 0, 0, SCI_STUTTEREDPAGEUP,          "" },
+  { "StutteredPageUpExtend",    "Extend a page up, top of page first",         ccSelect,    0, 0, 0, SCI_STUTTEREDPAGEUPEXTEND,    "" },
+  { "StutteredPageDown",        "Page down, bottom of page first",             ccNavigate,  0, 0, 0, SCI_STUTTEREDPAGEDOWN,        "" },
+  { "StutteredPageDownExtend",  "Extend a page down, bottom of page first",    ccSelect,    0, 0, 0, SCI_STUTTEREDPAGEDOWNEXTEND,  "" },
+  { "VerticalCentreCaret",      "Centre the caret line in the window",         ccView,      0, 0, 0, SCI_VERTICALCENTRECARET,      "" },
+  { "ScrollToStart",            "Scroll to the start",                         ccView,      0, 0, 0, SCI_SCROLLTOSTART,            "" },
+  { "ScrollToEnd",              "Scroll to the end",                           ccView,      0, 0, 0, SCI_SCROLLTOEND,              "" },
+  { "LineDownRectExtend",       "Rectangular selection: line down",            ccSelect,    0, 0, 0, SCI_LINEDOWNRECTEXTEND,       "" },
+  { "LineUpRectExtend",         "Rectangular selection: line up",              ccSelect,    0, 0, 0, SCI_LINEUPRECTEXTEND,         "" },
+  { "CharLeftRectExtend",       "Rectangular selection: left",                 ccSelect,    0, 0, 0, SCI_CHARLEFTRECTEXTEND,       "" },
+  { "CharRightRectExtend",      "Rectangular selection: right",                ccSelect,    0, 0, 0, SCI_CHARRIGHTRECTEXTEND,      "" },
+  { "HomeRectExtend",           "Rectangular selection: line start",           ccSelect,    0, 0, 0, SCI_HOMERECTEXTEND,           "" },
+  { "VCHomeRectExtend",         "Rectangular selection: line text start",      ccSelect,    0, 0, 0, SCI_VCHOMERECTEXTEND,         "" },
+  { "LineEndRectExtend",        "Rectangular selection: line end",             ccSelect,    0, 0, 0, SCI_LINEENDRECTEXTEND,        "" },
+  { "PageUpRectExtend",         "Rectangular selection: page up",              ccSelect,    0, 0, 0, SCI_PAGEUPRECTEXTEND,         "" },
+  { "PageDownRectExtend",       "Rectangular selection: page down",            ccSelect,    0, 0, 0, SCI_PAGEDOWNRECTEXTEND,       "" },
+} ;
+
+const int EditCommandCount = sizeof (EditCommands) / sizeof (EditCommands [0]) ;
+
+#define C_                HOTKEYF_CONTROL
+#define S_                HOTKEYF_SHIFT
+#define A_                HOTKEYF_ALT
+
+// the main window's accelerators (pvengine.rc:249-270, PVENGINE_MENU). pvengine's message loop runs TranslateAccelerator
+// before the editor sees a key, so these cannot be bound. The ASCII ones (Alt + letter) also match with Shift held.
+const ReservedKey ReservedKeys [] =
+{
+  { A_,       'G',        "Start rendering" },
+  { A_,       'S',        "Select file and render" },
+  { A_,       'Q',        "File queue" },
+  { A_,       'C',        "Toolbar command line" },
+  { A_,       'Y',        "Minimise to the system tray" },
+  { A_,       'B',        "About POV-Ray" },
+  { A_,       'X',        "Exit POV-Ray" },
+  { 0,        VK_F1,      "Help on the word at the caret" },
+  { C_,       VK_TAB,     "Next window" },
+  { C_ | S_,  VK_TAB,     "Previous window" },
+  { A_,       VK_RIGHT,   "Next window" },
+  { A_,       VK_LEFT,    "Previous window" },
+} ;
+
+const int ReservedKeyCount = sizeof (ReservedKeys) / sizeof (ReservedKeys [0]) ;
+
+KeyMapVector              ActiveKeys ;
+KeyMapVector              DefaultKeys ;
+std::vector<std::string>  KeymapProblems ;
+int                       HostActionDepth ;
+
+//------------------------------------------------------------------------------------------------------------------------
+// key strings
+
+typedef struct { UINT Vk ; const char *Name ; } KeyName ;
+
+// written names first; the aliases after them are accepted when reading
+static const KeyName KeyNames [] =
+{
+  { VK_LEFT, "Left" },            { VK_RIGHT, "Right" },          { VK_UP, "Up" },                { VK_DOWN, "Down" },
+  { VK_HOME, "Home" },            { VK_END, "End" },              { VK_PRIOR, "PageUp" },         { VK_NEXT, "PageDown" },
+  { VK_INSERT, "Insert" },        { VK_DELETE, "Delete" },        { VK_BACK, "Backspace" },       { VK_TAB, "Tab" },
+  { VK_RETURN, "Enter" },         { VK_ESCAPE, "Escape" },        { VK_SPACE, "Space" },
+  { VK_ADD, "NumPlus" },          { VK_SUBTRACT, "NumMinus" },    { VK_MULTIPLY, "NumMultiply" }, { VK_DIVIDE, "NumDivide" },
+  { VK_DECIMAL, "NumDecimal" },   { VK_OEM_COMMA, "Comma" },
+  { VK_OEM_1, ";" },              { VK_OEM_PLUS, "=" },           { VK_OEM_MINUS, "-" },          { VK_OEM_PERIOD, "." },
+  { VK_OEM_2, "/" },              { VK_OEM_3, "`" },              { VK_OEM_4, "[" },              { VK_OEM_5, "\\" },
+  { VK_OEM_6, "]" },              { VK_OEM_7, "'" },
+  { VK_PAUSE, "Pause" },          { VK_APPS, "Menu" },
+  // aliases, read only
+  { VK_ESCAPE, "Esc" },           { VK_RETURN, "Return" },        { VK_PRIOR, "PgUp" },           { VK_NEXT, "PgDn" },
+  { VK_INSERT, "Ins" },           { VK_DELETE, "Del" },           { VK_BACK, "Back" },            { VK_OEM_COMMA, "," },
+  { 0, NULL }
+} ;
+
+static std::string Trim (const std::string &s)
+{
+  size_t b = s.find_first_not_of (" \t") ;
+  if (b == std::string::npos)
+    return ("") ;
+  size_t e = s.find_last_not_of (" \t") ;
+  return (s.substr (b, e - b + 1)) ;
+}
+
+static bool SameText (const std::string &a, const char *b)
+{
+  return (_stricmp (a.c_str (), b) == 0) ;
+}
+
+static bool KeyNameToVk (const std::string &Name, UINT *Vk)
+{
+  if (Name.length () == 1)
+  {
+    char c = (char) toupper ((unsigned char) Name [0]) ;
+    if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))
+    {
+      *Vk = (UINT) c ;
+      return (true) ;
+    }
+  }
+  for (const KeyName *k = KeyNames ; k->Name != NULL ; k++)
+  {
+    if (SameText (Name, k->Name))
+    {
+      *Vk = k->Vk ;
+      return (true) ;
+    }
+  }
+  if ((Name [0] == 'F' || Name [0] == 'f') && Name.length () <= 3 && isdigit ((unsigned char) Name [1]))
+  {
+    int n = atoi (Name.c_str () + 1) ;
+    if (n >= 1 && n <= 24 && (Name.length () == 2 || isdigit ((unsigned char) Name [2])))
+    {
+      *Vk = VK_F1 + n - 1 ;
+      return (true) ;
+    }
+  }
+  if (Name.length () == 4 && _strnicmp (Name.c_str (), "Num", 3) == 0 && isdigit ((unsigned char) Name [3]))
+  {
+    *Vk = VK_NUMPAD0 + (Name [3] - '0') ;
+    return (true) ;
+  }
+  if (Name.length () >= 4 && Name.length () <= 5 && _strnicmp (Name.c_str (), "VK_", 3) == 0)
+  {
+    char *end ;
+    unsigned long v = strtoul (Name.c_str () + 3, &end, 16) ;
+    if (*end == '\0' && v > 0 && v < 0xff && !IsModifierKey ((UINT) v))
+    {
+      *Vk = (UINT) v ;
+      return (true) ;
+    }
+  }
+  return (false) ;
+}
+
+bool KeyFromString (const char *Text, BYTE *Mods, UINT *Vk)
+{
+  std::string s = Trim (Text != NULL ? Text : "") ;
+  BYTE        mods = 0 ;
+  size_t      start = 0 ;
+
+  if (s == "")
+    return (false) ;
+  for (;;)
+  {
+    size_t plus = s.find ('+', start) ;
+    std::string part = Trim (s.substr (start, plus == std::string::npos ? std::string::npos : plus - start)) ;
+    if (part == "")
+      return (false) ;                              // "Ctrl+", "+A", "Ctrl++A"
+    if (plus == std::string::npos)
+    {
+      if (!KeyNameToVk (part, Vk))
+        return (false) ;
+      *Mods = mods ;
+      return (true) ;
+    }
+    if (SameText (part, "Ctrl") || SameText (part, "Control"))
+      mods |= HOTKEYF_CONTROL ;
+    else if (SameText (part, "Alt"))
+      mods |= HOTKEYF_ALT ;
+    else if (SameText (part, "Shift"))
+      mods |= HOTKEYF_SHIFT ;
+    else
+      return (false) ;                              // "Foo+A", or a key before the last '+'
+    start = plus + 1 ;
+  }
+}
+
+std::string KeyToString (BYTE Mods, UINT Vk)
+{
+  std::string s ;
+  char        buf [16] ;
+
+  if (Mods & HOTKEYF_CONTROL)
+    s += "Ctrl+" ;
+  if (Mods & HOTKEYF_ALT)
+    s += "Alt+" ;
+  if (Mods & HOTKEYF_SHIFT)
+    s += "Shift+" ;
+  if ((Vk >= 'A' && Vk <= 'Z') || (Vk >= '0' && Vk <= '9'))
+    return (s + (char) Vk) ;
+  if (Vk >= VK_F1 && Vk <= VK_F24)
+  {
+    sprintf (buf, "F%u", Vk - VK_F1 + 1) ;
+    return (s + buf) ;
+  }
+  if (Vk >= VK_NUMPAD0 && Vk <= VK_NUMPAD9)
+  {
+    sprintf (buf, "Num%u", Vk - VK_NUMPAD0) ;
+    return (s + buf) ;
+  }
+  for (const KeyName *k = KeyNames ; k->Name != NULL ; k++)
+    if (k->Vk == Vk)
+      return (s + k->Name) ;                        // the first name of a key is the written one
+  sprintf (buf, "VK_%02X", Vk & 0xff) ;
+  return (s + buf) ;
+}
+
+std::string KeysForCommand (const KeyMapVector &Map, int Command)
+{
+  std::string s ;
+
+  for (size_t i = 0 ; i < Map.size () ; i++)
+  {
+    if (Map [i].Command != Command)
+      continue ;
+    if (s != "")
+      s += ", " ;
+    s += KeyToString (Map [i].Mods, Map [i].Vk) ;
+  }
+  return (s) ;
+}
+
+bool IsModifierKey (UINT Vk)
+{
+  switch (Vk)
+  {
+    case VK_SHIFT : case VK_CONTROL : case VK_MENU : case VK_LSHIFT : case VK_RSHIFT : case VK_LCONTROL :
+    case VK_RCONTROL : case VK_LMENU : case VK_RMENU : case VK_LWIN : case VK_RWIN : case VK_CAPITAL :
+    case VK_NUMLOCK : case VK_SCROLL :
+         return (true) ;
+  }
+  return (false) ;
+}
+
+bool IsPrintableKey (UINT Vk)
+{
+  return ((Vk >= 'A' && Vk <= 'Z') || (Vk >= '0' && Vk <= '9') || Vk == VK_SPACE ||
+          (Vk >= VK_OEM_1 && Vk <= VK_OEM_3) || (Vk >= VK_OEM_4 && Vk <= VK_OEM_8) || Vk == VK_OEM_102 ||
+          (Vk >= VK_NUMPAD0 && Vk <= VK_DIVIDE && Vk != VK_SEPARATOR)) ;
+}
+
+int FindReservedKey (BYTE Mods, UINT Vk)
+{
+  for (int i = 0 ; i < ReservedKeyCount ; i++)
+  {
+    const ReservedKey &r = ReservedKeys [i] ;
+    if (r.Vk != Vk)
+      continue ;
+    if (r.Mods == Mods)
+      return (i) ;
+    // ASCII accelerators match the character: Alt+Shift+G sends WM_SYSCHAR 'G', which the table lists as well
+    if (r.Mods == HOTKEYF_ALT && Vk >= 'A' && Vk <= 'Z' && Mods == (HOTKEYF_ALT | HOTKEYF_SHIFT))
+      return (i) ;
+  }
+  return (-1) ;
+}
+
+int KeyValidity (BYTE Mods, UINT Vk)
+{
+  if (FindReservedKey (Mods, Vk) >= 0)
+    return (kvReserved) ;
+  if (IsPrintableKey (Vk))
+  {
+    if ((Mods & ~HOTKEYF_SHIFT) == 0)
+      return (kvPrintable) ;                        // it would stop that character being typed
+    if ((Mods & (HOTKEYF_CONTROL | HOTKEYF_ALT)) == (HOTKEYF_CONTROL | HOTKEYF_ALT))
+      return (kvAltGr) ;                            // AltGr arrives as Ctrl+Alt on many European layouts
+  }
+  return (kvOk) ;
+}
+
+// the key code Scintilla's key map is indexed by: KeyTranslate in scintilla/win32/ScintillaWin.cxx (5.6.9), line for line
+int SciKeyFromVk (UINT Vk)
+{
+  switch (Vk)
+  {
+    case VK_DOWN :      return (SCK_DOWN) ;
+    case VK_UP :        return (SCK_UP) ;
+    case VK_LEFT :      return (SCK_LEFT) ;
+    case VK_RIGHT :     return (SCK_RIGHT) ;
+    case VK_HOME :      return (SCK_HOME) ;
+    case VK_END :       return (SCK_END) ;
+    case VK_PRIOR :     return (SCK_PRIOR) ;
+    case VK_NEXT :      return (SCK_NEXT) ;
+    case VK_DELETE :    return (SCK_DELETE) ;
+    case VK_INSERT :    return (SCK_INSERT) ;
+    case VK_ESCAPE :    return (SCK_ESCAPE) ;
+    case VK_BACK :      return (SCK_BACK) ;
+    case VK_TAB :       return (SCK_TAB) ;
+    case VK_RETURN :    return (SCK_RETURN) ;
+    case VK_ADD :       return (SCK_ADD) ;
+    case VK_SUBTRACT :  return (SCK_SUBTRACT) ;
+    case VK_DIVIDE :    return (SCK_DIVIDE) ;
+    case VK_LWIN :      return (SCK_WIN) ;
+    case VK_RWIN :      return (SCK_RWIN) ;
+    case VK_APPS :      return (SCK_MENU) ;
+    case VK_OEM_2 :     return ('/') ;
+    case VK_OEM_3 :     return ('`') ;
+    case VK_OEM_4 :     return ('[') ;
+    case VK_OEM_5 :     return ('\\') ;
+    case VK_OEM_6 :     return (']') ;
+  }
+  return ((int) Vk) ;
+}
+
+// KeyTranslate gives Num0 (VK_NUMPAD0 = 0x60, passed through) and ` (VK_OEM_3, mapped to '`' = 0x60) the same code, so
+// Scintilla's key map cannot tell them apart: a Scintilla command bound to either is run by the host instead
+bool SciKeyDirect (UINT Vk)
+{
+  return (Vk != VK_NUMPAD0 && Vk != VK_OEM_3) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// lookups
+
+int FindCommandByName (const char *Name)
+{
+  for (int i = 0 ; i < EditCommandCount ; i++)
+    if (_stricmp (EditCommands [i].Name, Name) == 0)
+      return (i) ;
+  return (-1) ;
+}
+
+int FindCommandBySci (int Sci)
+{
+  for (int i = 0 ; i < EditCommandCount ; i++)
+    if (EditCommands [i].Sci == Sci && EditCommands [i].Post == 0)
+      return (i) ;
+  return (-1) ;
+}
+
+int FindCommandByPost (WORD Post)
+{
+  for (int i = 0 ; i < EditCommandCount ; i++)
+    if (EditCommands [i].Post == Post)
+      return (i) ;
+  return (-1) ;
+}
+
+int FindKey (const KeyMapVector &Map, BYTE Mods, UINT Vk)
+{
+  for (size_t i = 0 ; i < Map.size () ; i++)
+    if (Map [i].Mods == Mods && Map [i].Vk == Vk)
+      return ((int) i) ;
+  return (-1) ;
+}
+
+bool SameKeys (const KeyMapVector &a, const KeyMapVector &b, int Command)
+{
+  size_t i = 0 ;
+  size_t j = 0 ;
+
+  // the same keys in the same order (the first key is the one the menus show)
+  for (;;)
+  {
+    while (i < a.size () && a [i].Command != Command)
+      i++ ;
+    while (j < b.size () && b [j].Command != Command)
+      j++ ;
+    if (i == a.size () || j == b.size ())
+      return (i == a.size () && j == b.size ()) ;
+    if (a [i].Mods != b [j].Mods || a [i].Vk != b [j].Vk)
+      return (false) ;
+    i++ ;
+    j++ ;
+  }
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// defaults and the file
+
+static std::vector<std::string> SplitKeys (const std::string &Value)
+{
+  std::vector<std::string> keys ;
+  size_t                   start = 0 ;
+
+  for (;;)
+  {
+    size_t comma = Value.find (',', start) ;
+    std::string k = Trim (Value.substr (start, comma == std::string::npos ? std::string::npos : comma - start)) ;
+    if (k != "")
+      keys.push_back (k) ;
+    if (comma == std::string::npos)
+      return (keys) ;
+    start = comma + 1 ;
+  }
+}
+
+void KeymapSetDefaults (KeyMapVector &Map)
+{
+  Map.clear () ;
+  for (int i = 0 ; i < EditCommandCount ; i++)
+  {
+    std::vector<std::string> keys = SplitKeys (EditCommands [i].DefaultKeys) ;
+    for (size_t k = 0 ; k < keys.size () ; k++)
+    {
+      KeyBinding b ;
+      if (KeyFromString (keys [k].c_str (), &b.Mods, &b.Vk))
+      {
+        b.Command = i ;
+        Map.push_back (b) ;
+      }
+    }
+  }
+}
+
+std::string KeysFileName (void)
+{
+  return (std::string ((LPCSTR) EditIniFile ("pvedit-keys.ini"))) ;
+}
+
+std::string MacrosFileName (void)
+{
+  return (std::string ((LPCSTR) EditIniFile ("pvedit-macros.ini"))) ;
+}
+
+typedef struct
+{
+  int                       Command ;
+  std::vector<KeyBinding>   Keys ;
+} FileLine ;
+
+void KeymapParse (const char *Section, KeyMapVector &Map, std::vector<std::string> &Problems)
+{
+  std::vector<FileLine> lines ;
+
+  KeymapSetDefaults (Map) ;
+  for (const char *p = Section ; p != NULL && *p != '\0' ; p += strlen (p) + 1)
+  {
+    std::string line = Trim (p) ;
+    if (line == "" || line [0] == ';' || line [0] == '#')
+      continue ;
+    size_t eq = line.find ('=') ;
+    if (eq == std::string::npos)
+    {
+      Problems.push_back ("'" + line + "' has no '='") ;
+      continue ;
+    }
+    std::string name = Trim (line.substr (0, eq)) ;
+    std::string value = Trim (line.substr (eq + 1)) ;
+    if (SameText (name, "Version"))
+    {
+      if (value != "1")
+        Problems.push_back ("Version " + value + " is not known; read as version 1") ;
+      continue ;
+    }
+    int command = FindCommandByName (name.c_str ()) ;
+    if (command < 0)
+    {
+      Problems.push_back ("unknown command '" + name + "'") ;
+      continue ;
+    }
+    FileLine fl ;
+    fl.Command = command ;
+    std::vector<std::string> keys = SplitKeys (value) ;
+    for (size_t k = 0 ; k < keys.size () ; k++)
+    {
+      KeyBinding b ;
+      if (!KeyFromString (keys [k].c_str (), &b.Mods, &b.Vk))
+      {
+        Problems.push_back (name + ": '" + keys [k] + "' is not a key") ;
+        continue ;
+      }
+      switch (KeyValidity (b.Mods, b.Vk))
+      {
+        case kvPrintable :
+             Problems.push_back (name + ": " + KeyToString (b.Mods, b.Vk) + " types a character and cannot be bound") ;
+             continue ;
+
+        case kvReserved :
+             Problems.push_back (name + ": " + KeyToString (b.Mods, b.Vk) + " is fixed (main window: " +
+                                 ReservedKeys [FindReservedKey (b.Mods, b.Vk)].Text + ")") ;
+             continue ;
+      }
+      b.Command = command ;
+      fl.Keys.push_back (b) ;
+    }
+    for (size_t i = 0 ; i < lines.size () ; i++)
+    {
+      if (lines [i].Command == command)
+      {
+        Problems.push_back (name + " is listed twice; the later line is used") ;
+        lines.erase (lines.begin () + i) ;
+        break ;
+      }
+    }
+    lines.push_back (fl) ;
+  }
+
+  // the commands in the file lose their default keys; then each line's keys go in, in file order: a key already on
+  // another command moves (the later line wins)
+  for (size_t i = 0 ; i < lines.size () ; i++)
+    for (size_t j = Map.size () ; j-- > 0 ; )
+      if (Map [j].Command == lines [i].Command)
+        Map.erase (Map.begin () + j) ;
+  for (size_t i = 0 ; i < lines.size () ; i++)
+  {
+    for (size_t k = 0 ; k < lines [i].Keys.size () ; k++)
+    {
+      const KeyBinding &b = lines [i].Keys [k] ;
+      int at = FindKey (Map, b.Mods, b.Vk) ;
+      if (at >= 0)
+      {
+        int other = Map [at].Command ;
+        bool inFile = false ;
+        for (size_t j = 0 ; j < i ; j++)
+          inFile |= lines [j].Command == other ;
+        if (other == b.Command)
+          continue ;                                // the same key twice on one line
+        Problems.push_back (KeyToString (b.Mods, b.Vk) + (inFile ? " is on two lines (" : " was a default of (") +
+                            EditCommands [other].Name + "); it goes to " + EditCommands [b.Command].Name) ;
+        Map.erase (Map.begin () + at) ;
+      }
+      Map.push_back (b) ;
+    }
+  }
+}
+
+static std::string ReadSection (const std::string &File, const char *Section)
+{
+  std::vector<char> buf (65536) ;
+
+  DWORD n = GetPrivateProfileSection (Section, &buf [0], (DWORD) buf.size (), File.c_str ()) ;
+  return (std::string (&buf [0], n) + std::string (2, '\0')) ;
+}
+
+void KeymapLoad (void)
+{
+  std::string              file = KeysFileName () ;
+  std::vector<std::string> problems ;
+
+  KeymapSetDefaults (DefaultKeys) ;
+  std::string section = ReadSection (file, "Keys") ;
+  KeymapParse (section.c_str (), ActiveKeys, problems) ;
+  KeymapProblems.clear () ;
+  for (size_t i = 0 ; i < problems.size () ; i++)
+    KeymapProblems.push_back ("pvedit-keys.ini: " + problems [i]) ;
+  if (!KeymapProblems.empty ())
+  {
+    char str [128] ;
+    sprintf (str, "pvedit-keys.ini: %u problem(s) (see Editor > Key Bindings)", (unsigned) KeymapProblems.size ()) ;
+    PutStatusMessage (str) ;
+  }
+}
+
+static const char KeysFileHeader [] =
+  "; POV-Ray for Windows editor key bindings.\r\n"
+  "; Only commands whose keys differ from the defaults are listed. A missing line means \"the default\".\r\n"
+  "; Value: one or more keys separated by commas. An empty value means \"no key\".\r\n"
+  "; Modifiers: Ctrl, Alt, Shift. Keys: A-Z, 0-9, F1-F24, Left, Right, Up, Down, Home, End, PageUp, PageDown,\r\n"
+  "; Insert, Delete, Backspace, Tab, Enter, Escape, Space, Num0-Num9, NumPlus, NumMinus, NumMultiply, NumDivide,\r\n"
+  "; NumDecimal, punctuation as on a US keyboard ( ] [ ; ' . / \\ - = ` ), Comma, or VK_xx (hex) for any other key.\r\n"
+  "; Command names are listed in Editor > Key Bindings; the dialog shows the name of the selected command.\r\n"
+  "; Change these with Editor > Key Bindings, or edit this file in POV-Ray: it is reloaded when you save it.\r\n"
+  "[Keys]\r\n"
+  "Version=1\r\n" ;
+
+static bool WriteNewFile (const std::string &File, const char *Text)
+{
+  CreateDirectory ((LPCSTR) EditIniDir, NULL) ;     // one level; normally there already
+  HANDLE h = CreateFile (File.c_str (), GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL) ;
+  if (h == INVALID_HANDLE_VALUE)
+    return (GetFileAttributes (File.c_str ()) != INVALID_FILE_ATTRIBUTES) ;
+  DWORD wrote = 0 ;
+  BOOL ok = WriteFile (h, Text, (DWORD) strlen (Text), &wrote, NULL) ;
+  return (CloseHandle (h) && ok) ;
+}
+
+bool KeymapCreateFile (void)
+{
+  return (WriteNewFile (KeysFileName (), KeysFileHeader)) ;
+}
+
+bool KeymapSave (const KeyMapVector &Map)
+{
+  std::string file = KeysFileName () ;
+  bool        ok = KeymapCreateFile () ;
+  char        current [1024] ;
+
+  if (!ok)
+    return (false) ;
+  GetPrivateProfileString ("Keys", "Version", "", current, sizeof (current), file.c_str ()) ;
+  if (strcmp (current, "1") != 0)
+    ok &= WritePrivateProfileString ("Keys", "Version", "1", file.c_str ()) != 0 ;
+  for (int i = 0 ; i < EditCommandCount ; i++)
+  {
+    const char *name = EditCommands [i].Name ;
+    // a probe default that no value can have tells a missing line from an empty one
+    GetPrivateProfileString ("Keys", name, "\x01", current, sizeof (current), file.c_str ()) ;
+    bool present = strcmp (current, "\x01") != 0 ;
+    if (SameKeys (Map, DefaultKeys, i))
+    {
+      if (present)
+        ok &= WritePrivateProfileString ("Keys", name, NULL, file.c_str ()) != 0 ;
+      continue ;
+    }
+    std::string value = KeysForCommand (Map, i) ;
+    if (!present || value != current)
+      ok &= WritePrivateProfileString ("Keys", name, value.c_str (), file.c_str ()) != 0 ;
+  }
+  return (ok) ;
+}
+
+void KeymapApply (void)
+{
+  for (int i = 0 ; i < EditorCount ; i++)
+    Editors [i]->InstallKeyMap () ;
+  SetMenuShortcuts () ;
+}
+
+static bool SamePath (const std::string &a, const char *b)
+{
+  char fa [_MAX_PATH] ;
+  char fb [_MAX_PATH] ;
+
+  if (GetFullPathName (a.c_str (), sizeof (fa), fa, NULL) == 0 || GetFullPathName (b, sizeof (fb), fb, NULL) == 0)
+    return (false) ;
+  return (_stricmp (fa, fb) == 0) ;
+}
+
+// called after the editor saved a file: the editor's own configuration files take effect at once
+void EditConfigFileSaved (const char *Path)
+{
+  char str [160] ;
+
+  if (SamePath (KeysFileName (), Path))
+  {
+    KeymapLoad () ;
+    KeymapApply () ;
+    if (KeymapProblems.empty ())
+      PutStatusMessage ("File saved; key bindings reloaded") ;
+    else
+    {
+      sprintf (str, "File saved; key bindings reloaded with %u problem(s) (see Editor > Key Bindings)", (unsigned) KeymapProblems.size ()) ;
+      PutStatusMessage (str) ;
+    }
+  }
+  else if (SamePath (MacrosFileName (), Path))
+  {
+    MacrosLoad () ;
+    if (MacroProblems.empty ())
+      PutStatusMessage ("File saved; macros reloaded") ;
+    else
+    {
+      // the first problem, so a typo can be found without a dialog
+      std::string msg = "File saved; macros reloaded, " + std::to_string (MacroProblems.size ()) + " step(s) skipped: " + MacroProblems [0] ;
+      PutStatusMessage (msg.c_str ()) ;
+    }
+  }
+}

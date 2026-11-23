@@ -19,6 +19,7 @@
 #include "ILexer.h"           // Scintilla::ILexer5, needed before Lexilla.h
 #include "Lexilla.h"
 #include "cscintilla_res.h"
+#include "keymap.h"
 
 #include <string>
 #include <vector>
@@ -103,210 +104,60 @@ void CScintilla::SetKeywordLists (LPCSTR SDLKeywordList, LPCSTR INIKeywordList)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// static keymap: CodeMax's user keymap is replaced by this table. It drives the keys and the shortcut text in the menus
-// (GetHotKeysForCmd -> menusupport.cpp:242-348). Every row is one documented default key: help 1.2.7.6.2 "Default Key
-// Mappings" and CodeMax's default table, plus cmedit's own host keys. Scintilla's default keymap is cleared first
-// (SCI_CLEARALLCMDKEYS in the constructor), so a key not in this table does nothing (Ctrl+L, Ctrl+T, Ctrl+D, Alt+Shift+
-// arrows and the other Scintilla-only bindings are gone).
+// key map: the run-time map ActiveKeys (keymap.cpp) replaces round 2's static KeyMap []. It drives the keys and the
+// shortcut text in the menus (GetHotKeysForCmd -> menusupport.cpp). Scintilla's default keymap is cleared first
+// (SCI_CLEARALLCMDKEYS), so a key not in the map does nothing (Ctrl+L, Ctrl+T, Ctrl+D, Alt+Shift+arrows and the other
+// Scintilla-only bindings are gone unless the user binds them).
 //   Post != 0 : the subclass consumes the key (TranslateKey): a WM_COMMAND id posted to hMainWindow, or an ID_* action
-//               below that runs here
-//   Sci != 0  : the key is given to Scintilla with SCI_ASSIGNCMDKEY (InstallKeyMap) and Scintilla runs that SCI_ command
-//   Cmd       : menu shortcut text (CODEMAX_CMD_* or CM_* id); 0 = not shown in a menu
-
-typedef struct
-{
-  WORD        Cmd ;           // id menusupport.cpp passes to GetHotKeysForCmd (CODEMAX_CMD_* or CM_*)
-  BYTE        Mods ;          // HOTKEYF_CONTROL / HOTKEYF_SHIFT / HOTKEYF_ALT
-  UINT        Vk ;
-  WORD        Post ;          // WM_COMMAND id to post to hMainWindow, or ID_* (local action); 0 = see Sci
-  int         Sci ;           // SCI_* command bound with SCI_ASSIGNCMDKEY; 0 = none
-} KeyRec ;
-
-// local actions (never posted): commands CodeMax had that are not a single Scintilla command
-#define ID_CODELIST       0xffff
-#define ID_FINDPREV       0xfffe
-#define ID_FINDNEXTWORD   0xfffd
-#define ID_FINDPREVWORD   0xfffc
-#define ID_LINEOPENABOVE  0xfffb
-#define ID_SELECTLINE     0xfffa
-#define ID_SCROLLLEFT     0xfff9
-#define ID_SCROLLRIGHT    0xfff8
-#define ID_SENTENCECUT    0xfff7
-#define ID_RECORDMACRO    0xfff6
-#define ID_REPEATCOUNT    0xfff5
-#define ID_FIRSTLOCAL     0xfff5
-
-#define C_                HOTKEYF_CONTROL
-#define S_                HOTKEYF_SHIFT
-#define A_                HOTKEYF_ALT
-
-static const KeyRec KeyMap [] =
-{
-  // host commands, from CCodeMax's DefHotKeys (ccodemax.cpp:77-85)
-  { CM_SAVE,                              C_,       'S',        CM_SAVE,                0 },
-  { CM_SAVEAS,                            C_ | S_,  'A',        CM_SAVEAS,              0 },
-  { CM_SAVEALL,                           C_ | S_,  'V',        CM_SAVEALL,             0 },
-  { CM_EXIT,                              A_,       'X',        CM_EXIT,                0 },
-  { CM_SHOWMESSAGES,                      A_,       'M',        CM_SHOWMESSAGES,        0 },
-  { CM_NEWFILE,                           C_,       'N',        CM_NEWFILE,             0 },
-  { CM_OPENFILE,                          C_,       'O',        CM_OPENFILE,            0 },
-  { CM_CLOSECURRENTFILE,                  C_,       'W',        CM_CLOSECURRENTFILE,    0 },
-  { CM_PRINT,                             C_,       'P',        CM_PRINT,               0 },
-  // CodeMax default keys that run host (cmedit) code
-  { CODEMAX_CMD_FIND,                     C_,       'F',        CM_FIND,                0 },
-  { CODEMAX_CMD_FIND,                     A_,       VK_F3,      CM_FIND,                0 },
-  { CODEMAX_CMD_FINDNEXT,                 0,        VK_F3,      CM_FINDNEXT,            0 },
-  { 0,                                    S_,       VK_F3,      ID_FINDPREV,            0 },
-  { 0,                                    C_,       VK_F3,      ID_FINDNEXTWORD,        0 },
-  { 0,                                    C_ | S_,  VK_F3,      ID_FINDPREVWORD,        0 },
-  { CODEMAX_CMD_FINDREPLACE,              C_,       'H',        CM_REPLACE,             0 },
-  { CODEMAX_CMD_FINDREPLACE,              C_ | A_,  VK_F3,      CM_REPLACE,             0 },
-  { CODEMAX_CMD_GOTOLINE,                 C_,       'G',        CM_GOTOLINE,            0 },
-  { CODEMAX_CMD_GOTOMATCHBRACE,           C_,       0xdd,       CM_MATCHBRACE,          0 },   // Ctrl + ]
-  { CODEMAX_CMD_TABIFYSELECTION,          C_ | S_,  'T',        CM_SPACESTOTABS,        0 },
-  { CODEMAX_CMD_UNTABIFYSELECTION,        C_ | S_,  VK_SPACE,   CM_TABSTOSPACES,        0 },
-  { CODEMAX_CMD_TOGGLEWHITESPACEDISPLAY,  C_ | A_,  'T',        CM_SHOWWHITESPACE,      0 },
-  { CODEMAX_CMD_BOOKMARKTOGGLE,           C_,       VK_F2,      CM_TOGGLEBOOKMARK,      0 },
-  { CODEMAX_CMD_BOOKMARKNEXT,             0,        VK_F2,      CM_NEXTBOOKMARK,        0 },
-  { CODEMAX_CMD_BOOKMARKPREV,             S_,       VK_F2,      CM_PREVIOUSBOOKMARK,    0 },
-  { CODEMAX_CMD_PROPERTIES,               A_,       VK_RETURN,  CM_PROPERTIES,          0 },
-  { 0,                                    C_,       VK_SPACE,   ID_CODELIST,            0 },
-  { 0,                                    C_ | S_,  'N',        ID_LINEOPENABOVE,       0 },
-  { 0,                                    C_ | A_,  VK_F8,      ID_SELECTLINE,          0 },
-  { 0,                                    C_,       VK_PRIOR,   ID_SCROLLLEFT,          0 },
-  { 0,                                    C_,       VK_NEXT,    ID_SCROLLRIGHT,         0 },
-  { 0,                                    C_ | A_,  'K',        ID_SENTENCECUT,         0 },
-  // PROTO-STUB: keystroke macros and the repeat count are not implemented: the keys are consumed and beep, as the
-  // menu items do (ExecuteCommand); they are not shown in the menus
-  { 0,                                    C_ | S_,  'R',        ID_RECORDMACRO,         0 },
-  { 0,                                    C_,       'R',        ID_REPEATCOUNT,         0 },
-  // PROTO-STUB: CMD_NEXT_KEYWORD / CMD_PREV_KEYWORD (settings.h:43-44) had no default key and could only be bound
-  // through CodeMax's keymap dialog; with the static keymap they are unreachable
-  // CodeMax default keys that Scintilla runs (SCI_ASSIGNCMDKEY)
-  { CODEMAX_CMD_UNDO,                     C_,       'Z',        0,  SCI_UNDO },
-  { CODEMAX_CMD_UNDO,                     A_,       VK_BACK,    0,  SCI_UNDO },
-  { CODEMAX_CMD_REDO,                     C_,       'Y',        0,  SCI_REDO },
-  { CODEMAX_CMD_CUT,                      C_,       'X',        0,  SCI_CUT },
-  { CODEMAX_CMD_CUT,                      S_,       VK_DELETE,  0,  SCI_CUT },
-  { 0,                                    C_ | A_,  'W',        0,  SCI_CUT },                // CutSelection
-  { CODEMAX_CMD_COPY,                     C_,       'C',        0,  SCI_COPY },
-  { CODEMAX_CMD_COPY,                     C_,       VK_INSERT,  0,  SCI_COPY },
-  { CODEMAX_CMD_PASTE,                    C_,       'V',        0,  SCI_PASTE },
-  { CODEMAX_CMD_PASTE,                    S_,       VK_INSERT,  0,  SCI_PASTE },
-  { CODEMAX_CMD_DELETE,                   0,        VK_DELETE,  0,  SCI_CLEAR },
-  { 0,                                    0,        VK_BACK,    0,  SCI_DELETEBACK },
-  { 0,                                    S_,       VK_BACK,    0,  SCI_DELETEBACK },
-  { 0,                                    C_,       VK_BACK,    0,  SCI_DELWORDLEFT },        // WordDeleteToStart
-  { 0,                                    C_,       VK_DELETE,  0,  SCI_DELWORDRIGHT },       // WordDeleteToEnd
-  { CODEMAX_CMD_SELECTALL,                C_,       'A',        0,  SCI_SELECTALL },
-  { CODEMAX_CMD_UPPERCASESELECTION,       C_ | S_,  'U',        0,  SCI_UPPERCASE },
-  { CODEMAX_CMD_LOWERCASESELECTION,       C_,       'U',        0,  SCI_LOWERCASE },
-  { CODEMAX_CMD_INDENTSELECTION,          0,        VK_TAB,     0,  SCI_TAB },
-  { CODEMAX_CMD_UNINDENTSELECTION,        S_,       VK_TAB,     0,  SCI_BACKTAB },
-  { 0,                                    0,        VK_INSERT,  0,  SCI_EDITTOGGLEOVERTYPE },
-  { 0,                                    C_ | S_,  'X',        0,  SCI_SWAPMAINANCHORCARET },// SelectSwapAnchor
-  { 0,                                    0,        VK_LEFT,    0,  SCI_CHARLEFT },
-  { 0,                                    S_,       VK_LEFT,    0,  SCI_CHARLEFTEXTEND },
-  { 0,                                    0,        VK_RIGHT,   0,  SCI_CHARRIGHT },
-  { 0,                                    S_,       VK_RIGHT,   0,  SCI_CHARRIGHTEXTEND },
-  { 0,                                    C_,       VK_LEFT,    0,  SCI_WORDLEFT },
-  { 0,                                    C_ | S_,  VK_LEFT,    0,  SCI_WORDLEFTEXTEND },
-  { 0,                                    C_,       VK_RIGHT,   0,  SCI_WORDRIGHT },
-  { 0,                                    C_ | S_,  VK_RIGHT,   0,  SCI_WORDRIGHTEXTEND },
-  { 0,                                    C_ | A_,  VK_LEFT,    0,  SCI_PARAUP },             // SentenceLeft
-  { 0,                                    C_ | A_,  VK_RIGHT,   0,  SCI_PARADOWN },           // SentenceRight
-  { 0,                                    0,        VK_UP,      0,  SCI_LINEUP },
-  { 0,                                    S_,       VK_UP,      0,  SCI_LINEUPEXTEND },
-  { 0,                                    0,        VK_DOWN,    0,  SCI_LINEDOWN },
-  { 0,                                    S_,       VK_DOWN,    0,  SCI_LINEDOWNEXTEND },
-  { 0,                                    C_,       VK_UP,      0,  SCI_LINESCROLLUP },       // WindowScrollDown
-  { 0,                                    C_,       VK_DOWN,    0,  SCI_LINESCROLLDOWN },     // WindowScrollUp
-  { 0,                                    0,        VK_HOME,    0,  SCI_VCHOME },             // Home: line text, then line
-  { 0,                                    S_,       VK_HOME,    0,  SCI_VCHOMEEXTEND },
-  { 0,                                    0,        VK_END,     0,  SCI_LINEEND },
-  { 0,                                    S_,       VK_END,     0,  SCI_LINEENDEXTEND },
-  { 0,                                    C_,       VK_HOME,    0,  SCI_DOCUMENTSTART },
-  { 0,                                    C_ | S_,  VK_HOME,    0,  SCI_DOCUMENTSTARTEXTEND },
-  { 0,                                    C_,       VK_END,     0,  SCI_DOCUMENTEND },
-  { 0,                                    C_ | S_,  VK_END,     0,  SCI_DOCUMENTENDEXTEND },
-  { 0,                                    0,        VK_PRIOR,   0,  SCI_PAGEUP },
-  { 0,                                    S_,       VK_PRIOR,   0,  SCI_PAGEUPEXTEND },
-  { 0,                                    0,        VK_NEXT,    0,  SCI_PAGEDOWN },
-  { 0,                                    S_,       VK_NEXT,    0,  SCI_PAGEDOWNEXTEND },
-  // not in CodeMax's table because CodeMax handled them inside the control; Scintilla needs them bound
-  { 0,                                    0,        VK_RETURN,  0,  SCI_NEWLINE },
-  { 0,                                    S_,       VK_RETURN,  0,  SCI_NEWLINE },
-  { 0,                                    0,        VK_ESCAPE,  0,  SCI_CANCEL },             // closes the keyword list
-  { 0,                                    0,        0,          0,  0 }
-} ;
-
-#undef C_
-#undef S_
-#undef A_
-
-static int SciKeyFromVk (UINT Vk)
-{
-  switch (Vk)
-  {
-    case VK_DOWN :    return (SCK_DOWN) ;
-    case VK_UP :      return (SCK_UP) ;
-    case VK_LEFT :    return (SCK_LEFT) ;
-    case VK_RIGHT :   return (SCK_RIGHT) ;
-    case VK_HOME :    return (SCK_HOME) ;
-    case VK_END :     return (SCK_END) ;
-    case VK_PRIOR :   return (SCK_PRIOR) ;
-    case VK_NEXT :    return (SCK_NEXT) ;
-    case VK_DELETE :  return (SCK_DELETE) ;
-    case VK_INSERT :  return (SCK_INSERT) ;
-    case VK_ESCAPE :  return (SCK_ESCAPE) ;
-    case VK_BACK :    return (SCK_BACK) ;
-    case VK_TAB :     return (SCK_TAB) ;
-    case VK_RETURN :  return (SCK_RETURN) ;
-  }
-  return ((int) Vk) ;                               // letters and space: the key code is the character
-}
+//               (keymap.h) that runs here
+//   Sci != 0  : the key is given to Scintilla with SCI_ASSIGNCMDKEY (InstallKeyMap) and Scintilla runs that SCI_ command;
+//               the two keys Scintilla cannot tell apart (Num0 and `, see SciKeyDirect) are run by TranslateKey instead
+//   MenuCmd   : menu shortcut text (CODEMAX_CMD_* or CM_* id); 0 = not shown in a menu
 
 void CScintilla::InstallKeyMap (void)
 {
   Call (SCI_CLEARALLCMDKEYS) ;                      // drop Scintilla's own defaults (scintilla/src/KeyMap.cxx)
-  for (const KeyRec *k = KeyMap ; k->Vk != 0 ; k++)
+  for (size_t i = 0 ; i < ActiveKeys.size () ; i++)
   {
-    if (k->Sci == 0)
+    const KeyBinding &k = ActiveKeys [i] ;
+    int sci = EditCommands [k.Command].Sci ;
+    if (sci == 0 || EditCommands [k.Command].Post != 0 || !SciKeyDirect (k.Vk))
       continue ;
-    int mods = ((k->Mods & HOTKEYF_SHIFT) ? SCMOD_SHIFT : 0) | ((k->Mods & HOTKEYF_CONTROL) ? SCMOD_CTRL : 0) | ((k->Mods & HOTKEYF_ALT) ? SCMOD_ALT : 0) ;
-    Call (SCI_ASSIGNCMDKEY, SciKeyFromVk (k->Vk) + (mods << 16), k->Sci) ;
+    int mods = ((k.Mods & HOTKEYF_SHIFT) ? SCMOD_SHIFT : 0) | ((k.Mods & HOTKEYF_CONTROL) ? SCMOD_CTRL : 0) | ((k.Mods & HOTKEYF_ALT) ? SCMOD_ALT : 0) ;
+    Call (SCI_ASSIGNCMDKEY, SciKeyFromVk (k.Vk) + (mods << 16), sci) ;
   }
 }
 
 int CScintilla::KeyMapRows (int *Posted, int *Local, int *Assigned)
 {
-  int rows = 0 ;
-
   *Posted = *Local = *Assigned = 0 ;
-  for (const KeyRec *k = KeyMap ; k->Vk != 0 ; k++, rows++)
+  for (size_t i = 0 ; i < ActiveKeys.size () ; i++)
   {
-    if (k->Sci != 0)
+    const EditCommand &c = EditCommands [ActiveKeys [i].Command] ;
+    if (c.Post == 0)
       (*Assigned)++ ;
-    else if (k->Post >= ID_FIRSTLOCAL)
+    else if (c.Post >= ID_FIRSTLOCAL)
       (*Local)++ ;
     else
       (*Posted)++ ;
   }
-  return (rows) ;
+  return ((int) ActiveKeys.size ()) ;
 }
 
 int CScintilla::GetHotKeysForCmd (WORD Command, CodemaxHotkey *HotKeys)
 {
   int count = 0 ;
 
-  for (const KeyRec *k = KeyMap ; k->Vk != 0 ; k++)
+  if (Command == 0)
+    return (0) ;
+  for (size_t i = 0 ; i < ActiveKeys.size () ; i++)
   {
-    if (k->Cmd != Command || Command == 0)
+    if (EditCommands [ActiveKeys [i].Command].MenuCmd != Command)
       continue ;
     if (HotKeys != NULL)
     {
-      HotKeys [count].Modifier1 = k->Mods ;
-      HotKeys [count].VirtKey1 = k->Vk ;
+      HotKeys [count].Modifier1 = ActiveKeys [i].Mods ;
+      HotKeys [count].VirtKey1 = ActiveKeys [i].Vk ;
       HotKeys [count].Modifiers2 = 0 ;
       HotKeys [count].VirtKey2 = 0 ;
     }
@@ -325,17 +176,29 @@ bool CScintilla::TranslateKey (CScintilla *e, UINT vk)
     mods |= HOTKEYF_SHIFT ;
   if (GetKeyState (VK_MENU) < 0)
     mods |= HOTKEYF_ALT ;
-  for (const KeyRec *k = KeyMap ; k->Vk != 0 ; k++)
+  int at = FindKey (ActiveKeys, mods, vk) ;
+  if (at < 0)
+    return (false) ;
+  int command = ActiveKeys [at].Command ;
+  const EditCommand &c = EditCommands [command] ;
+  if (c.Post == 0)
   {
-    if (k->Post == 0 || k->Vk != vk || k->Mods != mods)
-      continue ;
-    if (k->Post >= ID_FIRSTLOCAL)
-      e->LocalKeyAction (k->Post) ;
-    else
-      PostMessage (hMainWindow, WM_COMMAND, k->Post, 0) ;   // same route as CODEMAX_NOTIFY_REGISTEREDCMD (editorinterface.cpp:2541)
+    if (c.Sci == SCI_UNDO || c.Sci == SCI_REDO)
+      MacroNoteUndo () ;
+    if (SciKeyDirect (vk))
+      return (false) ;                              // Scintilla's own key map runs it
+    e->Call (c.Sci) ;                               // recorded by Scintilla, as a key would be
     return (true) ;
   }
-  return (false) ;
+  if (c.Post >= ID_FIRSTLOCAL)
+  {
+    MacroRecordCommand (command) ;                  // once, by name, if it is on the whitelist
+    HostAction h ;
+    e->LocalKeyAction (c.Post) ;
+  }
+  else
+    PostMessage (hMainWindow, WM_COMMAND, c.Post, 0) ;   // same route as CODEMAX_NOTIFY_REGISTEREDCMD; recorded by HandleCommand
+  return (true) ;
 }
 
 // the CodeMax default keys that are not one Scintilla command (help 1.2.7.6.2)
@@ -351,7 +214,10 @@ void CScintilla::LocalKeyAction (WORD Action)
          if (FindWhat == "")
            Find () ;
          else
+         {
+           MacroRecordFind (false, false, true, FindWhat, "", MacroFlags ()) ;
            SearchNext (true) ;
+         }
          break ;
 
     case ID_FINDNEXTWORD :                          // Ctrl+F3, Ctrl+Shift+F3: the selection (one line) or the word at the caret
@@ -410,12 +276,18 @@ void CScintilla::LocalKeyAction (WORD Action)
          Call (SCI_CUT) ;
          break ;
 
-    case ID_RECORDMACRO :
-         ExecuteCommand (CODEMAX_CMD_RECORDMACRO, 0) ;   // PROTO-STUB: beeps
+    case ID_RECORDMACRO :                           // posted, so the key's own WM_CHAR and key-up are past when it runs
+         PostMessage (hMainWindow, WM_COMMAND, CM_RECORDMACRO, 0) ;
          break ;
 
     case ID_REPEATCOUNT :
-         ExecuteCommand (CODEMAX_CMD_SETREPEATCOUNT, 0) ;  // PROTO-STUB: beeps
+         PostMessage (hMainWindow, WM_COMMAND, CM_SETREPEATCOUNT, 0) ;
+         break ;
+
+    case ID_KEYWORDEXPAND :                         // the Tab key's expansion as a command; Tab or Shift+Tab if none
+    case ID_KEYWORDEXPANDBACK :
+         if (!KeywordExpansion (this, Action == ID_KEYWORDEXPANDBACK, true))
+           Call (Action == ID_KEYWORDEXPANDBACK ? SCI_BACKTAB : SCI_TAB) ;
          break ;
   }
 }
@@ -493,6 +365,7 @@ CScintilla::CScintilla (HWND parent)
 
 CScintilla::~CScintilla ()
 {
+  MacroEditorClosing (this) ;
   if (m_hWnd)
     DestroyWindow (m_hWnd) ;
 }
@@ -506,9 +379,8 @@ LRESULT CScintilla::WndProc (UINT message, WPARAM wParam, LPARAM lParam)
   {
     m_SwallowChar = false ;
     if (message == WM_KEYDOWN && wParam == VK_TAB && EditConfig.TabKeywordExpansion && Call (SCI_AUTOCACTIVE) == 0 &&
-        GetKeyState (VK_CONTROL) >= 0 && GetKeyState (VK_MENU) >= 0 &&
-        KeywordExpansion (this, GetKeyState (VK_SHIFT) < 0, true))         // was CODEMAX_NOTIFY_KEYDOWN (editorinterface.cpp:2564-2571)
-      m_SwallowChar = true ;
+        GetKeyState (VK_CONTROL) >= 0 && GetKeyState (VK_MENU) >= 0 && TabExpansion (GetKeyState (VK_SHIFT) < 0))
+      m_SwallowChar = true ;                        // was CODEMAX_NOTIFY_KEYDOWN (editorinterface.cpp:2564-2571)
     else if (TranslateKey (this, (UINT) wParam))                         // was CodeMax's keymap + REGISTEREDCMD
       m_SwallowChar = true ;
     if (m_SwallowChar)
@@ -584,10 +456,27 @@ bool CScintilla::HandleNotify (const SCNotification *scn, LRESULT *result)
   switch (scn->nmhdr.code)
   {
     case SCN_CHARADDED :
-         AutoIndentChar (scn->ch) ;
+         {
+           HostAction h ;                           // not recorded: playback's NewLine indents again
+           AutoIndentChar (scn->ch) ;
+         }
          return (true) ;
   }
   return (false) ;
+}
+
+// the Tab key's keyword expansion: recorded once as KeywordExpand(Back), not as the text it inserts
+bool CScintilla::TabExpansion (bool Reverse)
+{
+  bool        done ;
+
+  {
+    HostAction h ;
+    done = KeywordExpansion (this, Reverse, true) ;
+  }
+  if (done)
+    MacroRecordCommand (FindCommandByPost (Reverse ? ID_KEYWORDEXPANDBACK : ID_KEYWORDEXPAND)) ;
+  return (done) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -1286,9 +1175,14 @@ DWORD CScintilla::ExecuteCommand (WORD Command, int Param)
     case CODEMAX_CMD_UNTABIFYSELECTION :    Tabify (false) ;                           break ;
     case CODEMAX_CMD_DELETE :               Call (SCI_CLEAR) ;                         break ;
     case CODEMAX_CMD_SELECTALL :            Call (SCI_SELECTALL) ;                     break ;
+    case CODEMAX_CMD_SETREPEATCOUNT :       MacroSetRepeatCount () ;                   break ;
+    case CODEMAX_CMD_RECORDMACRO :          MacroToggleRecording () ;                  break ;
     default :
-         // PROTO-STUB: CODEMAX_CMD_SETREPEATCOUNT, CODEMAX_CMD_RECORDMACRO, CODEMAX_CMD_PLAYMACRO1-10 (repeat count and
-         // keystroke macros) are not implemented: the command beeps
+         if (Command >= CODEMAX_CMD_PLAYMACRO1 && Command <= CODEMAX_CMD_PLAYMACRO10)
+         {
+           MacroPlaySlot (Command - CODEMAX_CMD_PLAYMACRO1) ;
+           break ;
+         }
          MessageBeep (MB_ICONEXCLAMATION) ;
          return (0) ;
   }
@@ -1316,6 +1210,37 @@ void CScintilla::GoToLine (int Line)
 int CScintilla::SearchFlags (void)
 {
   return ((m_CaseSensitive ? SCFIND_MATCHCASE : 0) | (m_WholeWord ? SCFIND_WHOLEWORD : 0) | (m_RegExp ? SCFIND_REGEXP | SCFIND_POSIX : 0)) ;
+}
+
+int CScintilla::MacroFlags (void)
+{
+  return ((m_CaseSensitive ? mfCase : 0) | (m_WholeWord ? mfWord : 0) | (m_RegExp ? mfRegExp : 0)) ;
+}
+
+void CScintilla::SetMacroFlags (int Flags)
+{
+  m_CaseSensitive = (Flags & mfCase) != 0 ;
+  m_WholeWord = (Flags & mfWord) != 0 ;
+  m_RegExp = (Flags & mfRegExp) != 0 ;
+}
+
+// macro playback of a Find step: the step's text and options become the current search, as when the user ran it
+bool CScintilla::MacroFind (const std::string &What, int Flags)
+{
+  FindWhat = What ;
+  SetMacroFlags (Flags) ;
+  return (SearchNext ((Flags & mfUp) != 0)) ;
+}
+
+void CScintilla::MacroReplace (const std::string &What, const std::string &With, int Flags)
+{
+  FindWhat = What ;
+  ReplaceWith = With ;
+  SetMacroFlags (Flags) ;
+  if ((Flags & mfAll) != 0)
+    ReplaceAll () ;
+  else
+    ReplaceOnce () ;
 }
 
 bool CScintilla::SearchNext (bool Reverse)
@@ -1468,6 +1393,7 @@ INT_PTR CALLBACK CScintilla::FindDlgProc (HWND hDlg, UINT message, WPARAM wParam
                 e->m_CaseSensitive = IsDlgButtonChecked (hDlg, IDC_SCIFIND_CASE) == BST_CHECKED ;
                 e->m_WholeWord = IsDlgButtonChecked (hDlg, IDC_SCIFIND_WORD) == BST_CHECKED ;
                 e->m_RegExp = IsDlgButtonChecked (hDlg, IDC_SCIFIND_REGEXP) == BST_CHECKED ;
+                MacroRecordFind (LOWORD (wParam) != IDOK, LOWORD (wParam) == IDC_SCIFIND_REPLACEALL, false, FindWhat, ReplaceWith, e->MacroFlags ()) ;
                 if (LOWORD (wParam) == IDOK)
                 {
                   if (e->SearchNext (false) && !e->m_ReplaceMode)
@@ -1511,7 +1437,10 @@ void CScintilla::FindNext (void)
   if (FindWhat == "")
     Find () ;
   else
+  {
+    MacroRecordFind (false, false, false, FindWhat, "", MacroFlags ()) ;
     SearchNext (false) ;
+  }
 }
 
 CStdString CScintilla::GetCurrentSelection (void)
@@ -2136,6 +2065,7 @@ TSaveType CCodeMax::SaveEditorFile (void)
     }
     UpdateFileTime () ;
     PutStatusMessage ("File saved") ;
+    EditConfigFileSaved (m_Tag.LongName) ;          // pvedit-keys.ini and pvedit-macros.ini take effect at once
     return (stSaved) ;
   }
   ShowErrorMessage (m_Tag.ShortName, "Failed to save file") ;

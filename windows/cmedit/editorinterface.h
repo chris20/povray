@@ -101,4 +101,8 @@ void InsertTab (LPCSTR title) ;
 void DeleteTab (int index) ;
 void SetWindowPosition (void) ;
 
+// round 3: the folder of the editor's own configuration files, and a file in it
+extern CStdString EditIniDir ;
+CStdString EditIniFile (const char *Name) ;
+
 #endif

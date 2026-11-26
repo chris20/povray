@@ -70,7 +70,6 @@
 
 #include <time.h>
 
-#define MAX_MESSAGE               1024
 #define MAX_ARGV                  256
 #define TOOLFILENAME              "PVTOOLS.INI"
 #define MAX_TOOLCMD               32
@@ -280,12 +279,9 @@ void SetCaption (LPCSTR str) ;
 void debug_output (const char *format, ...) ;
 void PovMessageBox (const char *message, char *title, UINT icon = MB_ICONEXCLAMATION) ;
 int initialise_message_display (void) ;
-void erase_display_window (HDC hdc, int xoffset, int yoffset) ;
-void paint_display_window (HDC hdc) ;
 void buffer_message (msgtype message_type, const char *s, bool addLF = false) ;
 void buffer_stream_message (msgtype message_type, const char *s) ;
 void clear_messages (bool print = true) ;
-int update_message_display (lftype lf) ;
 void message_printf (const char *format, ...) ;
 void wrapped_printf (const char *format, ...) ;
 void dump_pane_to_clipboard (void) ;
@@ -401,6 +397,7 @@ void size_status_panel (int dpi) ;
 void SetupStatusPanel (HWND hDlg) ;
 void OnMainDpiChanged (int dpi, const RECT *suggested) ;
 void rebuild_message_fonts (void) ;
+void update_message_pane_style (void) ;
 HWND create_tabbed_window (HWND hwndParent) ;
 void initialise_tabbed_window (HWND hwnd) ;
 unsigned add_window_to_tab (HWND hwnd, void *editor, char *s) ;
@@ -410,7 +407,6 @@ char *preparse_commandline (char *s) ;
 char *preparse_instance_commandline (char *s) ;
 void add_edit_file (char *file);
 char *extract_file (char *filename, size_t size, char *s);
-int need_hscroll (void) ;
 HWND create_rebar (HWND hwndParent) ;
 HWND CreateStatusbar (HWND hwndParent) ;
 void ResizeStatusBar (HWND hwnd) ;

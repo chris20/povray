@@ -43,6 +43,7 @@
 #include <setjmp.h>
 #include <string.h>
 
+#include <string>
 #include <vector>
 
 #include "pvengine.h"
@@ -50,6 +51,7 @@
 #include "pvguiext.h"
 #include "pvedit.h"
 #include "pvdpi.h"
+#include "cmedit\msgpane.h"
 
 // this must be the last file included
 #include "syspovdebug.h"
@@ -77,27 +79,17 @@ int                     message_xchar ;
 int                     message_ychar ;
 int                     listbox_xchar ;
 int                     listbox_ychar ;
-int                     top_message_row ;
-int                     message_scroll_pos_x ;
-int                     message_scroll_pos_y ;
-int                     message_count ;
-int                     message_cols ;
-int                     message_rows ;
 int                     EditFileCount ;
 int                     toolbar_cmdline_width ;
 int                     toolbar_combobox_width ;
 int                     bandWidths [8] ;
 int                     message_output_x = -1 ;
-char                    *message_buffer [MAX_MESSAGE] ;
-char                    **first_message ;
-char                    **next_message ;
-char                    **last_message ;
-char                    str_buffer [2048] ;
+std::string             open_line ;
+bool                    open_line_replaces_last ;
 char                    message_font_name [256] ;
 char                    listbox_font_name [] = "Lucida Console" ;
 char                    line_buffer [2048] ;
 char                    *EditFiles [MAX_EDIT_FILES] ;
-bool                    mem_warned ;
 unsigned                message_font_size ;
 unsigned                message_font_weight ;
 unsigned                listbox_font_size = 8 ;
@@ -106,7 +98,6 @@ unsigned                editor_line_number ;
 unsigned                editor_char_pos ;
 unsigned                editor_offset ;
 unsigned                seek_entry_count ;
-RECT                    current_rect ;
 bool                    keep_messages ;
 HFONT                   message_font ;
 HFONT                   listbox_font ;
@@ -149,8 +140,6 @@ extern HWND             toolbar_cmdline ;
 extern HWND             toolbar_window ;
 extern int              main_dpi ;
 extern bool             IsWin32 ;
-extern bool             fast_scroll ;
-extern bool             tile_background ;
 extern bool             IsW95UserInterface ;
 extern bool             use_toolbar ;
 extern bool             resizing ;
@@ -166,13 +155,9 @@ extern bool             rendering_animation ;
 extern bool             no_status_output ;
 extern bool             stop_rendering ;
 extern bool             benchmark_mode;
-extern HBITMAP          hBmpBackground ;
 extern HBITMAP          hBmpRendering ;
 extern COLORREF         background_colour ;
-extern COLORREF         background_shade ;
 extern COLORREF         text_colours[3] ;
-extern HPALETTE         hPalApp ;
-extern CRITICAL_SECTION critical_section ;
 
 int                     toolbar_ids [] = {
                                           CM_FILENEW,
@@ -218,7 +203,7 @@ toolbarStruct           auxtools [] =
 
 #define MAX_AUX_TOOLS   (sizeof (auxtools) / sizeof (toolbarStruct) - 1)
 
-bool is_horz_line (char *s)
+static bool is_horz_line (const char *s)
 {
   if (strlen (s) < 70)
     return (false) ;
@@ -230,337 +215,149 @@ bool is_horz_line (char *s)
   return (true) ;
 }
 
-const char *buffer_str (const char *s, lftype *lf)
+// the open line of buffer_message: text without a final line end stays open and the next call continues it.
+// message_output_x is the column the next character goes to (-1: no open line); after a carriage return the
+// characters overwrite the line from its start.
+static const char *buffer_str (const char *s, lftype *lf)
 {
-  char                  *ptr ;
+  bool                  started ;
+  unsigned char         c ;
 
   if (s == NULL)
   {
     message_output_x = -1 ;
+    open_line_replaces_last = false ;
     return (NULL) ;
   }
   *lf = None ;
+  started = message_output_x != -1 ;
   if (message_output_x == -1)
   {
     message_output_x = 0 ;
-    memset (str_buffer, 0, sizeof (str_buffer)) ;
+    open_line.clear () ;
   }
-  ptr = str_buffer + message_output_x ;
   while (*s)
   {
-    switch (*s)
+    c = (unsigned char) *s ;
+    switch (c)
     {
       case '\r' : message_output_x = 0 ;
-                  ptr = str_buffer ;
                   *lf = CR ;
+                  started = true ;
                   break ;
       case '\n' : message_output_x = -1 ;
                   *lf = LF ;
                   return (++s) ;
-      case '\f' : if (message_output_x != -1)
+      case '\f' : if (started)
                   {
                     message_output_x = -1 ;
                     *lf = LF ;
                     return (++s) ;
                   }
-                  s++ ;
                   break ;
       case '\b' : if (message_output_x > 0)
-                  {
-                    --message_output_x ;
-                    *--ptr = '\0' ;
-                  }
+                    open_line.resize (--message_output_x) ;
+                  started = true ;
                   break ;
-      default   : if (isprint (*s) && message_output_x < sizeof (str_buffer) - 1)
+      default   : // bytes above 0x7f are characters of the ANSI code page
+                  if (c >= 0x80 || isprint (c))
                   {
+                    if ((size_t) message_output_x < open_line.size ())
+                      open_line [message_output_x] = (char) c ;
+                    else
+                      open_line += (char) c ;
                     message_output_x++ ;
-                    *ptr++ = *s ;
+                    started = true ;
                   }
                   break ;
     }
     s++ ;
   }
+  // nothing that starts a line (a lone \f, unprintable characters): there is still no open line
+  if (!started)
+    message_output_x = -1 ;
   return (s) ;
 }
 
-int update_message_display (lftype lf)
+static MessagePaneKind pane_kind (msgtype message_type)
 {
-  RECT        rect ;
+  switch (message_type)
+  {
+    case mWarning :
+         return (mpkWarning) ;
 
-  if (message_window == NULL)
-    return (0) ;
-  GetClientRect (message_window, &rect) ;
-  message_cols = rect.right / message_xchar ;
-  message_rows = rect.bottom / message_ychar ;
-  if (lf == None || lf == LF)
-  {
-    EnterCriticalSection (&critical_section) ;
-    top_message_row = message_count > message_rows ? message_count - message_rows : 0 ;
-    LeaveCriticalSection (&critical_section) ;
-    SetScrollRange (message_window, SB_HORZ, 0, need_hscroll (), false) ;
-    SetScrollPos (message_window, SB_HORZ, message_scroll_pos_x, true) ;
-    SetScrollRange (message_window, SB_VERT, 0, top_message_row, false) ;
-    SetScrollPos (message_window, SB_VERT, message_scroll_pos_y, true) ;
+    case mFatal :
+         return (mpkError) ;
+
+    case mDebug :
+         return (mpkDebug) ;
+
+    case mDivider :
+    case mHorzLine :
+         return (mpkDivider) ;
+
+    default :
+         return (mpkNormal) ;
   }
-  if (lf == None)
-    return (message_rows) ;
-  if (lf == LF)
-  {
-    EnterCriticalSection (&critical_section) ;
-    // is there room for another row ?
-    if (current_rect.bottom + message_ychar <= rect.bottom)
-    {
-      // yes there is
-      current_rect.top += message_ychar ;
-      current_rect.bottom += message_ychar ;
-    }
-    else
-      ScrollWindow (message_window, 0, -message_ychar, NULL, &rect) ;
-    message_scroll_pos_y = top_message_row ;
-    SetScrollPos (message_window, SB_VERT, message_scroll_pos_y, true) ;
-    LeaveCriticalSection (&critical_section) ;
-  }
-  PovInvalidateRect (message_window, &current_rect, true) ;
-  if (!fast_scroll && !rendering_animation && IsWindowVisible (message_window))
-    UpdateWindow (message_window) ;
-  return (message_rows) ;
 }
 
 void buffer_message (msgtype message_type, const char *s, bool addLF)
 {
-  char                  *s1 ;
   lftype                lf ;
+  MessagePaneKind       kind ;
 
   ExternalBufferMessage (message_type, (LPSTR) s) ;
 
-  EnterCriticalSection (&critical_section) ;
-
   while (*s)
   {
-    s1 = (char *)s ;
     s = buffer_str (s, &lf) ;
-    if (lf == None)
-      continue ;
-
-    if ((s1 = (char *) malloc (strlen (str_buffer) + 2)) == NULL)
+    kind = pane_kind (is_horz_line (open_line.c_str ()) ? mHorzLine : message_type) ;
+    switch (lf)
     {
-      LeaveCriticalSection (&critical_section) ;
-      if (rendering)
-      {
-        if (!mem_warned)
-          PovMessageBox ("Failed to allocate memory for message string", "Fatal Error") ;
-        stop_rendering = true ;
-      }
-      else
-        if (!mem_warned)
-          PovMessageBox ("Failed to allocate memory for message string", "Error") ;
-      mem_warned = true ;
-      return ;
-    }
+      case None :
+           // the open line is shown as the pane's last line, or after a carriage return in place of the line it replaced
+           if (message_output_x == -1)
+             break ;
+           if (open_line_replaces_last)
+             MessagePaneReplaceLastLine (kind, open_line.data (), open_line.size ()) ;
+           else
+             MessagePaneSetOpenLine (kind, open_line.data (), open_line.size ()) ;
+           break ;
 
-    if (is_horz_line (str_buffer))
-      message_type = mHorzLine ;
+      case CR :
+           open_line_replaces_last = true ;
+           MessagePaneReplaceLastLine (kind, open_line.data (), open_line.size ()) ;
+           break ;
 
-    strcpy (s1 + 1, str_buffer) ;
-    *s1 = (uchar) message_type ;
-
-    if (lf == CR)
-    {
-      if (*last_message)
-        free (*last_message) ;
-      *last_message = s1 ;
-      LeaveCriticalSection (&critical_section) ;
-      update_message_display (CR) ;
-      EnterCriticalSection (&critical_section) ;
-    }
-    else
-    {
-      if (*next_message)
-      {
-        free (*next_message) ;
-        *next_message = NULL ;
-        if (++first_message == message_buffer + MAX_MESSAGE)
-          first_message = message_buffer ;
-      }
-      else
-        message_count++ ;
-      *next_message = s1 ;
-      last_message = next_message ;
-      if (++next_message == message_buffer + MAX_MESSAGE)
-        next_message = message_buffer ;
-      LeaveCriticalSection (&critical_section) ;
-      update_message_display (LF) ;
-      EnterCriticalSection (&critical_section) ;
+      case LF :
+           open_line_replaces_last = false ;
+           MessagePaneCloseOpenLine (kind, open_line.data (), open_line.size ()) ;
+           break ;
     }
   }
 
   if (addLF)
     buffer_message (message_type, "\n", false) ;
-  LeaveCriticalSection (&critical_section) ;
 }
 
-void add_single_line (msgtype message_type, const char *str)
+// one line of a stream message, with the divider rules of the stream path
+static void add_stream_line (msgtype message_type, const char *str, size_t length)
 {
-  char                  *s1 ;
-  RECT                  rect ;
-
-  if (message_type == mWarning && strncmp (str, "File: ", 6) == 0)
-    add_single_line (mDivider, "") ;
+  if (message_type == mWarning && length >= 6 && strncmp (str, "File: ", 6) == 0)
+    MessagePaneAddLine (mpkDivider, "", 0) ;
   if (message_type == mStatistics)
-    if (strcmp (str, "Scene Statistics") == 0 || strcmp (str, "Render Statistics") == 0)
-      add_single_line (mDivider, "") ;
+    if ((length == 16 && strncmp (str, "Scene Statistics", 16) == 0) || (length == 17 && strncmp (str, "Render Statistics", 17) == 0))
+      MessagePaneAddLine (mpkDivider, "", 0) ;
 
-  if (strncmp (str, "---------------", 15) == 0)
-  {
-    str = "" ;
+  if (length >= 15 && strncmp (str, "---------------", 15) == 0)
     message_type = mDivider ;
-  }
 
-  if (message_type == mDivider || message_type == mHorzLine)
-    if (last_message != NULL && (**last_message == mDivider || **last_message == mHorzLine))
-      return ;
-
-  if ((s1 = (char *) malloc (strlen (str) + 2)) == NULL)
-  {
-    if (rendering)
-    {
-      if (!mem_warned)
-        PovMessageBox ("Failed to allocate memory for message string", "Fatal Error") ;
-      stop_rendering = true ;
-    }
-    else
-      if (!mem_warned)
-        PovMessageBox ("Failed to allocate memory for message string", "Error") ;
-    mem_warned = true ;
-    return ;
-  }
-
-  strcpy (s1 + 1, str) ;
-  *s1 = (uchar) message_type ;
-
-  if (*next_message)
-  {
-    free (*next_message) ;
-    *next_message = NULL ;
-    if (++first_message == message_buffer + MAX_MESSAGE)
-      first_message = message_buffer ;
-  }
-  else
-    message_count++ ;
-  *next_message = s1 ;
-  last_message = next_message ;
-  if (++next_message == message_buffer + MAX_MESSAGE)
-    next_message = message_buffer ;
-
-  GetClientRect (message_window, &rect) ;
-  message_cols = rect.right / message_xchar ;
-  message_rows = rect.bottom / message_ychar ;
-  top_message_row = message_count > message_rows ? message_count - message_rows : 0 ;
-  SetScrollRange (message_window, SB_HORZ, 0, need_hscroll (), false) ;
-  SetScrollPos (message_window, SB_HORZ, message_scroll_pos_x, true) ;
-  SetScrollRange (message_window, SB_VERT, 0, top_message_row, false) ;
-  SetScrollPos (message_window, SB_VERT, message_scroll_pos_y, true) ;
-  // is there room for another row ?
-  if (current_rect.bottom + message_ychar <= rect.bottom)
-  {
-    // yes there is
-    current_rect.top += message_ychar ;
-    current_rect.bottom += message_ychar ;
-  }
-  else
-    ScrollWindow (message_window, 0, -message_ychar, NULL, &rect) ;
-  message_scroll_pos_y = top_message_row ;
-  SetScrollPos (message_window, SB_VERT, message_scroll_pos_y, true) ;
-  PovInvalidateRect (message_window, &current_rect, true) ;
-  if (!fast_scroll && !rendering_animation && IsWindowVisible (message_window))
-    UpdateWindow (message_window) ;
-}
-
-void wrap_message (const char *str, int width, msgtype message_type)
-{
-  int         col = 1 ;
-  char        buffer [2048] ;
-  char        *bp = buffer ;
-  char        *ws_b = NULL ;
-  const char  *wd_b = NULL ;
-  const char  *s = str ;
-
-  if (width < 80)
-    width = 80 ;
-  while (*s)
-  {
-    // a line that is never wrapped (debug text is not, and a run with no white space cannot be)
-    // must not run past the end of the buffer: once the buffer is full, start a new line.
-    if (bp >= buffer + sizeof (buffer) - 1)
-    {
-      *bp = '\0' ;
-      add_single_line (message_type, buffer) ;
-      ws_b = NULL ;
-      wd_b = NULL ;
-      bp = buffer ;
-      col = 1 ;
-    }
-
-    if (*s == '\r' || *s == '\n')
-    {
-      while (*s == '\r' && (s [1] == '\r' || s [1] == '\n'))
-        s++ ;
-      *bp = '\0' ;
-      add_single_line (message_type, buffer) ;
-      ws_b = NULL ;
-      wd_b = NULL ;
-      bp = buffer ;
-      col = 1 ;
-      s++ ;
-      continue ;
-    }
-
-    col++ ;
-    if (*s == ' ' || *s == '\t')
-    {
-      if (ws_b == NULL || ws_b < wd_b)
-        ws_b = bp ;
-      wd_b = NULL ;
-      *bp++ = *s++ ;
-      continue ;
-    }
-
-    if (wd_b == NULL)
-      wd_b = bp ;
-    *bp++ = *s++ ;
-
-    if (col > width && ws_b != NULL)
-    {
-      *ws_b = '\0' ;
-      add_single_line (message_type, buffer) ;
-      if (wd_b)
-      {
-        col = bp - wd_b ;
-        memmove (buffer, wd_b, col) ;
-        bp = buffer + col ;
-        wd_b = buffer ;
-        ws_b = NULL ;
-      }
-      else
-      {
-        col = 1 ;
-        bp = buffer ;
-        ws_b = NULL ;
-        wd_b = NULL ;
-        while (*s == ' ' || *s == '\t')
-          s++ ;
-      }
-    }
-  }
-  if (ws_b != NULL && wd_b == NULL)
-    bp = ws_b ;
-  *bp = '\0' ;
-  add_single_line (message_type, buffer) ;
+  MessagePaneAddLine (pane_kind (message_type), str, length) ;
 }
 
 void buffer_stream_message (msgtype message_type, const char *s)
 {
-  RECT        rect ;
+  const char  *end ;
 
   if (message_type == mUnknown)
   {
@@ -571,73 +368,78 @@ void buffer_stream_message (msgtype message_type, const char *s)
   }
 
   // since the POVMS streams don't try fancy stuff with CR's and backspaces
-  // we can simplify the above code (and also handle wordwrap). all data
-  // data passed to us is implicitly terminated by an LF. embedded LF's are
-  // permitted and a terminating LF implies two LF's (due to above).
+  // we can simplify the above code. all data passed to us is implicitly
+  // terminated by an LF. embedded LF's are permitted and a terminating LF
+  // implies two LF's (due to above).
   ExternalBufferMessage (message_type, (LPSTR) s) ;
   ExternalBufferMessage (message_type, "\n") ;
 
-  GetClientRect (message_window, &rect) ;
-  message_cols = rect.right / message_xchar ;
+  // the lines are stored whole (\r\n and \r\r count as one line end): the pane wraps them for display
+  for (;;)
+  {
+    for (end = s ; *end != '\0' && *end != '\r' && *end != '\n' ; end++)
+      ;
+    add_stream_line (message_type, s, end - s) ;
+    if (*end == '\0')
+      break ;
+    while (*end == '\r' && (end [1] == '\r' || end [1] == '\n'))
+      end++ ;
+    s = end + 1 ;
+  }
+}
 
-  EnterCriticalSection (&critical_section) ;
+// the text of a printf-style call, however long
+static std::string format_message (const char *format, va_list arg_ptr)
+{
+  int                   length ;
+  va_list               args ;
+  std::string           str ;
 
-  // we don't want to wrap debug text - we assume the scene author wants to control this.
-  wrap_message (s, message_type == mDebug ? 9999 : message_cols - 2, message_type) ;
-  LeaveCriticalSection (&critical_section) ;
+  va_copy (args, arg_ptr) ;
+  length = _vscprintf (format, args) ;
+  va_end (args) ;
+  if (length <= 0)
+    return (str) ;
+  str.resize (length + 1) ;
+  vsnprintf (&str [0], length + 1, format, arg_ptr) ;
+  str.resize (length) ;
+  return (str) ;
+}
+
+static void debug_message (const std::string& str)
+{
+  time_t                t ;
+
+  time (&t) ;
+  std::string out (ctime (&t) + 11, 9) ;
+  out += str ;
+  OutputDebugString (out.c_str ()) ;
 }
 
 void message_printf (const char *format, ...)
 {
-  char                  str [2048] ;
-  char                  *s ;
-  time_t                t ;
   va_list               arg_ptr ;
 
-  if (strlen (format) > sizeof (str) - 256)
-    return ;
-  if (debugging)
-  {
-    time (&t) ;
-    s = ctime (&t) ;
-    memcpy (str, s + 11, 9) ;
-    va_start (arg_ptr, format) ;
-    vsprintf (str + 9, format, arg_ptr) ;
-    va_end (arg_ptr) ;
-    OutputDebugString (str) ;
-  }
   va_start (arg_ptr, format) ;
-  vsprintf (str, format, arg_ptr) ;
+  std::string str = format_message (format, arg_ptr) ;
   va_end (arg_ptr) ;
-  buffer_message (mIDE, str) ;
+  if (debugging)
+    debug_message (str) ;
+  buffer_message (mIDE, str.c_str ()) ;
 }
 
 void wrapped_printf (const char *format, ...)
 {
-  char                  str [2048] ;
-  char                  *s ;
-  time_t                t ;
   va_list               arg_ptr ;
 
-  if (strlen (format) > sizeof (str) - 256)
-    return ;
-  if (debugging)
-  {
-    time (&t) ;
-    s = ctime (&t) ;
-    memcpy (str, s + 11, 9) ;
-    va_start (arg_ptr, format) ;
-    vsprintf (str + 9, format, arg_ptr) ;
-    va_end (arg_ptr) ;
-    OutputDebugString (str) ;
-  }
   va_start (arg_ptr, format) ;
-  vsprintf (str, format, arg_ptr) ;
+  std::string str = format_message (format, arg_ptr) ;
   va_end (arg_ptr) ;
-  s = str + strlen (str) - 1 ;
-  if (*s == '\n')
-    *s = '\0' ;
-  buffer_stream_message (mIDE, str) ;
+  if (debugging)
+    debug_message (str) ;
+  if (!str.empty () && str [str.size () - 1] == '\n')
+    str.resize (str.size () - 1) ;
+  buffer_stream_message (mIDE, str.c_str ()) ;
 }
 
 void status_printf (int nSection, const char *format, ...)
@@ -658,182 +460,11 @@ char *clean_str (const char *s)
 
   if (strlen (s) > 511)
     return ("Internal error : string too long in clean_str") ;
-  EnterCriticalSection (&critical_section) ;
   for (s1 = str ; *s ; s++)
     if (*s >= ' ')
       *s1++ = *s ;
   *s1 = '\0' ;
-  LeaveCriticalSection (&critical_section) ;
   return (str) ;
-}
-
-void erase_display_window (HDC hdc, int xoffset, int yoffset)
-{
-  int         x, y ;
-  HDC         hdcMemory ;
-  RECT        rect ;
-  HBRUSH      hbr ;
-  HBITMAP     oldBmp ;
-
-  if (message_window == NULL)
-    return ;
-  GetClientRect (message_window, &rect) ;
-  if (tile_background)
-  {
-    hdcMemory = CreateCompatibleDC (hdc) ;
-    oldBmp = (HBITMAP) SelectObject (hdcMemory, hBmpBackground) ;
-    xoffset %= background_width ;
-    yoffset %= background_height ;
-    for (y = -yoffset ; y < rect.bottom ; y += background_height)
-      for (x = -xoffset ; x < rect.right ; x += background_width)
-        BitBlt (hdc, x, y, background_width, background_height, hdcMemory, 0, 0, SRCCOPY) ;
-    SelectObject (hdcMemory, oldBmp) ;
-    DeleteDC (hdcMemory) ;
-  }
-  else
-  {
-    hbr = CreateSolidBrush (background_colour) ;
-    FillRect (hdc, &rect, hbr) ;
-    DeleteObject (hbr) ;
-  }
-}
-
-void paint_display_window (HDC hdc)
-{
-  int           x, y ;
-  int           message_number ;
-  int           oldMode ;
-  int           dividerStep ;
-  int           xoffset ;
-  int           yoffset ;
-  char          **message = first_message ;
-  bool          erased = false ;
-  RECT          rect ;
-  HPEN          hpen1 ;
-  HPEN          hpen2 ;
-  HPEN          hpenOld ;
-  HFONT         oldFont ;
-  COLORREF      oldColour ;
-  COLORREF      oldBkColour ;
-  unsigned char lastType = 255;
-  static RECT   oldRect ;
-
-  EnterCriticalSection (&critical_section) ;
-  GetClientRect (message_window, &rect) ;
-  current_rect.left = 0 ;
-  current_rect.right = rect.right ;
-  current_rect.top = -message_ychar ;
-  current_rect.bottom = 0 ;
-  xoffset = (unsigned) message_scroll_pos_x * message_xchar ;
-  yoffset = (unsigned) (first_message - message_buffer) * message_ychar ;
-
-  if (*message == NULL || resizing || (EditGetFlags () & EDIT_DRAG_ACTIVE) != 0)
-  {
-    erase_display_window (hdc, xoffset, yoffset) ;
-    LeaveCriticalSection (&critical_section) ;
-    oldRect = rect ;
-    return ;
-  }
-
-  oldRect = rect ;
-
-  if (tile_background)
-  {
-    hpen1 = CreatePen (PS_SOLID, 1, RGB (192,192,192)) ;
-    hpen2 = CreatePen (PS_SOLID, 1, RGB (64,64,64)) ;
-  }
-  else
-  {
-    int red = background_colour & 0xff;
-    int green = (background_colour >> 8) & 0xff;
-    int blue = (background_colour >> 16) & 0xff;
-
-    hpen1 = CreatePen (PS_SOLID, 1, text_colours[0]) ;
-    hpen2 = CreatePen (PS_SOLID, 1, RGB(red / 2, green / 2, blue / 2)) ;
-  }
-
-  hpenOld = (HPEN) SelectObject (hdc, hpen2) ;
-  oldFont = (HFONT) SelectObject (hdc, message_font) ;
-  oldMode = SetBkMode (hdc, TRANSPARENT) ;
-  oldColour = SetTextColor (hdc, text_colours[0]) ;
-  oldBkColour = SetBkColor (hdc, background_shade) ;
-  x = message_scroll_pos_x * -message_xchar + message_xchar ;
-  for (message_number = y = 0 ; y < rect.bottom ; message_number++)
-  {
-    if (*message == NULL)
-      break ;
-    if (message_number >= message_scroll_pos_y)
-    {
-      if (!erased)
-      {
-        erase_display_window (hdc, xoffset, yoffset) ;
-        erased = true ;
-      }
-      if (**message != lastType)
-      {
-        lastType = **message;
-        switch (**message)
-        {
-          case mDebug:
-          case mWarning:
-            SetTextColor (hdc, text_colours[1]);
-            break;
-
-          case mFatal:
-            SetTextColor (hdc, text_colours[2]);
-            break;
-
-          default:
-            SetTextColor (hdc, text_colours[0]);
-            break;
-        }
-      }
-      current_rect.top += message_ychar ;
-      current_rect.bottom += message_ychar ;
-      if (**message == mDivider || **message == mHorzLine)
-      {
-        if (background_shade != RGB (1, 1, 1) && tile_background)
-          DRAWFASTRECT (hdc, &current_rect) ;
-        SelectObject (hdc, hpen2) ;
-        if (tile_background)
-        {
-          dividerStep = message_ychar / 3;
-          MoveToEx (hdc, current_rect.left + message_xchar, y + message_ychar - dividerStep, NULL) ;
-          LineTo (hdc, current_rect.left + message_xchar, y + dividerStep) ;
-          LineTo (hdc, current_rect.right - message_xchar, y + dividerStep) ;
-          SelectObject (hdc, hpen1) ;
-          LineTo (hdc, current_rect.right - message_xchar, y + message_ychar - dividerStep) ;
-          LineTo (hdc, current_rect.left + message_xchar, y + message_ychar - dividerStep) ;
-        }
-        else
-        {
-          MoveToEx (hdc, current_rect.left + message_xchar, y + message_ychar / 2, NULL) ;
-          LineTo (hdc, current_rect.right - message_xchar, y + message_ychar / 2) ;
-          SelectObject (hdc, hpen1) ;
-          MoveToEx (hdc, current_rect.left + message_xchar, y + message_ychar / 2 + 1, NULL) ;
-          LineTo (hdc, current_rect.right - message_xchar, y + message_ychar / 2 + 1) ;
-        }
-      }
-      else
-        ExtTextOut (hdc, x, y, ETO_CLIPPED, &current_rect, *message + 1, (int) strlen (*message + 1), NULL) ;
-      y += message_ychar ;
-    }
-    if (message == last_message)
-      break ;
-    if (++message == message_buffer + MAX_MESSAGE)
-      message = message_buffer ;
-    yoffset += message_ychar ;
-  }
-  if (!erased)
-    erase_display_window (hdc, xoffset, yoffset) ;
-  SetTextColor (hdc, oldColour) ;
-  SetBkColor (hdc, oldBkColour) ;
-  SetBkMode (hdc, oldMode) ;
-  SelectObject (hdc, oldFont) ;
-  SelectObject (hdc, hpenOld) ;
-  DeleteObject (hpen1) ;
-  DeleteObject (hpen2) ;
-  LeaveCriticalSection (&critical_section) ;
 }
 
 void get_logfont (HDC hdc, LOGFONT *lf)
@@ -858,6 +489,7 @@ void get_lblogfont (HDC hdc, LOGFONT *lf)
   strncpy (lf->lfFaceName, listbox_font_name, sizeof (lf->lfFaceName) - 1) ;
 }
 
+// the message font is no longer drawn with; it gives message_xchar and message_ychar, which size other things
 int create_message_font (HDC hdc, LOGFONT *lf)
 {
   HFONT       hfontOld ;
@@ -915,7 +547,25 @@ void rebuild_message_fonts (void)
   else
     listbox_font = oldListbox ;
   ReleaseDC (message_window, hdc) ;
-  PovInvalidateRect (message_window, NULL, true) ;
+  // the pane's font is in points and Scintilla rescales it; only the pane's own pixel sizes are redone
+  MessagePaneDpiChanged (main_dpi) ;
+}
+
+// the pane's font and colours from the message window settings; called whenever one of them changes
+void update_message_pane_style (void)
+{
+  MessagePaneStyle      style ;
+
+  style.FontName = message_font_name ;
+  style.FontSize = message_font_size ;
+  style.FontWeight = message_font_weight ;
+  style.Background = background_colour ;
+  style.Colours [mpkNormal] = text_colours [0] ;
+  style.Colours [mpkWarning] = text_colours [1] ;
+  style.Colours [mpkError] = text_colours [2] ;
+  style.Colours [mpkDebug] = text_colours [1] ;
+  style.Colours [mpkDivider] = text_colours [0] ;
+  MessagePaneSetStyle (&style) ;
 }
 
 int initialise_message_display (void)
@@ -943,65 +593,23 @@ int initialise_message_display (void)
     if (create_listbox_font (hdc, &lf) != 0)
       PovMessageBox ("Failed to create listbox font", "Initialize Message Display") ;
   }
-  first_message = next_message = message_buffer ;
-  last_message = NULL ;
-  buffer_str (NULL, NULL) ;
-  top_message_row = message_count = message_scroll_pos_x = message_scroll_pos_y = 0 ;
-  current_rect.left = current_rect.bottom = current_rect.right = 0 ;
-  current_rect.top = -message_ychar ;
   ReleaseDC (message_window, hdc) ;
+  if (!MessagePaneCreate (message_window))
+  {
+    PovMessageBox ("Failed to create the message pane", "Initialize Message Display - Fatal Error") ;
+    return (1) ;
+  }
+  update_message_pane_style () ;
+  buffer_str (NULL, NULL) ;
   return (0) ;
 }
 
 void clear_messages (bool print)
 {
-  int         i ;
-  char        **p ;
-
-  EnterCriticalSection (&critical_section) ;
   buffer_str (NULL, NULL) ;
-  // free any buffered lines still around from a previous run of the renderer
-  for (p = message_buffer, i = 0 ; i < MAX_MESSAGE ; p++, i++)
-  {
-    if (*p)
-      free (*p) ;
-    *p = NULL ;
-  }
-  first_message = next_message = message_buffer ;
-  last_message = NULL ;
-  top_message_row = message_count = message_scroll_pos_x = message_scroll_pos_y = 0 ;
-  current_rect.left = current_rect.bottom = current_rect.right = 0 ;
-  current_rect.top = -message_ychar ;
-  LeaveCriticalSection (&critical_section) ;
+  MessagePaneClear () ;
   if (print)
     message_printf ("Messages cleared.\n") ;
-}
-
-int need_hscroll (void)
-{
-  int         x ;
-  int         xchars ;
-  int         width = 0 ;
-  char        **message = first_message ;
-  RECT        rect ;
-
-  /* modified to return the scroll range if ANY line is long enough */
-  if (message_window == NULL || *message == NULL)
-    return (0) ;
-  GetClientRect (message_window, &rect) ;
-  xchars = rect.right / message_xchar - 1 ;
-  while (*message)
-  {
-    x = (int) strlen (*message + 1) ;
-    if (x >= xchars)
-      if (x - xchars > width)
-        width = x - xchars ;
-    if (message == next_message)
-      break ;
-    if (++message == message_buffer + MAX_MESSAGE)
-      message = message_buffer ;
-  }
-  return (width) ;
 }
 
 bool copy_text_to_clipboard(const char *text)
@@ -1026,56 +634,10 @@ bool copy_text_to_clipboard(const char *text)
   return result;
 }
 
+// Edit > Copy Pane: the selection, or all of the text when nothing is selected
 void dump_pane_to_clipboard (void)
 {
-  int         y ;
-  int         message_number ;
-  int         length = 0 ;
-  char        **message = first_message ;
-  char        *s ;
-  RECT        rect ;
-  HGLOBAL     hText ;
-  static char *_s ;
-
-  if (message_window == NULL || *message == NULL)
-    return ;
-  if (OpenClipboard (message_window) == false)
-  {
-    PovMessageBox ("Could not open clipboard", "Error") ;
-    return ;
-  }
-  if ((hText = GlobalAlloc (GMEM_MOVEABLE | GMEM_DDESHARE, 33000)) == NULL)
-    return ;
-  if ((s = (char *) GlobalLock (hText)) == NULL)
-  {
-    GlobalFree(hText);
-    CloseClipboard () ;
-    return ;
-  }
-  _s = s ;
-  GetClientRect (message_window, &rect) ;
-  for (message_number = y = 0 ; y < rect.bottom ; message_number++)
-  {
-    if (*message == NULL)
-      break ;
-    if (message_number >= message_scroll_pos_y)
-    {
-      length += (int) strlen (*message + 1) + 2 ;
-      if (length >= 32767)
-        break ;
-      s += sprintf (s, "%s\r\n", *message + 1) ;
-      y += message_ychar ;
-    }
-    if (++message == message_buffer + MAX_MESSAGE)
-      message = message_buffer ;
-    if (message == next_message)
-      break ;
-  }
-  GlobalUnlock (hText) ;
-  GlobalReAlloc (hText, length + 1, GMEM_MOVEABLE | GMEM_DDESHARE) ;
-  EmptyClipboard () ;
-  SetClipboardData (CF_TEXT, hText) ;
-  CloseClipboard () ;
+  MessagePaneCopy (true) ;
 }
 
 void draw_ordinary_listbox (DRAWITEMSTRUCT *d, bool fitpath)

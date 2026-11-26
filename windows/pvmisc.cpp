@@ -121,7 +121,6 @@ extern bool                                 keep_messages ;
 extern bool                                 alert_on_completion ;
 extern bool                                 save_settings ;
 extern bool                                 running_demo ;
-extern bool                                 fast_scroll ;
 extern bool                                 MakeRenderwinActive ;
 extern bool                                 renderwin_destroyed ;
 extern bool                                 no_shellout_wait ;
@@ -179,7 +178,6 @@ extern COLORREF                             background_colour ;
 extern COLORREF                             text_colours[3] ;
 extern HH_AKLINK                            hh_aklink ;
 extern WINDOWPLACEMENT                      mainwin_placement ;
-extern CRITICAL_SECTION                     critical_section ;
 
 #define MAX_DIRSPEC 70
 char *WriteDirSpecs [MAX_DIRSPEC] ;
@@ -475,7 +473,6 @@ void read_INI_settings (void)
   GetHKCU("Messages", "Font", "Lucida Console", message_font_name, sizeof (message_font_name)) ;
   message_font_size = GetHKCU("Messages", "FontSize", 8) ;
   message_font_weight = GetHKCU("Messages", "FontWeight", FW_NORMAL) ;
-  fast_scroll = (GetHKCU("Messages", "FastScroll", false) != 0);
   alert_sound = GetHKCU("Renderer", "AlertSound", MB_ICONASTERISK) ;
   render_priority = GetHKCU("Renderer", "Priority", CM_RENDERPRIORITY_NORMAL) ;
   Duty_Cycle = GetHKCU("Renderer", "DutyCycle", 9) ;

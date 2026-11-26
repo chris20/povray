@@ -44,6 +44,7 @@
 #include "pvengine.h"
 #include "resource.h"
 #include "pvdisplay.h"
+#include "cmedit\msgpane.h"
 
 // this must be the last file included
 #include "syspovdebug.h"
@@ -280,6 +281,8 @@ bool ProcessSession (int delay)
     rendering_animation = true;
   if ((flags & stAnimationFrameCompleted) != 0)
     first_frame = false;
+  // everything drained below reaches the message pane as one append
+  MessagePaneBeginBatch () ;
   if ((flags & (stStatusMessage | stAnimationStatus)) != 0)
   {
     vfeSession::StatusMessage msg(*gSession) ;
@@ -381,6 +384,7 @@ bool ProcessSession (int delay)
       }
     }
   }
+  MessagePaneEndBatch () ;
   if ((flags & stBackendStateChanged) != 0)
   {
     State state = gSession->GetBackendState();

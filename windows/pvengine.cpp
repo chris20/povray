@@ -85,6 +85,7 @@
 #include "pvguiext.h"
 #include "pvedit.h"
 #include "pvdpi.h"
+#include "cmedit\msgpane.h"
 #include "backend/control/benchmark.h"
 #include "pvdisplay.h"
 #include "pvstartupfiles.h"
@@ -255,7 +256,6 @@ bool                    IsVista ;
 bool                    running_demo ;
 bool                    running_benchmark ;
 bool                    benchmark_multithread ;
-bool                    fast_scroll ;
 bool                    no_shellout_wait ;
 bool                    tile_background = false ;
 bool                    debugging ;
@@ -368,7 +368,6 @@ HINSTANCE               hInstance ;
 HH_AKLINK               hh_aklink ;
 OSVERSIONINFO           version_info ;
 StatusPanelItem         StatusPanelItems [IDC_STATUS_ID_LAST + 1] ;
-CRITICAL_SECTION        critical_section ;
 
 // key is the name of an included file (all lower case).
 // content is the name of the most recent rendered file that caused it to be included.
@@ -441,12 +440,6 @@ void ShowAboutBox (void);
 
 extern int              message_xchar ;
 extern int              message_ychar ;
-extern int              message_scroll_pos_x ;
-extern int              message_scroll_pos_y ;
-extern int              top_message_row ;
-extern int              message_count ;
-extern int              message_cols ;
-extern int              message_rows ;
 extern int              listbox_xchar ;
 extern int              listbox_ychar ;
 extern int              EditFileCount ;
@@ -2541,10 +2534,10 @@ void get_font (void)
     SelectObject (hdc, hfontOld) ;
     DeleteObject (message_font) ;
     message_font = hfont ;
-    PovInvalidateRect (message_window, NULL, true) ;
     message_font_size = -MulDiv (lf.lfHeight, 72, main_dpi) ;
     message_font_weight = lf.lfWeight ;
     strncpy (message_font_name, lf.lfFaceName, sizeof (message_font_name) - 1) ;
+    update_message_pane_style () ;
   }
   ReleaseDC (message_window, hdc) ;
 }
@@ -2554,9 +2547,7 @@ void DragFunction (HDROP handle)
   int         cFiles ;
   int         i ;
   char        szFile [_MAX_PATH] ;
-  HDIB        hDIB ;
   bool        calc = 0 ;
-  BITMAP      bm ;
 
   cFiles = DragQueryFile (handle, -1, NULL, 0) ;
   if (rendering)
@@ -2578,28 +2569,6 @@ void DragFunction (HDROP handle)
            }
            else
              EditOpenFile (szFile) ;
-           continue ;
-
-      case fileBMP :
-           if (screen_depth < 8)
-           {
-             PovMessageBox ("Tiled bitmaps not supported in this color depth", "File ignored") ;
-             continue ;
-           }
-           if ((hDIB = LoadDIB (szFile)) != NULL)
-           {
-             strcpy (background_file, szFile) ;
-             DeleteObject (hBmpBackground) ;
-             hBmpBackground = DIBToBitmap (hDIB, hPalApp) ;
-             DeleteObject (hDIB) ;
-             GetObject (hBmpBackground, sizeof (BITMAP), (LPSTR) &bm) ;
-             background_width = bm.bmWidth ;
-             background_height = bm.bmHeight ;
-             tile_background = true ;
-             PovInvalidateRect (message_window, NULL, true) ;
-           }
-           else
-             PovMessageBox ("Failed to load bitmap file", "Error") ;
            continue ;
 
       default :
@@ -3250,8 +3219,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
 
     case CM_CLEARMESSAGES :
          clear_messages () ;
-         PovInvalidateRect (message_window, NULL, false) ;
-         UpdateWindow (message_window) ;
          return (true) ;
 
     case CM_FORCE8BITS :
@@ -3353,7 +3320,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          if (ChooseColor (&cc))
          {
            background_colour = cc.rgbResult ;
-           PovInvalidateRect (message_window, NULL, true) ;
+           update_message_pane_style () ;
          }
          return (true) ;
 
@@ -3461,7 +3428,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          if (ChooseColor (&cc))
          {
            text_colours[LOWORD (wParam) - CM_TEXTCOLOUR_FIRST] = cc.rgbResult ;
-           PovInvalidateRect (message_window, NULL, true) ;
+           update_message_pane_style () ;
          }
          return (true) ;
 
@@ -3705,6 +3672,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
     case WM_SYSCOLORCHANGE :
          // round 3 (B6): Scintilla needs these from its container (ScintillaDoc.html, "Notifications")
          EditForwardMessage (message, wParam, lParam) ;
+         MessagePaneForward (message, wParam, lParam) ;
          break ;
 
     case WM_COPYDATA :
@@ -3932,18 +3900,6 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 
                   toolheight = rect.bottom ;
                   CalculateClientWindows (true) ;
-
-                  // need this due to an issue with Windows 95
-                  if (top_message_row)
-                  {
-                    ShowScrollBar (message_window, SB_VERT, false) ;
-                    ShowScrollBar (message_window, SB_VERT, true) ;
-                  }
-                  if (need_hscroll ())
-                  {
-                    ShowScrollBar (message_window, SB_HORZ, false) ;
-                    ShowScrollBar (message_window, SB_HORZ, true) ;
-                  }
                   break ;
            }
            break ;
@@ -4243,8 +4199,6 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            if (f)
            {
              PovInvalidateRect (hwnd, NULL, true) ;
-             if ((EditGetFlags () & EDIT_MSG_SELECTED) == 0)
-               PovInvalidateRect (message_window, NULL, true) ;
              if (GetRenderwinHandle() != NULL)
                PovInvalidateRect (GetRenderwinHandle(), NULL, true) ;
            }
@@ -4300,18 +4254,6 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
                   toolheight = rect.bottom ;
                 }
                 CalculateClientWindows (true) ;
-
-                // need this due to an issue with Windows 95
-                if (top_message_row)
-                {
-                  ShowScrollBar (message_window, SB_VERT, false) ;
-                  ShowScrollBar (message_window, SB_VERT, true) ;
-                }
-                if (need_hscroll ())
-                {
-                  ShowScrollBar (message_window, SB_HORZ, false) ;
-                  ShowScrollBar (message_window, SB_HORZ, true) ;
-                }
                 ExternalEvent (EventSize, wParam) ;
                 break ;
 
@@ -4442,215 +4384,111 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
   return (DefWindowProc (hwnd, message, wParam, lParam)) ;
 }
 
+// the two commands the message pane's context menu adds at its top (returned by TrackPopupMenu, never sent)
+#define MESSAGE_MENU_COPY       1
+#define MESSAGE_MENU_SELECTALL  2
+
+// the host's popup for the message pane, with Copy and Select All added for the pane's text
+static void message_pane_menu (LPARAM lParam)
+{
+  int                   cmd ;
+  HMENU                 menu ;
+  POINT                 pt ;
+
+  if (hPopupMenus == NULL || (menu = GetSubMenu (hPopupMenus, 0)) == NULL)
+    return ;
+  MessagePaneFlush () ;
+  pt.x = (short) LOWORD (lParam) ;
+  pt.y = (short) HIWORD (lParam) ;
+  // from the keyboard (Shift+F10 or the menu key) the position is -1, -1: put the menu at the caret
+  if (pt.x == -1 && pt.y == -1 && !MessagePaneCaretPoint (&pt))
+    GetCursorPos (&pt) ;
+  InsertMenu (menu, 0, MF_BYPOSITION | MF_STRING | (MessagePaneHasSelection () ? MF_ENABLED : MF_GRAYED), MESSAGE_MENU_COPY, "&Copy") ;
+  InsertMenu (menu, 1, MF_BYPOSITION | MF_STRING | (MessagePaneIsEmpty () ? MF_GRAYED : MF_ENABLED), MESSAGE_MENU_SELECTALL, "Select &All") ;
+  InsertMenu (menu, 2, MF_BYPOSITION | MF_SEPARATOR, 0, NULL) ;
+  cmd = TrackPopupMenu (menu, TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD, pt.x, pt.y, 0, main_window, NULL) ;
+  for (int i = 0 ; i < 3 ; i++)
+    RemoveMenu (menu, 0, MF_BYPOSITION) ;
+  switch (cmd)
+  {
+    case 0 :
+         break ;
+
+    case MESSAGE_MENU_COPY :
+         MessagePaneCopy (false) ;
+         break ;
+
+    case MESSAGE_MENU_SELECTALL :
+         MessagePaneSelectAll () ;
+         break ;
+
+    default :
+         // TPM_RETURNCMD sends nothing: pass the host's own commands on as the menu would have
+         PostMessage (main_window, WM_COMMAND, cmd, 0) ;
+         break ;
+  }
+}
+
+// grey the submenu that holds the item id (by its position in the menu above it)
+static bool grey_submenu_of (HMENU menu, UINT id)
+{
+  int                   n = GetMenuItemCount (menu) ;
+  HMENU                 sub ;
+
+  for (int i = 0 ; i < n ; i++)
+  {
+    if ((sub = GetSubMenu (menu, i)) == NULL)
+      continue ;
+    for (int j = GetMenuItemCount (sub) - 1 ; j >= 0 ; j--)
+    {
+      if (GetMenuItemID (sub, j) == id)
+      {
+        EnableMenuItem (menu, i, MF_BYPOSITION | MF_GRAYED) ;
+        return (true) ;
+      }
+    }
+    if (grey_submenu_of (sub, id))
+      return (true) ;
+  }
+  return (false) ;
+}
+
+// The message window is a container for the message pane (cmedit\msgpane.cpp), a Scintilla window filling it. The
+// editor places and shows the container as before.
 LRESULT CALLBACK PovMessageWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
-  int                   nhs ;
-  int                   msg ;
-  int                   mousewheel ;
-  HDC                   hdc ;
-  RECT                  rect ;
-  POINT                 pt ;
-  PAINTSTRUCT           ps ;
-  static bool           captured = false ;
-  static POINT          mbdownPoint ;
-
   switch (message)
   {
-    case WM_MOUSEWHEEL :
-         mousewheel = (short) (wParam >> 16) / WHEEL_DELTA ;
-         if ((LOWORD (wParam) & (MK_MBUTTON | MK_CONTROL)) == 0)
-         {
-           msg = mousewheel < 0 ? SB_LINEDOWN : SB_LINEUP ;
-           mousewheel *= 3 ;
-         }
-         else
-           msg = mousewheel < 0 ? SB_PAGEDOWN : SB_PAGEUP ;
-         mousewheel = abs (mousewheel) ;
-         while (mousewheel--)
-           PovMessageWndProc (hwnd, WM_VSCROLL, msg, 0) ;
+    case WM_SIZE :
+         MessagePaneResize (LOWORD (lParam), HIWORD (lParam)) ;
          return (0) ;
 
-    case WM_KEYDOWN :
-         PostMessage (main_window, message, wParam, lParam) ;
-         return (0) ;
-
-    case WM_LBUTTONDOWN :
-         SetCapture (hwnd) ;
-         captured = true ;
-         GetCursorPos (&mbdownPoint) ;
-         return (0) ;
-
-    case WM_LBUTTONUP :
-         if (!captured)
-           return (0) ;
-         ReleaseCapture () ;
-         captured = false ;
-         GetCursorPos (&pt) ;
-         GetWindowRect (hwnd, &rect) ;
-         if (pt.x < rect.left || pt.y < rect.top || pt.x > rect.right || pt.y > rect.bottom)
-           return (0) ;
-         if (abs (mbdownPoint.x - pt.x) > 3 || abs (mbdownPoint.y - pt.y) > 3)
-         {
-           hh_aklink.pszKeywords = "text streams" ;
-           MessageBox (hwnd,
-                       "You may use the Edit menu to copy the contents of this message pane to the clipboard\n\n"
-                       "Press Help to learn how to direct the POV-Ray text output streams to a file",
-                       "Text Selection Not Supported In This Window",
-                       MB_OK | MB_ICONINFORMATION | MB_HELP) ;
-         }
-         return (0) ;
-
-    case WM_RBUTTONDOWN :
-         if (hPopupMenus != NULL)
-         {
-           pt.x = LOWORD (lParam) ;
-           pt.y = HIWORD (lParam) ;
-           ClientToScreen (hwnd, &pt) ;
-           TrackPopupMenu (GetSubMenu (hPopupMenus, 0),
-                           TPM_LEFTALIGN | TPM_RIGHTBUTTON,
-                           pt.x,
-                           pt.y,
-                           0,
-                           main_window,
-                           NULL) ;
-         }
+    case WM_SETFOCUS :
+         if (MessagePaneWindow () != NULL)
+           SetFocus (MessagePaneWindow ()) ;
          return (0) ;
 
     case WM_ERASEBKGND :
          return (1) ;
 
-    case WM_PAINT :
-         hdc = BeginPaint (hwnd, &ps) ;
-         if (hPalApp)
-         {
-           SelectPalette (hdc, hPalApp, false) ;
-           RealizePalette (hdc) ;
-         }
-         paint_display_window (hdc) ;
-         EndPaint (hwnd, &ps) ;
+    case WM_NOTIFY :
+         MessagePaneNotify ((const NMHDR *) lParam) ;
          return (0) ;
 
-    case WM_SIZE :
-         if (message_count)
-         {
-           GetClientRect (hwnd, &rect) ;
-           message_scroll_pos_x = 0 ;
-           message_scroll_pos_y = message_count - rect.bottom / message_ychar ;
-           if (message_scroll_pos_y < 0)
-             message_scroll_pos_y = 0 ;
-         }
-         update_message_display (None) ;
-         PovInvalidateRect (hwnd, NULL, true) ;
+    case WM_CONTEXTMENU :
+         message_pane_menu (lParam) ;
          return (0) ;
 
     case WM_VSCROLL :
-         switch (LOWORD (wParam))
-         {
-           case SB_LINEDOWN :
-                if (message_scroll_pos_y < message_count - message_rows)
-                {
-                  message_scroll_pos_y++ ;
-                  ScrollWindow (hwnd, 0, -message_ychar, NULL, NULL) ;
-                  update_message_display (None) ;
-                  UpdateWindow (hwnd) ;
-                }
-                break ;
-
-           case SB_LINEUP :
-                if (message_scroll_pos_y > 0)
-                {
-                  message_scroll_pos_y-- ;
-                  ScrollWindow (hwnd, 0, message_ychar, NULL, NULL) ;
-                  update_message_display (None) ;
-                  UpdateWindow (hwnd) ;
-                }
-                break ;
-
-           case SB_PAGEDOWN :
-                if (message_scroll_pos_y < message_count - message_rows)
-                {
-                  message_scroll_pos_y += message_rows ;
-                  if (message_scroll_pos_y > message_count - message_rows)
-                    message_scroll_pos_y = message_count - message_rows ;
-                  PovInvalidateRect (hwnd, NULL, true) ;
-                  update_message_display (None) ;
-                }
-                break ;
-
-           case SB_PAGEUP :
-                if (message_scroll_pos_y > 0)
-                {
-                  message_scroll_pos_y -= message_rows ;
-                  if (message_scroll_pos_y < 0)
-                    message_scroll_pos_y = 0 ;
-                  PovInvalidateRect (hwnd, NULL, true) ;
-                  update_message_display (None) ;
-                }
-                break ;
-
-           case SB_THUMBPOSITION :
-           case SB_THUMBTRACK :
-                message_scroll_pos_y = HIWORD (wParam) ;
-                PovInvalidateRect (hwnd, NULL, true) ;
-                update_message_display (None) ;
-                break ;
-         }
-         return (0) ;
-
     case WM_HSCROLL :
-         nhs = need_hscroll () ;
-         switch (LOWORD (wParam))
-         {
-           case SB_LINERIGHT :
-                if (message_scroll_pos_x < nhs)
-                {
-                  message_scroll_pos_x++ ;
-                  ScrollWindow (hwnd, -message_xchar, 0, NULL, NULL) ;
-                  update_message_display (None) ;
-                  UpdateWindow (hwnd) ;
-                }
-                break ;
-
-           case SB_LINELEFT :
-                if (message_scroll_pos_x > 0)
-                {
-                  message_scroll_pos_x-- ;
-                  ScrollWindow (hwnd, message_xchar, 0, NULL, NULL) ;
-                  update_message_display (None) ;
-                  UpdateWindow (hwnd) ;
-                }
-                break ;
-
-           case SB_PAGERIGHT :
-                if (message_scroll_pos_x < nhs)
-                {
-                  message_scroll_pos_x += message_cols ;
-                  if (message_scroll_pos_x > nhs)
-                    message_scroll_pos_x = nhs ;
-                  PovInvalidateRect (hwnd, NULL, true) ;
-                  update_message_display (None) ;
-                }
-                break ;
-
-           case SB_PAGELEFT :
-                if (message_scroll_pos_x > 0)
-                {
-                  message_scroll_pos_x -= message_cols ;
-                  if (message_scroll_pos_x < 0)
-                    message_scroll_pos_x = 0 ;
-                  PovInvalidateRect (hwnd, NULL, true) ;
-                  update_message_display (None) ;
-                }
-                break ;
-
-           case SB_THUMBPOSITION :
-           case SB_THUMBTRACK :
-                message_scroll_pos_x = HIWORD (wParam) ;
-                PovInvalidateRect (hwnd, NULL, true) ;
-                update_message_display (None) ;
-                break ;
-         }
+         // the main window's scrolling keys while it has the focus itself (key2scroll)
+         if (MessagePaneWindow () != NULL)
+           SendMessage (MessagePaneWindow (), message, wParam, lParam) ;
          return (0) ;
+
+    case WM_DESTROY :
+         MessagePaneDestroyed () ;
+         break ;
   }
   return (DefWindowProc (hwnd, message, wParam, lParam)) ;
 }
@@ -5011,7 +4849,6 @@ void cleanup_all (void)
     TaskBarDeleteIcon (main_window, 0) ;
   clear_messages (false) ;
   clear_dir_restrictions () ;
-  DeleteCriticalSection (&critical_section) ;
   display_cleanup (true) ;
   if (hBmpBackground != NULL)
     DeleteObject (hBmpBackground) ;
@@ -5369,7 +5206,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
   int                   show_state ;
   int                   i ;
-  int                   id = 0 ;
   int                   w, h ;
   char                  str [_MAX_PATH * 2] ;
   char                  *s = szCmdLine ;
@@ -5378,13 +5214,11 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   unsigned              n ;
   MSG                   msg ;
   HDC                   hDC ;
-  HDIB                  hDIB ;
   RECT                  rect ;
   HWND                  hwnd ;
   DWORD                 help_cookie ;
   DWORD                 threadId = 0 ;
   DWORD                 threadParam = 0 ;
-  BITMAP                bm ;
   HBITMAP               hBMP ;
   struct stat           statbuf ;
   SYSTEM_INFO           sysinfo ;
@@ -5753,8 +5587,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
   create_about_font () ;
 
-  InitializeCriticalSection (&critical_section) ;
-
   GetHKCU("General", "CommandLine", "", old_command_line, sizeof (old_command_line)) ;
   strcpy (command_line, old_command_line) ;
 
@@ -5895,30 +5727,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     return (1) ;
   }
 
-  if (tile_background && background_file [1])
-  {
-    if ((hDIB = LoadDIB (background_file)) != NULL)
-    {
-      hBmpBackground = DIBToBitmap (hDIB, hPalApp) ;
-      DeleteObject (hDIB) ;
-      GetObject (hBmpBackground, sizeof (BITMAP), (LPSTR) &bm) ;
-      background_width = bm.bmWidth ;
-      background_height = bm.bmHeight ;
-    }
-    else
-    {
-      PovMessageBox ("Failed to load bitmap file", "Error") ;
-      strcpy (background_file, "0") ;
-    }
-  }
-
-  if (tile_background && hBmpBackground == NULL && screen_depth >= 8)
-  {
-    if (isdigit (background_file [0]) && background_file [1] == '\0')
-      id = background_file [0] - '0' ;
-    SendMessage (main_window, WM_COMMAND, CM_BACKGROUNDSTD + id, 1L) ;
-  }
-
   if ((hBMP = LoadBitmap (hInstance, MAKEINTRESOURCE (BMP_ICON))) != NULL)
     hBmpIcon = hBMP ;
 
@@ -6019,13 +5827,12 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
                 CM_TILEDBACKGROUND,
                 tile_background ? "&Select Plain Background" : "&Select Tiled Background") ;
   PVCheckMenuRadioItem (CM_DUTYCYCLE_10, CM_DUTYCYCLE_100, CM_DUTYCYCLE_10 + Duty_Cycle) ;
-  if (screen_depth < 8)
-  {
-    PVEnableMenuItem (CM_TILEDBACKGROUND, MF_GRAYED) ;
-    PVEnableMenuItem (CM_BACKGROUNDBITMAP, MF_GRAYED) ;
-    for (i = 0 ; i < 16 ; i++)
-      PVEnableMenuItem (CM_BACKGROUNDSTD + i, MF_GRAYED) ;
-  }
+  // the message pane draws no tiled background
+  PVEnableMenuItem (CM_TILEDBACKGROUND, MF_GRAYED) ;
+  PVEnableMenuItem (CM_BACKGROUNDBITMAP, MF_GRAYED) ;
+  for (i = 0 ; i < 16 ; i++)
+    PVEnableMenuItem (CM_BACKGROUNDSTD + i, MF_GRAYED) ;
+  grey_submenu_of (hMenuBar, CM_BACKGROUNDBITMAP) ;
   set_newuser_menus (hide_newuser_help) ;
 
   if (ThreadCount == 1)

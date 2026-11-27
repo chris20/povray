@@ -99,6 +99,9 @@ extern "C"
   void GetContextHelp (void) ;
   void SetTabFocus (void) ;
   bool ShowParseError (char *FileName, char *Message, int Line, int Col) ;
+  bool GotoFilePosition (const char *FileName, int Line, int Col) ;
+  int GetMessageMaxLines (void) ;
+  void GetMessageLook (MessagePaneStyle *Style) ;
   bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD *rVal) ;
   void SetKeywords (LPCSTR SDLKeywordList, LPCSTR INIKeywords) ;
   const char **GetWindowList (void) ;
@@ -366,6 +369,23 @@ void EditContextHelp (void)
 bool EditShowParseError (const char *FileName, const char *Message, int Line, int Col)
 {
   return (ShowParseError (const_cast<char *> (FileName), const_cast<char *> (Message), Line, Col)) ;
+}
+
+// the message pane's way to a file: no error marker, Auto-Load Error File does not apply
+bool EditGotoFilePosition (const char *FileName, int Line, int Col)
+{
+  return (GotoFilePosition (FileName, Line, Col)) ;
+}
+
+int EditGetMessageMaxLines (void)
+{
+  return (GetMessageMaxLines ()) ;
+}
+
+// the message pane's look from the editor's settings, over the style given
+void EditGetMessageLook (MessagePaneStyle *Style)
+{
+  GetMessageLook (Style) ;
 }
 
 bool EditPassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD *rVal)

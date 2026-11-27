@@ -76,6 +76,8 @@
 #define REGKEY                    "POV-Ray"
 #define REGVERKEY                 "v" POVWIN_DIR_VERSION_STRING
 
+struct MessagePaneStyle ;                           // cmedit\msgpane.h
+
 namespace povwin
 {
 
@@ -143,6 +145,9 @@ void EditUpdateMenus (HMENU MenuHandle) ;
 void EditContextHelp (void) ;
 void EditSetFocus (void) ;
 bool EditShowParseError (const char *FileName, const char *Message, int Line, int Col) ;
+bool EditGotoFilePosition (const char *FileName, int Line, int Col) ;
+int EditGetMessageMaxLines (void) ;
+void EditGetMessageLook (MessagePaneStyle *Style) ;
 bool EditPassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD *rVal) ;
 void EditSetKeywords (LPCSTR SDLKeywords, LPCSTR INIKeywords) ;
 const char **EditGetWindowList(void);

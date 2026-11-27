@@ -6,7 +6,7 @@
 /// host keeps the container window (the old message window) and hands the
 /// lines over through the functions in msgpane.h; this module owns the
 /// Scintilla window inside the container, converts the text to UTF-8, styles
-/// each line by its kind and appends in batches.
+/// each line by its kind, folds as the host says and appends in batches.
 ///
 /// @copyright
 /// @parblock
@@ -41,7 +41,9 @@
 #include <commctrl.h>
 #include <string.h>
 
+#include <deque>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "Scintilla.h"
@@ -53,18 +55,73 @@ extern bool             MessagePaneVisible ;
 void                    ShowMessagePane (void) ;
 extern "C" void         SetTabFocus (void) ;
 
+// How the document is kept. Every complete line ends with a line end, so the document always ends in one more line
+// that belongs to no record: the open line, empty when there is none. New lines are inserted at the start of the line
+// they go in front of (that last line, for an append). Scintilla then gives the new lines new per-line data (fold
+// level, markers, fold state) and the data of every existing line stays with its line; see Records. A line with text
+// starts with its indent, Indent spaces per level, in its kind's own style; the text after it is in the kind's style
+// or, for a strong line, in the kind's header variant.
+
 namespace
 {
 
-const int               MarkerDivider = 0 ;         // markers 25-31 are kept free for folding
+const int               MarkerDivider = 0 ;         // markers 25-31 are the fold margin's
+const int               MarginDivider = 1 ;         // no width: it only makes the divider marker drawn in the text
+const int               MarginFold = 2 ;
 const int               LeftMargin = 4 ;            // pixels at 96 DPI
-const size_t            MaxLines = 500000 ;         // safety cap; the oldest tenth goes when it is exceeded
+const int               FoldMarginWidth = 14 ;      // pixels at 96 DPI, as the editor's
+const int               MaxLevel = 100 ;
+const size_t            DefaultMaxLines = 500000 ;
+const size_t            MinMaxLines = 1000 ;
 const DWORD             FlushInterval = 50 ;        // milliseconds between writes to Scintilla
+const DWORD             SettleInterval = 100 ;      // milliseconds between looks at the end while wrapping settles
+const int               SettleQuiet = 3 ;           // looks in a row with the end where it was: wrapping is done
+const DWORD             SettleLimit = 10000 ;       // milliseconds after which the looking stops in any case
+const size_t            None = (size_t) -1 ;
 
-struct QueuedLine
+// Styles: each kind's own, and from StrongBase on the header variant of each kind
+const int               StrongBase = mpkCount ;
+
+// What the pane knows of each complete line, in document order: Records [i] is line i once the queue is written.
+struct Record
 {
-  MessagePaneKind       Kind ;
-  size_t                Length ;                    // bytes in the queue, the separator before the line included
+  unsigned              Serial ;                    // the low half of the line's id
+  unsigned              Origin ;                    // the high half: its position when it was added
+  unsigned short        Tag ;
+  unsigned char         Kind ;
+  unsigned char         Level ;
+  bool                  Header ;
+  bool                  Expanded ;
+  bool                  Visible ;                   // every header above it is open
+  bool                  Strong ;
+  bool                  HasText ;                   // not empty: shown indented by its level
+  bool                  HasReference ;
+  // not yet in the document
+  bool                  Fresh ;                     // inserted by the queue: its per-line data is still to be set
+  bool                  NeedData ;                  // fold level, markers and fold state to be (re)set
+  bool                  NeedVisible ;               // its visibility to be set
+  bool                  NeedText ;                  // its new text is in Replacements
+} ;
+
+// lines not yet written: inserted in front of document line At, in the order they were added
+struct QueuedInsert
+{
+  size_t                At ;
+  size_t                Count ;
+  std::string           Text ;                      // UTF-8 and indented, each line followed by "\r\n"
+  std::vector<std::pair<size_t, int> > Styles ;     // length and style of each run: indents, and text with line end
+} ;
+
+struct Replacement
+{
+  int                   Kind ;
+  std::string           Text ;                      // UTF-8
+} ;
+
+struct CacheEntry
+{
+  size_t                Index ;
+  unsigned              Removed ;                   // the value of Removed when Index was right
 } ;
 
 HWND                    Container ;
@@ -73,23 +130,37 @@ WNDPROC                 OldSciProc ;
 SciFnDirect             Fn ;
 sptr_t                  Ptr ;
 int                     Dpi = 96 ;
+MessagePaneHandlers     Handlers ;
 
-// complete lines not yet written to Scintilla: UTF-8, each preceded by "\r\n" unless it is the first line of all
-std::string             Queue ;
-std::vector<QueuedLine> QueueLines ;
-size_t                  Lines ;                     // complete lines, written and queued
-MessagePaneKind         LastKind = mpkNormal ;      // of the last complete line (consecutive dividers collapse)
+std::deque<Record>      Records ;
+std::vector<QueuedInsert> Inserts ;
+std::unordered_map<unsigned, Replacement> Replacements ;
+std::unordered_map<unsigned, MessagePaneReference> References ;
+std::unordered_map<unsigned, CacheEntry> Cache ;    // where lines that are there were last found by id
+size_t                  DirtyFrom = None ;          // no record before this one needs writing
+unsigned                NextSerial = 1 ;
+unsigned                Removed ;                   // lines removed from the document since the start (modulo 2^32)
+size_t                  MaxLines = DefaultMaxLines ;
+MessagePaneId           Keep ;
+size_t                  LastTop = None ;            // the last record of level 0
+int                     Indent = MessagePaneDefaultIndent ;     // spaces per level in the document
+int                     WantIndent = MessagePaneDefaultIndent ; // spaces per level asked for, in place at the next write
 
-// the open line: the unfinished last line, shown after the complete lines
+// the open line: the unfinished last line, shown in the document's last line
 bool                    OpenActive ;
-bool                    OpenShown ;                 // it is in the document now
+bool                    OpenShown ;                 // the last line holds text now
 bool                    OpenChanged ;               // the document does not show its current state
 MessagePaneKind         OpenKind = mpkNormal ;
+int                     OpenLevel ;
 std::string             OpenText ;
 
 int                     BatchDepth ;
 DWORD                   LastFlush ;
 UINT_PTR                FlushTimer ;
+UINT_PTR                SettleTimer ;               // looks at the end while Scintilla wraps after a resize or zoom
+DWORD                   SettleStart ;
+sptr_t                  SettleEnd ;                 // the end's display line at the last look
+int                     SettleCount ;               // looks in a row that found it there
 bool                    Following = true ;          // the view keeps the end in sight until the user scrolls away
 bool                    InUserInput ;               // the Scintilla window is handling the user's input
 std::wstring            Wide ;                      // conversion buffer
@@ -114,6 +185,23 @@ bool IsDark (COLORREF c)
 sptr_t Opaque (COLORREF c)
 {
   return ((sptr_t) (c & 0xffffff) | ((sptr_t) 0xff << 24)) ;
+}
+
+int StyleOf (int kind, bool strong)
+{
+  return (strong ? StrongBase + kind : kind) ;
+}
+
+// the spaces in front of a line's text in the document
+size_t PadOf (const Record &r)
+{
+  return (r.HasText ? (size_t) r.Level * Indent : 0) ;
+}
+
+// a weight as Scintilla takes it, or 0 for none given
+int ValidWeight (int weight)
+{
+  return (weight >= 100 && weight <= 900 ? weight : 0) ;
 }
 
 // the host's text is in the system ANSI code page; bytes that do not convert become the code page's default
@@ -163,31 +251,129 @@ bool SmallPaneShown (void)
   return (tabs != NULL && MessagePaneVisible && TabCtrl_GetCurSel (tabs) > 0) ;
 }
 
-// the last line is in view (or there is no view to speak of)
-bool EndInView (void)
+//------------------------------------------------------------------------------------------------------------------------
+// records and ids
+
+// The high half of an id is the line's position when it was added, counted from the first line the pane ever had,
+// the low half a serial number. Lines inserted or removed before it since then move it by a few lines at most in
+// practice, so it is looked for around where it should be.
+MessagePaneId IdOf (size_t index)
 {
-  if (Sci == NULL)
-    return (true) ;
-  sptr_t onScreen = Call (SCI_LINESONSCREEN) ;
-  if (onScreen <= 0)
-    return (true) ;
-  sptr_t last = Call (SCI_GETLINECOUNT) - 1 ;
-  sptr_t end = Call (SCI_VISIBLEFROMDOCLINE, last) + Call (SCI_WRAPCOUNT, last) ;
-  return (Call (SCI_GETFIRSTVISIBLELINE) + onScreen >= end) ;
+  return (((MessagePaneId) Records [index].Origin << 32) | Records [index].Serial) ;
 }
 
-// scroll so that the last line is at the bottom; the selection and the caret stay where they are. Returns whether it
-// had to scroll.
-bool ShowEnd (void)
+size_t Find (MessagePaneId id)
 {
-  sptr_t last = Call (SCI_GETLINECOUNT) - 1 ;
-  sptr_t top = Call (SCI_VISIBLEFROMDOCLINE, last) + Call (SCI_WRAPCOUNT, last) - Call (SCI_LINESONSCREEN) ;
-  if (top < 0)
-    top = 0 ;
-  if (Call (SCI_GETFIRSTVISIBLELINE) == top)
-    return (false) ;
-  Call (SCI_SETFIRSTVISIBLELINE, top) ;
+  unsigned  serial = (unsigned) id ;
+  size_t    n = Records.size () ;
+  size_t    guess ;
+
+  if (serial == 0 || n == 0)
+    return (None) ;
+  std::unordered_map<unsigned, CacheEntry>::iterator it = Cache.find (serial) ;
+  if (it != Cache.end ())
+  {
+    unsigned shift = Removed - it->second.Removed ;
+    guess = it->second.Index >= shift ? it->second.Index - shift : 0 ;
+  }
+  else
+  {
+    unsigned position = (unsigned) (id >> 32) - Removed ;
+    guess = position < n ? position : n - 1 ;
+  }
+  if (guess >= n)
+    guess = n - 1 ;
+  size_t found = None ;
+  for (size_t d = 0 ; d < n ; d++)
+  {
+    if (guess + d < n && Records [guess + d].Serial == serial)
+    {
+      found = guess + d ;
+      break ;
+    }
+    if (d > 0 && d <= guess && Records [guess - d].Serial == serial)
+    {
+      found = guess - d ;
+      break ;
+    }
+    if (guess + d >= n && d > guess)
+      break ;
+  }
+  // only lines that are there are kept: an entry goes when its line does (Forget)
+  if (found != None)
+  {
+    CacheEntry entry = { found, Removed } ;
+    Cache [serial] = entry ;
+  }
+  return (found) ;
+}
+
+int FoldLevel (const Record &r)
+{
+  return ((SC_FOLDLEVELBASE + r.Level) | (r.Header ? SC_FOLDLEVELHEADERFLAG : 0)) ;
+}
+
+void MarkDirty (size_t index)
+{
+  if (DirtyFrom == None || index < DirtyFrom)
+    DirtyFrom = index ;
+}
+
+// whether a new line of this level put in front of record `at` is shown: as its sibling above it, or by its parent
+bool VisibleAt (size_t at, int level)
+{
+  if (level == 0)
+    return (true) ;
+  for (size_t i = at ; i-- > 0 ; )
+  {
+    const Record &r = Records [i] ;
+    if (r.Level == level)
+      return (r.Visible) ;
+    if (r.Level < level)
+      return (r.Visible && (!r.Header || r.Expanded)) ;
+  }
   return (true) ;
+}
+
+// the records of a header's block after its state changed: which of its lines are shown
+void UpdateVisibility (size_t header)
+{
+  struct Open
+  {
+    int   Level ;
+    bool  ChildrenVisible ;
+  } ;
+  std::vector<Open>     open ;
+  const Record          &h = Records [header] ;
+  bool                  visible = h.Visible && h.Expanded ;
+  int                   base = h.Level ;
+
+  for (size_t i = header + 1 ; i < Records.size () && Records [i].Level > base ; i++)
+  {
+    Record &r = Records [i] ;
+    while (!open.empty () && open.back ().Level >= r.Level)
+      open.pop_back () ;
+    bool v = open.empty () ? visible : open.back ().ChildrenVisible ;
+    if (r.Visible != v)
+    {
+      r.Visible = v ;
+      r.NeedVisible = true ;
+      MarkDirty (i) ;
+    }
+    if (r.Header)
+    {
+      Open o = { r.Level, v && r.Expanded } ;
+      open.push_back (o) ;
+    }
+  }
+}
+
+size_t BlockEnd (size_t header)
+{
+  size_t i = header + 1 ;
+  while (i < Records.size () && Records [i].Level > Records [header].Level)
+    i++ ;
+  return (i) ;
 }
 
 void KillFlushTimer (void)
@@ -197,110 +383,479 @@ void KillFlushTimer (void)
   FlushTimer = 0 ;
 }
 
-// Text added at the start of a line goes in front of that line: Scintilla then moves the line's markers (and any
-// other per-line data) down to the last line inserted. Appending after an empty last line (a divider) is such a case,
-// so that line's markers are put back where they belong.
-void AppendAtEnd (const char *text, size_t length)
-{
-  sptr_t last = Call (SCI_GETLINECOUNT) - 1 ;
-  int    marks = Call (SCI_LINELENGTH, last) == 0 ? (int) Call (SCI_MARKERGET, last) : 0 ;
+void Schedule (void) ;
+void Settle (void) ;
 
-  Call (SCI_APPENDTEXT, length, (sptr_t) text) ;
-  sptr_t now = Call (SCI_GETLINECOUNT) - 1 ;
-  int    moved = marks & ~(int) Call (SCI_MARKERGET, last) ;
-  if (moved == 0 || now == last)
-    return ;
-  for (int m = 0 ; m < 32 ; m++)
+// a new record in front of record `at`, its text queued
+MessagePaneId Insert (size_t at, const MessagePaneLine *line, const char *text, size_t length)
+{
+  MessagePaneKind kind = line != NULL ? line->Kind : mpkNormal ;
+  int             level = line != NULL ? line->Level : 0 ;
+  Record          r ;
+
+  if (kind < mpkNormal || kind >= mpkCount)
+    kind = mpkNormal ;
+  if (level < 0)
+    level = 0 ;
+  if (level > MaxLevel)
+    level = MaxLevel ;
+  memset (&r, 0, sizeof (r)) ;
+  r.Serial = NextSerial++ ;
+  r.Origin = (unsigned) (at + Removed) ;
+  if (NextSerial == 0)
+    NextSerial = 1 ;
+  r.Kind = (unsigned char) kind ;
+  r.Level = (unsigned char) level ;
+  r.Tag = (unsigned short) (line != NULL ? line->Tag : 0) ;
+  r.Header = line != NULL && line->Header ;
+  r.Expanded = r.Header ? line->Expanded : true ;
+  r.Strong = line != NULL && line->Strong ;
+  r.HasText = kind != mpkDivider && text != NULL && length > 0 ;
+  r.Visible = VisibleAt (at, level) ;
+  r.Fresh = true ;
+  r.NeedData = true ;
+  r.NeedVisible = !r.Visible ;
+  if (line != NULL && line->File != NULL && line->File [0] != '\0')
   {
-    if ((moved & (1 << m)) != 0)
-    {
-      Call (SCI_MARKERDELETE, now, m) ;
-      Call (SCI_MARKERADD, last, m) ;
-    }
+    MessagePaneReference &ref = References [r.Serial] ;
+    ref.File = line->File ;
+    ref.Line = line->FileLine ;
+    ref.Column = line->FileColumn ;
+    r.HasReference = true ;
+  }
+
+  // the text joins the queued insert it follows directly, if any
+  if (Inserts.empty () || Inserts.back ().At + Inserts.back ().Count != at)
+  {
+    Inserts.push_back (QueuedInsert ()) ;
+    Inserts.back ().At = at ;
+    Inserts.back ().Count = 0 ;
+  }
+  QueuedInsert &q = Inserts.back () ;
+  size_t pad = PadOf (r) ;
+  if (pad > 0)
+  {
+    q.Text.append (pad, ' ') ;
+    q.Styles.push_back (std::make_pair (pad, (int) kind)) ;
+  }
+  size_t before = q.Text.size () ;
+  if (r.HasText)
+    AppendUtf8 (q.Text, text, length) ;
+  q.Text += "\r\n" ;
+  q.Styles.push_back (std::make_pair (q.Text.size () - before, StyleOf (kind, r.Strong))) ;
+  q.Count++ ;
+
+  if (LastTop != None && at <= LastTop)
+    LastTop++ ;
+  if (level == 0 && (LastTop == None || at > LastTop))
+    LastTop = at ;
+  Records.insert (Records.begin () + at, r) ;
+  MarkDirty (at) ;
+  MessagePaneId id = IdOf (at) ;
+  Schedule () ;
+  return (id) ;
+}
+
+// forget what belongs to records that are about to go
+void Forget (size_t first, size_t count)
+{
+  for (size_t i = first ; i < first + count ; i++)
+  {
+    const Record &r = Records [i] ;
+    if (r.HasReference)
+      References.erase (r.Serial) ;
+    if (r.NeedText)
+      Replacements.erase (r.Serial) ;
+    if (!Cache.empty ())
+      Cache.erase (r.Serial) ;
   }
 }
 
-// the open line is the document's last line, after the complete lines written so far (Lines counts the queued ones too)
-void RemoveOpenLine (void)
+// the end of a header's block, quickly for the last top-level one
+size_t BlockEndFast (size_t header)
 {
-  size_t written = Lines - QueueLines.size () ;
-  sptr_t start = written > 0 ? Call (SCI_GETLINEENDPOSITION, written - 1) : 0 ;
-
-  // a deleted line's markers would move to the line before it
-  Call (SCI_MARKERDELETE, written, -1) ;
-  Call (SCI_DELETERANGE, start, Call (SCI_GETLENGTH) - start) ;
-  OpenShown = false ;
+  return (header == LastTop ? Records.size () : BlockEnd (header)) ;
 }
 
-void AppendOpenLine (void)
+// What the next trim removes, as indices of today's records: whole top-level blocks and lines in [0, Top); when the
+// block of Keep (at KeepAt) is alone over the cap, InBlock lines after its header; and if that is still not enough,
+// the top-level blocks and lines after that block in [AfterStart, AfterEnd).
+struct TrimPlan
 {
-  std::string text = Lines > 0 ? "\r\n" : "" ;
-  text += OpenText ;
-  sptr_t start = Call (SCI_GETLENGTH) ;
-  AppendAtEnd (text.data (), text.size ()) ;
+  size_t                Top ;
+  size_t                KeepAt ;
+  size_t                InBlock ;
+  size_t                AfterStart ;
+  size_t                AfterEnd ;
+} ;
+
+TrimPlan PlanTrim (void)
+{
+  TrimPlan  p = { 0, None, 0, 0, 0 } ;
+  size_t    n = Records.size () ;
+
+  if (n <= MaxLines)
+    return (p) ;
+  size_t keep = Keep != 0 ? Find (Keep) : None ;
+  if (keep != None && Records [keep].Level != 0)
+    keep = None ;
+  while (n - p.Top > MaxLines && p.Top < n && p.Top != keep)
+    p.Top = BlockEndFast (p.Top) ;
+  if (keep == None || n - p.Top <= MaxLines)
+    return (p) ;
+  p.KeepAt = keep ;
+  size_t end = BlockEndFast (keep) ;
+  size_t lines = end - keep - 1 ;
+  size_t left = n - p.Top ;
+  if (lines + 1 > MaxLines)
+  {
+    // as many as it takes, and at least a tenth, so that a block that grows is not trimmed at every write
+    size_t count = left - MaxLines ;
+    if (count < lines / 10)
+      count = lines / 10 ;
+    if (count > lines)
+      count = lines ;
+    p.InBlock = count ;
+    left -= count ;
+  }
+  p.AfterStart = p.AfterEnd = end ;
+  while (left > MaxLines && p.AfterEnd < n)
+  {
+    size_t e = BlockEnd (p.AfterEnd) ;
+    left -= e - p.AfterEnd ;
+    p.AfterEnd = e ;
+  }
+  return (p) ;
+}
+
+// whether the next trim removes record i
+bool Doomed (size_t i)
+{
+  if (Records.size () <= MaxLines)
+    return (false) ;
+  TrimPlan p = PlanTrim () ;
+  return (i < p.Top || (p.KeepAt != None && i > p.KeepAt && i <= p.KeepAt + p.InBlock) || (i >= p.AfterStart && i < p.AfterEnd)) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// writing to Scintilla
+
+// the end of the text in display lines: the last line counts only while it holds an open line
+sptr_t EndDisplayLine (void)
+{
+  sptr_t last = Call (SCI_GETLINECOUNT) - 1 ;
+  sptr_t end = Call (SCI_VISIBLEFROMDOCLINE, last) ;
+  if (Call (SCI_LINELENGTH, last) > 0)
+    end += Call (SCI_WRAPCOUNT, last) ;
+  return (end) ;
+}
+
+// the last line of text is in view (or there is no view to speak of)
+bool EndInView (void)
+{
+  if (Sci == NULL)
+    return (true) ;
+  sptr_t onScreen = Call (SCI_LINESONSCREEN) ;
+  if (onScreen <= 0)
+    return (true) ;
+  return (Call (SCI_GETFIRSTVISIBLELINE) + onScreen >= EndDisplayLine ()) ;
+}
+
+// scroll so that the last line of text is at the bottom; the selection and the caret stay where they are. Returns
+// whether it had to scroll.
+bool ShowEnd (void)
+{
+  sptr_t top = EndDisplayLine () - Call (SCI_LINESONSCREEN) ;
+  if (top < 0)
+    top = 0 ;
+  if (Call (SCI_GETFIRSTVISIBLELINE) == top)
+    return (false) ;
+  Call (SCI_SETFIRSTVISIBLELINE, top) ;
+  return (true) ;
+}
+
+void SetLastLineText (void)
+{
+  sptr_t start = Call (SCI_POSITIONFROMLINE, Call (SCI_GETLINECOUNT) - 1) ;
+  size_t pad = OpenActive && !OpenText.empty () ? (size_t) OpenLevel * Indent : 0 ;
+  std::string text (pad, ' ') ;
+
+  if (OpenActive)
+    text += OpenText ;
+  Call (SCI_SETTARGETRANGE, start, Call (SCI_GETLENGTH)) ;
+  Call (SCI_REPLACETARGET, text.size (), (sptr_t) text.data ()) ;
+  if (!text.empty ())
+  {
+    Call (SCI_STARTSTYLING, start) ;
+    Call (SCI_SETSTYLING, text.size (), OpenKind) ;
+  }
+  OpenShown = !text.empty () ;
+}
+
+void WriteInserts (void)
+{
+  for (size_t i = 0 ; i < Inserts.size () ; i++)
+  {
+    const QueuedInsert &q = Inserts [i] ;
+    sptr_t pos = Call (SCI_POSITIONFROMLINE, q.At) ;
+    Call (SCI_SETTARGETRANGE, pos, pos) ;
+    Call (SCI_REPLACETARGET, q.Text.size (), (sptr_t) q.Text.data ()) ;
+    Call (SCI_STARTSTYLING, pos) ;
+    for (size_t j = 0 ; j < q.Styles.size () ; j++)
+      Call (SCI_SETSTYLING, q.Styles [j].first, q.Styles [j].second) ;
+  }
+  Inserts.clear () ;
+}
+
+// the line's text, its indent included, in place of what it has
+void ReplaceText (size_t line, const Record &r, const Replacement &rep)
+{
+  size_t      pad = PadOf (r) ;
+  std::string text (pad, ' ') ;
+
+  text += rep.Text ;
+  sptr_t start = Call (SCI_POSITIONFROMLINE, line) ;
+  Call (SCI_SETTARGETRANGE, start, Call (SCI_GETLINEENDPOSITION, line)) ;
+  Call (SCI_REPLACETARGET, text.size (), (sptr_t) text.data ()) ;
   Call (SCI_STARTSTYLING, start) ;
-  Call (SCI_SETSTYLING, text.size (), OpenKind) ;
-  if (OpenKind == mpkDivider)
-    Call (SCI_MARKERADD, Lines, MarkerDivider) ;
-  OpenShown = true ;
+  if (pad > 0)
+    Call (SCI_SETSTYLING, pad, rep.Kind) ;
+  Call (SCI_SETSTYLING, rep.Text.size (), StyleOf (rep.Kind, r.Strong)) ;
 }
 
+// every line with text gets the indent asked for in place of the one it has; the per-line data stays, as only the
+// spaces at the start of each line change
+void Reindent (void)
+{
+  int         from = Indent ;
+  std::string spaces ;
+
+  Indent = WantIndent ;
+  for (size_t i = 0 ; i < Records.size () ; i++)
+  {
+    const Record &r = Records [i] ;
+    if (!r.HasText || r.Level == 0)
+      continue ;
+    size_t had = (size_t) r.Level * from ;
+    size_t pad = PadOf (r) ;
+    sptr_t start = Call (SCI_POSITIONFROMLINE, i) ;
+    spaces.assign (pad, ' ') ;
+    Call (SCI_SETTARGETRANGE, start, start + had) ;
+    Call (SCI_REPLACETARGET, pad, (sptr_t) spaces.data ()) ;
+    if (pad > 0)
+    {
+      Call (SCI_STARTSTYLING, start) ;
+      Call (SCI_SETSTYLING, pad, r.Kind) ;
+    }
+  }
+  OpenChanged = OpenChanged || OpenShown ;
+}
+
+// per-line data of the records that need it, from DirtyFrom on; shown and hidden lines are set in runs
+void WriteLineData (void)
+{
+  size_t    runStart = None ;
+  size_t    runEnd = None ;
+  bool      runVisible = false ;
+
+  if (DirtyFrom == None)
+    return ;
+  for (size_t i = DirtyFrom ; i < Records.size () ; i++)
+  {
+    Record &r = Records [i] ;
+    if (r.NeedText)
+    {
+      std::unordered_map<unsigned, Replacement>::iterator it = Replacements.find (r.Serial) ;
+      if (it != Replacements.end ())
+      {
+        ReplaceText (i, r, it->second) ;
+        Replacements.erase (it) ;
+      }
+      r.NeedText = false ;
+    }
+    if (r.NeedData)
+    {
+      Call (SCI_SETFOLDLEVEL, i, FoldLevel (r)) ;
+      if (!r.Fresh)
+        Call (SCI_MARKERDELETE, i, -1) ;
+      if (r.Kind == mpkDivider)
+        Call (SCI_MARKERADD, i, MarkerDivider) ;
+      // a new line arrives open; anything else may have been either
+      if (!r.Fresh || !r.Expanded)
+        Call (SCI_SETFOLDEXPANDED, i, r.Expanded) ;
+      r.NeedData = r.Fresh = false ;
+    }
+    if (r.NeedVisible)
+    {
+      if (runStart != None && (runEnd != i || runVisible != r.Visible))
+      {
+        Call (runVisible ? SCI_SHOWLINES : SCI_HIDELINES, runStart, runEnd - 1) ;
+        runStart = None ;
+      }
+      if (runStart == None)
+      {
+        runStart = i ;
+        runVisible = r.Visible ;
+      }
+      runEnd = i + 1 ;
+      r.NeedVisible = false ;
+    }
+  }
+  if (runStart != None)
+    Call (runVisible ? SCI_SHOWLINES : SCI_HIDELINES, runStart, runEnd - 1) ;
+  DirtyFrom = None ;
+}
+
+// remove lines [first, first + count) of the document and their records. The text from the end of the line before
+// them to the end of the last one goes, so that the per-line data of the lines around them stays in place; at the top
+// there is no line before, and the first line left gets its data again.
+void RemoveLines (size_t first, size_t count)
+{
+  if (count == 0 || first + count > Records.size ())
+    return ;
+  Forget (first, count) ;
+  if (Sci != NULL)
+  {
+    sptr_t from = first > 0 ? Call (SCI_GETLINEENDPOSITION, first - 1) : 0 ;
+    sptr_t to = first > 0 ? Call (SCI_GETLINEENDPOSITION, first + count - 1) : Call (SCI_POSITIONFROMLINE, count) ;
+    Call (SCI_DELETERANGE, from, to - from) ;
+  }
+  Records.erase (Records.begin () + first, Records.begin () + first + count) ;
+  Removed += (unsigned) count ;
+  if (LastTop != None && LastTop >= first)
+  {
+    if (LastTop >= first + count)
+      LastTop -= count ;
+    else
+    {
+      // it went: the one before is the last level 0 record now
+      LastTop = None ;
+      for (size_t i = first ; i-- > 0 ; )
+      {
+        if (Records [i].Level == 0)
+        {
+          LastTop = i ;
+          break ;
+        }
+      }
+    }
+  }
+  // Scintilla keeps the markers of a removed line by adding them to the line before, and that line takes the
+  // visibility of the last line removed
+  if (first > 0)
+  {
+    Records [first - 1].NeedData = true ;
+    Records [first - 1].NeedVisible = true ;
+    MarkDirty (first - 1) ;
+  }
+  if (first < Records.size ())
+  {
+    Records [first].NeedData = true ;
+    Records [first].NeedVisible = true ;
+    MarkDirty (first) ;
+  }
+  else if (Sci != NULL && Records.empty ())
+  {
+    Call (SCI_SETFOLDLEVEL, 0, SC_FOLDLEVELBASE) ;
+    Call (SCI_MARKERDELETE, 0, -1) ;
+  }
+}
+
+// whole top-level blocks and lines from the top, oldest first; the oldest lines of the block in progress when it alone
+// is over the cap; and, should that not be enough, what follows that block (see PlanTrim). The last part goes first,
+// so that the indices of the plan stay right.
 void Trim (void)
 {
-  if (Lines <= MaxLines)
+  if (Records.size () <= MaxLines)
     return ;
-  size_t remove = MaxLines / 10 ;
-  if (Lines - MaxLines > remove)
-    remove = Lines - MaxLines ;
-  bool divider = (Call (SCI_MARKERGET, remove) & (1 << MarkerDivider)) != 0 ;
-  Call (SCI_DELETERANGE, 0, Call (SCI_POSITIONFROMLINE, remove)) ;
-  // the markers of the removed lines have moved to what is now the first line
-  if (!divider)
-    Call (SCI_MARKERDELETE, 0, MarkerDivider) ;
-  Lines -= remove ;
+  TrimPlan p = PlanTrim () ;
+  if (p.AfterEnd > p.AfterStart)
+    RemoveLines (p.AfterStart, p.AfterEnd - p.AfterStart) ;
+  if (p.InBlock > 0)
+  {
+    RemoveLines (p.KeepAt + 1, p.InBlock) ;
+    // what was under a header that went now belongs to the block's header: show it as that says
+    UpdateVisibility (p.KeepAt) ;
+  }
+  if (p.Top > 0)
+    RemoveLines (0, p.Top) ;
 }
 
 void FlushNow (void)
 {
   KillFlushTimer () ;
-  if (Sci == NULL || (Queue.empty () && !OpenChanged))
+  if (Sci == NULL || (Inserts.empty () && DirtyFrom == None && !OpenChanged && WantIndent == Indent))
     return ;
 
   bool atEnd = Following || EndInView () ;
   Call (SCI_SETREADONLY, 0) ;
-  if (OpenShown)
-    RemoveOpenLine () ;
-  if (!Queue.empty ())
-  {
-    sptr_t start = Call (SCI_GETLENGTH) ;
-    size_t line = Lines - QueueLines.size () ;
-    AppendAtEnd (Queue.data (), Queue.size ()) ;
-    Call (SCI_STARTSTYLING, start) ;
-    for (size_t i = 0 ; i < QueueLines.size () ; i++, line++)
-    {
-      Call (SCI_SETSTYLING, QueueLines [i].Length, QueueLines [i].Kind) ;
-      if (QueueLines [i].Kind == mpkDivider)
-        Call (SCI_MARKERADD, line, MarkerDivider) ;
-    }
-    Queue.clear () ;
-    QueueLines.clear () ;
-  }
-  if (OpenActive)
-    AppendOpenLine () ;
-  OpenChanged = false ;
+  WriteInserts () ;
   Trim () ;
+  WriteLineData () ;
+  bool reindent = WantIndent != Indent ;
+  if (reindent)
+    Reindent () ;
+  if (OpenChanged)
+  {
+    SetLastLineText () ;
+    OpenChanged = false ;
+  }
   Call (SCI_SETREADONLY, 1) ;
   LastFlush = GetTickCount () ;
   if (atEnd)
   {
     Following = true ;
     ShowEnd () ;
+    if (reindent)
+      Settle () ;
   }
 }
 
 VOID CALLBACK FlushTimerProc (HWND, UINT, UINT_PTR, DWORD)
 {
   FlushNow () ;
+}
+
+void KillSettleTimer (void)
+{
+  if (SettleTimer != 0)
+    KillTimer (NULL, SettleTimer) ;
+  SettleTimer = 0 ;
+}
+
+// While the view follows the end, look at it every SettleInterval: Scintilla wraps the lines that are not in view
+// in the background, and as lines above the view gain or lose display lines it keeps the top line where it is
+// without painting, so the end can move out of view with no paint to show it. The looking stops once the end has
+// stayed on the same display line for a few looks, when the user scrolls away, or after SettleLimit.
+VOID CALLBACK SettleTimerProc (HWND, UINT, UINT_PTR, DWORD)
+{
+  if (Sci == NULL || !Following || GetTickCount () - SettleStart > SettleLimit)
+  {
+    KillSettleTimer () ;
+    return ;
+  }
+  sptr_t end = EndDisplayLine () ;
+  if (!InUserInput && !EndInView ())
+    ShowEnd () ;
+  if (end != SettleEnd)
+  {
+    SettleEnd = end ;
+    SettleCount = 0 ;
+  }
+  else if (++SettleCount >= SettleQuiet)
+    KillSettleTimer () ;
+}
+
+// the wrapping of the lines changes (the width or the zoom did): keep the end in view while it settles
+void Settle (void)
+{
+  if (Sci == NULL || !Following)
+    return ;
+  SettleStart = GetTickCount () ;
+  SettleEnd = -1 ;
+  SettleCount = 0 ;
+  if (SettleTimer == 0)
+    SettleTimer = SetTimer (NULL, 0, SettleInterval, SettleTimerProc) ;
 }
 
 // write now if the last write was long enough ago, else once the interval is up. WM_TIMER comes only when the message
@@ -314,6 +869,54 @@ void Schedule (void)
     FlushNow () ;
   else if (FlushTimer == 0)
     FlushTimer = SetTimer (NULL, 0, FlushInterval - since, FlushTimerProc) ;
+}
+
+void SetFoldState (size_t index, bool expanded)
+{
+  Record &r = Records [index] ;
+  if (!r.Header || r.Expanded == expanded)
+    return ;
+  r.Expanded = expanded ;
+  r.NeedData = true ;
+  MarkDirty (index) ;
+  UpdateVisibility (index) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// the user
+
+int TextLeft (void)
+{
+  int left = 0 ;
+  for (int m = 0 ; m <= SC_MAX_MARGIN ; m++)
+    left += (int) Call (SCI_GETMARGINWIDTHN, m) ;
+  return (left) ;
+}
+
+// the record of the line at a point in the Scintilla window's client area, if there is one there
+size_t RecordAt (int x, int y)
+{
+  if (x < TextLeft ())
+    return (None) ;
+  sptr_t line = Call (SCI_LINEFROMPOSITION, Call (SCI_POSITIONFROMPOINT, x, y)) ;
+  return (line >= 0 && (size_t) line < Records.size () ? (size_t) line : None) ;
+}
+
+// a double-click or Ctrl+click on a line with a reference goes there; returns whether it did
+bool GoToAt (LPARAM lParam)
+{
+  if (Handlers.GoTo == NULL)
+    return (false) ;
+  FlushNow () ;
+  size_t index = RecordAt ((short) LOWORD (lParam), (short) HIWORD (lParam)) ;
+  if (index == None || !Records [index].HasReference)
+    return (false) ;
+  std::unordered_map<unsigned, MessagePaneReference>::const_iterator it = References.find (Records [index].Serial) ;
+  if (it == References.end ())
+    return (false) ;
+  MessagePaneReference ref = it->second ;           // the handler may change the pane
+  Handlers.GoTo (ref) ;
+  return (true) ;
 }
 
 // a message by which the user can scroll the view: the scroll bar (also key2scroll), the wheel, keys, and the mouse
@@ -343,8 +946,15 @@ LRESULT CALLBACK SciWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
     case WM_LBUTTONDOWN :
     case WM_RBUTTONDOWN :
          // keyboard selection, Ctrl+C and the mouse act on all of the text
-         if (!Queue.empty () || OpenChanged)
+         if (!Inserts.empty () || DirtyFrom != None || OpenChanged)
            FlushNow () ;
+         if (message == WM_LBUTTONDOWN && (wParam & MK_CONTROL) != 0 && GoToAt (lParam))
+           return (0) ;
+         break ;
+
+    case WM_LBUTTONDBLCLK :
+         if (GoToAt (lParam))
+           return (0) ;
          break ;
 
     case WM_CHAR :
@@ -369,7 +979,11 @@ LRESULT CALLBACK SciWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
   LRESULT result = CallWindowProcW (OldSciProc, hWnd, message, wParam, lParam) ;
   InUserInput = false ;
   if (Sci != NULL && Call (SCI_GETZOOM) == zoom && Call (SCI_GETFIRSTVISIBLELINE) != top)
+  {
     Following = EndInView () ;
+    if (!Following)
+      KillSettleTimer () ;
+  }
   return (result) ;
 }
 
@@ -379,6 +993,16 @@ LRESULT CALLBACK SciWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
 
 bool MessagePaneCreate (HWND container)
 {
+  static const int folders [7] [2] =
+  {
+    { SC_MARKNUM_FOLDEROPEN,    SC_MARK_BOXMINUS },
+    { SC_MARKNUM_FOLDER,        SC_MARK_BOXPLUS },
+    { SC_MARKNUM_FOLDERSUB,     SC_MARK_VLINE },
+    { SC_MARKNUM_FOLDERTAIL,    SC_MARK_LCORNER },
+    { SC_MARKNUM_FOLDEREND,     SC_MARK_BOXPLUSCONNECTED },
+    { SC_MARKNUM_FOLDEROPENMID, SC_MARK_BOXMINUSCONNECTED },
+    { SC_MARKNUM_FOLDERMIDTAIL, SC_MARK_TCORNER },
+  } ;
   RECT        rect ;
 
   if (Sci != NULL)
@@ -402,7 +1026,7 @@ bool MessagePaneCreate (HWND container)
   Fn = (SciFnDirect) SendMessage (Sci, SCI_GETDIRECTFUNCTION, 0, 0) ;
   Ptr = (sptr_t) SendMessage (Sci, SCI_GETDIRECTPOINTER, 0, 0) ;
 
-  Call (SCI_SETILEXER, 0, 0) ;                      // the pane styles as it appends
+  Call (SCI_SETILEXER, 0, 0) ;                      // the pane styles and folds as it appends
   Call (SCI_SETCODEPAGE, SC_CP_UTF8) ;
   Call (SCI_SETMODEVENTMASK, 0) ;
   Call (SCI_SETCOMMANDEVENTS, 0) ;
@@ -411,15 +1035,26 @@ bool MessagePaneCreate (HWND container)
   Call (SCI_EMPTYUNDOBUFFER) ;
   Call (SCI_SETEOLMODE, SC_EOL_CRLF) ;              // copied text gets Windows line ends
   Call (SCI_SETWRAPMODE, SC_WRAP_WORD) ;
+  Call (SCI_SETWRAPINDENTMODE, SC_WRAPINDENT_SAME) ;   // a wrapped line goes on under its text, past its indent
   Call (SCI_SETHSCROLLBAR, 0) ;
   for (int m = 0 ; m <= SC_MAX_MARGIN ; m++)
     Call (SCI_SETMARGINWIDTHN, m, 0) ;
   // an underline marker is drawn in the text only if some margin's mask names it, even one of no width
-  Call (SCI_SETMARGINTYPEN, 1, SC_MARGIN_SYMBOL) ;
-  Call (SCI_SETMARGINMASKN, 1, 1 << MarkerDivider) ;
+  Call (SCI_SETMARGINTYPEN, MarginDivider, SC_MARGIN_SYMBOL) ;
+  Call (SCI_SETMARGINMASKN, MarginDivider, 1 << MarkerDivider) ;
   Call (SCI_MARKERDEFINE, MarkerDivider, SC_MARK_UNDERLINE) ;
+  // Folding is the pane's own: it sets the levels, opens and closes blocks itself and handles the margin's clicks, so
+  // that it knows when the user did it. No automatic folding at all: the only changes to the text are the pane's, and
+  // Scintilla would open closed blocks on its own when lines are inserted in front of hidden ones or trimmed.
+  Call (SCI_SETMARGINTYPEN, MarginFold, SC_MARGIN_SYMBOL) ;
+  Call (SCI_SETMARGINMASKN, MarginFold, SC_MASK_FOLDERS) ;
+  Call (SCI_SETMARGINSENSITIVEN, MarginFold, 1) ;
+  for (int i = 0 ; i < 7 ; i++)
+    Call (SCI_MARKERDEFINE, folders [i] [0], folders [i] [1]) ;
+  Call (SCI_SETAUTOMATICFOLD, 0) ;
   Dpi = DpiForWindowOrSystem (Sci) ;
   Call (SCI_SETMARGINLEFT, 0, ScaleForDpi (LeftMargin, Dpi)) ;
+  Call (SCI_SETMARGINWIDTHN, MarginFold, ScaleForDpi (FoldMarginWidth, Dpi)) ;
   Call (SCI_SETREADONLY, 1) ;
   OldSciProc = (WNDPROC) SetWindowLongPtrW (Sci, GWLP_WNDPROC, (LONG_PTR) SciWndProc) ;
 
@@ -432,6 +1067,7 @@ bool MessagePaneCreate (HWND container)
 void MessagePaneDestroyed (void)
 {
   KillFlushTimer () ;
+  KillSettleTimer () ;
   Sci = NULL ;
   Container = NULL ;
   Fn = NULL ;
@@ -444,6 +1080,14 @@ HWND MessagePaneWindow (void)
   return (Sci) ;
 }
 
+void MessagePaneSetHandlers (const MessagePaneHandlers *handlers)
+{
+  if (handlers != NULL)
+    Handlers = *handlers ;
+  else
+    memset (&Handlers, 0, sizeof (Handlers)) ;
+}
+
 void MessagePaneSetStyle (const MessagePaneStyle *style)
 {
   if (Sci == NULL || style == NULL)
@@ -451,6 +1095,7 @@ void MessagePaneSetStyle (const MessagePaneStyle *style)
 
   COLORREF    back = style->Background ;
   COLORREF    text = style->Colours [mpkNormal] ;
+  bool        dark = IsDark (back) ;
   std::string font ;
 
   // Scintilla reads the font name in the document's code page, which is UTF-8
@@ -463,16 +1108,34 @@ void MessagePaneSetStyle (const MessagePaneStyle *style)
   Call (SCI_STYLESETBACK, STYLE_DEFAULT, back) ;
   Call (SCI_STYLECLEARALL) ;
   for (int k = 0 ; k < mpkCount ; k++)
+  {
+    int weight = ValidWeight (style->Weights [k]) != 0 ? style->Weights [k] : style->FontWeight ;
     Call (SCI_STYLESETFORE, k, style->Colours [k]) ;
+    Call (SCI_STYLESETWEIGHT, k, weight) ;
+    // the header variant: its own weight and colour if given, else the kind's
+    Call (SCI_STYLESETFORE, StrongBase + k, style->HeaderColourSet ? style->HeaderColour : style->Colours [k]) ;
+    Call (SCI_STYLESETWEIGHT, StrongBase + k, ValidWeight (style->HeaderWeight) != 0 ? style->HeaderWeight : weight) ;
+  }
+  MessagePaneSetIndent (style->Indent) ;
   Call (SCI_MARKERSETBACK, MarkerDivider, Blend (back, style->Colours [mpkDivider], 45)) ;
   Call (SCI_SETELEMENTCOLOUR, SC_ELEMENT_CARET, Opaque (text)) ;
+  // the fold margin and its markers in the editor's way: a faint margin, the boxes between background and text
+  COLORREF margin = Blend (back, text, 6) ;
+  Call (SCI_SETFOLDMARGINCOLOUR, 1, margin) ;
+  Call (SCI_SETFOLDMARGINHICOLOUR, 1, margin) ;
+  for (int m = SC_MARKNUM_FOLDEREND ; m <= SC_MARKNUM_FOLDEROPEN ; m++)
+  {
+    Call (SCI_MARKERSETFORE, m, back) ;
+    Call (SCI_MARKERSETBACK, m, Blend (back, text, 55)) ;
+  }
   // Scintilla's light-grey selection does not suit a dark background: derive one from the two colours
-  if (IsDark (back))
+  if (dark)
   {
     Call (SCI_SETELEMENTCOLOUR, SC_ELEMENT_SELECTION_BACK, Opaque (Blend (back, text, 35))) ;
     Call (SCI_SETELEMENTCOLOUR, SC_ELEMENT_SELECTION_ADDITIONAL_BACK, Opaque (Blend (back, text, 28))) ;
     Call (SCI_SETELEMENTCOLOUR, SC_ELEMENT_SELECTION_SECONDARY_BACK, Opaque (Blend (back, text, 28))) ;
     Call (SCI_SETELEMENTCOLOUR, SC_ELEMENT_SELECTION_INACTIVE_BACK, Opaque (Blend (back, text, 22))) ;
+    Call (SCI_SETELEMENTCOLOUR, SC_ELEMENT_FOLD_LINE, Opaque (Blend (back, text, 45))) ;
   }
   else
   {
@@ -480,7 +1143,22 @@ void MessagePaneSetStyle (const MessagePaneStyle *style)
     Call (SCI_RESETELEMENTCOLOUR, SC_ELEMENT_SELECTION_ADDITIONAL_BACK) ;
     Call (SCI_RESETELEMENTCOLOUR, SC_ELEMENT_SELECTION_SECONDARY_BACK) ;
     Call (SCI_RESETELEMENTCOLOUR, SC_ELEMENT_SELECTION_INACTIVE_BACK) ;
+    Call (SCI_RESETELEMENTCOLOUR, SC_ELEMENT_FOLD_LINE) ;
   }
+}
+
+// the lines there are get the new indent at the next write, which is at once if nothing holds it back
+void MessagePaneSetIndent (int spaces)
+{
+  if (spaces < 0 || spaces > MessagePaneMaxIndent)
+    spaces = MessagePaneDefaultIndent ;
+  if (spaces == WantIndent)
+    return ;
+  WantIndent = spaces ;
+  if (Records.empty () && Inserts.empty () && !OpenActive)
+    Indent = spaces ;
+  else
+    Schedule () ;
 }
 
 void MessagePaneDpiChanged (int dpi)
@@ -489,6 +1167,7 @@ void MessagePaneDpiChanged (int dpi)
     return ;
   Dpi = dpi ;
   Call (SCI_SETMARGINLEFT, 0, ScaleForDpi (LeftMargin, Dpi)) ;
+  Call (SCI_SETMARGINWIDTHN, MarginFold, ScaleForDpi (FoldMarginWidth, Dpi)) ;
 }
 
 void MessagePaneForward (UINT message, WPARAM wParam, LPARAM lParam)
@@ -507,6 +1186,7 @@ void MessagePaneResize (int width, int height)
   {
     Following = true ;
     ShowEnd () ;
+    Settle () ;
   }
 }
 
@@ -514,40 +1194,159 @@ void MessagePaneNotify (const NMHDR *header)
 {
   if (Sci == NULL || header == NULL || header->hwndFrom != Sci)
     return ;
-  // Scintilla wraps lines as it paints them, so the end found by the last scroll can move further down: while the view
-  // follows, every paint checks again. A scroll that changes nothing does not repaint, so this cannot loop.
-  if (header->code == SCN_PAINTED && Following && !InUserInput && !EndInView ())
-    ShowEnd () ;
+  switch (header->code)
+  {
+    case SCN_PAINTED :
+         // Scintilla wraps lines as it paints them, so the end found by the last scroll can move further down: while
+         // the view follows, every paint checks again. A scroll that changes nothing does not repaint, so this cannot
+         // loop.
+         if (Following && !InUserInput && !EndInView ())
+           ShowEnd () ;
+         break ;
+
+    case SCN_ZOOM :
+         // the lines wrap again at the new size, while Scintilla is still at the zoom: look at the end from the timer
+         Settle () ;
+         break ;
+
+    case SCN_MARGINCLICK :
+    {
+      const SCNotification *n = (const SCNotification *) header ;
+      if (n->margin != MarginFold)
+        break ;
+      FlushNow () ;
+      sptr_t line = Call (SCI_LINEFROMPOSITION, n->position) ;
+      if (line < 0 || (size_t) line >= Records.size () || !Records [line].Header)
+        break ;
+      bool expanded = !Records [line].Expanded ;
+      MessagePaneId id = IdOf (line) ;
+      int tag = Records [line].Tag ;
+      SetFoldState (line, expanded) ;
+      FlushNow () ;
+      if (Handlers.UserFold != NULL)
+        Handlers.UserFold (id, tag, expanded) ;
+      break ;
+    }
+  }
 }
 
 //------------------------------------------------------------------------------------------------------------------------
 // lines
 
-void MessagePaneAddLine (MessagePaneKind kind, const char *text, size_t length)
+MessagePaneId MessagePaneAddLine (const MessagePaneLine *line, const char *text, size_t length)
 {
-  if (kind == mpkDivider && Lines > 0 && LastKind == mpkDivider)
-  {
-    // nothing to add, but an open line that was just closed must still go from the screen
-    if (OpenChanged)
-      Schedule () ;
+  return (Insert (Records.size (), line, text, length)) ;
+}
+
+MessagePaneId MessagePaneInsertLine (MessagePaneId after, const MessagePaneLine *line, const char *text, size_t length)
+{
+  size_t index = Find (after) ;
+  if (index == None)
+    return (0) ;
+  return (Insert (index + 1, line, text, length)) ;
+}
+
+MessagePaneId MessagePaneLastLine (void)
+{
+  return (Records.empty () ? 0 : IdOf (Records.size () - 1)) ;
+}
+
+MessagePaneId MessagePaneLastInBlock (MessagePaneId header)
+{
+  size_t index = Find (header) ;
+  if (index == None)
+    return (0) ;
+  return (IdOf (BlockEnd (index) - 1)) ;
+}
+
+bool MessagePaneExists (MessagePaneId id)
+{
+  size_t index = Find (id) ;
+  return (index != None && !Doomed (index)) ;
+}
+
+void MessagePaneReplaceLine (MessagePaneId id, MessagePaneKind kind, const char *text, size_t length)
+{
+  size_t index = Find (id) ;
+  if (index == None)
     return ;
-  }
-  size_t before = Queue.size () ;
-  if (Lines > 0)
-    Queue += "\r\n" ;
+  if (kind < mpkNormal || kind >= mpkCount)
+    kind = mpkNormal ;
+  Record &r = Records [index] ;
+  Replacement &rep = Replacements [r.Serial] ;
+  rep.Kind = kind ;
+  rep.Text.clear () ;
   if (kind != mpkDivider && text != NULL)
-    AppendUtf8 (Queue, text, length) ;
-  QueuedLine q = { kind, Queue.size () - before } ;
-  QueueLines.push_back (q) ;
-  Lines++ ;
-  LastKind = kind ;
+    AppendUtf8 (rep.Text, text, length) ;
+  if ((r.Kind == mpkDivider) != (kind == mpkDivider))
+    r.NeedData = true ;
+  r.Kind = (unsigned char) kind ;
+  r.HasText = !rep.Text.empty () ;
+  r.NeedText = true ;
+  MarkDirty (index) ;
   Schedule () ;
 }
 
-void MessagePaneSetOpenLine (MessagePaneKind kind, const char *text, size_t length)
+void MessagePaneDeleteLine (MessagePaneId id)
+{
+  size_t index = Find (id) ;
+  if (index == None)
+    return ;
+  // queued lines are placed by line number, and the removal goes to the document at once: write the queue first
+  if (Sci != NULL && !Inserts.empty ())
+  {
+    FlushNow () ;
+    if ((index = Find (id)) == None)
+      return ;
+  }
+  else if (Sci == NULL && !Inserts.empty ())
+    return ;
+  if (Records [index].Header && BlockEnd (index) > index + 1)
+    return ;
+  if (Sci != NULL)
+    Call (SCI_SETREADONLY, 0) ;
+  RemoveLines (index, 1) ;
+  if (Sci != NULL)
+    Call (SCI_SETREADONLY, 1) ;
+  Schedule () ;
+}
+
+void MessagePaneSetHeader (MessagePaneId id, bool header, bool expanded)
+{
+  size_t index = Find (id) ;
+  if (index == None)
+    return ;
+  Record &r = Records [index] ;
+  if (r.Header == header && (!header || r.Expanded == expanded))
+    return ;
+  r.Header = header ;
+  r.Expanded = header ? expanded : true ;
+  r.NeedData = true ;
+  MarkDirty (index) ;
+  UpdateVisibility (index) ;
+  Schedule () ;
+}
+
+void MessagePaneSetExpanded (MessagePaneId header, bool expanded)
+{
+  size_t index = Find (header) ;
+  if (index == None)
+    return ;
+  SetFoldState (index, expanded) ;
+  Schedule () ;
+}
+
+bool MessagePaneGetExpanded (MessagePaneId header)
+{
+  size_t index = Find (header) ;
+  return (index != None && Records [index].Expanded) ;
+}
+
+void MessagePaneSetOpenLine (MessagePaneKind kind, const char *text, size_t length, int level)
 {
   OpenActive = true ;
-  OpenKind = kind ;
+  OpenKind = kind == mpkDivider ? mpkNormal : kind ;
+  OpenLevel = level < 0 ? 0 : level > MaxLevel ? MaxLevel : level ;
   OpenText.clear () ;
   if (kind != mpkDivider && text != NULL)
     AppendUtf8 (OpenText, text, length) ;
@@ -555,7 +1354,7 @@ void MessagePaneSetOpenLine (MessagePaneKind kind, const char *text, size_t leng
   Schedule () ;
 }
 
-void MessagePaneCloseOpenLine (MessagePaneKind kind, const char *text, size_t length)
+MessagePaneId MessagePaneCloseOpenLine (const MessagePaneLine *line, const char *text, size_t length)
 {
   if (OpenActive || OpenShown)
   {
@@ -563,59 +1362,27 @@ void MessagePaneCloseOpenLine (MessagePaneKind kind, const char *text, size_t le
     OpenText.clear () ;
     OpenChanged = true ;
   }
-  MessagePaneAddLine (kind, text, length) ;
-}
-
-// for a carriage return: the text replaces the last complete line, which is updated in place
-void MessagePaneReplaceLastLine (MessagePaneKind kind, const char *text, size_t length)
-{
-  std::string utf8 ;
-
-  OpenActive = false ;
-  OpenText.clear () ;
-  OpenChanged = true ;
-  if (Lines == 0)
+  if (line == NULL)
   {
-    MessagePaneAddLine (kind, text, length) ;
-    return ;
+    Schedule () ;
+    return (0) ;
   }
-  FlushNow () ;
-  if (Sci == NULL)
-  {
-    // no window yet: the last complete line is still in the queue. Once the window has gone, it may not be.
-    if (!QueueLines.empty ())
-    {
-      Queue.resize (Queue.size () - QueueLines.back ().Length) ;
-      QueueLines.pop_back () ;
-      Lines-- ;
-    }
-    MessagePaneAddLine (kind, text, length) ;
-    return ;
-  }
-  if (kind != mpkDivider && text != NULL)
-    AppendUtf8 (utf8, text, length) ;
-  sptr_t line = Lines - 1 ;
-  sptr_t start = Call (SCI_POSITIONFROMLINE, line) ;
-  Call (SCI_SETREADONLY, 0) ;
-  Call (SCI_SETTARGETRANGE, start, Call (SCI_GETLINEENDPOSITION, line)) ;
-  Call (SCI_REPLACETARGET, utf8.size (), (sptr_t) utf8.data ()) ;
-  Call (SCI_STARTSTYLING, start) ;
-  Call (SCI_SETSTYLING, utf8.size (), kind) ;
-  if (kind == mpkDivider)
-    Call (SCI_MARKERADD, line, MarkerDivider) ;
-  else
-    Call (SCI_MARKERDELETE, line, MarkerDivider) ;
-  Call (SCI_SETREADONLY, 1) ;
-  LastKind = kind ;
+  return (MessagePaneAddLine (line, text, length)) ;
 }
 
 void MessagePaneClear (void)
 {
   KillFlushTimer () ;
-  Queue.clear () ;
-  QueueLines.clear () ;
-  Lines = 0 ;
-  LastKind = mpkNormal ;
+  Removed += (unsigned) Records.size () ;
+  Records.clear () ;
+  Inserts.clear () ;
+  Replacements.clear () ;
+  References.clear () ;
+  Cache.clear () ;
+  DirtyFrom = None ;
+  LastTop = None ;
+  Keep = 0 ;
+  Indent = WantIndent ;
   OpenActive = OpenShown = OpenChanged = false ;
   OpenText.clear () ;
   Following = true ;
@@ -624,7 +1391,20 @@ void MessagePaneClear (void)
   Call (SCI_SETREADONLY, 0) ;
   Call (SCI_CLEARALL) ;
   Call (SCI_MARKERDELETEALL, -1) ;
+  // the one line left keeps the per-line data of the first line there was
+  Call (SCI_SETFOLDLEVEL, 0, SC_FOLDLEVELBASE) ;
+  Call (SCI_SETFOLDEXPANDED, 0, 1) ;
   Call (SCI_SETREADONLY, 1) ;
+}
+
+void MessagePaneSetMaxLines (size_t maxLines)
+{
+  MaxLines = maxLines < MinMaxLines ? MinMaxLines : maxLines ;
+}
+
+void MessagePaneSetKeep (MessagePaneId header)
+{
+  Keep = header ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -637,7 +1417,7 @@ void MessagePaneBeginBatch (void)
 
 void MessagePaneEndBatch (void)
 {
-  if (BatchDepth > 0 && --BatchDepth == 0 && (!Queue.empty () || OpenChanged))
+  if (BatchDepth > 0 && --BatchDepth == 0 && (!Inserts.empty () || DirtyFrom != None || OpenChanged))
     Schedule () ;
 }
 
@@ -675,7 +1455,7 @@ bool MessagePaneHasSelection (void)
 
 bool MessagePaneIsEmpty (void)
 {
-  return (Sci == NULL ? Lines == 0 && !OpenActive : Call (SCI_GETLENGTH) == 0 && Queue.empty () && !OpenActive) ;
+  return (Records.empty () && !OpenActive) ;
 }
 
 bool MessagePaneCaretPoint (POINT *point)
@@ -686,4 +1466,31 @@ bool MessagePaneCaretPoint (POINT *point)
   point->x = (LONG) Call (SCI_POINTXFROMPOSITION, 0, pos) ;
   point->y = (LONG) (Call (SCI_POINTYFROMPOSITION, 0, pos) + Call (SCI_TEXTHEIGHT, Call (SCI_LINEFROMPOSITION, pos))) ;
   return (ClientToScreen (Sci, point) != FALSE) ;
+}
+
+bool MessagePaneGetReference (const POINT *screenPoint, MessagePaneReference *reference)
+{
+  size_t      index ;
+
+  if (Sci == NULL || reference == NULL)
+    return (false) ;
+  FlushNow () ;
+  if (screenPoint != NULL)
+  {
+    POINT pt = *screenPoint ;
+    ScreenToClient (Sci, &pt) ;
+    index = RecordAt (pt.x, pt.y) ;
+  }
+  else
+  {
+    sptr_t line = Call (SCI_LINEFROMPOSITION, Call (SCI_GETCURRENTPOS)) ;
+    index = line >= 0 && (size_t) line < Records.size () ? (size_t) line : None ;
+  }
+  if (index == None || !Records [index].HasReference)
+    return (false) ;
+  std::unordered_map<unsigned, MessagePaneReference>::const_iterator it = References.find (Records [index].Serial) ;
+  if (it == References.end ())
+    return (false) ;
+  *reference = it->second ;
+  return (true) ;
 }

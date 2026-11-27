@@ -1,0 +1,941 @@
+//******************************************************************************
+///
+/// @file windows/pvmsgmodel.cpp
+///
+/// What POV-Ray's messages mean for the message pane's structure. The
+/// producers in pvtext.cpp hand their finished lines here, ProcessSession its
+/// warnings and errors and the start of each animation frame, and the render
+/// start and stop code tells it when a render begins and ends; this decides
+/// the level of each line, the blocks, the sections and the items, counts
+/// repeats, and passes it all to the pane (cmedit\msgpane.cpp), which knows
+/// nothing of POV-Ray.
+///
+/// @copyright
+/// @parblock
+///
+/// Persistence of Vision Ray Tracer ('POV-Ray') version 3.8.
+/// Copyright 1991-2018 Persistence of Vision Raytracer Pty. Ltd.
+///
+/// POV-Ray is free software: you can redistribute it and/or modify
+/// it under the terms of the GNU Affero General Public License as
+/// published by the Free Software Foundation, either version 3 of the
+/// License, or (at your option) any later version.
+///
+/// POV-Ray is distributed in the hope that it will be useful,
+/// but WITHOUT ANY WARRANTY; without even the implied warranty of
+/// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+/// GNU Affero General Public License for more details.
+///
+/// You should have received a copy of the GNU Affero General Public License
+/// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+///
+/// ----------------------------------------------------------------------------
+///
+/// POV-Ray is based on the popular DKB raytracer version 2.12.
+/// DKBTrace was originally written by David K. Buck.
+/// DKBTrace Ver 2.0-2.12 were written by David K. Buck & Aaron A. Collins.
+///
+/// @endparblock
+///
+//******************************************************************************
+
+#define POVWIN_FILE
+#define _WIN32_IE COMMONCTRL_VERSION
+
+#include <windows.h>
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "pvengine.h"
+#include "pvedit.h"
+#include "pvmsgmodel.h"
+
+// this must be the last file included
+#include "syspovdebug.h"
+
+namespace povwin
+{
+
+// option echoes start closed, statistics and times open
+MessageFoldDefaults     MessageFoldStates =
+{
+  false,
+  false,
+  false,
+  {
+    false,                                          // msParserOptions
+    false,                                          // msAnimationOptions
+    false,                                          // msImageOutputOptions
+    false,                                          // msInformationOutputOptions
+    true,                                           // msParserStatistics
+    true,                                           // msParserTime
+    false,                                          // msRenderOptions
+    true,                                           // msRenderStatistics
+    true                                            // msRenderTime
+  }
+} ;
+
+namespace
+{
+
+// a message longer than this is split after its first sentence (when it has one after SplitAfter characters)
+const size_t            SplitLength = 160 ;
+const size_t            SplitAfter = 40 ;
+
+// a repeated warning lists at most this many of its occurrences; the rest are counted on one line under them
+const int               MaxListed = 100 ;
+
+// The sections of console text. The front end (source\frontend\renderfrontend.cpp) prints each under a title line;
+// most have a rule of dashes before the title, the option echoes after the first follow each other without one. A
+// title is recognised only as a whole line of the render's console text, and those that are printed after a rule
+// only directly after one; the rules directly before and after a title are not shown.
+struct SectionTitle
+{
+  const char            *Text ;
+  MessageSection        Section ;
+  bool                  AfterRule ;
+} ;
+
+const SectionTitle      Titles [] =
+{
+  { "Parser Options",                               msParserOptions,            false },
+  { "Animation Options",                            msAnimationOptions,         false },
+  { "Image Output Options",                         msImageOutputOptions,       false },
+  { "Information Output Options",                   msInformationOutputOptions, false },
+  { "Parser Statistics",                            msParserStatistics,         true },
+  { "Parser Time",                                  msParserTime,               true },
+  { "Render Options",                               msRenderOptions,            true },
+  { "Render Statistics",                            msRenderStatistics,         true },
+  { "Render Statistics (Partial Image Rendered)",   msRenderStatistics,         true },
+  { "Render Time:",                                 msRenderTime,               true },
+} ;
+
+// the session's last words on a render (vfe\vfecontrol.cpp): plain lines of the render block, after any section or
+// frame
+const char              *ClosingLines [] =
+{
+  "POV-Ray finished",
+  "Render failed",
+  "Render cancelled by user",
+} ;
+
+// a block that is open: new lines go under the innermost one
+struct OpenBlock
+{
+  MessagePaneId         Header ;
+  int                   Level ;
+  MessageBlockKind      Kind ;
+} ;
+
+struct RenderState
+{
+  bool                  Active ;
+  time_t                Start ;
+  std::string           Scene ;                     // file name without its path
+  unsigned              Width ;
+  unsigned              Height ;
+  int                   Warnings ;                  // possible errors count as warnings
+  int                   Errors ;
+  MessagePaneId         Header ;
+} ;
+
+// A warning or possible error shown once with a count. Its lines: the summary, the rest of the message if any, then
+// the first occurrence's location; from the second occurrence on that location line is the first of a list of the
+// occurrences, with the file's full path above the list while they are all in one file.
+struct RepeatedItem
+{
+  MessagePaneId         Summary ;
+  std::string           Text ;                      // the summary line without the count
+  MessagePaneKind       Kind ;
+  MessageItemType       Type ;
+  int                   Level ;                     // of the summary line
+  bool                  Header ;
+  int                   Count ;
+  MessagePaneId         BeforeList ;                // the summary or the last line of the rest of the message
+  MessagePaneId         Location ;                  // the first occurrence's location line (0: it had no file)
+  std::string           File ;                      // the first occurrence's file, full path
+  int                   Line ;
+  int                   Column ;
+  bool                  Listing ;                   // the location line has become the list
+  MessagePaneId         Path ;                      // the full path above the list (0: none)
+  int                   Listed ;
+  MessagePaneId         LastListed ;
+  MessagePaneId         More ;                      // the "and N more" line (0: none yet)
+} ;
+
+std::vector<OpenBlock>  Blocks ;
+RenderState             Render ;
+MessagePaneId           PreviousRender ;            // the header of the last render block that ended
+MessagePaneId           LastPlain ;                 // the last plain line added (a carriage return replaces it)
+std::string             LastPlainText ;             // its text, without a count
+MessagePaneKind         LastPlainKind = mpkNormal ;
+int                     LastPlainLevel ;
+int                     LastPlainCount ;            // how many times it was said in a row
+MessagePaneKind         LastKind = mpkNormal ;      // of the last line added
+bool                    LastWasHeader ;
+bool                    Starting ;                  // the start-up block is open
+MessagePaneId           Startup ;                   // its header
+MessagePaneKind         StartupLastKind ;           // of its last line
+bool                    RenderSeen ;                // a render has started since start-up
+bool                    FromSession ;               // the text comes from the render session (ProcessSession)
+bool                    PendingRule ;               // a rule of the console text, not shown until the next line says
+bool                    DropRule ;                  // a section title was the last line: a rule now is not shown
+MessagePaneId           Frame ;                     // the header of the animation frame running, or 0
+int                     FrameNumber ;               // its number
+bool                    FrameHasItem ;              // it holds a warning or an error
+std::unordered_map<std::string, RepeatedItem> Repeats ;   // by type and message, for the render or frame running
+
+int ContentLevel (void)
+{
+  return (Blocks.empty () ? 0 : Blocks.back ().Level + 1) ;
+}
+
+MessagePaneLine Attributes (MessagePaneKind kind, int level)
+{
+  MessagePaneLine       a ;
+
+  memset (&a, 0, sizeof (a)) ;
+  a.Kind = kind ;
+  a.Level = level ;
+  return (a) ;
+}
+
+MessagePaneId Add (const MessagePaneLine &a, const std::string &text)
+{
+  MessagePaneId id = MessagePaneAddLine (&a, text.data (), text.size ()) ;
+  LastKind = a.Kind ;
+  LastWasHeader = a.Header ;
+  return (id) ;
+}
+
+// consecutive dividers collapse into one, and a block does not start with one
+bool SkipDivider (MessagePaneKind kind)
+{
+  return (kind == mpkDivider && MessagePaneLastLine () != 0 && (LastKind == mpkDivider || LastWasHeader)) ;
+}
+
+// block headers (start-up, render, section, frame) are shown strong
+MessagePaneId OpenBlockHeader (MessageBlockKind kind, const std::string &text, bool expanded, int tag = -1)
+{
+  MessagePaneLine a = Attributes (mpkNormal, ContentLevel ()) ;
+  a.Header = true ;
+  a.Expanded = expanded ;
+  a.Strong = true ;
+  a.Tag = tag < 0 ? kind : tag ;
+  OpenBlock b = { Add (a, text), a.Level, kind } ;
+  Blocks.push_back (b) ;
+  return (b.Header) ;
+}
+
+// close the innermost blocks down to and including the first of this kind
+void CloseBlock (MessageBlockKind kind)
+{
+  for (size_t i = Blocks.size () ; i-- > 0 ; )
+  {
+    if (Blocks [i].Kind == kind)
+    {
+      Blocks.resize (i) ;
+      return ;
+    }
+  }
+}
+
+std::string WithCount (const std::string &text, int count)
+{
+  char        str [32] ;
+
+  if (count < 2)
+    return (text) ;
+  sprintf (str, "  (x%d)", count) ;
+  return (text + str) ;
+}
+
+bool IsBlank (const std::string &text)
+{
+  for (size_t i = 0 ; i < text.size () ; i++)
+    if (text [i] != ' ' && text [i] != '\t')
+      return (false) ;
+  return (true) ;
+}
+
+// A plain line at the current level. One that says again what the line directly before it said (same text, kind and
+// level, nothing in between) is counted on that line instead; empty lines and rules are always added. With
+// closesOpenLine the line is the open line, now complete.
+void AddPlain (MessagePaneKind kind, const char *text, size_t length, bool closesOpenLine)
+{
+  std::string           s (text != NULL ? text : "", text != NULL ? length : 0) ;
+  int                   level = ContentLevel () ;
+
+  if (kind != mpkDivider && !IsBlank (s) && LastPlain != 0 && LastPlain == MessagePaneLastLine () &&
+      kind == LastPlainKind && level == LastPlainLevel && s == LastPlainText)
+  {
+    if (closesOpenLine)
+      MessagePaneCloseOpenLine (NULL, NULL, 0) ;
+    std::string t = WithCount (s, ++LastPlainCount) ;
+    MessagePaneReplaceLine (LastPlain, kind, t.data (), t.size ()) ;
+    return ;
+  }
+  if (SkipDivider (kind))
+  {
+    // nothing to add, but an open line that was just closed must still go from the screen
+    if (closesOpenLine)
+      MessagePaneCloseOpenLine (NULL, NULL, 0) ;
+    return ;
+  }
+  MessagePaneLine a = Attributes (kind, level) ;
+  if (closesOpenLine)
+  {
+    LastPlain = MessagePaneCloseOpenLine (&a, s.data (), s.size ()) ;
+    LastKind = kind ;
+    LastWasHeader = false ;
+  }
+  else
+    LastPlain = Add (a, s) ;
+  LastPlainText = s ;
+  LastPlainKind = kind ;
+  LastPlainLevel = level ;
+  LastPlainCount = 1 ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// sections
+
+const SectionTitle *FindTitle (const std::string &text)
+{
+  for (size_t i = 0 ; i < sizeof (Titles) / sizeof (Titles [0]) ; i++)
+    if (text == Titles [i].Text)
+      return (&Titles [i]) ;
+  return (NULL) ;
+}
+
+bool IsClosingLine (const std::string &text)
+{
+  for (size_t i = 0 ; i < sizeof (ClosingLines) / sizeof (ClosingLines [0]) ; i++)
+    if (text == ClosingLines [i])
+      return (true) ;
+  return (false) ;
+}
+
+void FlushPendingRule (void)
+{
+  if (!PendingRule)
+    return ;
+  PendingRule = false ;
+  AddPlain (mpkDivider, "", 0, false) ;
+}
+
+void EndSection (void)
+{
+  if (!Blocks.empty () && Blocks.back ().Kind == mbSection)
+    Blocks.pop_back () ;
+}
+
+// a line that is not the render's console text follows: a rule held back is shown, and any section ends
+void NotConsole (void)
+{
+  DropRule = false ;
+  FlushPendingRule () ;
+  EndSection () ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// render blocks
+
+std::string ClockTime (time_t t)
+{
+  char        str [16] ;
+  struct tm   *tm = localtime (&t) ;
+
+  if (tm == NULL)
+    return ("--:--:--") ;
+  sprintf (str, "%02d:%02d:%02d", tm->tm_hour, tm->tm_min, tm->tm_sec) ;
+  return (str) ;
+}
+
+std::string Elapsed (double seconds)
+{
+  char        str [32] ;
+
+  if (seconds < 0)
+    seconds = 0 ;
+  if (seconds < 60)
+  {
+    sprintf (str, "%.2f s", seconds) ;
+    return (str) ;
+  }
+  unsigned s = (unsigned) (seconds + 0.5) ;
+  if (s < 3600)
+    sprintf (str, "%u:%02u", s / 60, s % 60) ;
+  else
+    sprintf (str, "%u:%02u:%02u", s / 3600, s / 60 % 60, s % 60) ;
+  return (str) ;
+}
+
+std::string Counted (int n, const char *what)
+{
+  char        str [64] ;
+
+  sprintf (str, "%d %s%s", n, what, n == 1 ? "" : "s") ;
+  return (str) ;
+}
+
+std::string RenderHeader (const char *outcome)
+{
+  std::string s = ClockTime (Render.Start) ;
+
+  if (!Render.Scene.empty ())
+    s += "  " + Render.Scene ;
+  if (Render.Width > 0 && Render.Height > 0)
+  {
+    char str [32] ;
+    sprintf (str, "   %ux%u", Render.Width, Render.Height) ;
+    s += str ;
+  }
+  if (outcome != NULL)
+  {
+    std::string counts ;
+    if (Render.Warnings > 0)
+      counts = Counted (Render.Warnings, "warning") ;
+    if (Render.Errors > 0)
+      counts += (counts.empty () ? "" : ", ") + Counted (Render.Errors, "error") ;
+    if (!counts.empty ())
+      s += "   " + counts ;
+    s += "   " ;
+    s += outcome ;
+  }
+  return (s) ;
+}
+
+void OpenRenderBlock (void)
+{
+  Render.Header = OpenBlockHeader (mbRender, RenderHeader (NULL), true) ;
+  MessagePaneSetKeep (Render.Header) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// items
+
+std::string BaseName (const std::string &path)
+{
+  size_t i = path.find_last_of ("\\/") ;
+  return (i == std::string::npos ? path : path.substr (i + 1)) ;
+}
+
+std::string FullPath (const std::string &file)
+{
+  char        str [_MAX_PATH * 4] ;
+  DWORD       n = GetFullPathNameA (file.c_str (), sizeof (str), str, NULL) ;
+
+  return (n > 0 && n < sizeof (str) ? std::string (str) : file) ;
+}
+
+// the message's first line, and the rest of it as detail: after the first sentence of a long first line, and any
+// further lines the message has
+void SplitMessage (const std::string &message, std::string &first, std::vector<std::string> &rest)
+{
+  size_t      start = 0 ;
+  bool        firstLine = true ;
+
+  while (start <= message.size ())
+  {
+    size_t end = message.find_first_of ("\r\n", start) ;
+    if (end == std::string::npos)
+      end = message.size () ;
+    std::string line = message.substr (start, end - start) ;
+    if (firstLine)
+    {
+      first = line ;
+      firstLine = false ;
+    }
+    else if (!line.empty ())
+      rest.push_back (line) ;
+    if (end >= message.size ())
+      break ;
+    start = end + 1 ;
+    if (message [end] == '\r' && start < message.size () && message [start] == '\n')
+      start++ ;
+  }
+  if (first.size () > SplitLength)
+  {
+    for (size_t i = SplitAfter ; i + 2 < first.size () ; i++)
+    {
+      if (first [i] == '.' && first [i + 1] == ' ' && isupper ((unsigned char) first [i + 2]))
+      {
+        rest.insert (rest.begin (), first.substr (i + 2)) ;
+        first.resize (i + 1) ;
+        break ;
+      }
+    }
+  }
+}
+
+// one occurrence of a repeated item, as a line of its list
+std::string Occurrence (const std::string &full, int line)
+{
+  char        str [32] ;
+  std::string s = "\"" + BaseName (full) + "\"" ;
+
+  if (line > 0)
+  {
+    sprintf (str, " line %d", line) ;
+    s += str ;
+  }
+  return (s) ;
+}
+
+bool ItemStartsOpen (MessageItemType type)
+{
+  return (type == miError ? true : type == miPossibleError ? MessageFoldStates.PossibleErrorItem : MessageFoldStates.WarningItem) ;
+}
+
+// Another occurrence of an item: the count on its summary line and a line for it in the list. The pane applies
+// rewrites at its next write, so a flood of repeats costs one rewrite of each line per write.
+void Repeat (RepeatedItem &item, const std::string &full, int line, int column)
+{
+  std::string           s ;
+  char                  str [64] ;
+
+  item.Count++ ;
+  s = WithCount (item.Text, item.Count) ;
+  MessagePaneReplaceLine (item.Summary, item.Kind, s.data (), s.size ()) ;
+  MessagePaneLine a = Attributes (item.Kind, item.Level + 1) ;
+  if (!item.Listing)
+  {
+    item.Listing = true ;
+    item.LastListed = item.BeforeList ;
+    if (item.Location != 0)
+    {
+      s = Occurrence (item.File, item.Line) ;
+      MessagePaneReplaceLine (item.Location, item.Kind, s.data (), s.size ()) ;
+      // the path line goes where the first occurrence does
+      MessagePaneLine p = a ;
+      p.File = item.File.c_str () ;
+      p.FileLine = item.Line ;
+      p.FileColumn = item.Column ;
+      item.Path = MessagePaneInsertLine (item.BeforeList, &p, item.File.data (), item.File.size ()) ;
+      item.LastListed = item.Location ;
+      item.Listed = 1 ;
+    }
+  }
+  if (!full.empty ())
+  {
+    // the path above the list holds only while every occurrence is in that file
+    if (item.Path != 0 && _stricmp (full.c_str (), item.File.c_str ()) != 0)
+    {
+      MessagePaneDeleteLine (item.Path) ;
+      item.Path = 0 ;
+    }
+    if (item.Listed < MaxListed)
+    {
+      if (!item.Header)
+      {
+        MessagePaneSetHeader (item.Summary, true, ItemStartsOpen (item.Type)) ;
+        item.Header = true ;
+      }
+      a.File = full.c_str () ;
+      a.FileLine = line ;
+      a.FileColumn = column ;
+      s = Occurrence (full, line) ;
+      MessagePaneId id = MessagePaneInsertLine (item.LastListed, &a, s.data (), s.size ()) ;
+      if (id != 0)
+      {
+        item.LastListed = id ;
+        item.Listed++ ;
+      }
+      return ;
+    }
+  }
+  if (item.Listed < MaxListed)
+    return ;
+  sprintf (str, "and %d more", item.Count - item.Listed) ;
+  if (item.More != 0 && MessagePaneExists (item.More))
+    MessagePaneReplaceLine (item.More, item.Kind, str, strlen (str)) ;
+  else
+    item.More = MessagePaneInsertLine (item.LastListed, &a, str, strlen (str)) ;
+}
+
+void GoToReference (const MessagePaneReference &ref)
+{
+  EditGotoFilePosition (ref.File.c_str (), ref.Line, ref.Column) ;
+}
+
+// the user opened or closed a block in the fold margin: new blocks of the kind start that way from now on
+void UserFold (MessagePaneId, int tag, bool expanded)
+{
+  switch (tag)
+  {
+    case mbStartup :
+         MessageFoldStates.StartupBlock = expanded ;
+         break ;
+
+    case mbWarningItem :
+         MessageFoldStates.WarningItem = expanded ;
+         break ;
+
+    case mbPossibleErrorItem :
+         MessageFoldStates.PossibleErrorItem = expanded ;
+         break ;
+
+    default :
+         if (tag >= mbSection && tag < mbSection + msCount)
+           MessageFoldStates.Sections [tag - mbSection] = expanded ;
+         break ;
+  }
+}
+
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+
+const char *msgmodel_section_title (MessageSection section)
+{
+  for (size_t i = 0 ; i < sizeof (Titles) / sizeof (Titles [0]) ; i++)
+    if (Titles [i].Section == section)
+      return (Titles [i].Text) ;
+  return ("") ;
+}
+
+void msgmodel_initialise (void)
+{
+  MessagePaneHandlers h ;
+
+  h.GoTo = GoToReference ;
+  h.UserFold = UserFold ;
+  MessagePaneSetHandlers (&h) ;
+}
+
+void msgmodel_line (MessagePaneKind kind, const char *text, size_t length)
+{
+  // The session prints its own banner (version, credits, libraries) when it starts, which is after the host's start-up
+  // code has finished: until the first render, what the session says goes at the end of the start-up block.
+  if (FromSession && !Starting && !RenderSeen && !Render.Active && Startup != 0 && MessagePaneExists (Startup))
+  {
+    if (kind == mpkDivider && StartupLastKind == mpkDivider)
+      return ;
+    MessagePaneLine a = Attributes (kind, 1) ;
+    MessagePaneInsertLine (MessagePaneLastInBlock (Startup), &a, text, length) ;
+    StartupLastKind = kind ;
+    return ;
+  }
+
+  // the render's console text: rules and section titles
+  bool console = FromSession && Render.Active && (kind == mpkNormal || kind == mpkDivider) ;
+  if (console && kind == mpkDivider)
+  {
+    if (DropRule)
+    {
+      DropRule = false ;
+      return ;
+    }
+    // held back until the next line shows whether a title follows; rules in a row are shown as one anyway
+    PendingRule = true ;
+    return ;
+  }
+  DropRule = false ;
+  if (console)
+  {
+    std::string s (text != NULL ? text : "", text != NULL ? length : 0) ;
+    const SectionTitle *title = FindTitle (s) ;
+    if (title != NULL && (PendingRule || !title->AfterRule))
+    {
+      PendingRule = false ;
+      EndSection () ;
+      OpenBlockHeader (mbSection, s, MessageFoldStates.Sections [title->Section], mbSection + title->Section) ;
+      DropRule = true ;
+      return ;
+    }
+    FlushPendingRule () ;
+    if (IsClosingLine (s))
+    {
+      EndSection () ;
+      CloseBlock (mbFrame) ;
+    }
+  }
+  else
+    NotConsole () ;
+  AddPlain (kind, text, length, false) ;
+  if (Starting)
+    StartupLastKind = kind ;
+}
+
+void msgmodel_from_session (bool on)
+{
+  FromSession = on ;
+}
+
+void msgmodel_open_line (MessagePaneKind kind, const char *text, size_t length)
+{
+  NotConsole () ;
+  MessagePaneSetOpenLine (kind, text, length, ContentLevel ()) ;
+}
+
+void msgmodel_close_open_line (MessagePaneKind kind, const char *text, size_t length)
+{
+  NotConsole () ;
+  AddPlain (kind, text, length, true) ;
+}
+
+// for a carriage return: the text replaces the last line, if that is a plain line, in place
+void msgmodel_replace_last_line (MessagePaneKind kind, const char *text, size_t length)
+{
+  NotConsole () ;
+  MessagePaneCloseOpenLine (NULL, NULL, 0) ;
+  if (LastPlain == 0 || LastPlain != MessagePaneLastLine ())
+  {
+    AddPlain (kind, text, length, false) ;
+    return ;
+  }
+  MessagePaneReplaceLine (LastPlain, kind, text, length) ;
+  LastKind = kind ;
+  LastPlainKind = kind ;
+  LastPlainText.assign (text != NULL ? text : "", text != NULL ? length : 0) ;
+  LastPlainCount = 1 ;
+}
+
+void msgmodel_item (MessageItemType type, const std::string& message, const std::string& file, int line, int column)
+{
+  std::string               first ;
+  std::string               summary ;
+  std::string               full ;
+  std::string               key ;
+  std::vector<std::string>  detail ;
+  char                      str [64] ;
+
+  NotConsole () ;
+  if (Render.Active)
+  {
+    if (type == miError)
+      Render.Errors++ ;
+    else
+      Render.Warnings++ ;
+    if (Frame != 0)
+      FrameHasItem = true ;
+  }
+  if (!file.empty ())
+    full = FullPath (file) ;
+
+  // a warning or possible error said before in this render (in this frame, for an animation) is counted on its first
+  // item, wherever that is; an item that is gone, or that the next trim of history removes, is not there any more
+  if (type != miError && Render.Active)
+  {
+    key.assign (1, (char) ('0' + type)) ;
+    key += message ;
+    std::unordered_map<std::string, RepeatedItem>::iterator it = Repeats.find (key) ;
+    if (it != Repeats.end ())
+    {
+      if (MessagePaneExists (it->second.Summary))
+      {
+        Repeat (it->second, full, line, column) ;
+        return ;
+      }
+      // trimmed or cleared away: it starts again
+      Repeats.erase (it) ;
+    }
+  }
+
+  SplitMessage (message, first, detail) ;
+  size_t rest = detail.size () ;
+  if (!full.empty ())
+  {
+    summary = "\"" + BaseName (full) + "\"" ;
+    if (line > 0)
+    {
+      sprintf (str, " line %d", line) ;
+      summary += str ;
+    }
+    summary += ": " ;
+    std::string location = full ;
+    if (line > 0)
+    {
+      sprintf (str, ", line %d", line) ;
+      location += str ;
+    }
+    if (column > 0)
+    {
+      sprintf (str, ", column %d", column) ;
+      location += str ;
+    }
+    detail.push_back (location) ;
+  }
+  summary += first ;
+
+  MessagePaneKind kind = type == miError ? mpkError : mpkWarning ;
+  MessagePaneLine a = Attributes (kind, ContentLevel ()) ;
+  if (!full.empty ())
+  {
+    a.File = full.c_str () ;
+    a.FileLine = line ;
+    a.FileColumn = column ;
+  }
+  a.Header = !detail.empty () ;
+  a.Expanded = ItemStartsOpen (type) ;
+  a.Strong = true ;                                 // the summary, with or without detail under it
+  a.Tag = type == miError ? mbErrorItem : type == miPossibleError ? mbPossibleErrorItem : mbWarningItem ;
+  MessagePaneId id = Add (a, summary) ;
+  MessagePaneId beforeList = id ;
+  MessagePaneId location = 0 ;
+  int level = a.Level ;
+  bool header = a.Header ;
+  a.Header = false ;
+  a.Strong = false ;
+  a.Level++ ;
+  a.Tag = 0 ;
+  for (size_t i = 0 ; i < detail.size () ; i++)
+  {
+    MessagePaneId d = Add (a, detail [i]) ;
+    if (i < rest)
+      beforeList = d ;
+    else
+      location = d ;
+  }
+  LastPlain = 0 ;
+
+  if (!key.empty ())
+  {
+    RepeatedItem &r = Repeats [key] ;
+    r.Summary = id ;
+    r.Text = summary ;
+    r.Kind = kind ;
+    r.Type = type ;
+    r.Level = level ;
+    r.Header = header ;
+    r.Count = 1 ;
+    r.BeforeList = beforeList ;
+    r.Location = location ;
+    r.File = full ;
+    r.Line = line ;
+    r.Column = column ;
+    r.Listing = false ;
+    r.Path = 0 ;
+    r.Listed = 0 ;
+    r.LastListed = 0 ;
+    r.More = 0 ;
+  }
+}
+
+void msgmodel_startup_begin (void)
+{
+  Blocks.clear () ;
+  Starting = true ;
+  RenderSeen = false ;
+  StartupLastKind = mpkNormal ;
+  Startup = OpenBlockHeader (mbStartup, ClockTime (time (NULL)) + "  POV-Ray for Windows started", true) ;
+}
+
+void msgmodel_startup_end (void)
+{
+  if (!Starting)
+    return ;
+  Starting = false ;
+  for (size_t i = 0 ; i < Blocks.size () ; i++)
+    if (Blocks [i].Kind == mbStartup)
+      MessagePaneSetExpanded (Blocks [i].Header, MessageFoldStates.StartupBlock) ;
+  CloseBlock (mbStartup) ;
+}
+
+void msgmodel_render_begin (void)
+{
+  msgmodel_startup_end () ;
+  NotConsole () ;
+  RenderSeen = true ;
+  if (Render.Active)
+    msgmodel_render_end (roFailed, 0) ;
+  // the previous render collapses to its header, whatever the user did to it
+  if (PreviousRender != 0)
+    MessagePaneSetExpanded (PreviousRender, false) ;
+  Blocks.clear () ;
+  Repeats.clear () ;
+  Frame = 0 ;
+  FrameHasItem = false ;
+  Render.Active = true ;
+  Render.Start = time (NULL) ;
+  Render.Scene.clear () ;
+  Render.Width = Render.Height = 0 ;
+  Render.Warnings = Render.Errors = 0 ;
+  OpenRenderBlock () ;
+}
+
+void msgmodel_render_scene (const char *fileName, unsigned width, unsigned height)
+{
+  if (!Render.Active)
+    return ;
+  Render.Scene = fileName != NULL ? BaseName (fileName) : "" ;
+  Render.Width = width ;
+  Render.Height = height ;
+  std::string s = RenderHeader (NULL) ;
+  MessagePaneReplaceLine (Render.Header, mpkNormal, s.data (), s.size ()) ;
+}
+
+// Each frame of an animation is a block of the render's. The frame before closes unless it holds a warning or an
+// error; repeats are counted within a frame.
+void msgmodel_render_frame (int frame, int totalFrames)
+{
+  char        str [64] ;
+
+  // the session can announce a frame more than once (the first, around its pre-scene shell-out)
+  if (!Render.Active || (Frame != 0 && frame == FrameNumber && MessagePaneExists (Frame)))
+    return ;
+  NotConsole () ;
+  CloseBlock (mbFrame) ;
+  if (Frame != 0 && !FrameHasItem)
+    MessagePaneSetExpanded (Frame, false) ;
+  Repeats.clear () ;
+  sprintf (str, "Frame %d of %d", frame, totalFrames) ;
+  Frame = OpenBlockHeader (mbFrame, str, true) ;
+  FrameNumber = frame ;
+  FrameHasItem = false ;
+}
+
+void msgmodel_render_end (RenderOutcome outcome, double seconds)
+{
+  if (!Render.Active)
+    return ;
+  NotConsole () ;
+  Render.Active = false ;
+  std::string result = outcome == roCompleted ? Elapsed (seconds) : outcome == roCancelled ? "cancelled" : "failed" ;
+  std::string s = RenderHeader (result.c_str ()) ;
+  MessagePaneReplaceLine (Render.Header, mpkNormal, s.data (), s.size ()) ;
+  CloseBlock (mbRender) ;
+  PreviousRender = Render.Header ;
+  Render.Header = 0 ;
+  Repeats.clear () ;
+  Frame = 0 ;
+  // the pane keeps protecting this block from trimming until the next render's takes over: its last lines are still
+  // to be written, and a block over the cap would otherwise go whole
+}
+
+void msgmodel_clear (void)
+{
+  MessagePaneClear () ;
+  Blocks.clear () ;
+  Repeats.clear () ;
+  Starting = false ;
+  Startup = 0 ;
+  PreviousRender = 0 ;
+  LastPlain = 0 ;
+  LastKind = mpkNormal ;
+  LastWasHeader = false ;
+  PendingRule = false ;
+  DropRule = false ;
+  Frame = 0 ;
+  Render.Header = 0 ;
+}
+
+void msgmodel_resume (void)
+{
+  if (Render.Active && Render.Header == 0)
+    OpenRenderBlock () ;
+}
+
+void msgmodel_set_max_lines (int lines)
+{
+  MessagePaneSetMaxLines (lines > 0 ? (size_t) lines : 0) ;
+}
+
+}

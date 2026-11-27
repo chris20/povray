@@ -52,6 +52,7 @@
 #include "pvedit.h"
 #include "pvdpi.h"
 #include "cmedit\msgpane.h"
+#include "pvmsgmodel.h"
 
 // this must be the last file included
 #include "syspovdebug.h"
@@ -319,19 +320,19 @@ void buffer_message (msgtype message_type, const char *s, bool addLF)
            if (message_output_x == -1)
              break ;
            if (open_line_replaces_last)
-             MessagePaneReplaceLastLine (kind, open_line.data (), open_line.size ()) ;
+             msgmodel_replace_last_line (kind, open_line.data (), open_line.size ()) ;
            else
-             MessagePaneSetOpenLine (kind, open_line.data (), open_line.size ()) ;
+             msgmodel_open_line (kind, open_line.data (), open_line.size ()) ;
            break ;
 
       case CR :
            open_line_replaces_last = true ;
-           MessagePaneReplaceLastLine (kind, open_line.data (), open_line.size ()) ;
+           msgmodel_replace_last_line (kind, open_line.data (), open_line.size ()) ;
            break ;
 
       case LF :
            open_line_replaces_last = false ;
-           MessagePaneCloseOpenLine (kind, open_line.data (), open_line.size ()) ;
+           msgmodel_close_open_line (kind, open_line.data (), open_line.size ()) ;
            break ;
     }
   }
@@ -344,15 +345,15 @@ void buffer_message (msgtype message_type, const char *s, bool addLF)
 static void add_stream_line (msgtype message_type, const char *str, size_t length)
 {
   if (message_type == mWarning && length >= 6 && strncmp (str, "File: ", 6) == 0)
-    MessagePaneAddLine (mpkDivider, "", 0) ;
+    msgmodel_line (mpkDivider, "", 0) ;
   if (message_type == mStatistics)
     if ((length == 16 && strncmp (str, "Scene Statistics", 16) == 0) || (length == 17 && strncmp (str, "Render Statistics", 17) == 0))
-      MessagePaneAddLine (mpkDivider, "", 0) ;
+      msgmodel_line (mpkDivider, "", 0) ;
 
   if (length >= 15 && strncmp (str, "---------------", 15) == 0)
     message_type = mDivider ;
 
-  MessagePaneAddLine (pane_kind (message_type), str, length) ;
+  msgmodel_line (pane_kind (message_type), str, length) ;
 }
 
 void buffer_stream_message (msgtype message_type, const char *s)
@@ -386,6 +387,42 @@ void buffer_stream_message (msgtype message_type, const char *s)
       end++ ;
     s = end + 1 ;
   }
+}
+
+// A warning or error from the front end, with its parts. The GUI-extension hook gets what it got when these were
+// flattened to a stream message (the divider before an error included); the pane gets an item, without the divider.
+void buffer_item_message (msgtype message_type, MessageItemType item_type, const std::string& message,
+                          const std::string& file, int line, int column, bool divider)
+{
+  char                  str [32] ;
+  std::string           flat ;
+
+  if (divider)
+  {
+    ExternalBufferMessage (mDivider, "-") ;
+    ExternalBufferMessage (mDivider, "\n") ;
+  }
+  if (!file.empty ())
+  {
+    flat = "\"" + file + "\"" ;
+    if (line > 0)
+    {
+      sprintf (str, " line %u", line) ;
+      flat += str ;
+    }
+    flat += ": " ;
+  }
+  flat += message ;
+  ExternalBufferMessage (message_type, (LPSTR) flat.c_str ()) ;
+  ExternalBufferMessage (message_type, "\n") ;
+  msgmodel_item (item_type, message, file, line, column) ;
+}
+
+void buffer_frame_message (int frame, int totalFrames)
+{
+  ExternalBufferMessage (mDivider, "-") ;
+  ExternalBufferMessage (mDivider, "\n") ;
+  msgmodel_render_frame (frame, totalFrames) ;
 }
 
 // the text of a printf-style call, however long
@@ -551,11 +588,13 @@ void rebuild_message_fonts (void)
   MessagePaneDpiChanged (main_dpi) ;
 }
 
-// the pane's font and colours from the message window settings; called whenever one of them changes
+// the pane's font and colours from the message window settings, and its look from the editor's settings (where any
+// colour given there wins); called when the pane is created and whenever one of them changes
 void update_message_pane_style (void)
 {
   MessagePaneStyle      style ;
 
+  memset (&style, 0, sizeof (style)) ;
   style.FontName = message_font_name ;
   style.FontSize = message_font_size ;
   style.FontWeight = message_font_weight ;
@@ -565,6 +604,7 @@ void update_message_pane_style (void)
   style.Colours [mpkError] = text_colours [2] ;
   style.Colours [mpkDebug] = text_colours [1] ;
   style.Colours [mpkDivider] = text_colours [0] ;
+  EditGetMessageLook (&style) ;
   MessagePaneSetStyle (&style) ;
 }
 
@@ -600,6 +640,7 @@ int initialise_message_display (void)
     return (1) ;
   }
   update_message_pane_style () ;
+  msgmodel_initialise () ;
   buffer_str (NULL, NULL) ;
   return (0) ;
 }
@@ -607,9 +648,10 @@ int initialise_message_display (void)
 void clear_messages (bool print)
 {
   buffer_str (NULL, NULL) ;
-  MessagePaneClear () ;
+  msgmodel_clear () ;
   if (print)
     message_printf ("Messages cleared.\n") ;
+  msgmodel_resume () ;
 }
 
 bool copy_text_to_clipboard(const char *text)
@@ -617,19 +659,26 @@ bool copy_text_to_clipboard(const char *text)
   char        *s ;
   HGLOBAL     hText ;
 
-  if (!OpenClipboard(NULL))
+  if (!OpenClipboard(main_window))
     return false;
   if ((hText = GlobalAlloc (GMEM_MOVEABLE | GMEM_DDESHARE, strlen(text) + 1)) == NULL)
+  {
+    CloseClipboard() ;
     return false;
+  }
   if ((s = (char *) GlobalLock (hText)) == NULL)
   {
     GlobalFree(hText);
+    CloseClipboard() ;
     return false;
   }
   strcpy(s, text);
   GlobalUnlock(hText);
   EmptyClipboard() ;
   bool result = SetClipboardData(CF_TEXT, hText) != NULL;
+  // the clipboard owns the memory only if it took it
+  if (!result)
+    GlobalFree(hText);
   CloseClipboard() ;
   return result;
 }

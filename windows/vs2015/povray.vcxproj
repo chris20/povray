@@ -564,6 +564,7 @@
     <ClInclude Include="..\pvedit.h" />
     <ClInclude Include="..\pvengine.h" />
     <ClInclude Include="..\pvfrontend.h" />
+    <ClInclude Include="..\pvmsgmodel.h" />
     <ClInclude Include="..\pvguiext.h" />
     <ClInclude Include="..\pvlegal.h" />
     <ClInclude Include="..\pvmem.h" />
@@ -583,6 +584,7 @@
     <ClCompile Include="..\pvmem.cpp" />
     <ClCompile Include="..\pvmenu.cpp" />
     <ClCompile Include="..\pvmisc.cpp" />
+    <ClCompile Include="..\pvmsgmodel.cpp" />
     <ClCompile Include="..\pvtext.cpp" />
     <ClCompile Include="..\pvupdate.cpp" />
     <ClCompile Include="..\cmedit\cscintilla.cpp">

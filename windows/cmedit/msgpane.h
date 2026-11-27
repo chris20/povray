@@ -3,7 +3,8 @@
 /// @file windows/cmedit/msgpane.h
 ///
 /// The message pane: a read-only Scintilla view of the host's messages. The
-/// host owns the container window and the text; the pane shows it.
+/// host owns the container window and decides what the lines mean; the pane
+/// shows them, folded as the host says.
 ///
 /// @copyright
 /// @parblock
@@ -40,9 +41,20 @@
 #include <windows.h>
 #include <stddef.h>
 
+#include <string>
+
 // Plain functions with C++ linkage in the global namespace, like pvdpi.h, so that the host (namespace povwin) can
 // include this without the editor's headers. Text is given in the system ANSI code page; the pane converts it.
 // Every function must be called on the thread that created the pane (the UI thread).
+//
+// The pane knows structure, not messages: every line has a kind (its colour), a fold level (0 = top level; a line
+// belongs to the nearest header above it with a lower level), whether it is a header and whether that header is open,
+// whether it is shown strong (the header variant of its kind's style), and optionally a reference to a place in a
+// file. Lines are added and changed through the functions below; all of it is queued and written to Scintilla in one
+// go at the end of a batch or within about 50 ms.
+//
+// A line with text is shown indented by its level: the pane puts the spaces in front of the text in the document (so
+// that a copied selection has them too). The text given to and kept by the host never has them.
 
 // the pane's own kinds of line; the host maps its msgtype values onto these
 enum MessagePaneKind
@@ -55,6 +67,34 @@ enum MessagePaneKind
   mpkCount
 } ;
 
+// A line added by the host. Line numbers shift as the oldest lines are trimmed, so a line is named by the id it got
+// when it was added. 0 is no line; the id of a line that has gone is simply not found any more.
+typedef unsigned long long MessagePaneId ;
+
+struct MessagePaneLine
+{
+  MessagePaneKind       Kind ;
+  int                   Level ;                     // 0 = top level
+  bool                  Header ;                    // the lines after it with a higher level are its block
+  bool                  Expanded ;                  // a header's state when it arrives
+  bool                  Strong ;                    // shown in the header variant of its kind's style
+  const char            *File ;                     // a reference: the full path, or NULL for none
+  int                   FileLine ;                  // 0: not known
+  int                   FileColumn ;                // 0: not known
+  int                   Tag ;                       // the host's own, 0-65535; given back with UserFold
+} ;
+
+struct MessagePaneReference
+{
+  std::string           File ;
+  int                   Line ;
+  int                   Column ;
+} ;
+
+const int MessagePaneDefaultIndent = 2 ;
+const int MessagePaneMaxIndent = 8 ;
+const int MessagePaneDefaultHeaderWeight = 700 ;
+
 struct MessagePaneStyle
 {
   const char  *FontName ;
@@ -62,23 +102,56 @@ struct MessagePaneStyle
   int         FontWeight ;                          // FW_*
   COLORREF    Background ;
   COLORREF    Colours [mpkCount] ;                  // text colour per kind (that of mpkDivider is the rule's)
+  int         Weights [mpkCount] ;                  // font weight per kind, 100-900; 0: FontWeight
+  int         HeaderWeight ;                        // of strong lines, 100-900; 0: as their kind's
+  bool        HeaderColourSet ;
+  COLORREF    HeaderColour ;                        // of strong lines if HeaderColourSet; else their kind's colour
+  int         Indent ;                              // spaces per level, 0 to MessagePaneMaxIndent
+} ;
+
+// what the pane asks of the host
+struct MessagePaneHandlers
+{
+  void        (*GoTo) (const MessagePaneReference& Reference) ;     // double-click or Ctrl+click on a line with one
+  void        (*UserFold) (MessagePaneId Header, int Tag, bool Expanded) ;   // the user opened or closed a block
 } ;
 
 bool MessagePaneCreate (HWND Container) ;           // the Scintilla window, a child filling Container
 void MessagePaneDestroyed (void) ;                  // Container is going (its WM_DESTROY): forget the windows
 HWND MessagePaneWindow (void) ;                     // the Scintilla window, or NULL
-void MessagePaneSetStyle (const MessagePaneStyle *Style) ;   // font and colours, applied at once
+void MessagePaneSetHandlers (const MessagePaneHandlers *Handlers) ;
+void MessagePaneSetStyle (const MessagePaneStyle *Style) ;   // font, colours, weights and indent, applied at once
+void MessagePaneSetIndent (int Spaces) ;            // spaces per level, for the lines there are and those to come
 void MessagePaneDpiChanged (int Dpi) ;              // rescale the pixel sizes the pane sets itself
 void MessagePaneForward (UINT message, WPARAM wParam, LPARAM lParam) ;   // WM_SETTINGCHANGE, WM_SYSCOLORCHANGE
 void MessagePaneResize (int Width, int Height) ;    // Container's WM_SIZE
 void MessagePaneNotify (const NMHDR *Header) ;      // Container's WM_NOTIFY from the Scintilla window
 
-// lines: a complete line goes before the open line, if any; the open line is the unfinished last line
-void MessagePaneAddLine (MessagePaneKind Kind, const char *Text, size_t Length) ;
-void MessagePaneSetOpenLine (MessagePaneKind Kind, const char *Text, size_t Length) ;   // show or update it
-void MessagePaneCloseOpenLine (MessagePaneKind Kind, const char *Text, size_t Length) ; // it becomes a complete line
-void MessagePaneReplaceLastLine (MessagePaneKind Kind, const char *Text, size_t Length) ; // the last complete line
+// complete lines. A line added under a closed header (or under any closed header above that) arrives hidden.
+MessagePaneId MessagePaneAddLine (const MessagePaneLine *Line, const char *Text, size_t Length) ;     // at the end
+MessagePaneId MessagePaneInsertLine (MessagePaneId After, const MessagePaneLine *Line, const char *Text, size_t Length) ;
+MessagePaneId MessagePaneLastLine (void) ;          // the last complete line, or 0
+MessagePaneId MessagePaneLastInBlock (MessagePaneId Header) ;   // the last line of its block (itself if it has none)
+// whether the line is there and stays: one that the next trim of history will remove counts as gone already
+bool MessagePaneExists (MessagePaneId Id) ;
+// in place, keeping the line's level, block, strong state and reference
+void MessagePaneReplaceLine (MessagePaneId Id, MessagePaneKind Kind, const char *Text, size_t Length) ;
+void MessagePaneDeleteLine (MessagePaneId Id) ;     // one line without a block of its own, wherever it is
+void MessagePaneSetHeader (MessagePaneId Id, bool Header, bool Expanded) ;    // a line that gains (or loses) a block
+void MessagePaneSetExpanded (MessagePaneId Header, bool Expanded) ;
+bool MessagePaneGetExpanded (MessagePaneId Header) ;
 void MessagePaneClear (void) ;
+
+// the open line: the unfinished last line, shown after the complete lines and updated in place
+void MessagePaneSetOpenLine (MessagePaneKind Kind, const char *Text, size_t Length, int Level = 0) ;   // show or update it
+// it becomes a complete line at the end; with Line NULL it only goes from the screen (and 0 is returned)
+MessagePaneId MessagePaneCloseOpenLine (const MessagePaneLine *Line, const char *Text, size_t Length) ;
+
+// History: when there are more lines than the cap, whole top-level blocks and lines go from the top, oldest first,
+// never the block of Keep; if that block alone is over the cap, the oldest lines under its header go, as many as it
+// takes and at least a tenth of them. After every write the pane is within the cap.
+void MessagePaneSetMaxLines (size_t MaxLines) ;     // at least 1000
+void MessagePaneSetKeep (MessagePaneId Header) ;    // 0: none
 
 // appends are queued and written in one go: at the end of a batch, or within about 50 ms
 void MessagePaneBeginBatch (void) ;
@@ -90,5 +163,6 @@ void MessagePaneSelectAll (void) ;
 bool MessagePaneHasSelection (void) ;
 bool MessagePaneIsEmpty (void) ;
 bool MessagePaneCaretPoint (POINT *ScreenPoint) ;   // where a context menu asked for by keyboard goes
+bool MessagePaneGetReference (const POINT *ScreenPoint, MessagePaneReference *Reference) ;   // NULL: the caret's line
 
 #endif // MSGPANE_H_INCLUDED

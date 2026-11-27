@@ -86,6 +86,7 @@
 #include "pvedit.h"
 #include "pvdpi.h"
 #include "cmedit\msgpane.h"
+#include "pvmsgmodel.h"
 #include "backend/control/benchmark.h"
 #include "pvdisplay.h"
 #include "pvstartupfiles.h"
@@ -1918,8 +1919,9 @@ bool start_rendering (bool ignore_source_file)
 
   Session.Clear();
   Session.ClearOptions();
-  if (!keep_messages)
-    clear_messages(false);
+  // the pane keeps its history: each render is a block of its own, the previous one closed
+  msgmodel_set_max_lines (EditGetMessageMaxLines ()) ;
+  msgmodel_render_begin () ;
 
   if (running_benchmark)
     threadCount = benchmark_mode || benchmark_multithread ? ThreadCount : 1 ;
@@ -2024,11 +2026,13 @@ bool start_rendering (bool ignore_source_file)
             wrapped_printf ("File '%s' exists - merging it.", str) ;
             opts.AddINI (str);
           }
+          // the render's block names the scene from here on, also if the render fails to start
           switch (get_file_type (source_file_name))
           {
             case filePOV :
             case fileINC :
                 opts.SetSourceFile (source_file_name);
+                msgmodel_render_scene (source_file_name, 0, 0) ;
                 break ;
 
             case fileINI :
@@ -2038,6 +2042,7 @@ bool start_rendering (bool ignore_source_file)
             default :
                 message_printf ("POV-Ray for Windows doesn't recognize this file type ; assuming POV source.\n") ;
                 opts.SetSourceFile (source_file_name);
+                msgmodel_render_scene (source_file_name, 0, 0) ;
                 break ;
           }
         }
@@ -2047,6 +2052,7 @@ bool start_rendering (bool ignore_source_file)
       {
         opts.AddINI (demo_ini_name) ;
         opts.SetSourceFile (demo_file_name) ;
+        msgmodel_render_scene (demo_file_name, 0, 0) ;
         if (strlen (demo_file_name) != 0)
         {
           splitpath (demo_file_name, dir, NULL) ;
@@ -2089,14 +2095,17 @@ bool start_rendering (bool ignore_source_file)
     else if (result != vfeNoError)
       throw POV_EXCEPTION_STRING (Session.GetErrorString());
 
+    // the scene as the options give it (an INI file can name it), before anything else can fail
+    InputFileName = UCS2toASCIIString (Session.GetInputFilename());
+    render_width = Session.GetRenderWidth();
+    render_height = Session.GetRenderHeight();
+    msgmodel_render_scene (InputFileName.c_str (), render_width, render_height) ;
+
     // TODO FIXME - magic values
     if (opts.GetOptions().TryGetInt(kPOVAttrib_RenderBlockSize, 32) < 4)
       throw POV_EXCEPTION (kParseErr, "Minimum permitted render block size is 4 (+BS4 or Render_Block_Size=4)") ;
 
-    InputFileName = UCS2toASCIIString (Session.GetInputFilename());
     output_to_file = opts.GetOptions().TryGetBool(kPOVAttrib_OutputToFile, true) ;
-    render_width = Session.GetRenderWidth();
-    render_height = Session.GetRenderHeight();
     PutHKCU("LastRender", "SceneFile", "") ;
     PutHKCU("LastRender", "OutputFile", "") ;
     PutHKCU("LastRender", "IniOutputFile", "") ;
@@ -2185,6 +2194,7 @@ bool start_rendering (bool ignore_source_file)
                         "sounds", false) ;
     }
     buffer_message (mDivider, "\n") ;
+    msgmodel_render_end (roFailed, 0) ;
     EditShowMessages (true) ;
 
     return (false) ;
@@ -2219,6 +2229,15 @@ bool start_rendering (bool ignore_source_file)
   // StartProfile () ;
 
   return (true) ;
+}
+
+// the render's block in the message pane gets its outcome: the elapsed time, or failed or cancelled
+static void end_render_block (bool success)
+{
+  if (success && !ErrorOccurred)
+    msgmodel_render_end (roCompleted, (double) ClockTimeTotal / CLOCKS_PER_SEC) ;
+  else
+    msgmodel_render_end (stop_rendering ? roCancelled : roFailed, 0) ;
 }
 
 void render_stopped (void)
@@ -2266,6 +2285,7 @@ void render_stopped (void)
     if (InsertMenuSection < InsertMenuSections.size() - 1 && !(stop_rendering || quit))
     {
       wrapped_printf ("Completed rendering Insert Menu section %d. result = %d", InsertMenuSections [InsertMenuSection++], povray_return_code) ;
+      end_render_block (success) ;
       StartInsertRender = true ;
       return ;
     }
@@ -2290,6 +2310,7 @@ void render_stopped (void)
       PostQuitMessage (0) ;
     }
   }
+  end_render_block (success) ;
 
   PutHKCU("Info", "Rendering", 0U) ;
   set_render_priority (CM_RENDERPRIORITY_NORMAL) ;
@@ -4384,16 +4405,41 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
   return (DefWindowProc (hwnd, message, wParam, lParam)) ;
 }
 
-// the two commands the message pane's context menu adds at its top (returned by TrackPopupMenu, never sent)
+// the commands the message pane's context menu adds at its top (returned by TrackPopupMenu, never sent)
 #define MESSAGE_MENU_COPY       1
 #define MESSAGE_MENU_SELECTALL  2
+#define MESSAGE_MENU_GOTO       3
+#define MESSAGE_MENU_FOLDER     4
+#define MESSAGE_MENU_COPYNAME   5
+#define MESSAGE_MENU_COPYPATH   6
 
-// the host's popup for the message pane, with Copy and Select All added for the pane's text
+// a file name as menu text: an ampersand would be taken for the mnemonic
+static std::string menu_text (const std::string& s)
+{
+  std::string           result ;
+
+  for (size_t i = 0 ; i < s.size () ; i++)
+  {
+    if (s [i] == '&')
+      result += '&' ;
+    result += s [i] ;
+  }
+  return (result) ;
+}
+
+// the host's popup for the message pane, with Copy and Select All added for the pane's text, and on a line that
+// refers to a file, going there, opening its folder and copying its name or its full path
 static void message_pane_menu (LPARAM lParam)
 {
   int                   cmd ;
+  int                   added = 0 ;
+  bool                  keyboard ;
+  bool                  hasRef ;
+  char                  str [64] ;
   HMENU                 menu ;
   POINT                 pt ;
+  std::string           text ;
+  MessagePaneReference  ref ;
 
   if (hPopupMenus == NULL || (menu = GetSubMenu (hPopupMenus, 0)) == NULL)
     return ;
@@ -4401,17 +4447,51 @@ static void message_pane_menu (LPARAM lParam)
   pt.x = (short) LOWORD (lParam) ;
   pt.y = (short) HIWORD (lParam) ;
   // from the keyboard (Shift+F10 or the menu key) the position is -1, -1: put the menu at the caret
-  if (pt.x == -1 && pt.y == -1 && !MessagePaneCaretPoint (&pt))
+  keyboard = pt.x == -1 && pt.y == -1 ;
+  hasRef = MessagePaneGetReference (keyboard ? NULL : &pt, &ref) ;
+  if (keyboard && !MessagePaneCaretPoint (&pt))
     GetCursorPos (&pt) ;
-  InsertMenu (menu, 0, MF_BYPOSITION | MF_STRING | (MessagePaneHasSelection () ? MF_ENABLED : MF_GRAYED), MESSAGE_MENU_COPY, "&Copy") ;
-  InsertMenu (menu, 1, MF_BYPOSITION | MF_STRING | (MessagePaneIsEmpty () ? MF_GRAYED : MF_ENABLED), MESSAGE_MENU_SELECTALL, "Select &All") ;
-  InsertMenu (menu, 2, MF_BYPOSITION | MF_SEPARATOR, 0, NULL) ;
+  if (hasRef)
+  {
+    size_t i = ref.File.find_last_of ("\\/") ;
+    text = "&Go to \"" + menu_text (i == std::string::npos ? ref.File : ref.File.substr (i + 1)) + "\"" ;
+    if (ref.Line > 0)
+    {
+      sprintf (str, " line %d", ref.Line) ;
+      text += str ;
+    }
+    InsertMenu (menu, added++, MF_BYPOSITION | MF_STRING, MESSAGE_MENU_GOTO, text.c_str ()) ;
+    InsertMenu (menu, added++, MF_BYPOSITION | MF_STRING | (i == std::string::npos ? MF_GRAYED : MF_ENABLED), MESSAGE_MENU_FOLDER, "Open &Folder") ;
+    InsertMenu (menu, added++, MF_BYPOSITION | MF_STRING, MESSAGE_MENU_COPYNAME, "Copy File &Name") ;
+    InsertMenu (menu, added++, MF_BYPOSITION | MF_STRING, MESSAGE_MENU_COPYPATH, "Copy F&ull Path") ;
+    InsertMenu (menu, added++, MF_BYPOSITION | MF_SEPARATOR, 0, NULL) ;
+  }
+  InsertMenu (menu, added++, MF_BYPOSITION | MF_STRING | (MessagePaneHasSelection () ? MF_ENABLED : MF_GRAYED), MESSAGE_MENU_COPY, "&Copy") ;
+  InsertMenu (menu, added++, MF_BYPOSITION | MF_STRING | (MessagePaneIsEmpty () ? MF_GRAYED : MF_ENABLED), MESSAGE_MENU_SELECTALL, "Select &All") ;
+  InsertMenu (menu, added++, MF_BYPOSITION | MF_SEPARATOR, 0, NULL) ;
   cmd = TrackPopupMenu (menu, TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD, pt.x, pt.y, 0, main_window, NULL) ;
-  for (int i = 0 ; i < 3 ; i++)
+  for (int i = 0 ; i < added ; i++)
     RemoveMenu (menu, 0, MF_BYPOSITION) ;
   switch (cmd)
   {
     case 0 :
+         break ;
+
+    case MESSAGE_MENU_GOTO :
+         EditGotoFilePosition (ref.File.c_str (), ref.Line, ref.Column) ;
+         break ;
+
+    case MESSAGE_MENU_FOLDER :
+         // the shell's own "open" on the folder, so that whatever file manager the user has made the default is used
+         ShellExecute (main_window, "open", ref.File.substr (0, ref.File.find_last_of ("\\/") + 1).c_str (), NULL, NULL, SW_SHOWNORMAL) ;
+         break ;
+
+    case MESSAGE_MENU_COPYNAME :
+         copy_text_to_clipboard (ref.File.substr (ref.File.find_last_of ("\\/") + 1).c_str ()) ;
+         break ;
+
+    case MESSAGE_MENU_COPYPATH :
+         copy_text_to_clipboard (ref.File.c_str ()) ;
          break ;
 
     case MESSAGE_MENU_COPY :
@@ -5779,6 +5859,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     return (1) ;
   }
   EditSetMessageWindow (message_window) ;
+  msgmodel_startup_begin () ;
 
   if ((rebar_window = create_rebar (main_window)) == NULL)
   {
@@ -5809,6 +5890,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   set_toggles () ;
 
   EditRestoreState (!NoRestore) ;
+  msgmodel_set_max_lines (EditGetMessageMaxLines ()) ;
 
   PVEnableMenuItem (CM_RENDERHIDE, RenderwinIsChild ? MF_GRAYED : MF_ENABLED) ;
   PVEnableMenuItem (CM_RENDERACTIVE, RenderwinIsChild ? MF_GRAYED : MF_ENABLED) ;
@@ -5833,6 +5915,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   for (i = 0 ; i < 16 ; i++)
     PVEnableMenuItem (CM_BACKGROUNDSTD + i, MF_GRAYED) ;
   grey_submenu_of (hMenuBar, CM_BACKGROUNDBITMAP) ;
+  // the pane keeps every render as a block of its own, so there is nothing left to preserve
+  PVEnableMenuItem (CM_PRESERVEMESSAGES, MF_GRAYED) ;
   set_newuser_menus (hide_newuser_help) ;
 
   if (ThreadCount == 1)
@@ -6046,6 +6130,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 #if POV_RAY_HAS_UPDATE_CHECK
   DoUpdateCheck () ;
 #endif
+
+  msgmodel_startup_end () ;
 
   // automatically call the rendering engine if there were any parameters on the command line
   if (!rendering && (argc > 1 || render_requested))

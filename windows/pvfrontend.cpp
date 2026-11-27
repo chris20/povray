@@ -45,6 +45,7 @@
 #include "resource.h"
 #include "pvdisplay.h"
 #include "cmedit\msgpane.h"
+#include "pvmsgmodel.h"
 
 // this must be the last file included
 #include "syspovdebug.h"
@@ -283,6 +284,7 @@ bool ProcessSession (int delay)
     first_frame = false;
   // everything drained below reaches the message pane as one append
   MessagePaneBeginBatch () ;
+  msgmodel_from_session (true) ;
   if ((flags & (stStatusMessage | stAnimationStatus)) != 0)
   {
     vfeSession::StatusMessage msg(*gSession) ;
@@ -296,7 +298,7 @@ bool ProcessSession (int delay)
       }
       else if (msg.m_Type == vfeSession::mAnimationStatus)
       {
-        buffer_stream_message (mDivider, "-");
+        buffer_frame_message (msg.m_Frame, msg.m_TotalFrames);
         SetStatusPanelItemText (IDC_STATUS_DATA_FRAME, "%d/%d (#%d)", msg.m_Frame, msg.m_TotalFrames, msg.m_FrameId);
         sprintf (status_buffer, "Rendering frame %d of %d (#%d)", msg.m_Frame, msg.m_TotalFrames, msg.m_FrameId);
       }
@@ -311,8 +313,6 @@ bool ProcessSession (int delay)
   {
     int line;
     int col;
-    char str[32];
-    string errormsg;
     string message;
     string filename;
     vfeSession::MessageType type;
@@ -331,25 +331,10 @@ bool ProcessSession (int delay)
 
         case vfeSession::mWarning:
         case vfeSession::mPossibleError:
-             if (filename.empty() == false)
-             {
-               errormsg = "\"";
-               errormsg += filename + "\"";
-               if (line > 0)
-               {
-                 sprintf(str, "%u", line);
-                 errormsg += " line ";
-                 errormsg += str;
-               }
-               errormsg += ": " + message;
-               buffer_stream_message (mWarning, errormsg.c_str());
-             }
-             else
-               buffer_stream_message (mWarning, message.c_str());
+             buffer_item_message (mWarning, type == vfeSession::mWarning ? miWarning : miPossibleError, message, filename, line, col, false);
              break;
 
         case vfeSession::mError:
-             buffer_stream_message (mDivider, "-");
              if (ErrorMessage.empty())
              {
                ErrorMessage = message;
@@ -357,21 +342,7 @@ bool ProcessSession (int delay)
                ErrorCol = col;
                ErrorFilename = filename;
              }
-             if (filename.empty() == false)
-             {
-               errormsg = "\"";
-               errormsg += filename + "\"";
-               if (line > 0)
-               {
-                 sprintf(str, "%u", line);
-                 errormsg += " line ";
-                 errormsg += str;
-               }
-               errormsg += ": " + message;
-               buffer_stream_message (mFatal, errormsg.c_str());
-             }
-             else
-               buffer_stream_message (mFatal, message.c_str());
+             buffer_item_message (mFatal, miError, message, filename, line, col, true);
              break;
 
         case vfeSession::mDivider:
@@ -384,6 +355,7 @@ bool ProcessSession (int delay)
       }
     }
   }
+  msgmodel_from_session (false) ;
   MessagePaneEndBatch () ;
   if ((flags & stBackendStateChanged) != 0)
   {

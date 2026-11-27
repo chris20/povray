@@ -2745,6 +2745,17 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
          if ((HIWORD (wParam) & MF_POPUP) == 0)
            if (LOWORD (wParam) >= CM_FIRSTINSERTMENUITEM && LOWORD (wParam) <= CM_LASTINSERTMENUITEM)
              ShowHint ((HMENU) lParam, LOWORD (wParam)) ;
+         // a recent, older or open file: its full path (the menu may show its name shortened)
+         if ((HIWORD (wParam) & MF_POPUP) == 0)
+         {
+           CStdString path = MenuFilePath (LOWORD (wParam)) ;
+           if (!path.IsEmpty ())
+           {
+             *rVal = 0 ;
+             PutStatusMessage (path) ;
+             return (true) ;
+           }
+         }
          if (LoadString (hInstance, wParam, str, sizeof (str)) != 0)
          {
            *rVal = 0 ;

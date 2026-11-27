@@ -73,6 +73,74 @@ extern CStdStringList   OlderFiles ;
 
 //------------------------------------------------------------------------------------------------------------------------
 
+// the most characters of a file name a menu shows; a longer one would make its menu as wide as the screen
+const int               MenuNameLimit = 48 ;
+
+// Shortened to at most Limit characters: the beginning and the end (with the extension) around Ellipsis. The text is
+// cut between whole characters (UTF-16 here, so never inside a character of the system code page, nor between the
+// halves of a surrogate pair).
+static std::wstring ShortenName (const std::wstring &Name, const std::wstring &Ellipsis, size_t Limit)
+{
+  if (Name.size () <= Limit)
+    return (Name) ;
+  size_t keep = Limit - Ellipsis.size () ;
+  size_t head = keep - keep / 2 ;
+  size_t from = Name.size () - keep / 2 ;
+  if (head > 0 && IS_HIGH_SURROGATE (Name [head - 1]))
+    head-- ;
+  if (from < Name.size () && IS_LOW_SURROGATE (Name [from]))
+    from++ ;
+  return (Name.substr (0, head) + Ellipsis + Name.substr (from)) ;
+}
+
+// A file name as a menu shows it: one longer than MenuNameLimit characters is shortened in the middle, with an
+// ellipsis character where the system code page has one and "..." where it has not; an ampersand is doubled, so that
+// it is not taken for a mnemonic. The menus are ANSI: the name is in the system code page.
+CStdString MenuFileName (const char *Name)
+{
+  CStdString  result ;
+  BOOL        lost = FALSE ;
+
+  if (Name == NULL || *Name == '\0')
+    return (result) ;
+  int wn = MultiByteToWideChar (CP_ACP, 0, Name, -1, NULL, 0) ;
+  if (wn <= 1)
+    return (result) ;
+  std::wstring wide (wn - 1, L'\0') ;
+  MultiByteToWideChar (CP_ACP, 0, Name, -1, &wide [0], wn) ;
+  std::wstring shown = ShortenName (wide, L"\x2026", MenuNameLimit) ;
+  if (shown != wide)
+  {
+    WideCharToMultiByte (CP_ACP, WC_NO_BEST_FIT_CHARS, L"\x2026", 1, NULL, 0, NULL, &lost) ;
+    if (lost)
+      shown = ShortenName (wide, L"...", MenuNameLimit) ;
+  }
+  int an = WideCharToMultiByte (CP_ACP, 0, shown.data (), (int) shown.size (), NULL, 0, NULL, NULL) ;
+  std::string ansi (an > 0 ? an : 0, '\0') ;
+  if (an > 0)
+    WideCharToMultiByte (CP_ACP, 0, shown.data (), (int) shown.size (), &ansi [0], an, NULL, NULL) ;
+  for (size_t i = 0 ; i < ansi.size () ; i++)
+  {
+    if (ansi [i] == '&')
+      result += '&' ;
+    result += ansi [i] ;
+  }
+  return (result) ;
+}
+
+// the full path of a recent, older or open file whose menu item is highlighted, for the status bar; empty if Id is
+// none of those
+CStdString MenuFilePath (DWORD Id)
+{
+  if (Id >= CM_FIRSTRECENTFILE && Id <= CM_LASTRECENTFILE && (int) (Id - CM_FIRSTRECENTFILE) < RecentFiles.ItemCount ())
+    return (DecodeFilename (GetField (RecentFiles [Id - CM_FIRSTRECENTFILE], 0))) ;
+  if (Id >= CM_FIRSTOLDERFILE && Id <= CM_LASTOLDERFILE && (int) (Id - CM_FIRSTOLDERFILE) < OlderFiles.ItemCount ())
+    return (DecodeFilename (GetField (OlderFiles [Id - CM_FIRSTOLDERFILE], 0))) ;
+  if (Id >= CM_FIRSTWINDOW && Id <= CM_LASTWINDOW && Id - CM_FIRSTWINDOW < MAX_EDITORS + 1 && WindowList [Id - CM_FIRSTWINDOW] != NULL)
+    return (WindowList [Id - CM_FIRSTWINDOW]) ;
+  return ("") ;
+}
+
 void MakeRecentMenus (void)
 {
   int                count = RecentFiles.ItemCount () ;
@@ -89,7 +157,7 @@ void MakeRecentMenus (void)
     AppendMenu (hFileMenu, MF_SEPARATOR, 0, 0) ;
     for (int i = 0 ; i < count ; i++)
     {
-      str.Format ("&%d. %s", i + 1, (LPCSTR) GetBaseName (GetField (RecentFiles [i], 0))) ;
+      str.Format ("&%d. %s", i + 1, (LPCSTR) MenuFileName (GetBaseName (DecodeFilename (GetField (RecentFiles [i], 0))))) ;
       AppendMenu (hFileMenu, MF_STRING, CM_FIRSTRECENTFILE + i, str) ;
     }
   }
@@ -105,7 +173,7 @@ void MakeOlderMenus (void)
       break ;
   for (int i = 0 ; i < count ; i++)
   {
-    str = GetBaseName (GetField (OlderFiles [i], 0)) ;
+    str = MenuFileName (GetBaseName (DecodeFilename (GetField (OlderFiles [i], 0)))) ;
     AppendMenu (hOlderFilesMenu, MF_STRING, CM_FIRSTOLDERFILE + i, str) ;
   }
 }
@@ -431,6 +499,7 @@ void UpdateWindowMenu (void)
   int             i;
   char            str[_MAX_PATH];
   const char      *s;
+  CStdString      name ;
 
   for (i = 0; i < MAX_EDITORS + 1; i++)
     DeleteMenu (hWindowMenu, i + CM_FIRSTWINDOW, MF_BYCOMMAND) ;
@@ -442,12 +511,13 @@ void UpdateWindowMenu (void)
       s = WindowList[i];
     else
       s++;
+    name = MenuFileName (s) ;
     if (i < 9)
-      sprintf(str, "&%d %s", i + 1, s);
+      sprintf(str, "&%d %s", i + 1, (LPCSTR) name);
     else if (i == 9)
-      sprintf(str, "1&0 %s", s);
+      sprintf(str, "1&0 %s", (LPCSTR) name);
     else
-      sprintf(str, "%d %s", i + 1, s);
+      sprintf(str, "%d %s", i + 1, (LPCSTR) name);
     AppendMenu(hWindowMenu, MF_STRING, i + CM_FIRSTWINDOW, str) ;
   }
   DrawMenuBar (hMainWindow) ;

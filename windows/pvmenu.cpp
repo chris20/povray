@@ -46,6 +46,8 @@
 #include <setjmp.h>
 #include <string.h>
 
+#include <algorithm>
+
 #include "pvengine.h"
 #include "resource.h"
 #include "pvedit.h"
@@ -220,27 +222,70 @@ void setup_menus (void)
 {
   AppendMenu (hOptionsMenu, MF_POPUP, (UINT_PTR) EditGetMenu (GetOptionsMenu), "&Editor Window") ;
 
-#ifdef RTR_SUPPORT
-  std::vector<std::string> vidSources;
-  size_t numSources = GetVideoSourceNames(vidSources);
-  if (numSources > 0)
-  {
-    DeleteMenu (hVidcapMenu, 0, MF_BYPOSITION) ;
-    if (numSources > CM_LASTVIDEOSOURCE - CM_FIRSTVIDEOSOURCE + 1)
-      numSources = CM_LASTVIDEOSOURCE - CM_FIRSTVIDEOSOURCE + 1 ;
-    for (int i = 0; i < numSources; i++)
-      InsertMenu (hVidcapMenu, -1, MF_BYPOSITION, CM_FIRSTVIDEOSOURCE + i, vidSources[i].c_str()) ;
-    CheckMenuRadioItem(hVidcapMenu, CM_FIRSTVIDEOSOURCE, CM_LASTVIDEOSOURCE, CM_FIRSTVIDEOSOURCE, MF_BYCOMMAND);
-    int n = find_menuitem (hVidcapMenu, GetVideoSourceName().c_str());
-    if (n != -1)
-      CheckMenuRadioItem(hVidcapMenu, CM_FIRSTVIDEOSOURCE, CM_LASTVIDEOSOURCE, CM_FIRSTVIDEOSOURCE + n, MF_BYCOMMAND);
-    else
-      SetVideoSourceName(vidSources[0].c_str());
-  }
-#endif
+  // the Video Source menu is filled when it is opened (see build_video_source_menu), so
+  // that the capture devices are not looked up at every start of the program.
 
   DrawMenuBar (main_window) ;
 }
+
+#ifdef RTR_SUPPORT
+
+// the devices listed in the Video Source menu, in command id order
+static std::vector<std::string> VideoSourceMenuNames ;
+
+// fill the Video Source menu: the switch that lets scenes use video capture, then the
+// devices present, with the chosen one ticked (the first if none is chosen or the chosen
+// one is no longer present). called each time the menu is about to open.
+void build_video_source_menu (void)
+{
+  clear_menu (hVidcapMenu) ;
+  AppendMenu (hVidcapMenu, MF_STRING | (GetVideoCaptureAllowed () ? MF_CHECKED : MF_UNCHECKED), CM_ALLOWVIDEOCAPTURE, "&Allow scenes to use video capture") ;
+  AppendMenu (hVidcapMenu, MF_SEPARATOR, 0, NULL) ;
+
+  // the search is bounded (a hanging driver must not hold the menu); a device name that
+  // occurs twice is listed once, and stands for the first device of that name
+  std::vector<std::string> found ;
+  bool searched = GetVideoSourceNames (found) ;
+  VideoSourceMenuNames.clear () ;
+  for (size_t i = 0 ; i < found.size () ; i++)
+    if (std::find (VideoSourceMenuNames.begin (), VideoSourceMenuNames.end (), found [i]) == VideoSourceMenuNames.end ())
+      VideoSourceMenuNames.push_back (found [i]) ;
+  if (VideoSourceMenuNames.size () > CM_LASTVIDEOSOURCE - CM_FIRSTVIDEOSOURCE + 1)
+    VideoSourceMenuNames.resize (CM_LASTVIDEOSOURCE - CM_FIRSTVIDEOSOURCE + 1) ;
+  if (VideoSourceMenuNames.empty ())
+  {
+    AppendMenu (hVidcapMenu, MF_STRING | MF_GRAYED, CM_FIRSTVIDEOSOURCE, searched ? "(No video source available)" : "(device search failed)") ;
+    return ;
+  }
+
+  std::string current (GetVideoSourceName ()) ;
+  size_t checked = 0 ;
+  for (size_t i = 0 ; i < VideoSourceMenuNames.size () ; i++)
+  {
+    if (VideoSourceMenuNames [i] == current)
+      checked = i ;
+    // a '&' in a device name must not become a mnemonic
+    std::string text ;
+    for (size_t j = 0 ; j < VideoSourceMenuNames [i].size () ; j++)
+    {
+      if (VideoSourceMenuNames [i] [j] == '&')
+        text += '&' ;
+      text += VideoSourceMenuNames [i] [j] ;
+    }
+    AppendMenu (hVidcapMenu, MF_STRING, CM_FIRSTVIDEOSOURCE + i, text.c_str ()) ;
+  }
+  CheckMenuRadioItem (hVidcapMenu, CM_FIRSTVIDEOSOURCE, CM_FIRSTVIDEOSOURCE + UINT (VideoSourceMenuNames.size ()) - 1, CM_FIRSTVIDEOSOURCE + UINT (checked), MF_BYCOMMAND) ;
+}
+
+// the device name of a Video Source menu item, or NULL
+const char *get_video_source_menu_name (UINT id)
+{
+  if (id < CM_FIRSTVIDEOSOURCE || id - CM_FIRSTVIDEOSOURCE >= VideoSourceMenuNames.size ())
+    return (NULL) ;
+  return (VideoSourceMenuNames [id - CM_FIRSTVIDEOSOURCE].c_str ()) ;
+}
+
+#endif
 
 // build the menu displayed when the message window is selected
 void build_main_menu (HMENU hMenu)

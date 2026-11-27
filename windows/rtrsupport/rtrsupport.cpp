@@ -2,7 +2,7 @@
 ///
 /// @file windows/rtrsupport/rtrsupport.cpp
 ///
-/// @todo   What's in here?
+/// Video capture settings and per-frame hooks used by the POV-Ray for Windows GUI.
 ///
 /// @copyright
 /// @parblock
@@ -43,37 +43,49 @@
 
 #ifdef RTR_SUPPORT
 
+#include <atomic>
+#include <mutex>
+
 #include "rtrvidcap.h"
 #include "rtrsupport.h"
 
 // this must be the last file included
 #include "syspovdebug.h"
 
-std::string VideoSourceName;
-
 namespace povwin
 {
 
-using namespace pov;
+// both are set by the GUI thread and read by the parser when a scene asks for video
+// capture, hence the lock and the atomic.
+static std::mutex VideoSourceMutex;
+static std::string VideoSourceName;
+static std::atomic<bool> VideoCaptureAllowed(false);
 
-// this code has been stubbed out: need to re-implement
-
-size_t GetVideoSourceNames(vector<std::string>& result)
+bool GetVideoSourceNames(std::vector<std::string>& result)
 {
-  return 0;
+  return ListVideoDevices(result);
 }
 
 void SetVideoSourceName(const char *Name)
 {
+  std::lock_guard<std::mutex> lock(VideoSourceMutex);
+  VideoSourceName = Name != NULL ? Name : "";
 }
 
-const std::string& GetVideoSourceName(void)
+std::string GetVideoSourceName(void)
 {
+  std::lock_guard<std::mutex> lock(VideoSourceMutex);
   return VideoSourceName;
 }
 
-void NextFrame(void)
+void SetVideoCaptureAllowed(bool allowed)
 {
+  VideoCaptureAllowed = allowed;
+}
+
+bool GetVideoCaptureAllowed(void)
+{
+  return VideoCaptureAllowed;
 }
 
 }

@@ -96,6 +96,7 @@
 
 #ifdef RTR_SUPPORT
 #include "rtrsupport.h"
+#include "rtrvidcap.h"
 #endif
 
 #include "cpuid.h"
@@ -2177,6 +2178,16 @@ static void end_render_block (bool success)
     msgmodel_render_end (stop_rendering ? roCancelled : roFailed, 0) ;
 }
 
+#ifdef RTR_SUPPORT
+// called by the video capture code on any thread: hand the text to the GUI thread
+static void VideoCaptureNote (const std::string& text)
+{
+  char *copy = _strdup (text.c_str ()) ;
+  if (copy != NULL && (main_window == NULL || !PostMessage (main_window, VIDEO_CAPTURE_NOTE_MESSAGE, 0, (LPARAM) copy)))
+    free (copy) ;
+}
+#endif
+
 void render_stopped (void)
 {
   char            *s ;
@@ -2193,6 +2204,14 @@ void render_stopped (void)
 
   if (message_output_x > 0)
     buffer_message (mIDE, "\n") ;
+
+#ifdef RTR_SUPPORT
+  // release any camera the render used (its light goes off), and say how it went
+  std::vector<std::string> captureReport ;
+  StopVideoCapture (captureReport) ;
+  for (size_t i = 0 ; i < captureReport.size () ; i++)
+    message_printf ("%s\n", captureReport [i].c_str ()) ;
+#endif
 
   s = EditGetFilename(true) ;
   if (s != NULL && *s != '\0')
@@ -2808,19 +2827,23 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
 #ifdef RTR_SUPPORT
   if (LOWORD (wParam) >= CM_FIRSTVIDEOSOURCE && LOWORD (wParam) <= CM_LASTVIDEOSOURCE)
   {
-    char          str [256] ;
-    MENUITEMINFO  mi ;
-
-    mi.cbSize = sizeof (MENUITEMINFO) ;
-    mi.fMask = MIIM_TYPE ;
-    mi.dwTypeData = str ;
-    mi.cch = sizeof (str) ;
-    if (GetMenuItemInfo(hVidcapMenu, LOWORD (wParam), false, &mi))
+    const char *name = get_video_source_menu_name (LOWORD (wParam)) ;
+    if (name != NULL)
     {
-      PVCheckMenuRadioItem (CM_FIRSTVIDEOSOURCE, CM_LASTVIDEOSOURCE, LOWORD (wParam)) ;
-      status_printf (StatusMessage, "Selected video source '%s'", str) ;
-      SetVideoSourceName(str);
+      CheckMenuRadioItem (hVidcapMenu, CM_FIRSTVIDEOSOURCE, CM_LASTVIDEOSOURCE, LOWORD (wParam), MF_BYCOMMAND) ;
+      status_printf (StatusMessage, "Selected video source '%s'", name) ;
+      SetVideoSourceName (name) ;
     }
+    return (true) ;
+  }
+
+  if (LOWORD (wParam) == CM_ALLOWVIDEOCAPTURE)
+  {
+    bool allowed = !GetVideoCaptureAllowed () ;
+    SetVideoCaptureAllowed (allowed) ;
+    CheckMenuItem (hVidcapMenu, CM_ALLOWVIDEOCAPTURE, MF_BYCOMMAND | (allowed ? MF_CHECKED : MF_UNCHECKED)) ;
+    PutHKCU ("RTR", "AllowVideoCapture", allowed ? 1U : 0U) ;
+    status_printf (StatusMessage, allowed ? "Scenes may now use video capture" : "Video capture is switched off") ;
     return (true) ;
   }
 #endif
@@ -3696,6 +3719,13 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          }
          break ;
 
+#ifdef RTR_SUPPORT
+    case VIDEO_CAPTURE_NOTE_MESSAGE :
+         message_printf ("%s\n", (char *) lParam) ;
+         free ((void *) lParam) ;
+         return (0) ;
+#endif
+
     case RENDER_MESSAGE :
          s = getCommandLine () ;
          if (rendering && (strlen (s) || wParam))
@@ -3836,6 +3866,13 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          EditUpdateMenus ((HMENU) wParam) ;
          EditPassOnMessage (hwnd, message, wParam, lParam, &result) ;
          break ;
+
+#ifdef RTR_SUPPORT
+    case WM_INITMENUPOPUP :
+         if ((HMENU) wParam == hVidcapMenu)
+           build_video_source_menu () ;
+         break ;
+#endif
 
     case WM_ACTIVATEAPP :
          EditPassOnMessage (hwnd, message, wParam, lParam, &result) ;
@@ -5055,6 +5092,11 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   // before the main setup (we call it again once we've read the INI file).
   detect_graphics_config () ;
 
+#ifdef RTR_SUPPORT
+  // messages from the video capture code reach the message pane through the main window
+  SetVideoNotifier (VideoCaptureNote) ;
+#endif
+
   try
   {
     CreateFrontend();
@@ -5963,6 +6005,19 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   try
   {
     DeleteFrontend();
+#ifdef RTR_SUPPORT
+    // normally done when the render ends; this catches an exit during a render. a reader
+    // thread still inside the camera driver gets a few seconds to leave it, so that the
+    // driver is not torn down in mid-call if that can be avoided.
+    std::vector<std::string> captureReport ;
+    StopVideoCapture (captureReport) ;
+    WaitForVideoReaders (kExitReaderWaitMs) ;
+    // notices that can no longer be shown: free them
+    SetVideoNotifier (NULL) ;
+    MSG noteMsg ;
+    while (PeekMessage (&noteMsg, NULL, VIDEO_CAPTURE_NOTE_MESSAGE, VIDEO_CAPTURE_NOTE_MESSAGE, PM_REMOVE))
+      free ((void *) noteMsg.lParam) ;
+#endif
     cleanup_all () ;
   }
   catch(pov_base::Exception& e)

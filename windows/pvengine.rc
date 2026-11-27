@@ -452,7 +452,9 @@ BEGIN
         BEGIN
             POPUP "&Video Source"
             BEGIN
-                MENUITEM "(No video source available)", CM_FIRSTVIDEOSOURCE
+                MENUITEM "&Allow scenes to use video capture", CM_ALLOWVIDEOCAPTURE
+                MENUITEM SEPARATOR
+                MENUITEM "(No video source available)", CM_FIRSTVIDEOSOURCE, GRAYED
             END
             MENUITEM SEPARATOR
             MENUITEM "Show &Tips of the Day",       CM_TIPOFTHEDAY
@@ -860,6 +862,11 @@ STRINGTABLE
 BEGIN
     CM_RENDERPRIORITY_NORMAL "Run renders at normal OS priority"
     CM_RENDERPRIORITY_HIGH  "Run renders at slightly higher than standard OS priority"
+END
+
+STRINGTABLE
+BEGIN
+    CM_ALLOWVIDEOCAPTURE    "Let scenes switch the camera on and use its picture as an image (sys "":vidcap:"")."
 END
 
 #endif    // English (Australia) resources

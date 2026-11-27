@@ -2,7 +2,8 @@
 ///
 /// @file windows/rtrsupport/vidcapimpl.cpp
 ///
-/// @todo   What's in here?
+/// The POV-Ray side of the :vidcap: image source: creates the image that a
+/// camera fills and hands it to the control layer (vidcapctl.cpp).
 ///
 /// @copyright
 /// @parblock
@@ -43,9 +44,13 @@
 
 #ifdef RTR_SUPPORT
 
+#include <memory>
+#include <stdexcept>
+
 #include "rtrsupport.h"
 #include "syspovimage.h"
-#include "rtrvidcap.h"
+#include "vidcapctl.h"
+#include "base/image/colourspace.h"
 
 // this must be the last file included
 #include "syspovdebug.h"
@@ -54,9 +59,27 @@ namespace pov
 {
 
 using namespace povwin;
-using namespace pov_frontend;
+using namespace pov_base;
 
-// this code has been stubbed out: need to re-implement
+// one :vidcap: image: writes camera frames into the image the renderer reads. the
+// renderer may be reading meanwhile; it only ever sees whole pixel values.
+class WinCapture : public VideoFrameSink
+{
+public:
+  WinCapture(Image *image) : m_Image(image), m_Handle(NULL) {}
+
+  void FrameArrived(const unsigned char *rgb, unsigned int width, unsigned int height)
+  {
+    if (width != m_Image->GetWidth() || height != m_Image->GetHeight())
+      return;
+    for (unsigned int y = 0; y < height; y++)
+      for (unsigned int x = 0; x < width; x++, rgb += 3)
+        m_Image->SetRGBValue(x, y, (unsigned int) rgb[0], (unsigned int) rgb[1], (unsigned int) rgb[2]);
+  }
+
+  Image *m_Image;
+  CaptureImage *m_Handle;
+};
 
 VideoCaptureImpl::VideoCaptureImpl() : m_Capture(NULL)
 {
@@ -64,21 +87,62 @@ VideoCaptureImpl::VideoCaptureImpl() : m_Capture(NULL)
 
 VideoCaptureImpl::~VideoCaptureImpl()
 {
+  if (m_Capture == NULL)
+    return;
+  // after this no thread writes into the image any more
+  RetireCaptureImage(m_Capture->m_Handle);
+  delete m_Capture;
+  m_Capture = NULL;
 }
 
+// called by the parser for an image given as sys ":vidcap:...". errors are thrown as
+// std::runtime_error, which the parser reports as a parse error with the message.
 Image *VideoCaptureImpl::Init(const char *params, Image::ReadOptions& options, bool doubleBuffer)
 {
-  return NULL;
+  CaptureOptions opts;
+  opts.doubleBuffer = doubleBuffer;
+  ParseCaptureOptions(params, opts);
+  std::shared_ptr<VideoDevice> device(AcquireCaptureDevice(opts));
+
+  // the camera's pixels are gamma-encoded like those of an image file: sRGB unless the
+  // "gamma" option or the image's own gamma keyword says otherwise
+  SimpleGammaCurvePtr encoding;
+  if (options.gammaOverride && options.defaultGamma)
+    encoding = options.defaultGamma;
+  else if (opts.gammaKind == CaptureOptions::kGammaSRGB)
+    encoding = SRGBGammaCurve::Get();
+  else if (opts.gammaKind == CaptureOptions::kGammaPower)
+    encoding = PowerLawGammaCurve::GetByDecodingGamma(opts.gamma);
+  else if (options.defaultGamma)
+    encoding = options.defaultGamma;
+  else
+    encoding = SRGBGammaCurve::Get();
+  GammaCurvePtr gamma;
+  if (options.gammacorrect)
+    gamma = TranscodingGammaCurve::Get(options.workingGamma, encoding);
+
+  // the decoding is left to the image, as the file readers do, so the camera's bytes are
+  // stored unchanged. a new RGB_Gamma8 image has a neutral curve and a maximum of 255,
+  // and then always takes the curve over.
+  std::unique_ptr<Image> image(Image::Create(device->GetWidth(), device->GetHeight(),
+                                             GammaCurve::IsNeutral(gamma) ? Image::RGB_Int8 : Image::RGB_Gamma8));
+  if (!GammaCurve::IsNeutral(gamma) && !image->TryDeferDecoding(gamma, 255))
+    throw std::runtime_error("Video capture: the image could not take the camera's gamma curve.");
+
+  std::unique_ptr<WinCapture> capture(new WinCapture(image.get()));
+  capture->m_Handle = RegisterCaptureImage(device, capture.get(), opts.doubleBuffer);
+  m_Capture = capture.release();
+  return image.release();
 }
 
-void VideoCaptureImpl::UpdateImage()
+#ifdef POV_VIDCAP_FRAME_BARRIER
+
+void VideoCaptureImpl::FrameBarrier()
 {
+  CaptureFrameBarrier();
 }
 
-bool VideoCaptureImpl::WaitFrame(int count, unsigned int timeout)
-{
-  return false;
-}
+#endif
 
 } // end of namespace pov
 

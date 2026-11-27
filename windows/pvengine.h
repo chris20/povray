@@ -375,6 +375,12 @@ void init_menus (void) ;
 void setup_menus (void) ;
 void clear_menu (HMENU hMenu) ;
 void build_main_menu (HMENU hMenu) ;
+#ifdef RTR_SUPPORT
+// a message from the video capture code (lParam: text from _strdup, freed by the handler)
+#define VIDEO_CAPTURE_NOTE_MESSAGE (WM_USER + 1055)
+void build_video_source_menu (void) ;
+const char *get_video_source_menu_name (UINT id) ;
+#endif
 void build_editor_menu (HMENU hMenu) ;
 void set_newuser_menus (bool hide) ;
 void swap_renderwin_menu (void) ;

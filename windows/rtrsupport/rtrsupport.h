@@ -2,7 +2,7 @@
 ///
 /// @file windows/rtrsupport/rtrsupport.h
 ///
-/// @todo   What's in here?
+/// Video capture settings and per-frame hooks used by the POV-Ray for Windows GUI.
 ///
 /// @copyright
 /// @parblock
@@ -36,12 +36,30 @@
 #ifndef __RTRSUPPORT_H__
 #define __RTRSUPPORT_H__
 
+#include <string>
+#include <vector>
+
 namespace povwin
 {
-  size_t GetVideoSourceNames(std::vector<std::string>& result);
+  // the capture devices present (looked up afresh on each call; false if the search
+  // failed or took too long) and the one chosen in the Video Source menu
+  // ([RTR] VideoSource); empty means the first device found.
+  bool GetVideoSourceNames(std::vector<std::string>& result);
   void SetVideoSourceName(const char *Name);
-  const std::string& GetVideoSourceName(void);
+  std::string GetVideoSourceName(void);
+
+  // whether scenes may use video capture at all ([RTR] AllowVideoCapture, off by default)
+  void SetVideoCaptureAllowed(bool allowed);
+  bool GetVideoCaptureAllowed(void);
+
+  // called by the display for each finished RTR frame: copy the newest camera frame
+  // into every double-buffered :vidcap: image (unless the renderer's frame barrier
+  // does so).
   void NextFrame(void);
+
+  // end of a render job: close the capture device and release it; the images keep
+  // their last frame. `report` receives one line per device used.
+  void StopVideoCapture(std::vector<std::string>& report);
 }
 
 #endif

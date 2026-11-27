@@ -148,6 +148,7 @@
 #define CM_CHECKUPDATENOW               2974
 #define CM_RENDERSOUNDS                 2980
 #define CM_RENDERTHREADCOUNT            2983
+#define CM_ALLOWVIDEOCAPTURE            2989
 #define CM_FIRSTVIDEOSOURCE             2990
 #define CM_LASTVIDEOSOURCE              2999
 #define IDC_COMMANDLINE                 4505
@@ -207,7 +208,6 @@
 #define IDC_SOUND_RENDERERROR           4810
 #define IDC_THREADCOUNT                 4820
 #define IDC_THREADSPIN                  4825
-#define IDC_VIDEOSOURCES                4830
 #define IDC_ALTERNATEFILETEXT           4835
 #define IDD_ABOUT                       6000
 #define IDD_COMMANDLINE                 6005

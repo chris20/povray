@@ -518,6 +518,7 @@ void read_INI_settings (void)
 #ifdef RTR_SUPPORT
   GetHKCU("RTR", "VideoSource", "", str, sizeof (str)) ;
   SetVideoSourceName(str);
+  SetVideoCaptureAllowed(GetHKCU("RTR", "AllowVideoCapture", 0) != 0) ;
 #endif
 }
 
@@ -592,6 +593,7 @@ void write_INI_settings (bool noreset)
 
 #ifdef RTR_SUPPORT
   PutHKCU("RTR", "VideoSource", GetVideoSourceName().c_str()) ;
+  PutHKCU("RTR", "AllowVideoCapture", GetVideoCaptureAllowed() ? 1U : 0U) ;
 #endif
 }
 

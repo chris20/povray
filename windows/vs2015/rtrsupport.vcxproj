@@ -308,11 +308,14 @@
   <ItemGroup>
     <ClCompile Include="..\rtrsupport\rtrsupport.cpp" />
     <ClCompile Include="..\rtrsupport\vidcap.cpp" />
+    <ClCompile Include="..\rtrsupport\vidcapctl.cpp" />
+    <ClCompile Include="..\rtrsupport\vidcapdev.cpp" />
     <ClCompile Include="..\rtrsupport\vidcapimpl.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\rtrsupport\rtrsupport.h" />
     <ClInclude Include="..\rtrsupport\rtrvidcap.h" />
+    <ClInclude Include="..\rtrsupport\vidcapctl.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

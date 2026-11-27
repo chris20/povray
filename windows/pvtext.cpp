@@ -795,6 +795,14 @@ void handle_menu_select (WPARAM wParam, LPARAM lParam)
     say_status_message (StatusMessage, tool_help [id - CM_FIRSTTOOL]) ;
     return ;
   }
+#ifdef RTR_SUPPORT
+  // the camera items of the Video Source menu are made when it opens; its placeholder has no text
+  if (id >= CM_FIRSTVIDEOSOURCE && id <= CM_LASTVIDEOSOURCE)
+  {
+    say_status_message (StatusMessage, get_video_source_menu_name (id) != NULL ? "Use this camera for the video capture images of scenes." : "") ;
+    return ;
+  }
+#endif
   if ((own = message_pane_menu_help (id, (HMENU) lParam)) != 0)
     id = own ;
   if (LoadString (hInstance, id, str, sizeof (str)) != 0)

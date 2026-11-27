@@ -49,6 +49,7 @@
 //
 //   Font, FontSize        the pane's font and its size in points (decimals allowed); absent: the editor's
 //   Wrap                  1: long lines wrap at the window's width
+//   WrapWidth             with Wrap: they wrap at this column, 1 to 1000, if the window is wider; 0: at its edge
 //   Indent                spaces per level, 0 to 8
 //   Colour<Kind>          #RRGGBB; absent: from the editor's colour scheme. Kinds: Normal, Warning, Error, Debug,
 //                         Divider
@@ -67,6 +68,7 @@ struct MessageSettings
   std::string FontName ;                            // empty: the editor's
   int         FontSizeCenti ;                       // hundredths of a point; 0: the editor's
   bool        Wrap ;
+  int         WrapWidth ;                           // columns; 0: no limit
   int         Indent ;
   bool        ColourSet [mpkCount] ;                // false: the scheme's colour
   COLORREF    Colours [mpkCount] ;

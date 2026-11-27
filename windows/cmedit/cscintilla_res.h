@@ -223,6 +223,8 @@
 #define IDC_MSG_MAXLINES                1846
 #define IDC_MSG_REMEMBER                1847
 #define IDC_MSG_OPENLABEL               1848
+#define IDC_MSG_WRAPWIDTH               1849
+#define IDC_MSG_WRAPLABEL               1839
 #define IDC_MSG_LABEL                   1850    // to 1855
 #define IDC_MSG_OWN                     1856    // to 1861
 #define IDC_MSG_SWATCH                  1862    // to 1867

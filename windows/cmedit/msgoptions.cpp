@@ -236,6 +236,10 @@ void LoadMessagePage (HWND page)
   EnableWindow (GetDlgItem (page, IDC_MSG_EDITORFONT), !Settings.FontName.empty () || Settings.FontSizeCenti > 0) ;
   CheckDlgButton (page, IDC_MSG_WRAP, Settings.Wrap ? BST_CHECKED : BST_UNCHECKED) ;
   SetDlgItemInt (page, IDC_MSG_INDENT, Settings.Indent, FALSE) ;
+  SetDlgItemInt (page, IDC_MSG_WRAPWIDTH, Settings.WrapWidth, FALSE) ;
+  // the column means nothing while long lines do not wrap
+  EnableWindow (GetDlgItem (page, IDC_MSG_WRAPWIDTH), Settings.Wrap) ;
+  EnableWindow (GetDlgItem (page, IDC_MSG_WRAPLABEL), Settings.Wrap) ;
   SetDlgItemInt (page, IDC_MSG_MAXLINES, Settings.MaxLines, FALSE) ;
   for (int row = 0 ; row < RowCount ; row++)
   {
@@ -363,6 +367,7 @@ void TakeNumber (HWND page, int id, int low, int high, int *value)
 void TakeNumbers (HWND page)
 {
   TakeNumber (page, IDC_MSG_INDENT, 0, MessagePaneMaxIndent, &Settings.Indent) ;
+  TakeNumber (page, IDC_MSG_WRAPWIDTH, 0, MessagePaneMaxWrapWidth, &Settings.WrapWidth) ;
   TakeNumber (page, IDC_MSG_MAXLINES, MessagePaneMinMaxLines, MessagePaneMaxMaxLines, &Settings.MaxLines) ;
 }
 
@@ -571,6 +576,7 @@ INT_PTR CALLBACK MessagePageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM
          }
          SendDlgItemMessage (hDlg, IDC_MSG_INDENTSPIN, UDM_SETRANGE32, 0, MessagePaneMaxIndent) ;
          SendDlgItemMessage (hDlg, IDC_MSG_INDENT, EM_SETLIMITTEXT, 1, 0) ;
+         SendDlgItemMessage (hDlg, IDC_MSG_WRAPWIDTH, EM_SETLIMITTEXT, 4, 0) ;
          SendDlgItemMessage (hDlg, IDC_MSG_MAXLINES, EM_SETLIMITTEXT, 7, 0) ;
          CreateBlockSwitches (hDlg) ;
          LoadMessagePage (hDlg) ;
@@ -654,6 +660,13 @@ INT_PTR CALLBACK MessagePageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM
              case IDC_MSG_WRAP :
                   Settings.Wrap = IsDlgButtonChecked (hDlg, id) == BST_CHECKED ;
                   WriteSettings () ;
+                  EnableWindow (GetDlgItem (hDlg, IDC_MSG_WRAPWIDTH), Settings.Wrap) ;
+                  EnableWindow (GetDlgItem (hDlg, IDC_MSG_WRAPLABEL), Settings.Wrap) ;
+                  return (TRUE) ;
+
+             case IDC_MSG_WRAPWIDTH :
+                  if (code == EN_KILLFOCUS)
+                    TakeNumber (hDlg, id, 0, MessagePaneMaxWrapWidth, &Settings.WrapWidth) ;
                   return (TRUE) ;
 
              case IDC_MSG_INDENT :

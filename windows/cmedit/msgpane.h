@@ -98,6 +98,12 @@ const int MessagePaneDefaultHeaderWeight = 700 ;
 const int MessagePaneMinMaxLines = 1000 ;
 const int MessagePaneMaxMaxLines = 5000000 ;
 const int MessagePaneDefaultMaxLines = 500000 ;
+const int MessagePaneMaxWrapWidth = 1000 ;
+
+// The right margin that makes the text area at most Columns columns wide (columns of ColumnWidth pixels, counted from
+// the text's left edge): what the text area of TextWidth pixels has beyond them, never less than NormalMargin. Columns 0:
+// no limit (NormalMargin).
+int MessagePaneWrapMargin (int TextWidth, int Columns, int ColumnWidth, int NormalMargin) ;
 
 struct MessagePaneStyle
 {
@@ -105,6 +111,7 @@ struct MessagePaneStyle
   int         FontSizeCenti ;                       // hundredths of a point
   int         FontWeight ;                          // FW_*
   bool        Wrap ;                                // long lines wrap at the window's width
+  int         WrapWidth ;                           // with Wrap: at this column if the window is wider; 0: no limit
   COLORREF    Background ;
   COLORREF    Colours [mpkCount] ;                  // text colour per kind (that of mpkDivider is the rule's)
   int         Weights [mpkCount] ;                  // font weight per kind, 100-900; 0: FontWeight

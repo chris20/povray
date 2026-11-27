@@ -190,6 +190,7 @@ void MessageSettingsDefaults (MessageSettings *s)
   s->FontName.clear () ;
   s->FontSizeCenti = 0 ;
   s->Wrap = true ;
+  s->WrapWidth = 0 ;
   s->Indent = MessagePaneDefaultIndent ;
   for (int k = 0 ; k < mpkCount ; k++)
   {
@@ -212,6 +213,7 @@ void MessageSettingsRead (const char *file, MessageSettings *s)
   s->FontName = ReadValue (file, "Font") ;
   s->FontSizeCenti = ReadSize (file, "FontSize") ;
   s->Wrap = ReadNumber (file, "Wrap", 0, 1, 1) != 0 ;
+  s->WrapWidth = ReadNumber (file, "WrapWidth", 0, MessagePaneMaxWrapWidth, 0) ;
   s->Indent = ReadNumber (file, "Indent", 0, MessagePaneMaxIndent, MessagePaneDefaultIndent) ;
   for (int k = 0 ; k < mpkCount ; k++)
   {
@@ -234,6 +236,7 @@ bool MessageSettingsWrite (const char *file, const MessageSettings *s)
   ok = Put (file, "Font", s->FontName.empty () ? NULL : s->FontName.c_str ()) && ok ;
   ok = Put (file, "FontSize", s->FontSizeCenti > 0 ? SizeText (s->FontSizeCenti).c_str () : NULL) && ok ;
   ok = PutNumber (file, "Wrap", s->Wrap) && ok ;
+  ok = PutNumber (file, "WrapWidth", s->WrapWidth) && ok ;
   ok = PutNumber (file, "Indent", s->Indent) && ok ;
   for (int k = 0 ; k < mpkCount ; k++)
   {
@@ -310,6 +313,7 @@ void MessageSettingsToStyle (const MessageSettings *s, const char *editorFont, i
   style->FontSizeCenti = s->FontSizeCenti > 0 ? s->FontSizeCenti : editorSizeCenti > 0 ? editorSizeCenti : 825 ;
   style->FontWeight = ownFont || editorWeight < 100 || editorWeight > 900 ? FW_NORMAL : editorWeight ;
   style->Wrap = s->Wrap ;
+  style->WrapWidth = s->WrapWidth ;
   style->Background = back ;
   for (int k = 0 ; k < mpkCount ; k++)
   {

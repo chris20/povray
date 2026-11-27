@@ -70,6 +70,7 @@ const int               MarginDivider = 1 ;         // no width: it only makes t
 const int               MarginFold = 2 ;
 const int               LeftMargin = 4 ;            // pixels at 96 DPI
 const int               FoldMarginWidth = 14 ;      // pixels at 96 DPI, as the editor's
+const int               RightMargin = 1 ;           // pixels at 96 DPI: Scintilla's own when there is no column limit
 const int               MaxLevel = 100 ;
 const DWORD             FlushInterval = 50 ;        // milliseconds between writes to Scintilla
 const DWORD             SettleInterval = 100 ;      // milliseconds between looks at the end while wrapping settles
@@ -144,6 +145,8 @@ MessagePaneId           Keep ;
 size_t                  LastTop = None ;            // the last record of level 0
 int                     Indent = MessagePaneDefaultIndent ;     // spaces per level in the document
 int                     WantIndent = MessagePaneDefaultIndent ; // spaces per level asked for, in place at the next write
+bool                    WrapOn = true ;             // long lines wrap
+int                     WrapColumns ;               // at this column, if the window is wider; 0: at the window's edge
 
 // the open line: the unfinished last line, shown in the document's last line
 bool                    OpenActive ;
@@ -958,6 +961,28 @@ int TextLeft (void)
   return (left) ;
 }
 
+// Wrapping at a column: Scintilla wraps at the width of its text area, so the right margin takes what the window has
+// beyond WrapColumns columns. The text is not touched. A column is the width of a digit in the default style at the
+// zoom in use; with a proportional font that makes a column approximate. Columns count from the text's left edge, so
+// a line's indentation counts towards them.
+void ApplyWrapWidth (void)
+{
+  RECT        r ;
+
+  if (Sci == NULL)
+    return ;
+  int normal = ScaleForDpi (RightMargin, Dpi) ;
+  int margin = normal ;
+  if (WrapOn && WrapColumns > 0 && GetClientRect (Sci, &r))
+  {
+    int text = r.right - TextLeft () - (int) Call (SCI_GETMARGINLEFT) ;
+    int column = (int) Call (SCI_TEXTWIDTH, STYLE_DEFAULT, (sptr_t) "0") ;
+    margin = MessagePaneWrapMargin (text, WrapColumns, column, normal) ;
+  }
+  if (Call (SCI_GETMARGINRIGHT) != margin)
+    Call (SCI_SETMARGINRIGHT, 0, margin) ;
+}
+
 // the record of the line at a point in the Scintilla window's client area, if there is one there
 size_t RecordAt (int x, int y)
 {
@@ -1243,6 +1268,9 @@ void MessagePaneSetStyle (const MessagePaneStyle *style)
   Call (SCI_SETSCROLLWIDTHTRACKING, !style->Wrap) ;
   if (!style->Wrap)
     Call (SCI_SETSCROLLWIDTH, 1) ;
+  WrapOn = style->Wrap ;
+  WrapColumns = style->WrapWidth > 0 && style->WrapWidth <= MessagePaneMaxWrapWidth ? style->WrapWidth : 0 ;
+  ApplyWrapWidth () ;
   // the lines wrap again in the new font: keep the end in view while they settle
   if (atEnd)
   {
@@ -1266,6 +1294,14 @@ void MessagePaneSetIndent (int spaces)
     Schedule () ;
 }
 
+int MessagePaneWrapMargin (int textWidth, int columns, int columnWidth, int normalMargin)
+{
+  if (columns <= 0 || columnWidth <= 0)
+    return (normalMargin) ;
+  int beyond = textWidth - columns * columnWidth ;
+  return (beyond > normalMargin ? beyond : normalMargin) ;
+}
+
 void MessagePaneDpiChanged (int dpi)
 {
   if (Sci == NULL || dpi <= 0)
@@ -1273,6 +1309,8 @@ void MessagePaneDpiChanged (int dpi)
   Dpi = dpi ;
   Call (SCI_SETMARGINLEFT, 0, ScaleForDpi (LeftMargin, Dpi)) ;
   Call (SCI_SETMARGINWIDTHN, MarginFold, ScaleForDpi (FoldMarginWidth, Dpi)) ;
+  ApplyWrapWidth () ;
+  Settle () ;
 }
 
 void MessagePaneForward (UINT message, WPARAM wParam, LPARAM lParam)
@@ -1287,6 +1325,7 @@ void MessagePaneResize (int width, int height)
     return ;
   bool atEnd = Following || EndInView () ;
   MoveWindow (Sci, 0, 0, width, height, TRUE) ;
+  ApplyWrapWidth () ;
   if (atEnd)
   {
     Following = true ;
@@ -1310,7 +1349,9 @@ void MessagePaneNotify (const NMHDR *header)
          break ;
 
     case SCN_ZOOM :
-         // the lines wrap again at the new size, while Scintilla is still at the zoom: look at the end from the timer
+         // the lines wrap again at the new size, while Scintilla is still at the zoom: look at the end from the timer.
+         // A column is wider or narrower now.
+         ApplyWrapWidth () ;
          Settle () ;
          break ;
 

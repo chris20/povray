@@ -910,6 +910,48 @@ END
 
 STRINGTABLE
 BEGIN
+    CM_FILEMENUHELP         "Open the help topic for the File menu"
+    CM_EDITMENUHELP         "Open the help topic for the Edit menu"
+    CM_SEARCHMENUHELP       "Open the help topic for the Search menu"
+    CM_TEXTMENUHELP         "Open the help topic for the Text menu"
+    CM_EDITORMENUHELP       "Open the help topic for the Editor menu"
+    CM_INSERTMENUHELP       "Open the help topic for the Insert menu"
+    CM_WINDOWMENUHELP       "Open the help topic for the Window menu"
+    CM_SHOWMESSAGES         "Show or hide the message pane under the editor"
+    CM_INDENTSTYLENONE      "No auto-indent: a new line starts at the left edge"
+    CM_CURSORBEYONDEOL      "If set, the caret may go beyond the end of a line"
+    CM_SCROLLNONE           "Show no scroll bars in the editors"
+    CM_SCROLLHORIZONTAL     "Show only the horizontal scroll bar in the editors"
+    CM_SCROLLVERTICAL       "Show only the vertical scroll bar in the editors"
+    CM_SCROLLBOTH           "Show both scroll bars in the editors"
+    CM_PLAYMACRO1           "Play the macro saved in slot 1 in the current file"
+    CM_PLAYMACRO2           "Play the macro saved in slot 2 in the current file"
+    CM_PLAYMACRO3           "Play the macro saved in slot 3 in the current file"
+    CM_PLAYMACRO4           "Play the macro saved in slot 4 in the current file"
+    CM_PLAYMACRO5           "Play the macro saved in slot 5 in the current file"
+    CM_PLAYMACRO6           "Play the macro saved in slot 6 in the current file"
+    CM_PLAYMACRO7           "Play the macro saved in slot 7 in the current file"
+    CM_PLAYMACRO8           "Play the macro saved in slot 8 in the current file"
+    CM_PLAYMACRO9           "Play the macro saved in slot 9 in the current file"
+    CM_PLAYMACRO10          "Play the macro saved in slot 10 in the current file"
+END
+
+// the status-line help of the items of the file tab's context menu (TabWndProc) and of the Window menu's Messages entry,
+// whose ids are not command ids
+STRINGTABLE
+BEGIN
+    IDS_TABMENU_FOLDER      "Open the folder holding this file in Explorer, with the file selected"
+    IDS_TABMENU_COPYNAME    "Copy this file's full path to the clipboard"
+    IDS_TABMENU_SAVE        "Save this file"
+    IDS_TABMENU_CLOSE       "Close this file"
+    IDS_TABMENU_CLOSEOTHERS "Close every file except this one"
+    IDS_TABMENU_LEFT        "Move this tab one place towards the start of the tab list"
+    IDS_TABMENU_RIGHT       "Move this tab one place towards the end of the tab list"
+    IDS_WINDOW_MESSAGES     "Show the Messages tab"
+END
+
+STRINGTABLE
+BEGIN
     CM_SHIFTLEFT            "Moves the current tab one place towards the start of the tab list (or drag a tab with the mouse)"
     CM_SHIFTRIGHT           "Moves the current tab one place towards the end of the tab list (or drag a tab with the mouse)"
     CM_MULTILINETABS        "Shows the file tabs in as many rows as they need; when off, one row that scrolls"

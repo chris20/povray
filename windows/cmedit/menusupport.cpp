@@ -68,6 +68,7 @@ extern HMENU            hOlderFilesMenu ;
 extern HMENU            hWindowMenu ;
 extern CCodeMax         *Editor ;
 extern const char       *WindowList[MAX_EDITORS + 1];
+extern char             MessageWinTitle [] ;
 extern CStdStringList   RecentFiles ;
 extern CStdStringList   OlderFiles ;
 
@@ -136,7 +137,9 @@ CStdString MenuFilePath (DWORD Id)
     return (DecodeFilename (GetField (RecentFiles [Id - CM_FIRSTRECENTFILE], 0))) ;
   if (Id >= CM_FIRSTOLDERFILE && Id <= CM_LASTOLDERFILE && (int) (Id - CM_FIRSTOLDERFILE) < OlderFiles.ItemCount ())
     return (DecodeFilename (GetField (OlderFiles [Id - CM_FIRSTOLDERFILE], 0))) ;
-  if (Id >= CM_FIRSTWINDOW && Id <= CM_LASTWINDOW && Id - CM_FIRSTWINDOW < MAX_EDITORS + 1 && WindowList [Id - CM_FIRSTWINDOW] != NULL)
+  // the Messages entry is not a file
+  if (Id >= CM_FIRSTWINDOW && Id <= CM_LASTWINDOW && Id - CM_FIRSTWINDOW < MAX_EDITORS + 1 && WindowList [Id - CM_FIRSTWINDOW] != NULL &&
+      WindowList [Id - CM_FIRSTWINDOW] != MessageWinTitle)
     return (WindowList [Id - CM_FIRSTWINDOW]) ;
   return ("") ;
 }

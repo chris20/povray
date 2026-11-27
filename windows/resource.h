@@ -106,6 +106,11 @@
 #define CM_PANEFINDPREVIOUS             2505
 #define CM_PANEFOLDALL                  2506
 #define CM_PANEUNFOLDALL                2507
+// strings: the status-line help of the message pane's context menu items that act on the line's file (in their order)
+#define IDS_PANEMENU_GOTO               2510
+#define IDS_PANEMENU_FOLDER             2511
+#define IDS_PANEMENU_COPYNAME           2512
+#define IDS_PANEMENU_COPYPATH           2513
 #define CM_LOADTOOLMENU                 2800
 #define CM_FIRSTTOOL                    2805
 #define CM_LASTTOOL                     2855

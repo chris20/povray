@@ -4151,6 +4151,18 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 #define MESSAGE_MENU_COPYNAME   3
 #define MESSAGE_MENU_COPYPATH   4
 
+// the message pane's context menu while it is shown (its own commands' status-line help needs it: their ids are not
+// command ids)
+static HMENU message_menu ;
+
+// the string of the status-line help of an item of the message pane's context menu, or 0 if Id is not one of its own
+UINT message_pane_menu_help (UINT id, HMENU menu)
+{
+  if (menu == NULL || menu != message_menu || id < MESSAGE_MENU_GOTO || id > MESSAGE_MENU_COPYPATH)
+    return (0) ;
+  return (IDS_PANEMENU_GOTO + id - MESSAGE_MENU_GOTO) ;
+}
+
 // a file name as menu text: an ampersand would be taken for the mnemonic
 static std::string menu_text (const std::string& s)
 {
@@ -4217,7 +4229,9 @@ static void message_pane_menu (LPARAM lParam)
   AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
   AppendMenu (menu, MF_STRING | (empty ? MF_GRAYED : MF_ENABLED), CM_CLEARMESSAGES, "Clear &Messages") ;
   AppendMenu (menu, MF_STRING, CM_MESSAGEOPTIONS, "Message &Pane Options ...") ;
+  message_menu = menu ;
   cmd = TrackPopupMenu (menu, TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD, pt.x, pt.y, 0, main_window, NULL) ;
+  message_menu = NULL ;
   DestroyMenu (menu) ;
   switch (cmd)
   {

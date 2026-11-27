@@ -387,6 +387,7 @@ void tip_of_the_day (HDC hdc, RECT *rect, char *text) ;
 void paint_statusbar (int nSection) ;
 void say_status_message (int section, const char *message) ;
 void handle_menu_select (WPARAM wParam, LPARAM lParam) ;
+UINT message_pane_menu_help (UINT id, HMENU menu) ;
 char *clean_str (const char *s) ;
 HWND create_toolbar (HWND hwndParent) ;
 int toolbar_image_scale (int dpi) ;                 // round 3: whole-number enlargement of the toolbar pictures

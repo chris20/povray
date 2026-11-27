@@ -2745,7 +2745,9 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
          if ((HIWORD (wParam) & MF_POPUP) == 0)
            if (LOWORD (wParam) >= CM_FIRSTINSERTMENUITEM && LOWORD (wParam) <= CM_LASTINSERTMENUITEM)
              ShowHint ((HMENU) lParam, LOWORD (wParam)) ;
-         // a recent, older or open file: its full path (the menu may show its name shortened)
+         // The help of the highlighted command item: its string (the string table entry of its id), or for a recent,
+         // older or open file its full path (the menu may show its name shortened). A submenu's title (MF_POPUP: the
+         // low word is its position) and the closing of the menu (0xFFFF) have none.
          if ((HIWORD (wParam) & MF_POPUP) == 0)
          {
            CStdString path = MenuFilePath (LOWORD (wParam)) ;
@@ -2755,12 +2757,15 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
              PutStatusMessage (path) ;
              return (true) ;
            }
-         }
-         if (LoadString (hInstance, wParam, str, sizeof (str)) != 0)
-         {
-           *rVal = 0 ;
-           PutStatusMessage (str) ;
-           return (true) ;
+           UINT id = LOWORD (wParam) ;
+           if (id >= CM_FIRSTWINDOW && id <= CM_LASTWINDOW && id - CM_FIRSTWINDOW < MAX_EDITORS + 1 && WindowList [id - CM_FIRSTWINDOW] == MessageWinTitle)
+             id = IDS_WINDOW_MESSAGES ;
+           if (LoadString (hInstance, id, str, sizeof (str)) != 0)
+           {
+             *rVal = 0 ;
+             PutStatusMessage (str) ;
+             return (true) ;
+           }
          }
          // pass on to main application, which will clear the status bar if needed
          break ;
@@ -2837,6 +2842,18 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
   CodemaxRange                  range ;
 
   ClearBMPHint (message, wParam, lParam) ;
+
+  // The file tab's context menu is tracked with this window as its owner, so its items are highlighted here: their help
+  // in the status bar, as for the main window's menus, and the status bar cleared when the menu closes
+  if (message == WM_MENUSELECT)
+  {
+    UINT id = LOWORD (wParam) ;
+    str [0] = '\0' ;
+    if ((HIWORD (wParam) & MF_POPUP) == 0 && id >= cmOpenContainingFolder && id <= cmShiftTabRight)
+      LoadString (hInstance, IDS_TABMENU_FOLDER + id - cmOpenContainingFolder, str, sizeof (str)) ;
+    PutStatusMessage (str) ;
+    return (0) ;
+  }
 
   // round 4 (coder D): a file tab can be dragged to a new place (tabdrag.cpp). A press that turns out to be a plain click
   // is handed to the control afterwards, so it selects the tab as before; the Messages tab (tab 0) neither moves nor

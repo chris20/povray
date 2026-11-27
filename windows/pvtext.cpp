@@ -774,27 +774,33 @@ void tip_of_the_day (HDC hdc, RECT *rect, char *text)
 void handle_menu_select (WPARAM wParam, LPARAM lParam)
 {
   char        str [128] ;
-  static int  nLastID = -1 ;
+  UINT        id = LOWORD (wParam) ;
+  UINT        own ;
 
-  wParam = LOWORD (wParam) ;
-  if (wParam != nLastID)
+  // The status line follows every highlight: the editor shows the help of the items it knows (and keeps no record of
+  // them here), so the last item seen here may well need its text again. A submenu's title (MF_POPUP: the low word is
+  // its position) and the closing of the menu (0xFFFF) clear it.
+  if ((HIWORD (wParam) & MF_POPUP) != 0)
   {
-    nLastID = wParam ;
-    if (wParam >= CM_FIRSTGUIEXT && wParam <= CM_LASTGUIEXT)
-    {
-      say_status_message (StatusMessage, ExternalMenuTip (wParam)) ;
-      return ;
-    }
-    if (wParam < CM_FIRSTTOOL || wParam > CM_LASTTOOL)
-    {
-      if (LoadString (hInstance, wParam, str, sizeof (str)) != 0)
-        say_status_message (StatusMessage, str) ;
-      else
-        say_status_message (StatusMessage, "") ;
-    }
-    else
-      say_status_message (StatusMessage, tool_help [wParam - CM_FIRSTTOOL]) ;
+    say_status_message (StatusMessage, "") ;
+    return ;
   }
+  if (id >= CM_FIRSTGUIEXT && id <= CM_LASTGUIEXT)
+  {
+    say_status_message (StatusMessage, ExternalMenuTip (id)) ;
+    return ;
+  }
+  if (id >= CM_FIRSTTOOL && id <= CM_LASTTOOL)
+  {
+    say_status_message (StatusMessage, tool_help [id - CM_FIRSTTOOL]) ;
+    return ;
+  }
+  if ((own = message_pane_menu_help (id, (HMENU) lParam)) != 0)
+    id = own ;
+  if (LoadString (hInstance, id, str, sizeof (str)) != 0)
+    say_status_message (StatusMessage, str) ;
+  else
+    say_status_message (StatusMessage, "") ;
 }
 
 void resize_windows (unsigned left, unsigned top, unsigned width, unsigned height)

@@ -70,7 +70,6 @@ extern int              tb_combo_sel ;
 extern char             engineHelpPath [_MAX_PATH] ;
 extern char             lastRenderName [_MAX_PATH] ;
 extern char             lastRenderPath [_MAX_PATH] ;
-extern char             lastBitmapPath [_MAX_PATH] ;
 extern char             lastQueuePath [_MAX_PATH] ;
 extern char             lastSecondaryIniFilePath [_MAX_PATH] ;
 extern char             DefaultRenderIniFileName [_MAX_PATH] ;

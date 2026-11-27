@@ -1279,6 +1279,7 @@ void ReloadEditorSettings (void)
   SetMenuShortcuts () ;
   if (hTabWindow != NULL)
     SetWindowPosition () ;
+  MessageLookChanged () ;                           // [Messages], the scheme and the font, as saved
 }
 
 bool EditIniIsSettingsFile (const char *Path)
@@ -1458,60 +1459,6 @@ bool GotoFilePosition (const char *FileName, int Line, int Col)
   if (CanFocus (Editor->m_hWnd))
     SetFocus (Editor->m_hWnd) ;
   return (true) ;
-}
-
-// the message pane's cap on history: [Messages] MaxLines in pvedit.ini
-int GetMessageMaxLines (void)
-{
-  CEditIni ini (EditIniFile (EDIT_INI_NAME), "Messages") ;
-  int lines = ini.ReadInt ("MaxLines", 500000) ;
-  return (lines < 1000 ? 1000 : lines) ;
-}
-
-// a whole number from low to high, or defval if the value is absent, empty or anything else
-static int ReadMessageNumber (CEditIni& ini, LPCSTR Name, int low, int high, int defval)
-{
-  CStdString s = ini.ReadString (Name, "") ;
-
-  s.Trim () ;
-  if (s.IsEmpty () || s.size () > 6 || s.find_first_not_of ("0123456789") != CStdString::npos)
-    return (defval) ;
-  int val = atoi (s) ;
-  return (val < low || val > high ? defval : val) ;
-}
-
-// a colour written #RRGGBB; false (and the colour unchanged) if the value is absent, empty or anything else
-static bool ReadMessageColour (CEditIni& ini, LPCSTR Name, COLORREF *colour)
-{
-  CStdString s = ini.ReadString (Name, "") ;
-
-  s.Trim () ;
-  if (s.size () != 7 || s [0] != '#' || s.find_first_not_of ("0123456789abcdefABCDEF", 1) != CStdString::npos)
-    return (false) ;
-  unsigned long val = strtoul (s.c_str () + 1, NULL, 16) ;
-  *colour = RGB ((val >> 16) & 0xff, (val >> 8) & 0xff, val & 0xff) ;
-  return (true) ;
-}
-
-// The message pane's look from [Messages] in pvedit.ini, over the style the host has filled in: the indent per level;
-// for each kind of line a colour (Colour<Kind>, #RRGGBB; absent: the host's) and a font weight (Weight<Kind>, 100 to
-// 900; absent: the font's own); the weight of header lines (HeaderWeight, default 700) and their colour (HeaderColour;
-// absent: their kind's). A value that is not understood counts as absent.
-void GetMessageLook (MessagePaneStyle *Style)
-{
-  static const char     *kinds [mpkCount] = { "Normal", "Warning", "Error", "Debug", "Divider" } ;
-  CEditIni              ini (EditIniFile (EDIT_INI_NAME), "Messages") ;
-
-  if (Style == NULL)
-    return ;
-  Style->Indent = ReadMessageNumber (ini, "Indent", 0, MessagePaneMaxIndent, MessagePaneDefaultIndent) ;
-  for (int k = 0 ; k < mpkCount ; k++)
-  {
-    ReadMessageColour (ini, CStdString ("Colour") + kinds [k], &Style->Colours [k]) ;
-    Style->Weights [k] = ReadMessageNumber (ini, CStdString ("Weight") + kinds [k], 100, 900, 0) ;
-  }
-  Style->HeaderWeight = ReadMessageNumber (ini, "HeaderWeight", 100, 900, MessagePaneDefaultHeaderWeight) ;
-  Style->HeaderColourSet = ReadMessageColour (ini, "HeaderColour", &Style->HeaderColour) ;
 }
 
 bool BrowseFile (bool CreateNewWindow)

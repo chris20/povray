@@ -45,6 +45,7 @@
 #include "cscintilla_res.h"
 #include "keymap.h"
 #include "editcmds.h"
+#include "msgpane.h"
 
 extern int              EditorCount ;
 extern int              EditDragOffset ;
@@ -409,6 +410,20 @@ void SetMenuState (void)
   }
 
   CheckMenuRadioItem (CM_AUTORELOADFIRST + AutoReload, CM_AUTORELOADFIRST, CM_AUTORELOADLAST) ;
+
+  // the commands act on the message pane while it has the focus: their state is the pane's
+  if (MessagePaneIsTarget ())
+  {
+    static const DWORD readOnly [] = { CM_UNDO, CM_REDO, CM_CUT, CM_DELETE, CM_PASTE } ;
+    for (size_t i = 0 ; i < sizeof (readOnly) / sizeof (readOnly [0]) ; i++)
+      EnableMenuItem (readOnly [i], false) ;
+    EnableMenuItem (CM_COPY, MessagePaneHasSelection ()) ;
+    EnableMenuItem (CM_SELECTALL, !MessagePaneIsEmpty ()) ;
+    EnableMenuItem (CM_FOLDALL, true) ;
+    EnableMenuItem (CM_UNFOLDALL, true) ;
+  }
+  else
+    EnableMenuItem (CM_SELECTALL, true) ;
 }
 
 void UpdateWindowMenu (void)

@@ -71,8 +71,6 @@ const int               MarginFold = 2 ;
 const int               LeftMargin = 4 ;            // pixels at 96 DPI
 const int               FoldMarginWidth = 14 ;      // pixels at 96 DPI, as the editor's
 const int               MaxLevel = 100 ;
-const size_t            DefaultMaxLines = 500000 ;
-const size_t            MinMaxLines = 1000 ;
 const DWORD             FlushInterval = 50 ;        // milliseconds between writes to Scintilla
 const DWORD             SettleInterval = 100 ;      // milliseconds between looks at the end while wrapping settles
 const int               SettleQuiet = 3 ;           // looks in a row with the end where it was: wrapping is done
@@ -140,7 +138,8 @@ std::unordered_map<unsigned, CacheEntry> Cache ;    // where lines that are ther
 size_t                  DirtyFrom = None ;          // no record before this one needs writing
 unsigned                NextSerial = 1 ;
 unsigned                Removed ;                   // lines removed from the document since the start (modulo 2^32)
-size_t                  MaxLines = DefaultMaxLines ;
+size_t                  MaxLines = MessagePaneDefaultMaxLines ;
+bool                    TrimDue ;                   // the cap was lowered below the lines there are
 MessagePaneId           Keep ;
 size_t                  LastTop = None ;            // the last record of level 0
 int                     Indent = MessagePaneDefaultIndent ;     // spaces per level in the document
@@ -163,6 +162,8 @@ sptr_t                  SettleEnd ;                 // the end's display line at
 int                     SettleCount ;               // looks in a row that found it there
 bool                    Following = true ;          // the view keeps the end in sight until the user scrolls away
 bool                    InUserInput ;               // the Scintilla window is handling the user's input
+bool                    SwallowChar ;               // the host made the last key a command: drop its WM_CHAR
+bool                    SearchRefused ;             // the last search's regular expression was refused (C++ <regex>)
 std::wstring            Wide ;                      // conversion buffer
 
 sptr_t Call (unsigned int message, uptr_t wParam = 0, sptr_t lParam = 0)
@@ -784,13 +785,14 @@ void Trim (void)
 void FlushNow (void)
 {
   KillFlushTimer () ;
-  if (Sci == NULL || (Inserts.empty () && DirtyFrom == None && !OpenChanged && WantIndent == Indent))
+  if (Sci == NULL || (Inserts.empty () && DirtyFrom == None && !OpenChanged && WantIndent == Indent && !TrimDue))
     return ;
 
   bool atEnd = Following || EndInView () ;
   Call (SCI_SETREADONLY, 0) ;
   WriteInserts () ;
   Trim () ;
+  TrimDue = false ;
   WriteLineData () ;
   bool reindent = WantIndent != Indent ;
   if (reindent)
@@ -882,6 +884,69 @@ void SetFoldState (size_t index, bool expanded)
   UpdateVisibility (index) ;
 }
 
+// open the closed headers that hide a line; returns whether there were any
+bool OpenAncestors (size_t index)
+{
+  bool      opened = false ;
+
+  if (index >= Records.size ())
+    return (false) ;
+  int level = Records [index].Level ;
+  for (size_t i = index ; level > 0 && i-- > 0 ; )
+  {
+    if (Records [i].Level >= level)
+      continue ;
+    level = Records [i].Level ;
+    if (Records [i].Header && !Records [i].Expanded)
+    {
+      SetFoldState (i, true) ;
+      opened = true ;
+    }
+  }
+  return (opened) ;
+}
+
+// the visibility of every line from the headers' states, in one pass
+void UpdateAllVisibility (void)
+{
+  struct Open
+  {
+    int   Level ;
+    bool  ChildrenVisible ;
+  } ;
+  std::vector<Open>     open ;
+
+  for (size_t i = 0 ; i < Records.size () ; i++)
+  {
+    Record &r = Records [i] ;
+    while (!open.empty () && open.back ().Level >= r.Level)
+      open.pop_back () ;
+    bool v = open.empty () ? true : open.back ().ChildrenVisible ;
+    if (r.Visible != v)
+    {
+      r.Visible = v ;
+      r.NeedVisible = true ;
+      MarkDirty (i) ;
+    }
+    if (r.Header)
+    {
+      Open o = { r.Level, v && r.Expanded } ;
+      open.push_back (o) ;
+    }
+  }
+}
+
+// whether the view moved from the display line it had at top: if so, the view follows the end only if it shows it,
+// as after the user's own scrolling
+void CheckFollowing (sptr_t top)
+{
+  if (Call (SCI_GETFIRSTVISIBLELINE) == top)
+    return ;
+  Following = EndInView () ;
+  if (!Following)
+    KillSettleTimer () ;
+}
+
 //------------------------------------------------------------------------------------------------------------------------
 // the user
 
@@ -942,7 +1007,27 @@ LRESULT CALLBACK SciWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
 {
   switch (message)
   {
+    case WM_SYSKEYDOWN :
+         SwallowChar = Handlers.Key != NULL && Handlers.Key ((UINT) wParam) ;
+         if (SwallowChar)
+           return (0) ;
+         break ;
+
+    case WM_SYSCHAR :
+         if (SwallowChar)
+         {
+           SwallowChar = false ;
+           return (0) ;
+         }
+         break ;
+
     case WM_KEYDOWN :
+         // the host's key bindings first (Find, Find Next, Zoom ...)
+         SwallowChar = Handlers.Key != NULL && Handlers.Key ((UINT) wParam) ;
+         if (SwallowChar)
+           return (0) ;
+         // fall through
+
     case WM_LBUTTONDOWN :
     case WM_RBUTTONDOWN :
          // keyboard selection, Ctrl+C and the mouse act on all of the text
@@ -958,6 +1043,11 @@ LRESULT CALLBACK SciWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
          break ;
 
     case WM_CHAR :
+         if (SwallowChar)
+         {
+           SwallowChar = false ;
+           return (0) ;
+         }
          if (wParam == 0x1b && SmallPaneShown ())
          {
            MessagePaneVisible = false ;
@@ -1096,13 +1186,15 @@ void MessagePaneSetStyle (const MessagePaneStyle *style)
   COLORREF    back = style->Background ;
   COLORREF    text = style->Colours [mpkNormal] ;
   bool        dark = IsDark (back) ;
+  bool        atEnd = Following || EndInView () ;
   std::string font ;
 
+  FlushNow () ;
   // Scintilla reads the font name in the document's code page, which is UTF-8
   if (style->FontName != NULL)
     AppendUtf8 (font, style->FontName, strlen (style->FontName)) ;
   Call (SCI_STYLESETFONT, STYLE_DEFAULT, (sptr_t) font.c_str ()) ;
-  Call (SCI_STYLESETSIZEFRACTIONAL, STYLE_DEFAULT, style->FontSize * SC_FONT_SIZE_MULTIPLIER) ;
+  Call (SCI_STYLESETSIZEFRACTIONAL, STYLE_DEFAULT, style->FontSizeCenti * SC_FONT_SIZE_MULTIPLIER / 100) ;
   Call (SCI_STYLESETWEIGHT, STYLE_DEFAULT, style->FontWeight) ;
   Call (SCI_STYLESETFORE, STYLE_DEFAULT, text) ;
   Call (SCI_STYLESETBACK, STYLE_DEFAULT, back) ;
@@ -1144,6 +1236,19 @@ void MessagePaneSetStyle (const MessagePaneStyle *style)
     Call (SCI_RESETELEMENTCOLOUR, SC_ELEMENT_SELECTION_SECONDARY_BACK) ;
     Call (SCI_RESETELEMENTCOLOUR, SC_ELEMENT_SELECTION_INACTIVE_BACK) ;
     Call (SCI_RESETELEMENTCOLOUR, SC_ELEMENT_FOLD_LINE) ;
+  }
+  // without wrapping a long line needs the horizontal scroll bar, as wide as the widest line shown so far
+  Call (SCI_SETWRAPMODE, style->Wrap ? SC_WRAP_WORD : SC_WRAP_NONE) ;
+  Call (SCI_SETHSCROLLBAR, !style->Wrap) ;
+  Call (SCI_SETSCROLLWIDTHTRACKING, !style->Wrap) ;
+  if (!style->Wrap)
+    Call (SCI_SETSCROLLWIDTH, 1) ;
+  // the lines wrap again in the new font: keep the end in view while they settle
+  if (atEnd)
+  {
+    Following = true ;
+    ShowEnd () ;
+    Settle () ;
   }
 }
 
@@ -1399,7 +1504,12 @@ void MessagePaneClear (void)
 
 void MessagePaneSetMaxLines (size_t maxLines)
 {
-  MaxLines = maxLines < MinMaxLines ? MinMaxLines : maxLines ;
+  MaxLines = maxLines < (size_t) MessagePaneMinMaxLines ? MessagePaneMinMaxLines : maxLines ;
+  if (Records.size () > MaxLines)
+  {
+    TrimDue = true ;
+    Schedule () ;
+  }
 }
 
 void MessagePaneSetKeep (MessagePaneId header)
@@ -1456,6 +1566,126 @@ bool MessagePaneHasSelection (void)
 bool MessagePaneIsEmpty (void)
 {
   return (Records.empty () && !OpenActive) ;
+}
+
+bool MessagePaneHasFocus (void)
+{
+  return (Sci != NULL && GetFocus () == Sci) ;
+}
+
+bool MessagePaneSelectedLine (std::string *text)
+{
+  if (Sci == NULL || text == NULL || Call (SCI_GETSELECTIONEMPTY) != 0)
+    return (false) ;
+  sptr_t start = Call (SCI_GETSELECTIONSTART) ;
+  sptr_t end = Call (SCI_GETSELECTIONEND) ;
+  if (Call (SCI_LINEFROMPOSITION, start) != Call (SCI_LINEFROMPOSITION, end))
+    return (false) ;
+  std::string utf8 ((size_t) (end - start) + 1, '\0') ;
+  Sci_TextRangeFull range = { { start, end }, &utf8 [0] } ;
+  Call (SCI_GETTEXTRANGEFULL, 0, (sptr_t) &range) ;
+  utf8.resize ((size_t) (end - start)) ;
+  int wn = MultiByteToWideChar (CP_UTF8, 0, utf8.data (), (int) utf8.size (), NULL, 0) ;
+  if (wn <= 0)
+    return (false) ;
+  Wide.resize (wn) ;
+  MultiByteToWideChar (CP_UTF8, 0, utf8.data (), (int) utf8.size (), &Wide [0], wn) ;
+  int an = WideCharToMultiByte (CP_ACP, 0, Wide.data (), wn, NULL, 0, NULL, NULL) ;
+  if (an <= 0)
+    return (false) ;
+  text->resize (an) ;
+  WideCharToMultiByte (CP_ACP, 0, Wide.data (), wn, &(*text) [0], an, NULL, NULL) ;
+  return (true) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// commands
+
+bool MessagePaneSearch (const char *text, int flags, bool reverse)
+{
+  std::string what ;
+
+  SearchRefused = false ;
+  if (Sci == NULL || text == NULL || *text == '\0')
+    return (false) ;
+  FlushNow () ;
+  AppendUtf8 (what, text, strlen (text)) ;
+  sptr_t length = Call (SCI_GETLENGTH) ;
+  sptr_t from = reverse ? Call (SCI_GETSELECTIONSTART) : Call (SCI_GETSELECTIONEND) ;
+  Call (SCI_SETSEARCHFLAGS, flags) ;
+  Call (SCI_SETSTATUS, SC_STATUS_OK) ;
+  for (int pass = 0 ; pass < 2 ; pass++)            // the second goes on from the other end
+  {
+    Call (SCI_SETTARGETRANGE, from, reverse ? 0 : length) ;
+    if (Call (SCI_SEARCHINTARGET, what.size (), (sptr_t) what.data ()) >= 0)
+    {
+      sptr_t start = Call (SCI_GETTARGETSTART) ;
+      sptr_t end = Call (SCI_GETTARGETEND) ;
+      sptr_t top = Call (SCI_GETFIRSTVISIBLELINE) ;
+      // the pane folds by itself (no automatic folding): open what hides the lines of the match
+      bool opened = false ;
+      for (sptr_t line = Call (SCI_LINEFROMPOSITION, start) ; line <= Call (SCI_LINEFROMPOSITION, end) ; line++)
+        opened = OpenAncestors ((size_t) line) || opened ;
+      if (opened)
+        FlushNow () ;
+      Call (SCI_SETSEL, start, end) ;
+      Call (SCI_SCROLLRANGE, end, start) ;
+      CheckFollowing (top) ;
+      return (true) ;
+    }
+    from = reverse ? length : 0 ;
+  }
+  SearchRefused = Call (SCI_GETSTATUS) == SC_STATUS_WARN_REGEX ;
+  Call (SCI_SETSTATUS, SC_STATUS_OK) ;
+  return (false) ;
+}
+
+bool MessagePaneSearchRefused (void)
+{
+  return (SearchRefused) ;
+}
+
+void MessagePaneFoldAll (bool expanded)
+{
+  if (Sci == NULL)
+    return ;
+  FlushNow () ;
+  sptr_t top = Call (SCI_GETFIRSTVISIBLELINE) ;
+  for (size_t i = 0 ; i < Records.size () ; i++)
+  {
+    Record &r = Records [i] ;
+    if (r.Header && r.Expanded != expanded)
+    {
+      r.Expanded = expanded ;
+      r.NeedData = true ;
+      MarkDirty (i) ;
+    }
+  }
+  UpdateAllVisibility () ;
+  FlushNow () ;
+  // the caret on a line that is now hidden goes to the header that hides it
+  sptr_t caret = Call (SCI_LINEFROMPOSITION, Call (SCI_GETCURRENTPOS)) ;
+  if (!expanded && caret >= 0 && (size_t) caret < Records.size () && !Records [caret].Visible)
+  {
+    size_t i = (size_t) caret ;
+    while (i > 0 && !Records [i].Visible)
+      i-- ;
+    Call (SCI_SETEMPTYSELECTION, Call (SCI_POSITIONFROMLINE, i)) ;
+  }
+  if (!Following)
+    CheckFollowing (top) ;
+}
+
+void MessagePaneZoom (int step)
+{
+  if (Sci == NULL)
+    return ;
+  if (step > 0)
+    Call (SCI_ZOOMIN) ;
+  else if (step < 0)
+    Call (SCI_ZOOMOUT) ;
+  else
+    Call (SCI_SETZOOM, 0) ;
 }
 
 bool MessagePaneCaretPoint (POINT *point)

@@ -21,6 +21,7 @@
 #include "Lexilla.h"
 #include "cscintilla_res.h"
 #include "keymap.h"
+#include "msgpane.h"
 
 #include <string>
 #include <vector>
@@ -1624,6 +1625,113 @@ void CScintilla::FindNext (void)
   {
     MacroRecordFind (false, false, false, FindWhat, "", MacroFlags ()) ;
     SearchNext (false) ;
+  }
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// Find in the message pane: the same dialog without its Replace controls, the same text and history as the editors'
+// searches; the options are the pane's own, starting as the editor's settings say.
+
+static bool             PaneOptionsSet ;
+static bool             PaneCase ;
+static bool             PaneWord ;
+static bool             PaneRegExp ;
+
+static void PaneOptions (void)
+{
+  if (PaneOptionsSet)
+    return ;
+  PaneCase = EditConfig.CaseSensitive ;
+  PaneWord = EditConfig.WholeWordEnabled ;
+  PaneRegExp = EditConfig.RegexpEnabled ;
+  PaneOptionsSet = true ;
+}
+
+static int PaneSearchFlags (void)
+{
+  int regexp = EditConfig.Display.RegexSyntax == rsECMAScript ? SCFIND_REGEXP | SCFIND_CXX11REGEX : SCFIND_REGEXP | SCFIND_POSIX ;
+  return ((PaneCase ? SCFIND_MATCHCASE : 0) | (PaneWord ? SCFIND_WHOLEWORD : 0) | (PaneRegExp ? regexp : 0)) ;
+}
+
+static bool PaneSearch (bool Reverse)
+{
+  if (FindWhat == "")
+    return (false) ;
+  if (MessagePaneSearch (FindWhat.c_str (), PaneSearchFlags (), Reverse))
+    return (true) ;
+  // a bad expression is reported as in the editors (CScintilla::SearchNext)
+  if (PaneRegExp)
+  {
+    const char *problem = NULL ;
+    if (EditConfig.Display.RegexSyntax == rsECMAScript)
+      problem = MessagePaneSearchRefused () ? "the C++ <regex> library refused it" : NULL ;
+    else
+      problem = BasicRegexProblem (FindWhat) ;
+    if (problem != NULL)
+      PutStatusMessage ((CStdString ("Invalid regular expression: ") + problem).c_str ()) ;
+  }
+  MessageBeep (MB_ICONEXCLAMATION) ;
+  return (false) ;
+}
+
+static INT_PTR CALLBACK PaneFindDlgProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
+{
+  switch (message)
+  {
+    case WM_INITDIALOG :
+         FillCombo (GetDlgItem (hDlg, IDC_SCIFIND_WHAT), FindMRU, FindWhat) ;
+         CheckDlgButton (hDlg, IDC_SCIFIND_CASE, PaneCase) ;
+         CheckDlgButton (hDlg, IDC_SCIFIND_WORD, PaneWord) ;
+         CheckDlgButton (hDlg, IDC_SCIFIND_REGEXP, PaneRegExp) ;
+         ShowWindow (GetDlgItem (hDlg, IDC_SCIFIND_WITHLABEL), SW_HIDE) ;
+         ShowWindow (GetDlgItem (hDlg, IDC_SCIFIND_WITH), SW_HIDE) ;
+         ShowWindow (GetDlgItem (hDlg, IDC_SCIFIND_REPLACE), SW_HIDE) ;
+         ShowWindow (GetDlgItem (hDlg, IDC_SCIFIND_REPLACEALL), SW_HIDE) ;
+         SetWindowText (hDlg, "Find in Messages") ;
+         return (TRUE) ;
+
+    case WM_COMMAND :
+         switch (LOWORD (wParam))
+         {
+           case IDOK :
+                RememberText (GetDlgItem (hDlg, IDC_SCIFIND_WHAT), FindMRU, FindWhat) ;
+                PaneCase = IsDlgButtonChecked (hDlg, IDC_SCIFIND_CASE) == BST_CHECKED ;
+                PaneWord = IsDlgButtonChecked (hDlg, IDC_SCIFIND_WORD) == BST_CHECKED ;
+                PaneRegExp = IsDlgButtonChecked (hDlg, IDC_SCIFIND_REGEXP) == BST_CHECKED ;
+                if (PaneSearch (false))
+                  EndDialog (hDlg, IDOK) ;
+                return (TRUE) ;
+
+           case IDCANCEL :
+                EndDialog (hDlg, IDCANCEL) ;
+                return (TRUE) ;
+         }
+         break ;
+  }
+  return (FALSE) ;
+}
+
+void MessagePaneFindDialog (void)
+{
+  std::string selected ;
+
+  PaneOptions () ;
+  if (MessagePaneSelectedLine (&selected))
+    FindWhat = selected ;                           // seeded with a one-line selection, as in an editor
+  HWND focus = GetFocus () ;
+  DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_SCIFIND), hMainWindow, PaneFindDlgProc, 0) ;
+  if (focus != NULL && IsWindow (focus))
+    SetFocus (focus) ;
+}
+
+void MessagePaneFindNext (bool Reverse)
+{
+  if (FindWhat == "")
+    MessagePaneFindDialog () ;
+  else
+  {
+    PaneOptions () ;
+    PaneSearch (Reverse) ;
   }
 }
 

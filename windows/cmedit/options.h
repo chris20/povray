@@ -46,7 +46,7 @@
 enum
 {
   OptionsPageGeneral, OptionsPageEditing, OptionsPageDisplay, OptionsPageColours, OptionsPageKeys, OptionsPageMacros,
-  OptionsPagePrint, OptionsPageFiles, OptionsPageCount
+  OptionsPagePrint, OptionsPageFiles, OptionsPageMessages, OptionsPageCount
 } ;
 
 enum { otCheck, otNumber, otChoice, otSpecial } ;
@@ -87,5 +87,11 @@ std::string OptionsColourLabel (int ColourIndex) ;        // "Keyword foreground
 HWND OptionsCreatePage (int Page, HWND Parent) ;           // a page as a hidden child dialog (the dialog and the harness)
 HWND OptionsDialogWindow (void) ;                          // the dialog while it is open, else NULL (harness)
 void OptionsCloseAndOpen (const char *File) ;              // close the dialog, then open File in the editor
+
+// the Messages page (msgoptions.cpp): the message pane's settings, kept in [Messages]
+INT_PTR CALLBACK MessagePageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
+void MessagePageLoad (HWND Page) ;
+void MessagePageRestore (void) ;
+void MessagePageTakeNumbers (HWND Page) ;                  // the numbers typed in its fields, taken (Enter, leaving)
 
 #endif

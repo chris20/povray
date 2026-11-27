@@ -114,6 +114,7 @@
 #define IDD_OPTPAGE_MACROS              1725
 #define IDD_OPTPAGE_PRINT               1726
 #define IDD_OPTPAGE_FILES               1727
+#define IDD_OPTPAGE_MESSAGES            1728
 // General
 #define IDC_OPT_AUTORELOAD              1730
 #define IDC_OPT_AUTOSAVE                1731
@@ -202,3 +203,19 @@
 #define IDC_OPT_OPENFOLDER              1836
 #define IDC_OPT_INITIALDIR              1837
 #define IDC_OPT_FILESNOTE               1838
+// Messages (msgoptions.cpp); the rows of the colour table are the pane's kinds of line, then header lines
+#define IDC_MSG_FONTTEXT                1840
+#define IDC_MSG_FONT                    1841
+#define IDC_MSG_EDITORFONT              1842
+#define IDC_MSG_WRAP                    1843
+#define IDC_MSG_INDENT                  1844
+#define IDC_MSG_INDENTSPIN              1845
+#define IDC_MSG_MAXLINES                1846
+#define IDC_MSG_REMEMBER                1847
+#define IDC_MSG_OPENLABEL               1848
+#define IDC_MSG_LABEL                   1850    // to 1855
+#define IDC_MSG_OWN                     1856    // to 1861
+#define IDC_MSG_SWATCH                  1862    // to 1867
+#define IDC_MSG_WEIGHT                  1868    // to 1873
+#define IDC_MSG_BLOCKFIRST              1874    // the block switches, made at run time
+#define IDC_MSG_BLOCKLAST               1899

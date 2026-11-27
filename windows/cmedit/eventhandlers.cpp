@@ -478,6 +478,9 @@ void OlderFilesClick (int id)
 bool HandleCommand (WPARAM wParam, LPARAM lParam)
 {
   PutStatusMessage ("") ;
+  // Copy, Find, Zoom ... act on the message pane while it has the focus (msgoptions.cpp)
+  if (MessagePaneCommand (LOWORD (wParam)))
+    return (true) ;
   MacroCommandScope scope (LOWORD (wParam)) ;     // records a whitelisted command once; nothing it sends to Scintilla
 
   if (LOWORD (wParam) >= CM_FIRSTRECENTFILE && LOWORD (wParam) <= CM_LASTRECENTFILE)
@@ -828,12 +831,14 @@ bool HandleCommand (WPARAM wParam, LPARAM lParam)
          memcpy (&EditConfig.Colours, &DefaultColours, sizeof (CodemaxColors)) ;
          for (int i = 0 ; i < EditorCount ; i++)
            Editors [i]->SetColors (&EditConfig.Colours) ;
+         MessageLookChanged () ;
          return (true) ;
 
     case CM_WHITEONBLACK:
          memcpy (&EditConfig.Colours, &CJCColours, sizeof (CodemaxColors)) ;
          for (int i = 0 ; i < EditorCount ; i++)
            Editors [i]->SetColors (&EditConfig.Colours) ;
+         MessageLookChanged () ;
          return (true) ;
 
     case CM_RECORDMACRO:

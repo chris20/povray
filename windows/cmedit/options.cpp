@@ -96,13 +96,13 @@ extern CStdString       DocumentsPath ;
 
 const char *OptionPageNames [OptionsPageCount] =
 {
-  "General", "Editing", "Display", "Fonts and Colours", "Keyboard", "Macros", "Printing", "Files"
+  "General", "Editing", "Display", "Fonts and Colours", "Keyboard", "Macros", "Printing", "Files", "Messages"
 } ;
 
 const int OptionPageTemplates [OptionsPageCount] =
 {
   IDD_OPTPAGE_GENERAL, IDD_OPTPAGE_EDITING, IDD_OPTPAGE_DISPLAY, IDD_OPTPAGE_COLOURS, IDD_OPTPAGE_KEYS, IDD_OPTPAGE_MACROS,
-  IDD_OPTPAGE_PRINT, IDD_OPTPAGE_FILES
+  IDD_OPTPAGE_PRINT, IDD_OPTPAGE_FILES, IDD_OPTPAGE_MESSAGES
 } ;
 
 // the order of the scalar rows of OptionDefs (OptionValue and OptionApply switch on it)
@@ -186,6 +186,8 @@ const OptionDef OptionDefs [] =
   { "Print",   "BottomMargin",         P, IDC_OPT_PAGESETUP,      otSpecial, 0, 0,  NULL, "bottom margin" },
   { "Print",   "MarginUnitsMetric",    P, IDC_OPT_PAGESETUP,      otSpecial, 0, 0,  NULL, "margin units" },
   { "Editor",  "InitialDir",           F, IDC_OPT_INITIALDIR,     otSpecial, 0, 0,  NULL, "Open dialog folder" },
+  // the message pane's (msgoptions.cpp, msgsettings.h lists the keys)
+  { "Messages", "*",                   OptionsPageMessages, IDC_MSG_FONT, otSpecial, 0, 0, NULL, "message pane" },
 } ;
 
 #undef G
@@ -198,7 +200,7 @@ const OptionDef OptionDefs [] =
 const int OptionDefCount = sizeof (OptionDefs) / sizeof (OptionDefs [0]) ;
 
 // values in pvedit.ini that are not settings: no control sets them
-const char *OptionStateKeys [] = { "Editor/Version", NULL } ;
+const char *OptionStateKeys [] = { "Editor/Version", "Messages/OldFontRead", NULL } ;
 
 //------------------------------------------------------------------------------------------------------------------------
 // values
@@ -497,6 +499,7 @@ void OptionsSetFontSpec (const char *Face, int SizeCenti, int Weight, bool Itali
   for (int i = 0 ; i < EditorCount ; i++)
     Editors [i]->SetFontSpec (Face, SizeCenti, EditConfig.FontWeight, Italic) ;
   OptionsWriteNow () ;
+  MessageLookChanged () ;                           // the message pane uses the editor's font unless it has its own
 }
 
 void OptionsSetColour (int Index, COLORREF Colour)
@@ -508,6 +511,7 @@ void OptionsSetColour (int Index, COLORREF Colour)
   for (int i = 0 ; i < EditorCount ; i++)
     Editors [i]->SetColors (&EditConfig.Colours) ;
   OptionsWriteNow () ;
+  MessageLookChanged () ;                           // the message pane follows the colour scheme
 }
 
 void OptionsSetStyle (int Index, int Style)
@@ -528,6 +532,7 @@ void OptionsSetScheme (bool WhiteOnBlack)
   for (int i = 0 ; i < EditorCount ; i++)
     Editors [i]->SetColors (&EditConfig.Colours) ;
   OptionsWriteNow () ;
+  MessageLookChanged () ;
 }
 
 // colours 4..27 come in foreground / background pairs, one pair per style item (cscintilla.cpp, ApplyStyles)
@@ -596,6 +601,10 @@ void OptionsRestorePage (int Page)
            Editors [i]->SetColors (&EditConfig.Colours) ;
            Editors [i]->SetFontStyles (&EditConfig.FontStyles) ;
          }
+         MessageLookChanged () ;
+         break ;
+    case OptionsPageMessages :
+         MessagePageRestore () ;
          break ;
     case OptionsPageKeys :
          KeyPageRestoreDefaults () ;
@@ -1071,6 +1080,9 @@ static void LoadPage (HWND Page, int PageNo)
          FillMacros (Page) ;
          ShowMacro (Page) ;
          break ;
+    case OptionsPageMessages :
+         MessagePageLoad (Page) ;
+         break ;
     case OptionsPagePrint :
          SetDlgItemText (Page, IDC_OPT_PRINTMARGINS, MarginsText ().c_str ()) ;
          break ;
@@ -1292,7 +1304,7 @@ HWND OptionsCreatePage (int Page, HWND Parent)
 {
   if (Page < 0 || Page >= OptionsPageCount)
     return (NULL) ;
-  DLGPROC proc = Page == OptionsPageKeys ? KeyPageProc : PageProc ;
+  DLGPROC proc = Page == OptionsPageKeys ? KeyPageProc : Page == OptionsPageMessages ? MessagePageProc : PageProc ;
   const DLGTEMPLATE *t = ScaledTemplate (OptionPageTemplates [Page]) ;
   if (t != NULL)
     return (CreateDialogIndirectParam (hInstance, t, Parent, proc, Page)) ;
@@ -1303,6 +1315,9 @@ static void ShowPage (HWND hDlg, int Page)
 {
   if (Page < 0 || Page >= OptionsPageCount)
     Page = 0 ;
+  // leaving the Messages page: the numbers typed there are taken
+  if (CurrentPage == OptionsPageMessages && Page != CurrentPage)
+    MessagePageTakeNumbers (Pages [CurrentPage]) ;
   if (Pages [Page] == NULL)
   {
     Pages [Page] = OptionsCreatePage (Page, hDlg) ;
@@ -1411,9 +1426,14 @@ static INT_PTR CALLBACK OptionsProc (HWND hDlg, UINT message, WPARAM wParam, LPA
                 return (TRUE) ;
 
            case IDOK :
-                return (TRUE) ;                     // Enter in a field: nothing to confirm, every change is in force
+                // Enter in a field: nothing to confirm, every change is in force; a number typed is taken now
+                if (CurrentPage == OptionsPageMessages)
+                  MessagePageTakeNumbers (Pages [CurrentPage]) ;
+                return (TRUE) ;
 
            case IDCANCEL :
+                if (CurrentPage == OptionsPageMessages)
+                  MessagePageTakeNumbers (Pages [CurrentPage]) ;
                 SaveDialogState (hDlg) ;
                 EndDialog (hDlg, IDCANCEL) ;
                 return (TRUE) ;

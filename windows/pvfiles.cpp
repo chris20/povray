@@ -54,7 +54,7 @@
 namespace povwin
 {
 
-extern int              message_ychar ;
+extern int              listbox_ychar ;
 extern char             ourPath [] ;
 
 void fill_listbox (HWND hwnd)
@@ -141,7 +141,7 @@ INT_PTR CALLBACK PovLegalDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPA
          if (wParam == IDC_LISTBOX)
          {
            m = (MEASUREITEMSTRUCT *) lParam ;
-           m->itemHeight = message_ychar ;
+           m->itemHeight = listbox_ychar ;
            return (true) ;
          }
          else

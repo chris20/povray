@@ -507,12 +507,7 @@
     <None Include="..\icons\pvengine-xp.ico" />
     <None Include="..\icons\renderwindow-xp.ico" />
     <None Include="..\bitmaps\about.bmp" />
-    <None Include="..\bitmaps\BACKGND1.BMP" />
-    <None Include="..\bitmaps\BACKGND2.BMP" />
-    <None Include="..\bitmaps\BACKGND4.BMP" />
-    <None Include="..\bitmaps\BACKGND5.BMP" />
     <None Include="..\bitmaps\toolbar\cmdline.bmp" />
-    <None Include="..\bitmaps\DEFAULT.BMP" />
     <None Include="..\bitmaps\toolbar\fileclose.bmp" />
     <None Include="..\bitmaps\toolbar\filenew.bmp" />
     <None Include="..\bitmaps\toolbar\fileopen.bmp" />
@@ -561,6 +556,7 @@
     <ClInclude Include="..\cmedit\editcmds.h" />
     <ClInclude Include="..\cmedit\options.h" />
     <ClInclude Include="..\cmedit\msgpane.h" />
+    <ClInclude Include="..\cmedit\msgsettings.h" />
     <ClInclude Include="..\pvedit.h" />
     <ClInclude Include="..\pvengine.h" />
     <ClInclude Include="..\pvfrontend.h" />
@@ -697,6 +693,20 @@
       <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="..\cmedit\msgpane.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <UndefinePreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX</UndefinePreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;$(ScintillaRoot)lexilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\msgsettings.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <UndefinePreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX</UndefinePreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;$(ScintillaRoot)lexilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\msgoptions.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
       <UndefinePreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX</UndefinePreprocessorDefinitions>

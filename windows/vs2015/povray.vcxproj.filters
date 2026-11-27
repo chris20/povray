@@ -26,22 +26,7 @@
     <None Include="..\bitmaps\about.bmp">
       <Filter>Resources\Bitmaps</Filter>
     </None>
-    <None Include="..\bitmaps\BACKGND1.BMP">
-      <Filter>Resources\Bitmaps</Filter>
-    </None>
-    <None Include="..\bitmaps\BACKGND2.BMP">
-      <Filter>Resources\Bitmaps</Filter>
-    </None>
-    <None Include="..\bitmaps\BACKGND4.BMP">
-      <Filter>Resources\Bitmaps</Filter>
-    </None>
-    <None Include="..\bitmaps\BACKGND5.BMP">
-      <Filter>Resources\Bitmaps</Filter>
-    </None>
     <None Include="..\bitmaps\toolbar\cmdline.bmp">
-      <Filter>Resources\Bitmaps</Filter>
-    </None>
-    <None Include="..\bitmaps\DEFAULT.BMP">
       <Filter>Resources\Bitmaps</Filter>
     </None>
     <None Include="..\bitmaps\toolbar\fileclose.bmp">
@@ -160,6 +145,9 @@
     <ClInclude Include="..\cmedit\msgpane.h">
       <Filter>Headers</Filter>
     </ClInclude>
+    <ClInclude Include="..\cmedit\msgsettings.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
     <ClInclude Include="..\pvstartupfiles.h">
       <Filter>Headers</Filter>
     </ClInclude>
@@ -209,6 +197,12 @@
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\cmedit\msgpane.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\msgsettings.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\msgoptions.cpp">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvtext.cpp">

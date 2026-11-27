@@ -76,8 +76,6 @@ typedef struct
   char        *text ;
 } toolbarStruct ;
 
-int                     message_xchar ;
-int                     message_ychar ;
 int                     listbox_xchar ;
 int                     listbox_ychar ;
 int                     EditFileCount ;
@@ -87,20 +85,15 @@ int                     bandWidths [8] ;
 int                     message_output_x = -1 ;
 std::string             open_line ;
 bool                    open_line_replaces_last ;
-char                    message_font_name [256] ;
 char                    listbox_font_name [] = "Lucida Console" ;
 char                    line_buffer [2048] ;
 char                    *EditFiles [MAX_EDIT_FILES] ;
-unsigned                message_font_size ;
-unsigned                message_font_weight ;
 unsigned                listbox_font_size = 8 ;
 unsigned                listbox_font_weight = FW_NORMAL ;
 unsigned                editor_line_number ;
 unsigned                editor_char_pos ;
 unsigned                editor_offset ;
 unsigned                seek_entry_count ;
-bool                    keep_messages ;
-HFONT                   message_font ;
 HFONT                   listbox_font ;
 HFONT                   tab_font ;
 char                    sbToolText[512];
@@ -121,8 +114,6 @@ extern bool             ListenMode ;
 extern bool             ControlMode ;
 extern void             *CurrentEditor ;
 extern time_t           quit ;
-extern unsigned         background_width ;
-extern unsigned         background_height ;
 extern unsigned         window_count ;
 extern unsigned         statusheight ;
 extern unsigned         screen_depth ;
@@ -157,8 +148,6 @@ extern bool             no_status_output ;
 extern bool             stop_rendering ;
 extern bool             benchmark_mode;
 extern HBITMAP          hBmpRendering ;
-extern COLORREF         background_colour ;
-extern COLORREF         text_colours[3] ;
 
 int                     toolbar_ids [] = {
                                           CM_FILENEW,
@@ -504,17 +493,6 @@ char *clean_str (const char *s)
   return (str) ;
 }
 
-void get_logfont (HDC hdc, LOGFONT *lf)
-{
-  memset (lf, 0, sizeof (LOGFONT)) ;
-  lf->lfHeight = -MulDiv (message_font_size, main_dpi, 72) ;     // round 3: the main window's DPI (B7)
-  lf->lfWeight = message_font_weight ;
-  lf->lfPitchAndFamily = FIXED_PITCH | FF_MODERN ;
-  lf->lfCharSet = DEFAULT_CHARSET ;
-  lf->lfQuality = PROOF_QUALITY ;
-  strncpy (lf->lfFaceName, message_font_name, sizeof (lf->lfFaceName) - 1) ;
-}
-
 void get_lblogfont (HDC hdc, LOGFONT *lf)
 {
   memset (lf, 0, sizeof (LOGFONT)) ;
@@ -524,22 +502,6 @@ void get_lblogfont (HDC hdc, LOGFONT *lf)
   lf->lfCharSet = DEFAULT_CHARSET ;
   lf->lfQuality = PROOF_QUALITY ;
   strncpy (lf->lfFaceName, listbox_font_name, sizeof (lf->lfFaceName) - 1) ;
-}
-
-// the message font is no longer drawn with; it gives message_xchar and message_ychar, which size other things
-int create_message_font (HDC hdc, LOGFONT *lf)
-{
-  HFONT       hfontOld ;
-  TEXTMETRIC  tm ;
-
-  if ((message_font = CreateFontIndirect (lf)) == NULL)
-    return (1) ;
-  hfontOld = (HFONT) SelectObject (hdc, message_font) ;
-  GetTextMetrics (hdc, &tm) ;
-  message_xchar = tm.tmAveCharWidth ;
-  message_ychar = tm.tmHeight + tm.tmExternalLeading ;
-  SelectObject (hdc, hfontOld) ;
-  return (0) ;
 }
 
 int create_listbox_font (HDC hdc, LOGFONT *lf)
@@ -557,24 +519,31 @@ int create_listbox_font (HDC hdc, LOGFONT *lf)
   return (0) ;
 }
 
-// round 3 (B7): the message and list fonts again, for the main window's new DPI
-void rebuild_message_fonts (void)
+// The font of the File Queue and licence lists; listbox_xchar and listbox_ychar also size the main window's first
+// placement and the list dialogs
+void initialise_list_font (void)
 {
   LOGFONT     lf ;
-  HFONT       oldMessage = message_font ;
-  HFONT       oldListbox = listbox_font ;
+  HDC         hdc = GetDC (NULL) ;
 
-  if (message_window == NULL)
-    return ;
-  HDC hdc = GetDC (message_window) ;
-  get_logfont (hdc, &lf) ;
-  if (create_message_font (hdc, &lf) == 0)
+  get_lblogfont (hdc, &lf) ;
+  if (create_listbox_font (hdc, &lf) != 0)
   {
-    if (oldMessage != NULL)
-      DeleteObject (oldMessage) ;
+    strcpy (lf.lfFaceName, "Courier New") ;
+    if (create_listbox_font (hdc, &lf) != 0)
+      PovMessageBox ("Failed to create listbox font", "Initialize Message Display") ;
   }
-  else
-    message_font = oldMessage ;
+  ReleaseDC (NULL, hdc) ;
+}
+
+// the list font again, for the main window's new DPI; the message pane redoes its own pixel sizes (its
+// font is in points, which Scintilla rescales)
+void rebuild_list_font (void)
+{
+  LOGFONT     lf ;
+  HFONT       oldListbox = listbox_font ;
+  HDC         hdc = GetDC (NULL) ;
+
   get_lblogfont (hdc, &lf) ;
   if (create_listbox_font (hdc, &lf) == 0)
   {
@@ -583,64 +552,49 @@ void rebuild_message_fonts (void)
   }
   else
     listbox_font = oldListbox ;
-  ReleaseDC (message_window, hdc) ;
-  // the pane's font is in points and Scintilla rescales it; only the pane's own pixel sizes are redone
+  ReleaseDC (NULL, hdc) ;
   MessagePaneDpiChanged (main_dpi) ;
 }
 
-// the pane's font and colours from the message window settings, and its look from the editor's settings (where any
-// colour given there wins); called when the pane is created and whenever one of them changes
+// the pane's look from the editor's settings ([Messages] in pvedit.ini, the colour scheme, the font); called when the
+// pane is created and whenever one of them changes
 void update_message_pane_style (void)
 {
   MessagePaneStyle      style ;
 
   memset (&style, 0, sizeof (style)) ;
-  style.FontName = message_font_name ;
-  style.FontSize = message_font_size ;
-  style.FontWeight = message_font_weight ;
-  style.Background = background_colour ;
-  style.Colours [mpkNormal] = text_colours [0] ;
-  style.Colours [mpkWarning] = text_colours [1] ;
-  style.Colours [mpkError] = text_colours [2] ;
-  style.Colours [mpkDebug] = text_colours [1] ;
-  style.Colours [mpkDivider] = text_colours [0] ;
   EditGetMessageLook (&style) ;
   MessagePaneSetStyle (&style) ;
 }
 
+// The old message window's font ([Messages] Font and FontSize in pvengine.ini) becomes the pane's, once, if it was not
+// that window's default; nothing else of the old window's settings is read
+static void carry_over_message_font (void)
+{
+  char        face [LF_FACESIZE] ;
+
+  if (!EditMessageOldFontPending ())
+    return ;
+  GetHKCU ("Messages", "Font", "Lucida Console", face, sizeof (face)) ;
+  unsigned size = GetHKCU ("Messages", "FontSize", 8) ;
+  EditCarryOverMessageFont (face, (int) size * 100, _stricmp (face, "Lucida Console") == 0 && size == 8) ;
+}
+
 int initialise_message_display (void)
 {
-  HDC         hdc ;
-  LOGFONT     lf ;
-
   if (message_window == NULL)
   {
     PovMessageBox ("Message Window does not exist", "Initialize Message Display - Fatal Error") ;
     return (1) ;
   }
-  hdc = GetDC (message_window) ;
-  get_logfont (hdc, &lf) ;
-  if (create_message_font (hdc, &lf) != 0)
-  {
-    PovMessageBox ("Failed to create message font", "Initialize Message Display - Fatal Error") ;
-    ReleaseDC (message_window, hdc) ;
-    return (1) ;
-  }
-  get_lblogfont (hdc, &lf) ;
-  if (create_listbox_font (hdc, &lf) != 0)
-  {
-    strcpy (lf.lfFaceName, "Courier New") ;
-    if (create_listbox_font (hdc, &lf) != 0)
-      PovMessageBox ("Failed to create listbox font", "Initialize Message Display") ;
-  }
-  ReleaseDC (message_window, hdc) ;
   if (!MessagePaneCreate (message_window))
   {
     PovMessageBox ("Failed to create the message pane", "Initialize Message Display - Fatal Error") ;
     return (1) ;
   }
-  update_message_pane_style () ;
+  carry_over_message_font () ;
   msgmodel_initialise () ;
+  update_message_pane_style () ;
   buffer_str (NULL, NULL) ;
   return (0) ;
 }
@@ -683,7 +637,7 @@ bool copy_text_to_clipboard(const char *text)
   return result;
 }
 
-// Edit > Copy Pane: the selection, or all of the text when nothing is selected
+// Edit > Copy All: the selection, or all of the text when nothing is selected
 void dump_pane_to_clipboard (void)
 {
   MessagePaneCopy (true) ;

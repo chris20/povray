@@ -77,6 +77,7 @@
 #define REGVERKEY                 "v" POVWIN_DIR_VERSION_STRING
 
 struct MessagePaneStyle ;                           // cmedit\msgpane.h
+struct MessageHost ;                                // cmedit\msgsettings.h
 
 namespace povwin
 {
@@ -148,6 +149,14 @@ bool EditShowParseError (const char *FileName, const char *Message, int Line, in
 bool EditGotoFilePosition (const char *FileName, int Line, int Col) ;
 int EditGetMessageMaxLines (void) ;
 void EditGetMessageLook (MessagePaneStyle *Style) ;
+void EditSetMessageHost (const MessageHost *Host) ;
+void EditSaveMessageBlocks (void) ;
+bool EditMessageOldFontPending (void) ;
+void EditCarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault) ;
+void EditShowMessageOptions (void) ;
+bool EditMessagePaneKey (UINT Vk) ;
+void EditMessagePaneFind (void) ;
+void EditMessagePaneFindNext (bool Reverse) ;
 bool EditPassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD *rVal) ;
 void EditSetKeywords (LPCSTR SDLKeywords, LPCSTR INIKeywords) ;
 const char **EditGetWindowList(void);

@@ -102,6 +102,14 @@ extern "C"
   bool GotoFilePosition (const char *FileName, int Line, int Col) ;
   int GetMessageMaxLines (void) ;
   void GetMessageLook (MessagePaneStyle *Style) ;
+  void SetMessageHost (const MessageHost *Host) ;
+  void SaveMessageBlocks (void) ;
+  bool MessageOldFontPending (void) ;
+  void CarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault) ;
+  void ShowMessageOptions (void) ;
+  bool MessagePaneKey (UINT Vk) ;
+  void MessagePaneFindDialog (void) ;
+  void MessagePaneFindNext (bool Reverse) ;
   bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD *rVal) ;
   void SetKeywords (LPCSTR SDLKeywordList, LPCSTR INIKeywords) ;
   const char **GetWindowList (void) ;
@@ -386,6 +394,51 @@ int EditGetMessageMaxLines (void)
 void EditGetMessageLook (MessagePaneStyle *Style)
 {
   GetMessageLook (Style) ;
+}
+
+// the kinds of block whose open state is a setting, and how the host applies the settings
+void EditSetMessageHost (const MessageHost *Host)
+{
+  SetMessageHost (Host) ;
+}
+
+// the blocks' states as they are now, to the settings file (the user changed one, with "remember" on)
+void EditSaveMessageBlocks (void)
+{
+  SaveMessageBlocks () ;
+}
+
+// whether the old message window's font has yet to be looked at
+bool EditMessageOldFontPending (void)
+{
+  return (MessageOldFontPending ()) ;
+}
+
+// the old message window's font: carried over to the pane once, if it was not the old default
+void EditCarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault)
+{
+  CarryOverMessageFont (Face, SizeCenti, IsDefault) ;
+}
+
+void EditShowMessageOptions (void)
+{
+  ShowMessageOptions () ;
+}
+
+// a key pressed in the message pane: true if it is bound to a command that acts on the pane
+bool EditMessagePaneKey (UINT Vk)
+{
+  return (MessagePaneKey (Vk)) ;
+}
+
+void EditMessagePaneFind (void)
+{
+  MessagePaneFindDialog () ;
+}
+
+void EditMessagePaneFindNext (bool Reverse)
+{
+  MessagePaneFindNext (Reverse) ;
 }
 
 bool EditPassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD *rVal)

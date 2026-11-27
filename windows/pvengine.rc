@@ -347,8 +347,18 @@ BEGIN
     BEGIN
         MENUITEM "&Help On This Menu",          CM_EDITMENUHELP
         MENUITEM SEPARATOR
-        MENUITEM "Copy &Pane",                  CM_DUMPPANE
-        MENUITEM "C&lear Messages",             CM_CLEARMESSAGES
+        MENUITEM "&Copy",                       CM_PANECOPY
+        MENUITEM "Copy A&ll",                   CM_DUMPPANE
+        MENUITEM "Select &All",                 CM_PANESELECTALL
+        MENUITEM SEPARATOR
+        MENUITEM "&Find ...",                   CM_PANEFIND
+        MENUITEM "Find &Next",                  CM_PANEFINDNEXT
+        MENUITEM "Find &Previous",              CM_PANEFINDPREVIOUS
+        MENUITEM SEPARATOR
+        MENUITEM "F&old All",                   CM_PANEFOLDALL
+        MENUITEM "&Unfold All",                 CM_PANEUNFOLDALL
+        MENUITEM SEPARATOR
+        MENUITEM "Clear &Messages",             CM_CLEARMESSAGES
     END
     POPUP "&Render"
     BEGIN
@@ -447,7 +457,6 @@ BEGIN
             MENUITEM SEPARATOR
             MENUITEM "Show &Tips of the Day",       CM_TIPOFTHEDAY
             MENUITEM "&Show Tooltips",              CM_USETOOLTIPS
-            MENUITEM "&Preserve Messages",          CM_PRESERVEMESSAGES
             MENUITEM "Save Settings on E&xit",      CM_SAVE_SETTINGS
             MENUITEM "&Hide New User Help",         CM_HIDENEWUSERHELP
             MENUITEM SEPARATOR
@@ -455,27 +464,7 @@ BEGIN
             MENUITEM "&Re-Render Insert Menu Bitmaps", CM_RENDERINSERT
         END
         MENUITEM SEPARATOR
-        POPUP "&Message Window"
-        BEGIN
-            MENUITEM "&Use Tiled Background",       CM_TILEDBACKGROUND
-            MENUITEM "&Background Color ...",       CM_BACKGROUNDCOLOUR
-            MENUITEM "Text &Font ...",              CM_FONT
-            POPUP "Text &Color"
-            BEGIN
-                MENUITEM "&Normal Text ...",            CM_TEXTCOLOUR_NORMAL
-                MENUITEM "&Warnings ...",               CM_TEXTCOLOUR_WARNING
-                MENUITEM "&Errors ...",                 CM_TEXTCOLOUR_ERROR
-            END
-            POPUP "C&hoose Background"
-            BEGIN
-                MENUITEM "&1 Blue Rock",                2700
-                MENUITEM "&2 Black Marble",             2701
-                MENUITEM "&3 Grey Rock",                2702
-                MENUITEM "&4 Wood 1",                   2703
-                MENUITEM "&5 Wood 2",                   2704
-                MENUITEM "&Browse ...\tAlt+P",          CM_BACKGROUNDBITMAP
-            END
-        END
+        MENUITEM "&Message Pane Options ...",   CM_MESSAGEOPTIONS
         POPUP "&Render Window"
         BEGIN
             MENUITEM "Force &8 Bit Display",        CM_FORCE8BITS
@@ -527,11 +516,6 @@ IDI_RENDERWINDOW        ICON                    "icons\\renderwindow.ico"
 // Bitmap
 //
 
-BMP_BACKGROUND00        BITMAP                  "bitmaps\\default.bmp"
-BMP_BACKGROUND01        BITMAP                  "bitmaps\\backgnd1.bmp"
-BMP_BACKGROUND02        BITMAP                  "bitmaps\\backgnd2.bmp"
-BMP_BACKGROUND03        BITMAP                  "bitmaps\\backgnd4.bmp"
-BMP_BACKGROUND04        BITMAP                  "bitmaps\\backgnd5.bmp"
 BMP_STRETCHDIBITS       BITMAP                  "bitmaps\\stretchdibits.bmp"
 BMP_TOOLFILENEW         BITMAP                  "bitmaps\\toolbar\\filenew.bmp"
 BMP_TOOLFILEOPEN        BITMAP                  "bitmaps\\toolbar\\fileopen.bmp"
@@ -670,7 +654,15 @@ END
 
 STRINGTABLE
 BEGIN
-    CM_DUMPPANE             "Copy current displayed messages to clipboard."
+    CM_DUMPPANE             "Copy the messages to the clipboard: the selection, or all of them"
+    CM_PANECOPY             "Copy the selected messages to the clipboard"
+    CM_PANESELECTALL        "Select all of the messages"
+    CM_PANEFIND             "Find text in the messages"
+    CM_PANEFINDNEXT         "Find the next occurrence of the text last searched for"
+    CM_PANEFINDPREVIOUS     "Find the previous occurrence of the text last searched for"
+    CM_PANEFOLDALL          "Close every block of messages"
+    CM_PANEUNFOLDALL        "Open every block of messages"
+    CM_MESSAGEOPTIONS       "The message pane's font, colours, history and blocks (the Options dialog's Messages page)"
     CM_FILEEXIT             "Exit POV-Ray for Windows."
     CM_FILEQUEUE            "Pops up a dialog which allows you to manipulate the File Queue."
 END
@@ -685,7 +677,6 @@ END
 STRINGTABLE
 BEGIN
     CM_SOURCEFILE           "Pops up a file browser which allows you to select a file to render."
-    CM_TILEDBACKGROUND      "Toggles between plain color and tiled bitmap backgrounds."
 END
 
 STRINGTABLE
@@ -722,7 +713,6 @@ STRINGTABLE
 BEGIN
     CM_HELPPOVWIN           "Help on using POV-Ray for Windows"
     CM_HELPSCENE            "Help on the POV-Ray Scene Description Language"
-    CM_PRESERVEMESSAGES     "When selected, POV-Ray will not erase messages between renders in the same session."
     CM_RENDERACTIVE         "Causes render window to receive input focus when it is created."
 END
 
@@ -738,20 +728,6 @@ BEGIN
     CM_NONCLIENT            "Turns on/off the special non-client drawing effects on the main window."
     CM_HELPPOVCD            "Information about the new POV-Ray CDROM."
     CM_HELPIRTCCD           "Our CDROM's and the POV-Ray 10th Anniversary Keyring."
-END
-
-STRINGTABLE
-BEGIN
-    CM_TEXTCOLOUR_NORMAL    "Sets the color of the standard text displayed in the message window."
-    CM_TEXTCOLOUR_WARNING   "Sets the color of the text used for warning messages."
-    CM_TEXTCOLOUR_ERROR     "Sets the color of the text used for error messages."
-    CM_FONT                 "Chooses the font used to display text in the message window."
-END
-
-STRINGTABLE
-BEGIN
-    CM_BACKGROUNDCOLOUR     "For when you are using a plain background, selects the background color."
-    CM_BACKGROUNDBITMAP     "Allows you to choose a .BMP file for the background."
 END
 
 STRINGTABLE

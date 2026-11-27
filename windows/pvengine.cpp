@@ -217,15 +217,12 @@ char                    source_file_name [_MAX_PATH] ;
 char                    modulePath [_MAX_PATH] ;
 char                    engineHelpPath [_MAX_PATH] ;
 char                    lastRenderName [_MAX_PATH] ;
-char                    lastBitmapName [_MAX_PATH] ;
 char                    lastRenderPath [_MAX_PATH] ;
-char                    lastBitmapPath [_MAX_PATH] ;
 char                    lastQueuePath [_MAX_PATH] ;
 char                    lastSecondaryIniFilePath [_MAX_PATH] ;
 char                    DefaultRenderIniFileName [_MAX_PATH] ;
 char                    SecondaryRenderIniFileName [_MAX_PATH] ;
 char                    SecondaryRenderIniFileSection [64] ;
-char                    background_file [_MAX_PATH] ;
 char                    EngineIniFileName[_MAX_PATH] ;
 char                    BinariesPath [_MAX_PATH] ;
 char                    DocumentsPath [_MAX_PATH] ;
@@ -258,9 +255,7 @@ bool                    running_demo ;
 bool                    running_benchmark ;
 bool                    benchmark_multithread ;
 bool                    no_shellout_wait ;
-bool                    tile_background = false ;
 bool                    debugging ;
-bool                    no_palette_warn ;
 bool                    render_lock_up ;
 bool                    RenderwinIsChild = true ;
 bool                    demo_mode ;
@@ -322,7 +317,6 @@ HANDLE                  hMainThread ;
 string                  InputFileName ;
 time_t                  SecondCountStart ;
 time_t                  quit ;
-HBITMAP                 hBmpBackground ;
 HBITMAP                 hBmpRendering ;
 HBITMAP                 hBmpIcon ;
 HBITMAP                 hBmpAbout ;
@@ -348,8 +342,6 @@ unsigned                currentY = 0 ;
 unsigned                screen_width ;
 unsigned                screen_height ;
 unsigned                screen_depth ;
-unsigned                background_width ;
-unsigned                background_height ;
 unsigned                seconds = 0 ;
 unsigned                toolheight = 0 ;
 unsigned                statusheight = 0 ;
@@ -361,10 +353,6 @@ unsigned                ThreadCount = 2 ;
 unsigned                NumberOfCPUs ;
 HPALETTE                hPalApp ;
 HPALETTE                hPalBitmap ;
-COLORREF                background_colour ;
-COLORREF                text_colours [3] ;
-COLORREF                custom_colours [16] ;
-COLORREF                background_shade = RGB (1, 1, 1) ;
 HINSTANCE               hInstance ;
 HH_AKLINK               hh_aklink ;
 OSVERSIONINFO           version_info ;
@@ -436,25 +424,19 @@ const char              *CanInheritFromVersions[] =
                         };
 
 bool handle_main_command (WPARAM wParam, LPARAM lParam) ;
+static void update_pane_edit_menu (void) ;
 void SetStatusPanelItemText (int id, LPCSTR format, ...) ;
 void ShowAboutBox (void);
 
-extern int              message_xchar ;
-extern int              message_ychar ;
 extern int              listbox_xchar ;
 extern int              listbox_ychar ;
 extern int              EditFileCount ;
 extern int              message_output_x ;
-extern char             message_font_name [256] ;
 extern char             *EditFiles [] ;
 extern bool             ListenMode ;
-extern bool             keep_messages ;
 extern bool             MenuBarDraw ;
 extern bool             TrackMem;
 extern __int64          PeakMem;
-extern unsigned         message_font_size ;
-extern unsigned         message_font_weight ;
-extern HFONT            message_font ;
 extern HFONT            tab_font ;
 extern HMENU            hMenuBar ;
 extern HMENU            hMainMenu ;
@@ -471,25 +453,6 @@ typedef std::vector<int> InsMenuSecList;
 int                     InsertMenuSection;
 bool                    StartInsertRender;
 InsMenuSecList          InsertMenuSections;
-
-typedef struct
-{
-  WORD        wVirtkey ;
-  int         iMessage ;
-  WORD        wRequest ;
-} SCROLLKEYS ;
-
-SCROLLKEYS key2scroll [] =
-{
-  { VK_END,   WM_VSCROLL, SB_BOTTOM   },
-  { VK_PRIOR, WM_VSCROLL, SB_PAGEUP   },
-  { VK_NEXT,  WM_VSCROLL, SB_PAGEDOWN },
-  { VK_UP,    WM_VSCROLL, SB_LINEUP   },
-  { VK_DOWN,  WM_VSCROLL, SB_LINEDOWN },
-  { VK_LEFT,  WM_HSCROLL, SB_PAGEUP   },
-  { VK_RIGHT, WM_HSCROLL, SB_PAGEDOWN },
-  { -1,       -1,         -1          }
-} ;
 
 string StripFilePath (const string& str)
 {
@@ -863,10 +826,6 @@ void menuhelp (UINT idCommand)
          hh_aklink.pszKeywords = "Render Window Menu" ;
          break ;
 
-    case CM_MESSAGEWINMENUHELP :
-         hh_aklink.pszKeywords = "Message Window Menu" ;
-         break ;
-
     default :
          hh_aklink.pszKeywords = NULL ;
          break ;
@@ -1027,30 +986,8 @@ void set_render_priority (unsigned priority)
   }
 }
 
-// we can't allow LoadBitmap to load our background bitmaps 'cause if we're running
-// a 256-colour mode, it will map the incoming resource to 16 colours ...
-// LoadImage () doesn't exist under Win32s, either. sigh.
-HBITMAP NonBogusLoadBitmap (HINSTANCE hInst, LPSTR lpszBitmap)
-{
-  void        *p ;
-  HRSRC       hres ;
-  HGLOBAL     hg ;
-  HBITMAP     hBitmap ;
-
-  if ((hres = FindResource (hInst, lpszBitmap, RT_BITMAP)) == NULL)
-    return (NULL) ;
-  if ((hg = LoadResource (hInst, hres)) == NULL)
-    return (NULL) ;
-  if ((p = LockResource (hg)) == NULL)
-  {
-    FreeResource (hg) ;
-    return (NULL) ;
-  }
-  hBitmap = lpDIBToBitmap (p, hPalApp) ;
-  FreeResource (hg) ;
-  return (hBitmap) ;
-}
-
+// we can't allow LoadBitmap to load our bitmaps 'cause if we're running a 256-colour
+// mode, it will map the incoming resource to 16 colours ...
 HBITMAP NonBogusLoadBitmapAndPalette (HINSTANCE hInst, LPSTR lpszBitmap)
 {
   void        *p ;
@@ -2504,65 +2441,6 @@ char *file_open (HWND hWnd)
   return (result ? name : NULL) ;
 }
 
-char *get_background_file (HWND hWnd)
-{
-  int           result ;
-  OPENFILENAME  ofnTemp ;
-  static char   name [_MAX_PATH] ;
-
-  strcpy (name, lastBitmapName) ;
-  validatePath (lastBitmapPath) ;
-  init_ofn (&ofnTemp, hWnd, "Tile Bitmap File", name, sizeof (name), lastBitmapPath, "bmp") ;
-  ofnTemp.lpstrFilter = "BMP files (*.bmp)\0*.bmp\0" ;
-  if ((result = GetOpenFileName (&ofnTemp)) != 0)
-  {
-    strcpy (lastBitmapPath, name) ;
-    lastBitmapPath [ofnTemp.nFileOffset - 1] = '\0' ;
-    strcpy (lastBitmapName, name + ofnTemp.nFileOffset) ;
-  }
-  return (result ? name : NULL) ;
-}
-
-void get_font (void)
-{
-  HDC         hdc ;
-  HFONT       hfont ;
-  HFONT       hfontOld ;
-  LOGFONT     lf ;
-  CHOOSEFONT  cf ;
-  TEXTMETRIC  tm ;
-
-  hdc = GetDC (message_window) ;
-  memset(&cf, 0, sizeof (CHOOSEFONT)) ;
-  cf.lStructSize = sizeof (CHOOSEFONT) ;
-  cf.hwndOwner = main_window ;
-  cf.lpLogFont = &lf ;
-  cf.Flags = CF_SCREENFONTS | CF_FIXEDPITCHONLY | CF_FORCEFONTEXIST | CF_INITTOLOGFONTSTRUCT ;
-  cf.nFontType = SCREEN_FONTTYPE ;
-  get_logfont (hdc, &lf) ;
-  if (ChooseFont (&cf))
-  {
-    if ((hfont = CreateFontIndirect (&lf)) == NULL)
-    {
-      PovMessageBox ("Failed to create message font", "Cannot change to selected font") ;
-      ReleaseDC (message_window, hdc) ;
-      return ;
-    }
-    hfontOld = (HFONT)SelectObject (hdc, hfont) ;
-    GetTextMetrics (hdc, &tm) ;
-    message_xchar = tm.tmAveCharWidth ;
-    message_ychar = tm.tmHeight + tm.tmExternalLeading ;
-    SelectObject (hdc, hfontOld) ;
-    DeleteObject (message_font) ;
-    message_font = hfont ;
-    message_font_size = -MulDiv (lf.lfHeight, 72, main_dpi) ;
-    message_font_weight = lf.lfWeight ;
-    strncpy (message_font_name, lf.lfFaceName, sizeof (message_font_name) - 1) ;
-    update_message_pane_style () ;
-  }
-  ReleaseDC (message_window, hdc) ;
-}
-
 void DragFunction (HDROP handle)
 {
   int         cFiles ;
@@ -2868,7 +2746,7 @@ void OnMainDpiChanged (int dpi, const RECT *suggested)
                   suggested->right - suggested->left,
                   suggested->bottom - suggested->top,
                   SWP_NOZORDER | SWP_NOACTIVATE) ;
-  rebuild_message_fonts () ;
+  rebuild_list_font () ;
   apply_toolbar_dpi (dpi) ;
   if (StatusWindow != NULL)
   {
@@ -2896,11 +2774,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
 {
   int         n ;
   char        *s ;
-  HDIB        hDIB ;
   RECT        rect ;
-  BITMAP      bm ;
-  HBITMAP     hBMP ;
-  CHOOSECOLOR cc ;
   struct stat st ;
   static char str [8192] ;
   vfeWinSession& Session(GetSession());
@@ -3238,6 +3112,33 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          dump_pane_to_clipboard () ;
          return (true) ;
 
+    // the message pane's own Edit menu (on the Messages tab) and its context menu
+    case CM_PANECOPY :
+         MessagePaneCopy (false) ;
+         return (true) ;
+
+    case CM_PANESELECTALL :
+         MessagePaneSelectAll () ;
+         return (true) ;
+
+    case CM_PANEFIND :
+         EditMessagePaneFind () ;
+         return (true) ;
+
+    case CM_PANEFINDNEXT :
+    case CM_PANEFINDPREVIOUS :
+         EditMessagePaneFindNext (LOWORD (wParam) == CM_PANEFINDPREVIOUS) ;
+         return (true) ;
+
+    case CM_PANEFOLDALL :
+    case CM_PANEUNFOLDALL :
+         MessagePaneFoldAll (LOWORD (wParam) == CM_PANEUNFOLDALL) ;
+         return (true) ;
+
+    case CM_MESSAGEOPTIONS :
+         EditShowMessageOptions () ;
+         return (true) ;
+
     case CM_CLEARMESSAGES :
          clear_messages () ;
          return (true) ;
@@ -3303,158 +3204,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
                start_rendering (false) ;
            }
          }
-         return (true) ;
-
-    case CM_TILEDBACKGROUND :
-         PVModifyMenu (CM_TILEDBACKGROUND, MF_STRING, CM_TILEDBACKGROUND, tile_background ? "&Use Plain Background" : "&Use Tiled Background") ;
-         if (tile_background && hBmpBackground == NULL)
-         {
-           if ((hBmpBackground = NonBogusLoadBitmap (hInstance, MAKEINTRESOURCE (BMP_BACKGROUND00))) != NULL)
-           {
-             GetObject (hBmpBackground, sizeof (BITMAP), (LPSTR) &bm) ;
-             background_width = bm.bmWidth ;
-             background_height = bm.bmHeight ;
-             tile_background = true ;
-             PovInvalidateRect (message_window, NULL, true) ;
-           }
-           else
-           {
-             tile_background = false ;
-             // make sure this messagebox is AFTER we set tile_background to false !
-             PovMessageBox ("Failed to load internal bitmap", "Error") ;
-             PVModifyMenu (CM_TILEDBACKGROUND, MF_STRING, CM_TILEDBACKGROUND, "&Select Tiled Background") ;
-             background_file [0] = '\0' ;
-           }
-           return (true) ;
-         }
-         else
-           PovInvalidateRect (message_window, NULL, true) ;
-         return (true) ;
-
-    case CM_BACKGROUNDCOLOUR :
-         memset (&cc, 0, sizeof (CHOOSECOLOR)) ;
-         cc.lStructSize = sizeof (CHOOSECOLOR) ;
-         cc.hwndOwner = main_window ;
-         cc.rgbResult = background_colour ;
-         cc.Flags = CC_RGBINIT | CC_FULLOPEN ;
-         cc.lpCustColors = custom_colours ;
-         if (ChooseColor (&cc))
-         {
-           background_colour = cc.rgbResult ;
-           update_message_pane_style () ;
-         }
-         return (true) ;
-
-    case CM_BACKGROUNDBITMAP :
-         if ((s = get_background_file (main_window)) != NULL)
-         {
-           if ((hDIB = LoadDIB (s)) != NULL)
-           {
-             strcpy (background_file, s) ;
-             DeleteObject (hBmpBackground) ;
-             hBmpBackground = DIBToBitmap (hDIB, hPalApp) ;
-             DeleteObject (hDIB) ;
-             GetObject (hBmpBackground, sizeof (BITMAP), (LPSTR) &bm) ;
-             background_width = bm.bmWidth ;
-             background_height = bm.bmHeight ;
-             tile_background = true ;
-             PVModifyMenu (CM_TILEDBACKGROUND, MF_STRING, CM_TILEDBACKGROUND, "&Select Plain Background") ;
-             background_shade = RGB (1, 1, 1) ;
-             PovInvalidateRect (message_window, NULL, true) ;
-           }
-           else
-             PovMessageBox ("Failed to load bitmap file", "Error") ;
-         }
-         return (true) ;
-
-    case CM_BACKGROUNDSTD + 0 :
-    case CM_BACKGROUNDSTD + 1 :
-    case CM_BACKGROUNDSTD + 2 :
-    case CM_BACKGROUNDSTD + 3 :
-    case CM_BACKGROUNDSTD + 4 :
-    case CM_BACKGROUNDSTD + 5 :
-    case CM_BACKGROUNDSTD + 6 :
-    case CM_BACKGROUNDSTD + 7 :
-    case CM_BACKGROUNDSTD + 8 :
-    case CM_BACKGROUNDSTD + 9 :
-         if ((hBMP = NonBogusLoadBitmap (hInstance, MAKEINTRESOURCE (BMP_BACKGROUND00 + (LOWORD (wParam) - CM_BACKGROUNDSTD)))) != NULL)
-         {
-           DeleteObject (hBmpBackground) ;
-           hBmpBackground = hBMP ;
-           if (GetObject (hBmpBackground, sizeof (BITMAP), (LPVOID) &bm) == 0)
-           {
-             PovMessageBox ("Failed to load internal bitmap", "Error") ;
-             tile_background = false ;
-             return (true) ;
-           }
-           background_width = bm.bmWidth ;
-           background_height = bm.bmHeight ;
-           background_file [0] = '0' + (char) (LOWORD (wParam) - CM_BACKGROUNDSTD) ;
-           background_file [1] = '\0' ;
-           switch (LOWORD (wParam))
-           {
-             case CM_BACKGROUNDSTD + 0 :
-                  background_shade = RGB (1, 1, 1) ;
-                  if (lParam != 1)
-                    text_colours[0] = RGB (255, 255, 255) ;
-                  break ;
-
-             case CM_BACKGROUNDSTD + 1 :
-                  background_shade = RGB (0, 0, 0) ;
-                  if (lParam != 1)
-                    text_colours[0] = RGB (255, 255, 255) ;
-                  break ;
-
-             case CM_BACKGROUNDSTD + 2 :
-                  background_shade = RGB (1, 1, 1) ;
-                  if (lParam != 1)
-                    text_colours[0] = RGB (255, 255, 255) ;
-                  break ;
-
-             case CM_BACKGROUNDSTD + 3 :
-                  background_shade = RGB (1, 1, 1) ;
-                  if (lParam != 1)
-                    text_colours[0] = RGB (255, 255, 255) ;
-                  break ;
-
-             case CM_BACKGROUNDSTD + 4 :
-                  background_shade = RGB (1, 1, 1) ;
-                  if (lParam != 1)
-                    text_colours[0] = RGB (255, 255, 255) ;
-                  break ;
-
-             case CM_BACKGROUNDSTD + 5 :
-                  background_shade = RGB (1, 1, 1) ;
-                  if (lParam != 1)
-                    text_colours[0] = RGB (0, 0, 0) ;
-                  break ;
-           }
-           tile_background = true ;
-           PVModifyMenu (CM_TILEDBACKGROUND, MF_STRING, CM_TILEDBACKGROUND, "&Select Plain Background") ;
-           PovInvalidateRect (message_window, NULL, true) ;
-         }
-         else
-           PovMessageBox ("Failed to load internal bitmap", "Error") ;
-         return (true) ;
-
-    case CM_TEXTCOLOUR_NORMAL :
-    case CM_TEXTCOLOUR_WARNING :
-    case CM_TEXTCOLOUR_ERROR :
-         memset (&cc, 0, sizeof (CHOOSECOLOR)) ;
-         cc.lStructSize = sizeof (CHOOSECOLOR) ;
-         cc.hwndOwner = main_window ;
-         cc.rgbResult = text_colours[LOWORD (wParam) - CM_TEXTCOLOUR_FIRST] ;
-         cc.Flags = CC_RGBINIT | CC_FULLOPEN ;
-         cc.lpCustColors = custom_colours ;
-         if (ChooseColor (&cc))
-         {
-           text_colours[LOWORD (wParam) - CM_TEXTCOLOUR_FIRST] = cc.rgbResult ;
-           update_message_pane_style () ;
-         }
-         return (true) ;
-
-    case CM_FONT :
-         get_font () ;
          return (true) ;
 
     case CM_RENDERSHOW :
@@ -4083,6 +3832,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          break ;
 
     case WM_INITMENU :
+         update_pane_edit_menu () ;
          EditUpdateMenus ((HMENU) wParam) ;
          EditPassOnMessage (hwnd, message, wParam, lParam, &result) ;
          break ;
@@ -4319,17 +4069,6 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            return (0) ;
          break ;
 
-    case WM_KEYDOWN :
-         for (i = 0 ; key2scroll [i].wVirtkey != 0xffff ; i++)
-         {
-           if (wParam == key2scroll [i].wVirtkey)
-           {
-             SendMessage (message_window, key2scroll [i].iMessage, key2scroll [i].wRequest, 0L) ;
-             return (0) ;
-           }
-         }
-         break ;
-
     case WM_MENUSELECT :
          if (EditPassOnMessage (hwnd, message, wParam, lParam, &result))
            return (result) ;
@@ -4405,13 +4144,12 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
   return (DefWindowProc (hwnd, message, wParam, lParam)) ;
 }
 
-// the commands the message pane's context menu adds at its top (returned by TrackPopupMenu, never sent)
-#define MESSAGE_MENU_COPY       1
-#define MESSAGE_MENU_SELECTALL  2
-#define MESSAGE_MENU_GOTO       3
-#define MESSAGE_MENU_FOLDER     4
-#define MESSAGE_MENU_COPYNAME   5
-#define MESSAGE_MENU_COPYPATH   6
+// the commands of the message pane's context menu that need the line clicked (returned by TrackPopupMenu, never
+// sent); the others are the host's own commands, posted
+#define MESSAGE_MENU_GOTO       1
+#define MESSAGE_MENU_FOLDER     2
+#define MESSAGE_MENU_COPYNAME   3
+#define MESSAGE_MENU_COPYPATH   4
 
 // a file name as menu text: an ampersand would be taken for the mnemonic
 static std::string menu_text (const std::string& s)
@@ -4427,23 +4165,26 @@ static std::string menu_text (const std::string& s)
   return (result) ;
 }
 
-// the host's popup for the message pane, with Copy and Select All added for the pane's text, and on a line that
-// refers to a file, going there, opening its folder and copying its name or its full path
+// The message pane's context menu: on a line that refers to a file, going there, opening its folder and copying its
+// name or its full path; then the pane's own commands
 static void message_pane_menu (LPARAM lParam)
 {
   int                   cmd ;
-  int                   added = 0 ;
   bool                  keyboard ;
   bool                  hasRef ;
+  bool                  empty ;
   char                  str [64] ;
   HMENU                 menu ;
   POINT                 pt ;
   std::string           text ;
   MessagePaneReference  ref ;
 
-  if (hPopupMenus == NULL || (menu = GetSubMenu (hPopupMenus, 0)) == NULL)
+  if ((menu = CreatePopupMenu ()) == NULL)
     return ;
   MessagePaneFlush () ;
+  // the commands that follow the focus (Find, Fold All ...) are to act on the pane
+  if (MessagePaneWindow () != NULL)
+    SetFocus (MessagePaneWindow ()) ;
   pt.x = (short) LOWORD (lParam) ;
   pt.y = (short) HIWORD (lParam) ;
   // from the keyboard (Shift+F10 or the menu key) the position is -1, -1: put the menu at the caret
@@ -4460,18 +4201,24 @@ static void message_pane_menu (LPARAM lParam)
       sprintf (str, " line %d", ref.Line) ;
       text += str ;
     }
-    InsertMenu (menu, added++, MF_BYPOSITION | MF_STRING, MESSAGE_MENU_GOTO, text.c_str ()) ;
-    InsertMenu (menu, added++, MF_BYPOSITION | MF_STRING | (i == std::string::npos ? MF_GRAYED : MF_ENABLED), MESSAGE_MENU_FOLDER, "Open &Folder") ;
-    InsertMenu (menu, added++, MF_BYPOSITION | MF_STRING, MESSAGE_MENU_COPYNAME, "Copy File &Name") ;
-    InsertMenu (menu, added++, MF_BYPOSITION | MF_STRING, MESSAGE_MENU_COPYPATH, "Copy F&ull Path") ;
-    InsertMenu (menu, added++, MF_BYPOSITION | MF_SEPARATOR, 0, NULL) ;
+    AppendMenu (menu, MF_STRING, MESSAGE_MENU_GOTO, text.c_str ()) ;
+    AppendMenu (menu, MF_STRING | (i == std::string::npos ? MF_GRAYED : MF_ENABLED), MESSAGE_MENU_FOLDER, "Open Fold&er") ;
+    AppendMenu (menu, MF_STRING, MESSAGE_MENU_COPYNAME, "Copy File &Name") ;
+    AppendMenu (menu, MF_STRING, MESSAGE_MENU_COPYPATH, "Copy F&ull Path") ;
+    AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
   }
-  InsertMenu (menu, added++, MF_BYPOSITION | MF_STRING | (MessagePaneHasSelection () ? MF_ENABLED : MF_GRAYED), MESSAGE_MENU_COPY, "&Copy") ;
-  InsertMenu (menu, added++, MF_BYPOSITION | MF_STRING | (MessagePaneIsEmpty () ? MF_GRAYED : MF_ENABLED), MESSAGE_MENU_SELECTALL, "Select &All") ;
-  InsertMenu (menu, added++, MF_BYPOSITION | MF_SEPARATOR, 0, NULL) ;
+  empty = MessagePaneIsEmpty () ;
+  AppendMenu (menu, MF_STRING | (MessagePaneHasSelection () ? MF_ENABLED : MF_GRAYED), CM_PANECOPY, "&Copy") ;
+  AppendMenu (menu, MF_STRING | (empty ? MF_GRAYED : MF_ENABLED), CM_PANESELECTALL, "Select &All") ;
+  AppendMenu (menu, MF_STRING | (empty ? MF_GRAYED : MF_ENABLED), CM_PANEFIND, "&Find ...") ;
+  AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
+  AppendMenu (menu, MF_STRING | (empty ? MF_GRAYED : MF_ENABLED), CM_PANEFOLDALL, "F&old All") ;
+  AppendMenu (menu, MF_STRING | (empty ? MF_GRAYED : MF_ENABLED), CM_PANEUNFOLDALL, "Unfol&d All") ;
+  AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
+  AppendMenu (menu, MF_STRING | (empty ? MF_GRAYED : MF_ENABLED), CM_CLEARMESSAGES, "Clear &Messages") ;
+  AppendMenu (menu, MF_STRING, CM_MESSAGEOPTIONS, "Message &Pane Options ...") ;
   cmd = TrackPopupMenu (menu, TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD, pt.x, pt.y, 0, main_window, NULL) ;
-  for (int i = 0 ; i < added ; i++)
-    RemoveMenu (menu, 0, MF_BYPOSITION) ;
+  DestroyMenu (menu) ;
   switch (cmd)
   {
     case 0 :
@@ -4494,14 +4241,6 @@ static void message_pane_menu (LPARAM lParam)
          copy_text_to_clipboard (ref.File.c_str ()) ;
          break ;
 
-    case MESSAGE_MENU_COPY :
-         MessagePaneCopy (false) ;
-         break ;
-
-    case MESSAGE_MENU_SELECTALL :
-         MessagePaneSelectAll () ;
-         break ;
-
     default :
          // TPM_RETURNCMD sends nothing: pass the host's own commands on as the menu would have
          PostMessage (main_window, WM_COMMAND, cmd, 0) ;
@@ -4509,28 +4248,20 @@ static void message_pane_menu (LPARAM lParam)
   }
 }
 
-// grey the submenu that holds the item id (by its position in the menu above it)
-static bool grey_submenu_of (HMENU menu, UINT id)
+// the state of the host's Edit menu (shown on the Messages tab), whose commands act on the message pane
+static void update_pane_edit_menu (void)
 {
-  int                   n = GetMenuItemCount (menu) ;
-  HMENU                 sub ;
+  bool                  empty = MessagePaneIsEmpty () ;
 
-  for (int i = 0 ; i < n ; i++)
-  {
-    if ((sub = GetSubMenu (menu, i)) == NULL)
-      continue ;
-    for (int j = GetMenuItemCount (sub) - 1 ; j >= 0 ; j--)
-    {
-      if (GetMenuItemID (sub, j) == id)
-      {
-        EnableMenuItem (menu, i, MF_BYPOSITION | MF_GRAYED) ;
-        return (true) ;
-      }
-    }
-    if (grey_submenu_of (sub, id))
-      return (true) ;
-  }
-  return (false) ;
+  PVEnableMenuItem (CM_PANECOPY, MessagePaneHasSelection () ? MF_ENABLED : MF_GRAYED) ;
+  PVEnableMenuItem (CM_DUMPPANE, empty ? MF_GRAYED : MF_ENABLED) ;
+  PVEnableMenuItem (CM_PANESELECTALL, empty ? MF_GRAYED : MF_ENABLED) ;
+  PVEnableMenuItem (CM_PANEFIND, empty ? MF_GRAYED : MF_ENABLED) ;
+  PVEnableMenuItem (CM_PANEFINDNEXT, empty ? MF_GRAYED : MF_ENABLED) ;
+  PVEnableMenuItem (CM_PANEFINDPREVIOUS, empty ? MF_GRAYED : MF_ENABLED) ;
+  PVEnableMenuItem (CM_PANEFOLDALL, empty ? MF_GRAYED : MF_ENABLED) ;
+  PVEnableMenuItem (CM_PANEUNFOLDALL, empty ? MF_GRAYED : MF_ENABLED) ;
+  PVEnableMenuItem (CM_CLEARMESSAGES, empty ? MF_GRAYED : MF_ENABLED) ;
 }
 
 // The message window is a container for the message pane (cmedit\msgpane.cpp), a Scintilla window filling it. The
@@ -4557,13 +4288,6 @@ LRESULT CALLBACK PovMessageWndProc (HWND hwnd, UINT message, WPARAM wParam, LPAR
 
     case WM_CONTEXTMENU :
          message_pane_menu (lParam) ;
-         return (0) ;
-
-    case WM_VSCROLL :
-    case WM_HSCROLL :
-         // the main window's scrolling keys while it has the focus itself (key2scroll)
-         if (MessagePaneWindow () != NULL)
-           SendMessage (MessagePaneWindow (), message, wParam, lParam) ;
          return (0) ;
 
     case WM_DESTROY :
@@ -4930,8 +4654,6 @@ void cleanup_all (void)
   clear_messages (false) ;
   clear_dir_restrictions () ;
   display_cleanup (true) ;
-  if (hBmpBackground != NULL)
-    DeleteObject (hBmpBackground) ;
   if (hBmpRendering != NULL)
     DeleteObject (hBmpRendering) ;
   if (hBmpIcon != NULL)
@@ -4944,8 +4666,6 @@ void cleanup_all (void)
     DestroyMenu (hPopupMenus) ;
   if (hPalApp)
     DeleteObject (hPalApp) ;
-  if (message_font)
-    DeleteObject (message_font) ;
   if (about_font)
     DeleteObject (about_font) ;
   if (tab_font)
@@ -5751,7 +5471,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
                   "graphics mode of 800x600x256.",
                   "Warning - running in 16-color mode",
                   MB_ICONEXCLAMATION) ;
-      tile_background = false ;
     }
     if (screen_width < 800)
     {
@@ -5764,9 +5483,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     }
   }
   PutHKCU ("General", "RunCount", ++run_count) ;
-
-  if (screen_depth < 8)
-    tile_background = false ;
 
   /* Create the main window */
   placement = mainwin_placement ;
@@ -5810,8 +5526,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   if ((hBMP = LoadBitmap (hInstance, MAKEINTRESOURCE (BMP_ICON))) != NULL)
     hBmpIcon = hBMP ;
 
-  if (lastBitmapPath [0] == '\0')
-    sprintf (lastBitmapPath, "%sTiles", BinariesPath) ;
   if (lastRenderPath [0] == '\0')
   {
     sprintf (lastRenderPath, "%sScenes\\Advanced", DocumentsPath) ;
@@ -5853,6 +5567,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     return (1) ;
   }
 
+  initialise_list_font () ;
   if (initialise_message_display ())
   {
     cleanup_all () ;
@@ -5890,6 +5605,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   set_toggles () ;
 
   EditRestoreState (!NoRestore) ;
+  // the editor's settings are read now: its colour scheme and font, which the pane follows
+  update_message_pane_style () ;
   msgmodel_set_max_lines (EditGetMessageMaxLines ()) ;
 
   PVEnableMenuItem (CM_RENDERHIDE, RenderwinIsChild ? MF_GRAYED : MF_ENABLED) ;
@@ -5904,19 +5621,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
   PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
   PVEnableMenuItem (CM_RENDERCLOSE, MF_GRAYED) ;
-  PVModifyMenu (CM_TILEDBACKGROUND,
-                MF_STRING,
-                CM_TILEDBACKGROUND,
-                tile_background ? "&Select Plain Background" : "&Select Tiled Background") ;
   PVCheckMenuRadioItem (CM_DUTYCYCLE_10, CM_DUTYCYCLE_100, CM_DUTYCYCLE_10 + Duty_Cycle) ;
-  // the message pane draws no tiled background
-  PVEnableMenuItem (CM_TILEDBACKGROUND, MF_GRAYED) ;
-  PVEnableMenuItem (CM_BACKGROUNDBITMAP, MF_GRAYED) ;
-  for (i = 0 ; i < 16 ; i++)
-    PVEnableMenuItem (CM_BACKGROUNDSTD + i, MF_GRAYED) ;
-  grey_submenu_of (hMenuBar, CM_BACKGROUNDBITMAP) ;
-  // the pane keeps every render as a block of its own, so there is nothing left to preserve
-  PVEnableMenuItem (CM_PRESERVEMESSAGES, MF_GRAYED) ;
   set_newuser_menus (hide_newuser_help) ;
 
   if (ThreadCount == 1)
@@ -5952,8 +5657,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   placement.flags = (placement.ptMinPosition.x == -1 && placement.ptMinPosition.y == -1) ? 0 : WPF_SETMINPOSITION ;
   if (placement.rcNormalPosition.right <= 0 || placement.rcNormalPosition.bottom <= 0)
   {
-    placement.rcNormalPosition.right = placement.rcNormalPosition.left + message_xchar * 115 ;
-    placement.rcNormalPosition.bottom = placement.rcNormalPosition.top + message_ychar * 75 ;
+    placement.rcNormalPosition.right = placement.rcNormalPosition.left + listbox_xchar * 115 ;
+    placement.rcNormalPosition.bottom = placement.rcNormalPosition.top + listbox_ychar * 75 ;
   }
 
   placement.length = sizeof (WINDOWPLACEMENT) ;

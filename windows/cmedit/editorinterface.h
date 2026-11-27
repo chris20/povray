@@ -50,9 +50,22 @@ extern "C" bool SelectFile (const char *FileName) ;
 extern "C" __declspec (dllexport) bool ShowBuiltinText (const char *Name, const char *Text) ;
 extern "C" bool ShowParseError (char *FileName, char *Message, int Line, int Col) ;
 extern "C" bool GotoFilePosition (const char *FileName, int Line, int Col) ;
-extern "C" int GetMessageMaxLines (void) ;
+// the message pane's settings and commands (msgoptions.cpp)
 struct MessagePaneStyle ;
+struct MessageHost ;
+extern "C" int GetMessageMaxLines (void) ;
 extern "C" void GetMessageLook (MessagePaneStyle *Style) ;
+extern "C" void SetMessageHost (const MessageHost *Host) ;
+extern "C" void SaveMessageBlocks (void) ;
+extern "C" bool MessageOldFontPending (void) ;
+extern "C" void CarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault) ;
+extern "C" void ShowMessageOptions (void) ;
+extern "C" bool MessagePaneKey (UINT Vk) ;
+void MessageLookChanged (void) ;                  // the editor's colour scheme or font changed: the pane follows
+bool MessagePaneIsTarget (void) ;                 // the commands below act on the pane (it has the focus)
+bool MessagePaneCommand (WORD Id) ;               // one of them, if the pane is the target; true if it was
+extern "C" void MessagePaneFindDialog (void) ;    // cscintilla.cpp: the Find dialog, searching the pane
+extern "C" void MessagePaneFindNext (bool Reverse) ;
 extern "C" bool BrowseFile (bool CreateNewWindow) ;
 extern "C" bool LoadFile (char *FileName) ;
 extern "C" bool ExternalLoadFile (char *ParamString) ;

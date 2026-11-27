@@ -81,8 +81,31 @@ MessageFoldDefaults     MessageFoldStates =
   }
 } ;
 
+bool                    MessageRememberStates = true ;
+
 namespace
 {
+
+// The kinds of block whose open state is a setting ([Messages] Open<Key> in pvedit.ini; the Options dialog's Messages
+// page shows them in this order, a group's under its title)
+const char              OptionEchoes [] = "Option echoes:" ;
+const char              StatisticsAndTimes [] = "Statistics and times:" ;
+
+const MessageBlockSwitch BlockSwitches [] =
+{
+  { "Startup",                  "The start-up text",            NULL,               &MessageFoldStates.StartupBlock,                              false },
+  { "Warning",                  "The detail of warnings",       NULL,               &MessageFoldStates.WarningItem,                               false },
+  { "PossibleError",            "The detail of possible errors", NULL,              &MessageFoldStates.PossibleErrorItem,                         false },
+  { "ParserOptions",            "Parser options",               OptionEchoes,       &MessageFoldStates.Sections [msParserOptions],                false },
+  { "AnimationOptions",         "Animation options",            OptionEchoes,       &MessageFoldStates.Sections [msAnimationOptions],             false },
+  { "ImageOutputOptions",       "Image output options",         OptionEchoes,       &MessageFoldStates.Sections [msImageOutputOptions],           false },
+  { "InformationOutputOptions", "Information output options",   OptionEchoes,       &MessageFoldStates.Sections [msInformationOutputOptions],     false },
+  { "RenderOptions",            "Render options",               OptionEchoes,       &MessageFoldStates.Sections [msRenderOptions],                false },
+  { "ParserStatistics",         "Parser statistics",            StatisticsAndTimes, &MessageFoldStates.Sections [msParserStatistics],             true },
+  { "ParserTime",               "Parser time",                  StatisticsAndTimes, &MessageFoldStates.Sections [msParserTime],                   true },
+  { "RenderStatistics",         "Render statistics",            StatisticsAndTimes, &MessageFoldStates.Sections [msRenderStatistics],             true },
+  { "RenderTime",               "Render time",                  StatisticsAndTimes, &MessageFoldStates.Sections [msRenderTime],                   true },
+} ;
 
 // a message longer than this is split after its first sentence (when it has one after SplitAfter characters)
 const size_t            SplitLength = 160 ;
@@ -565,9 +588,12 @@ void GoToReference (const MessagePaneReference &ref)
   EditGotoFilePosition (ref.File.c_str (), ref.Line, ref.Column) ;
 }
 
-// the user opened or closed a block in the fold margin: new blocks of the kind start that way from now on
+// the user opened or closed a block in the fold margin: with "remember" on, new blocks of the kind start that way from
+// now on, in this session and the next ones
 void UserFold (MessagePaneId, int tag, bool expanded)
 {
+  if (!MessageRememberStates)
+    return ;
   switch (tag)
   {
     case mbStartup :
@@ -583,10 +609,24 @@ void UserFold (MessagePaneId, int tag, bool expanded)
          break ;
 
     default :
-         if (tag >= mbSection && tag < mbSection + msCount)
-           MessageFoldStates.Sections [tag - mbSection] = expanded ;
+         if (tag < mbSection || tag >= mbSection + msCount)
+           return ;
+         MessageFoldStates.Sections [tag - mbSection] = expanded ;
          break ;
   }
+  EditSaveMessageBlocks () ;
+}
+
+// the settings changed (the Options dialog, the editor's colour scheme or font, pvedit.ini saved): apply them
+void ApplySettings (void)
+{
+  update_message_pane_style () ;
+  msgmodel_set_max_lines (EditGetMessageMaxLines ()) ;
+}
+
+bool Key (UINT vk)
+{
+  return (EditMessagePaneKey (vk)) ;
 }
 
 }
@@ -603,11 +643,18 @@ const char *msgmodel_section_title (MessageSection section)
 
 void msgmodel_initialise (void)
 {
-  MessagePaneHandlers h ;
+  static MessageHost    host ;
+  MessagePaneHandlers   h ;
 
   h.GoTo = GoToReference ;
   h.UserFold = UserFold ;
+  h.Key = Key ;
   MessagePaneSetHandlers (&h) ;
+  host.Blocks = BlockSwitches ;
+  host.BlockCount = sizeof (BlockSwitches) / sizeof (BlockSwitches [0]) ;
+  host.Remember = &MessageRememberStates ;
+  host.Apply = ApplySettings ;
+  EditSetMessageHost (&host) ;                      // the blocks' states and "remember" from pvedit.ini
 }
 
 void msgmodel_line (MessagePaneKind kind, const char *text, size_t length)

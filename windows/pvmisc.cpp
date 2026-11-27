@@ -77,8 +77,7 @@ using std::map;
 using std::endl;
 
 extern int                                  alert_sound ;
-extern int                                  message_xchar ;
-extern int                                  message_ychar ;
+extern int                                  listbox_xchar ;
 extern int                                  renderwin_left ;
 extern int                                  renderwin_top ;
 extern int                                  io_restrictions ;
@@ -89,18 +88,14 @@ extern int                                  screen_origin_y ;
 extern int                                  virtual_screen_width ;
 extern int                                  virtual_screen_height ;
 extern int                                  renderwin_transparency ;
-extern char                                 message_font_name [256] ;
 extern char                                 ourPath [_MAX_PATH] ;
 extern char                                 helpPath [_MAX_PATH] ;
 extern char                                 lastRenderName [_MAX_PATH] ;
-extern char                                 lastBitmapName [_MAX_PATH] ;
 extern char                                 lastRenderPath [_MAX_PATH] ;
-extern char                                 lastBitmapPath [_MAX_PATH] ;
 extern char                                 lastQueuePath [_MAX_PATH] ;
 extern char                                 lastSecondaryIniFilePath [_MAX_PATH] ;
 extern char                                 SecondaryRenderIniFileName [_MAX_PATH] ;
 extern char                                 SecondaryRenderIniFileSection [64] ;
-extern char                                 background_file [_MAX_PATH ] ;
 extern char                                 tool_commands [MAX_TOOLCMD] [MAX_TOOLCMDTEXT] ;
 extern char                                 tool_help [MAX_TOOLCMD] [MAX_TOOLHELPTEXT] ;
 extern char                                 source_file_name [_MAX_PATH] ;
@@ -117,16 +112,13 @@ extern void                                 *CurrentEditor ;
 extern bool                                 render_complete_sound_enabled ;
 extern bool                                 parse_error_sound_enabled  ;
 extern bool                                 render_error_sound_enabled ;
-extern bool                                 keep_messages ;
 extern bool                                 alert_on_completion ;
 extern bool                                 save_settings ;
 extern bool                                 running_demo ;
 extern bool                                 MakeRenderwinActive ;
 extern bool                                 renderwin_destroyed ;
 extern bool                                 no_shellout_wait ;
-extern bool                                 tile_background ;
 extern bool                                 debugging ;
-extern bool                                 no_palette_warn ;
 extern bool                                 HideRenderWithMain ;
 extern bool                                 RenderwinIsChild ;
 extern bool                                 IsW95UserInterface ;
@@ -154,8 +146,6 @@ extern bool                                 send_system_info ;
 extern bool                                 homeInferred ;
 extern bool                                 AutoAppendPaths ;
 extern bool                                 PreventSleep;
-extern unsigned                             message_font_size ;
-extern unsigned                             message_font_weight ;
 extern unsigned                             screen_width ;
 extern unsigned                             screen_height ;
 extern unsigned                             screen_depth ;
@@ -174,8 +164,6 @@ extern HWND                                 toolbar_combobox ;
 extern HWND                                 rebar_window ;
 extern HMENU                                hMainMenu ;
 extern HMENU                                hToolsMenu ;
-extern COLORREF                             background_colour ;
-extern COLORREF                             text_colours[3] ;
 extern HH_AKLINK                            hh_aklink ;
 extern WINDOWPLACEMENT                      mainwin_placement ;
 
@@ -199,7 +187,6 @@ toggle_struct toggles [] =
 // rval should be true if no special processing is required within handle_main_command
 //  ID                       VarPtr                         RVal AutoWrite  Section        Name                       DefVal
   { CM_SAVE_SETTINGS,       (bool *) &save_settings,        false, true,  "General",       "SaveSettingsOnExit"      , true  },
-  { CM_PRESERVEMESSAGES,    (bool *) &keep_messages,        true , true,  "Messages",      "KeepMessages"            , false },
   { CM_FORCE8BITS,          (bool *) &renderwin_8bits,      false, true,  "RenderWindow",  "Use8BitMode"             , false },
   { CM_RENDERACTIVE,        (bool *) &MakeRenderwinActive,  true , true,  "RenderWindow",  "MakeActive"              , true  },
   { CM_RENDERABOVEMAIN,     (bool *) &RenderwinIsChild,     false, true,  "RenderWindow",  "KeepAboveMain"           , true  },
@@ -208,7 +195,6 @@ toggle_struct toggles [] =
   { CM_AUTORENDER,          (bool *) &auto_render,          true , true,  "Renderer",      "AutoRender"              , true  },
   { CM_PREVENTSLEEP,        (bool *) &PreventSleep,         true , true,  "Renderer",      "PreventSleep"            , true  },
   { CM_SHELLOUTWAIT,        (bool *) &no_shellout_wait,     true , true,  "Renderer",      "NoShelloutWait"          , false },
-  { CM_TILEDBACKGROUND,     (bool *) &tile_background,      false, true,  "General",       "TileBackground"          , false },
   { CM_SYSTEMNOACTIVE,      (bool *) &system_noactive,      true,  true,  "Renderer",      "SystemNoActive"          , false },
   { CM_SINGLEINSTANCE,      (bool *) &one_instance,         false, false, "General",       "OneInstance"             , true  },
   { CM_USETOOLBAR,          (bool *) &use_toolbar,          false, true,  "MainWindow",    "UseToolbar"              , true  },
@@ -470,14 +456,10 @@ void read_INI_settings (void)
   renderwin_top = rescale_geometry (GetINISigned("RenderWindow", "NormalPositionY", 256), dpi, savedDpi, -1) ;
   renderwin_flags = GetHKCU("RenderWindow", "Flags", 0) ;
   renderwin_transparency = GetHKCU("RenderWindow", "Transparency", 128) ;
-  GetHKCU("Messages", "Font", "Lucida Console", message_font_name, sizeof (message_font_name)) ;
-  message_font_size = GetHKCU("Messages", "FontSize", 8) ;
-  message_font_weight = GetHKCU("Messages", "FontWeight", FW_NORMAL) ;
   alert_sound = GetHKCU("Renderer", "AlertSound", MB_ICONASTERISK) ;
   render_priority = GetHKCU("Renderer", "Priority", CM_RENDERPRIORITY_NORMAL) ;
   Duty_Cycle = GetHKCU("Renderer", "DutyCycle", 9) ;
   on_completion = GetHKCU("Renderer", "Completion", CM_COMPLETION_NOTHING) ;
-  no_palette_warn = (GetHKCU("General", "NoPaletteWarn", false) != 0);
   GetHKCU("General", "SecondaryINISection", "[512x384, No AA]", SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)) ;
 
   // some paths change between betas; since the INI file is not created or removed
@@ -490,12 +472,6 @@ void read_INI_settings (void)
   GetHKCU("General", "LastQueuePath", "", lastQueuePath, sizeof (lastQueuePath)) ;
   if (!dirExists(lastQueuePath))
     lastQueuePath[0] = '\0';
-  GetHKCU("General", "LastBitmapName", "*.bmp", lastBitmapName, sizeof (lastBitmapName)) ;
-  if (strchr(lastBitmapName, '*') == NULL && !fileExists(lastBitmapName))
-    strcpy(lastBitmapName, "*.bmp");
-  GetHKCU("General", "LastBitmapPath", "", lastBitmapPath, sizeof (lastBitmapPath)) ;
-  if (!dirExists(lastBitmapPath))
-    lastBitmapPath[0] = '\0';
 
   sprintf (str, "%sini", DocumentsPath) ;
   GetHKCU("General", "LastINIPath", str, lastSecondaryIniFilePath, sizeof (lastSecondaryIniFilePath)) ;
@@ -505,12 +481,7 @@ void read_INI_settings (void)
   GetHKCU("General", "SecondaryINIFile", str, SecondaryRenderIniFileName, sizeof (SecondaryRenderIniFileName)) ;
   if (!fileExists (SecondaryRenderIniFileName))
     strcpy (SecondaryRenderIniFileName, str) ;
-  GetHKCU("General", "BackgroundFile", screen_depth > 8 ? "0" : "1", background_file, sizeof (background_file)) ;
 
-  text_colours[0] = GetHKCU("General", "TextColour", RGB (255, 255, 255)) ;
-  text_colours[1] = GetHKCU("General", "WarningColour", RGB (255, 255, 0)) ;
-  text_colours[2] = GetHKCU("General", "ErrorColour", RGB (0, 255, 255)) ;
-  background_colour = GetHKCU("General", "BackgroundColour", RGB (31, 0, 63)) ;
   if (!debugging)
     debugging = (GetHKCU("General", "Debug", 0) != 0);
   drop_to_editor = (GetHKCU("General", "DropToEditor", 1) != 0);
@@ -598,18 +569,11 @@ void write_INI_settings (bool noreset)
   PutINISigned("RenderWindow", "NormalPositionY",  renderwin_top) ;
   PutHKCU("RenderWindow", "Flags",  renderwin_flags) ;
   PutHKCU("RenderWindow", "Transparency",  renderwin_transparency) ;
-  PutHKCU("Messages", "FontSize", message_font_size) ;
-  PutHKCU("Messages", "FontWeight", message_font_weight) ;
   PutHKCU("Renderer", "AlertSound", alert_sound) ;
   PutHKCU("Renderer", "Completion", on_completion) ;
   PutHKCU("Renderer", "Priority", render_priority) ;
   PutHKCU("Renderer", "DutyCycle", Duty_Cycle) ;
-  PutHKCU("General", "TextColour", text_colours[0]) ;
-  PutHKCU("General", "WarningColour", text_colours[1]) ;
-  PutHKCU("General", "ErrorColour", text_colours[2]) ;
-  PutHKCU("General", "BackgroundColour", background_colour) ;
   PutHKCU("General", "DropToEditor", drop_to_editor) ;
-  PutHKCU("Messages", "Font", message_font_name) ;
   PutHKCU("General", "LastRenderName",  lastRenderName) ;
   PutHKCU("General", "LastRenderPath", lastRenderPath) ;
   PutHKCU("General", "LastQueuePath", lastQueuePath) ;
@@ -619,11 +583,8 @@ void write_INI_settings (bool noreset)
   PutHKCU("Sounds", "RenderCompleteSoundEnabled", render_complete_sound_enabled) ;
   PutHKCU("Sounds", "ParseErrorSoundEnabled", parse_error_sound_enabled) ;
   PutHKCU("Sounds", "RenderErrorSoundEnabled", render_error_sound_enabled) ;
-  PutHKCU("General", "LastBitmapName",  lastBitmapName) ;
-  PutHKCU("General", "LastBitmapPath", lastBitmapPath) ;
   PutHKCU("General", "LastINIPath", lastSecondaryIniFilePath) ;
   PutHKCU("General", "SecondaryINIFile", SecondaryRenderIniFileName) ;
-  PutHKCU("General", "BackgroundFile", background_file) ;
   PutHKCU("Sounds", "RenderCompleteSound", render_complete_sound) ;
   PutHKCU("Sounds", "ParseErrorSound", parse_error_sound) ;
   PutHKCU("Sounds", "RenderErrorSound", render_error_sound) ;
@@ -1110,7 +1071,7 @@ void resize_listbox_dialog (HWND hDlg, int idLb, int chars)
   GetRelativeClientRect (hDlg, hLb, &lbRect) ;
   GetRelativeClientRect (hDlg, hBtn, &btnRect) ;
   GetWindowRect (hDlg, &dlgRect) ;
-  difference = message_xchar * (chars + 2) - (lbRect.right - lbRect.left) ;
+  difference = listbox_xchar * (chars + 2) - (lbRect.right - lbRect.left) ;
   lbRect.right += difference ;
   MoveWindow (hLb, lbRect.left, lbRect.top, lbRect.right - lbRect.left, lbRect.bottom - lbRect.top, true) ;
   btnRect.left += difference / 2 ;

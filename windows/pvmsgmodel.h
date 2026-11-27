@@ -40,6 +40,7 @@
 #include <string>
 
 #include "cmedit\msgpane.h"
+#include "cmedit\msgsettings.h"
 
 namespace povwin
 {
@@ -100,7 +101,11 @@ struct MessageFoldDefaults
   bool        Sections [msCount] ;
 } ;
 
+// Their values are settings ([Messages] Open<Kind> in pvedit.ini, read when the pane is set up). With
+// MessageRememberStates (RememberStates) on, the user's clicks change them and they are written at once; with it off,
+// they stay as the settings say.
 extern MessageFoldDefaults MessageFoldStates ;
+extern bool MessageRememberStates ;
 
 const char *msgmodel_section_title (MessageSection section) ;   // as the front end prints it
 

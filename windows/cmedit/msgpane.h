@@ -95,11 +95,16 @@ const int MessagePaneDefaultIndent = 2 ;
 const int MessagePaneMaxIndent = 8 ;
 const int MessagePaneDefaultHeaderWeight = 700 ;
 
+const int MessagePaneMinMaxLines = 1000 ;
+const int MessagePaneMaxMaxLines = 5000000 ;
+const int MessagePaneDefaultMaxLines = 500000 ;
+
 struct MessagePaneStyle
 {
   const char  *FontName ;
-  int         FontSize ;                            // points
+  int         FontSizeCenti ;                       // hundredths of a point
   int         FontWeight ;                          // FW_*
+  bool        Wrap ;                                // long lines wrap at the window's width
   COLORREF    Background ;
   COLORREF    Colours [mpkCount] ;                  // text colour per kind (that of mpkDivider is the rule's)
   int         Weights [mpkCount] ;                  // font weight per kind, 100-900; 0: FontWeight
@@ -114,6 +119,9 @@ struct MessagePaneHandlers
 {
   void        (*GoTo) (const MessagePaneReference& Reference) ;     // double-click or Ctrl+click on a line with one
   void        (*UserFold) (MessagePaneId Header, int Tag, bool Expanded) ;   // the user opened or closed a block
+  // a key pressed in the pane, before the pane handles it: true if the host made it a command (its WM_CHAR is then
+  // dropped too)
+  bool        (*Key) (UINT VirtualKey) ;
 } ;
 
 bool MessagePaneCreate (HWND Container) ;           // the Scintilla window, a child filling Container
@@ -150,7 +158,7 @@ MessagePaneId MessagePaneCloseOpenLine (const MessagePaneLine *Line, const char 
 // History: when there are more lines than the cap, whole top-level blocks and lines go from the top, oldest first,
 // never the block of Keep; if that block alone is over the cap, the oldest lines under its header go, as many as it
 // takes and at least a tenth of them. After every write the pane is within the cap.
-void MessagePaneSetMaxLines (size_t MaxLines) ;     // at least 1000
+void MessagePaneSetMaxLines (size_t MaxLines) ;     // at least 1000; trims at once if there are more lines
 void MessagePaneSetKeep (MessagePaneId Header) ;    // 0: none
 
 // appends are queued and written in one go: at the end of a batch, or within about 50 ms
@@ -162,6 +170,16 @@ void MessagePaneCopy (bool AllIfNoSelection) ;      // the selection to the clip
 void MessagePaneSelectAll (void) ;
 bool MessagePaneHasSelection (void) ;
 bool MessagePaneIsEmpty (void) ;
+bool MessagePaneHasFocus (void) ;
+bool MessagePaneSelectedLine (std::string *Text) ;  // the selection, in ANSI, if it is within one line and not empty
+
+// Find: the next match of Text (ANSI) after the selection, or before it with Reverse, going on from the other end of
+// the text when there is none; Flags are Scintilla's SCFIND_*. The closed blocks that hide a match are opened; it is
+// selected and scrolled into view. Returns whether there was one.
+bool MessagePaneSearch (const char *Text, int Flags, bool Reverse) ;
+bool MessagePaneSearchRefused (void) ;              // the last search found nothing because C++ <regex> refused it
+void MessagePaneFoldAll (bool Expanded) ;           // every block closed (or every one opened)
+void MessagePaneZoom (int Step) ;                   // 1 larger, -1 smaller, 0 back to the font's size
 bool MessagePaneCaretPoint (POINT *ScreenPoint) ;   // where a context menu asked for by keyboard goes
 bool MessagePaneGetReference (const POINT *ScreenPoint, MessagePaneReference *Reference) ;   // NULL: the caret's line
 

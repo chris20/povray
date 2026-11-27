@@ -3162,6 +3162,10 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          EditShowMessageOptions () ;
          return (true) ;
 
+    case CM_PREFERENCES :
+         EditShowPreferences () ;
+         return (true) ;
+
     case CM_CLEARMESSAGES :
          clear_messages () ;
          return (true) ;
@@ -4265,7 +4269,7 @@ static void message_pane_menu (LPARAM lParam)
   AppendMenu (menu, MF_STRING | (empty ? MF_GRAYED : MF_ENABLED), CM_PANEUNFOLDALL, "Unfol&d All") ;
   AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
   AppendMenu (menu, MF_STRING | (empty ? MF_GRAYED : MF_ENABLED), CM_CLEARMESSAGES, "Clear &Messages") ;
-  AppendMenu (menu, MF_STRING, CM_MESSAGEOPTIONS, "Message &Pane Options ...") ;
+  AppendMenu (menu, MF_STRING, CM_MESSAGEOPTIONS, "Message &Pane Preferences ...") ;
   message_menu = menu ;
   cmd = TrackPopupMenu (menu, TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD, pt.x, pt.y, 0, main_window, NULL) ;
   message_menu = NULL ;

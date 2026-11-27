@@ -359,6 +359,8 @@ BEGIN
         MENUITEM "&Unfold All",                 CM_PANEUNFOLDALL
         MENUITEM SEPARATOR
         MENUITEM "Clear &Messages",             CM_CLEARMESSAGES
+        MENUITEM SEPARATOR
+        MENUITEM "Pr&eferences ...",            CM_PREFERENCES
     END
     POPUP "&Render"
     BEGIN
@@ -466,7 +468,7 @@ BEGIN
             MENUITEM "&Re-Render Insert Menu Bitmaps", CM_RENDERINSERT
         END
         MENUITEM SEPARATOR
-        MENUITEM "&Message Pane Options ...",   CM_MESSAGEOPTIONS
+        MENUITEM "&Message Pane Preferences ...", CM_MESSAGEOPTIONS
         POPUP "&Render Window"
         BEGIN
             MENUITEM "Force &8 Bit Display",        CM_FORCE8BITS
@@ -664,7 +666,8 @@ BEGIN
     CM_PANEFINDPREVIOUS     "Find the previous occurrence of the text last searched for"
     CM_PANEFOLDALL          "Close every block of messages"
     CM_PANEUNFOLDALL        "Open every block of messages"
-    CM_MESSAGEOPTIONS       "The message pane's font, colours, history and blocks (the Options dialog's Messages page)"
+    CM_MESSAGEOPTIONS       "The message pane's font, colours, history and blocks (the Preferences dialog's Messages page)"
+    CM_PREFERENCES          "Open the Preferences dialog: the settings of the editor and the message pane (saved in pvedit.ini at once)."
     IDS_PANEMENU_GOTO       "Open the file in the editor at this line."
     IDS_PANEMENU_FOLDER     "Open the folder that holds the file, in the file manager Windows uses."
     IDS_PANEMENU_COPYNAME   "Copy the file's name, without its folder, to the clipboard."

@@ -192,7 +192,7 @@ static const char       IniHeader [] =
   "; [Display] 1 = on, 0 = off; the toggles are also in Editor > Display. Zoom: points added to the font size\r\n"
   ";   (-10 to 60; Ctrl + keypad plus, minus and divide). Technology: 0 = GDI, 1 = DirectWrite.\r\n"
   ";   RegexSyntax: basic (Scintilla's own) or ecmascript (C++ <regex>), for the find dialog's regular expressions.\r\n"
-  "; [Messages] the message pane (Options, Messages page). Font, FontSize, Colour<Kind>, Weight<Kind>, HeaderColour:\r\n"
+  "; [Messages] the message pane (Preferences, Messages page). Font, FontSize, Colour<Kind>, Weight<Kind>, HeaderColour:\r\n"
   ";   absent means the editor's font, its colour scheme and the font's own weight.\r\n"
   "[Editor]\r\n"
   "[Font]\r\n"

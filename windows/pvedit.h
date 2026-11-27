@@ -154,6 +154,7 @@ void EditSaveMessageBlocks (void) ;
 bool EditMessageOldFontPending (void) ;
 void EditCarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault) ;
 void EditShowMessageOptions (void) ;
+void EditShowPreferences (void) ;                   // the Preferences dialog, on the page shown last
 bool EditMessagePaneKey (UINT Vk) ;
 void EditMessagePaneFind (void) ;
 void EditMessagePaneFindNext (bool Reverse) ;

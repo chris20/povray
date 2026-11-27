@@ -456,6 +456,11 @@ void ShowMessageOptions (void)
   ShowOptionsDialog (OptionsPageMessages) ;
 }
 
+void ShowPreferences (void)
+{
+  ShowOptionsDialog (-1) ;
+}
+
 //------------------------------------------------------------------------------------------------------------------------
 // commands
 

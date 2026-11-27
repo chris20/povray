@@ -107,6 +107,7 @@ extern "C"
   bool MessageOldFontPending (void) ;
   void CarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault) ;
   void ShowMessageOptions (void) ;
+  void ShowPreferences (void) ;
   bool MessagePaneKey (UINT Vk) ;
   void MessagePaneFindDialog (void) ;
   void MessagePaneFindNext (bool Reverse) ;
@@ -423,6 +424,11 @@ void EditCarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault)
 void EditShowMessageOptions (void)
 {
   ShowMessageOptions () ;
+}
+
+void EditShowPreferences (void)
+{
+  ShowPreferences () ;
 }
 
 // a key pressed in the message pane: true if it is bound to a command that acts on the pane

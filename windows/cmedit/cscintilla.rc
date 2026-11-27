@@ -35,19 +35,19 @@ BEGIN
     PUSHBUTTON      "&Discard",IDCANCEL,143,65,50,14
 END
 
-// round 4, coder E: the Options dialog (options.cpp). The parent holds the page list and Close; each page is a child
+// round 4, coder E: the Preferences dialog (options.cpp). The parent holds the page list and Close; each page is a child
 // dialog (DS_CONTROL) created the first time it is shown, placed over IDC_OPT_FRAME. Everything is in dialog units.
-IDD_OPTIONS DIALOGEX 0, 0, 452, 290
+IDD_OPTIONS DIALOGEX 0, 0, 476, 290
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
 EXSTYLE WS_EX_CONTROLPARENT
-CAPTION "Editor Options"
+CAPTION "Preferences"
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
-    LISTBOX         IDC_OPT_PAGES,7,7,86,250,LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "",IDC_OPT_FRAME,100,7,345,250,NOT WS_VISIBLE
-    PUSHBUTTON      "Restore Defaults for This Pa&ge ...",IDC_OPT_RESTORE,100,267,140,14
-    LTEXT           "Every change applies at once and is saved in pvedit.ini.",IDC_OPT_TITLE,246,266,145,18,SS_NOPREFIX
-    PUSHBUTTON      "Close",IDCANCEL,395,267,50,14
+    LISTBOX         IDC_OPT_PAGES,7,7,110,250,LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "",IDC_OPT_FRAME,124,7,345,250,NOT WS_VISIBLE
+    PUSHBUTTON      "Restore Defaults for This Pa&ge ...",IDC_OPT_RESTORE,124,267,140,14
+    LTEXT           "Every change applies at once and is saved in pvedit.ini.",IDC_OPT_TITLE,270,266,145,18,SS_NOPREFIX
+    PUSHBUTTON      "Close",IDCANCEL,419,267,50,14
 END
 
 IDD_OPTPAGE_GENERAL DIALOGEX 0, 0, 345, 250

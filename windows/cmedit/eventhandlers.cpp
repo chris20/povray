@@ -563,6 +563,7 @@ bool HandleCommand (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_PROPERTIES:                             // round 4 (coder E): Editor > Options, on the page last shown
+    case CM_PREFERENCESDIALOG:                      // Edit > Preferences: the same dialog, the same page
          ShowOptionsDialog (-1) ;
          return (true) ;
 

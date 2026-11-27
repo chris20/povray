@@ -60,6 +60,7 @@ extern "C" void SaveMessageBlocks (void) ;
 extern "C" bool MessageOldFontPending (void) ;
 extern "C" void CarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault) ;
 extern "C" void ShowMessageOptions (void) ;
+extern "C" void ShowPreferences (void) ;          // the Preferences dialog, on the page shown last
 extern "C" bool MessagePaneKey (UINT Vk) ;
 void MessageLookChanged (void) ;                  // the editor's colour scheme or font changed: the pane follows
 bool MessagePaneIsTarget (void) ;                 // the commands below act on the pane (it has the focus)

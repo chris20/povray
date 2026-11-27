@@ -96,7 +96,8 @@ extern CStdString       DocumentsPath ;
 
 const char *OptionPageNames [OptionsPageCount] =
 {
-  "General", "Editing", "Display", "Fonts and Colours", "Keyboard", "Macros", "Printing", "Files", "Messages"
+  "Editor General", "Editing", "Editor Display", "Editor Fonts and Colours", "Editor Keyboard", "Editor Macros", "Editor Printing",
+  "Editor Files", "Messages"
 } ;
 
 const int OptionPageTemplates [OptionsPageCount] =
@@ -1206,7 +1207,7 @@ static INT_PTR CALLBACK PageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM
            switch (id)
            {
              case IDC_OPT_CLEARHISTORY :
-                  if (MessageBox (GetAncestor (hDlg, GA_ROOT), "Clear the lists of texts searched for and replaced with?\n\nThis cannot be undone.", "Editor Options", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES)
+                  if (MessageBox (GetAncestor (hDlg, GA_ROOT), "Clear the lists of texts searched for and replaced with?\n\nThis cannot be undone.", "Preferences", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES)
                   {
                     CCodeMax::SetFindReplaceMRUList ("", true) ;
                     CCodeMax::SetFindReplaceMRUList ("", false) ;
@@ -1339,7 +1340,7 @@ static void ShowPage (HWND hDlg, int Page)
   CurrentPage = Page ;
   SendDlgItemMessage (hDlg, IDC_OPT_PAGES, LB_SETCURSEL, Page, 0) ;
   EnableWindow (GetDlgItem (hDlg, IDC_OPT_RESTORE), Page != OptionsPageMacros) ;
-  std::string title = std::string ("Editor Options - ") + OptionPageNames [Page] ;
+  std::string title = std::string ("Preferences - ") + OptionPageNames [Page] ;
   SetWindowText (hDlg, title.c_str ()) ;
 }
 
@@ -1416,7 +1417,7 @@ static INT_PTR CALLBACK OptionsProc (HWND hDlg, UINT message, WPARAM wParam, LPA
                 {
                   std::string q = std::string ("Put every setting on the ") + OptionPageNames [CurrentPage] +
                                   " page back to its default?\n\nThis cannot be undone." ;
-                  if (MessageBox (hDlg, q.c_str (), "Editor Options", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
+                  if (MessageBox (hDlg, q.c_str (), "Preferences", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
                     return (TRUE) ;
                   OptionsRestorePage (CurrentPage) ;
                   if (CurrentPage != OptionsPageKeys && Pages [CurrentPage] != NULL)

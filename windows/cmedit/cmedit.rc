@@ -95,7 +95,7 @@ BEGIN
         MENUITEM "Cl&ose Current File",         CM_CLOSECURRENTFILE
         MENUITEM "Context &Help",               CM_CONTEXTHELP
         MENUITEM "Show &Messages",              CM_SHOWMESSAGES
-        MENUITEM "&Editor Options ...",         CM_PROPERTIES
+        MENUITEM "Pr&eferences ...",            CM_PROPERTIES
     END
 END
 
@@ -193,6 +193,8 @@ BEGIN
             MENUITEM "File &Name",                  CM_INSERTFILENAME
             MENUITEM "Full &Path",                  CM_INSERTFILEPATH
         END
+        MENUITEM SEPARATOR
+        MENUITEM "Pr&eferences ...",            CM_PREFERENCESDIALOG
     END
     POPUP "&Search"
     BEGIN
@@ -330,7 +332,7 @@ BEGIN
         END
         MENUITEM SEPARATOR
         MENUITEM "&Key Bindings ...",           CM_KEYBINDINGS
-        MENUITEM "O&ptions ...",                CM_PROPERTIES
+        MENUITEM "Editor &Preferences ...",     CM_PROPERTIES
     END
     POPUP "&Insert"
     BEGIN
@@ -722,7 +724,7 @@ END
 
 STRINGTABLE
 BEGIN
-    CM_CUSTOMCOLOURS        "Set each colour of the editor yourself (Options, Fonts and Colours)"
+    CM_CUSTOMCOLOURS        "Set each colour of the editor yourself (Preferences, Editor Fonts and Colours)"
     CM_BLACKONWHITE         "Black text on a white background"
     CM_WHITEONBLACK         "White text on a black background"
 END
@@ -763,7 +765,7 @@ END
 STRINGTABLE
 BEGIN
     CM_CONTEXTHELP          "Attempt to find a topic related to the word underneath the edit caret"
-    CM_PROPERTIES           "All the editor's settings in one dialog (saved in pvedit.ini at once)"
+    CM_PROPERTIES           "The editor's settings in the Preferences dialog, on the page shown last (saved in pvedit.ini at once)"
 END
 
 STRINGTABLE
@@ -850,7 +852,7 @@ END
 STRINGTABLE
 BEGIN
     CM_RECORDMACRO          "Start recording a keyboard macro"
-    CM_KEYBINDINGS          "Change the editor's key bindings (Options, Keyboard; saved in pvedit-keys.ini)"
+    CM_KEYBINDINGS          "Change the editor's key bindings (Preferences, Editor Keyboard; saved in pvedit-keys.ini)"
     CM_PLAYLASTMACRO        "Play the last recorded macro"
 END
 
@@ -948,6 +950,7 @@ BEGIN
     IDS_TABMENU_LEFT        "Move this tab one place towards the start of the tab list"
     IDS_TABMENU_RIGHT       "Move this tab one place towards the end of the tab list"
     IDS_WINDOW_MESSAGES     "Show the Messages tab"
+    CM_PREFERENCESDIALOG    "Open the Preferences dialog: the settings of the editor and the message pane (saved in pvedit.ini at once)"
 END
 
 STRINGTABLE

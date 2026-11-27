@@ -62,7 +62,7 @@ void WinMemThreadCleanup()                                  { }
 
 }
 
-pov::VideoCaptureImpl::VideoCaptureImpl() : m_Capture(nullptr), m_WaitFrames(0) { }
+pov::VideoCaptureImpl::VideoCaptureImpl() : m_Capture(nullptr) { }
 
 pov_base::Image *pov::VideoCaptureImpl::Init(const char *, pov_base::Image::ReadOptions&, bool)
 {

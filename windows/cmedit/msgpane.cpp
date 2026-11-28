@@ -60,13 +60,12 @@ extern "C" void         SetTabFocus (void) ;
 // they go in front of (that last line, for an append). Scintilla then gives the new lines new per-line data (fold
 // level, markers, fold state) and the data of every existing line stays with its line; see Records. A line with text
 // starts with its indent, Indent spaces per level, in its kind's own style; the text after it is in the kind's style
-// or, for a strong line, in the kind's header variant.
+// or, for a strong line, in the kind's header variant. A divider's line holds its hidden dashes and no indent.
 
 namespace
 {
 
-const int               MarkerDivider = 0 ;         // markers 25-31 are the fold margin's
-const int               MarginDivider = 1 ;         // no width: it only makes the divider marker drawn in the text
+const int               MarkerDivider = 0 ;         // draws nothing: it marks the lines the pane draws a rule on
 const int               MarginFold = 2 ;
 const int               LeftMargin = 4 ;            // pixels at 96 DPI
 const int               FoldMarginWidth = 14 ;      // pixels at 96 DPI, as the editor's
@@ -78,8 +77,10 @@ const int               SettleQuiet = 3 ;           // looks in a row with the e
 const DWORD             SettleLimit = 10000 ;       // milliseconds after which the looking stops in any case
 const size_t            None = (size_t) -1 ;
 
-// Styles: each kind's own, and from StrongBase on the header variant of each kind
+// Styles: each kind's own, and from StrongBase on the header variant of each kind; then the dashes of a divider, which
+// are not shown (they take no width, so the line never wraps, and the rule is the marker's)
 const int               StrongBase = mpkCount ;
+const int               DividerStyle = StrongBase + mpkCount ;
 
 // What the pane knows of each complete line, in document order: Records [i] is line i once the queue is written.
 struct Record
@@ -147,6 +148,8 @@ int                     Indent = MessagePaneDefaultIndent ;     // spaces per le
 int                     WantIndent = MessagePaneDefaultIndent ; // spaces per level asked for, in place at the next write
 bool                    WrapOn = true ;             // long lines wrap
 int                     WrapColumns ;               // at this column, if the window is wider; 0: at the window's edge
+COLORREF                RuleColour ;                // the dividers' rule
+int                     RuleThickness = 1 ;         // pixels at 96 DPI
 
 // the open line: the unfinished last line, shown in the document's last line
 bool                    OpenActive ;
@@ -442,6 +445,11 @@ MessagePaneId Insert (size_t at, const MessagePaneLine *line, const char *text, 
     q.Text.append (pad, ' ') ;
     q.Styles.push_back (std::make_pair (pad, (int) kind)) ;
   }
+  if (kind == mpkDivider)
+  {
+    q.Text.append (MessagePaneDividerLength, '-') ;
+    q.Styles.push_back (std::make_pair ((size_t) MessagePaneDividerLength, DividerStyle)) ;
+  }
   size_t before = q.Text.size () ;
   if (r.HasText)
     AppendUtf8 (q.Text, text, length) ;
@@ -611,20 +619,47 @@ void WriteInserts (void)
   Inserts.clear () ;
 }
 
-// the line's text, its indent included, in place of what it has
+// the line's text, its indent included, in place of what it has; a divider's, its dashes
 void ReplaceText (size_t line, const Record &r, const Replacement &rep)
 {
   size_t      pad = PadOf (r) ;
   std::string text (pad, ' ') ;
 
-  text += rep.Text ;
+  if (rep.Kind == mpkDivider)
+    text.assign (MessagePaneDividerLength, '-') ;
+  else
+    text += rep.Text ;
   sptr_t start = Call (SCI_POSITIONFROMLINE, line) ;
   Call (SCI_SETTARGETRANGE, start, Call (SCI_GETLINEENDPOSITION, line)) ;
   Call (SCI_REPLACETARGET, text.size (), (sptr_t) text.data ()) ;
   Call (SCI_STARTSTYLING, start) ;
+  if (rep.Kind == mpkDivider)
+  {
+    Call (SCI_SETSTYLING, text.size (), DividerStyle) ;
+    return ;
+  }
   if (pad > 0)
     Call (SCI_SETSTYLING, pad, rep.Kind) ;
   Call (SCI_SETSTYLING, rep.Text.size (), StyleOf (rep.Kind, r.Strong)) ;
+}
+
+// whether a range of the document touches the hidden dashes of a divider; if so, the divider's line
+bool InDivider (sptr_t start, sptr_t end, sptr_t *line)
+{
+  sptr_t last = Call (SCI_LINEFROMPOSITION, end > start ? end - 1 : end) ;
+  for (sptr_t i = Call (SCI_LINEFROMPOSITION, start) ; i <= last ; i++)
+  {
+    if (i < 0 || (size_t) i >= Records.size () || Records [i].Kind != mpkDivider)
+      continue ;
+    sptr_t from = Call (SCI_POSITIONFROMLINE, i) ;
+    sptr_t to = Call (SCI_GETLINEENDPOSITION, i) ;
+    if (end > start ? start < to && end > from : start >= from && start < to)
+    {
+      *line = i ;
+      return (true) ;
+    }
+  }
+  return (false) ;
 }
 
 // every line with text gets the indent asked for in place of the one it has; the per-line data stays, as only the
@@ -1028,10 +1063,65 @@ bool IsUserScroll (HWND hWnd, UINT message)
   return (false) ;
 }
 
+// The rule of every divider on screen, across the middle of its line from the text's left edge to the window's right
+// edge (over the right margin that a wrap column makes), the same whatever the horizontal scroll. It is drawn after
+// Scintilla has painted, with GDI as Scintilla is (the pane leaves it at its default, GDI and buffered drawing), and
+// Scintilla paints whole lines, so a rule it paints over is drawn again at once. The lines are found by their marker,
+// which is in the document, rather than by the records, which may hold lines not yet written.
+void DrawRules (HDC dc)
+{
+  RECT        client ;
+
+  if (Sci == NULL || !GetClientRect (Sci, &client))
+    return ;
+  HDC own = dc == NULL ? GetDC (Sci) : NULL ;
+  HDC target = dc != NULL ? dc : own ;
+  if (target == NULL)
+    return ;
+  int left = TextLeft () + (int) Call (SCI_GETMARGINLEFT) ;
+  int thickness = ScaleForDpi (RuleThickness, Dpi) ;
+  sptr_t lines = Call (SCI_GETLINECOUNT) ;
+  sptr_t top = Call (SCI_GETFIRSTVISIBLELINE) ;
+  sptr_t bottom = top + Call (SCI_LINESONSCREEN) + 1 ;
+  sptr_t last = -1 ;
+  HBRUSH brush = NULL ;
+  for (sptr_t shown = top ; shown <= bottom ; shown++)
+  {
+    sptr_t line = Call (SCI_DOCLINEFROMVISIBLE, shown) ;
+    if (line >= lines || line == last)
+      continue ;
+    last = line ;
+    if ((Call (SCI_MARKERGET, line) & (1 << MarkerDivider)) == 0 || !Call (SCI_GETLINEVISIBLE, line))
+      continue ;
+    int y = (int) Call (SCI_POINTYFROMPOSITION, 0, Call (SCI_POSITIONFROMLINE, line)) ;
+    int height = (int) Call (SCI_TEXTHEIGHT, line) ;
+    RECT r = { left, y + (height - thickness) / 2, client.right, y + (height - thickness) / 2 + thickness } ;
+    if (r.bottom <= 0 || r.top >= client.bottom)
+      continue ;
+    if (brush == NULL)
+      brush = CreateSolidBrush (RuleColour) ;
+    FillRect (target, &r, brush) ;
+  }
+  if (brush != NULL)
+    DeleteObject (brush) ;
+  if (own != NULL)
+    ReleaseDC (Sci, own) ;
+}
+
 LRESULT CALLBACK SciWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
   switch (message)
   {
+    case WM_PAINT :
+    case WM_PRINTCLIENT :
+    {
+      // the dividers' rules over what Scintilla painted: on the window, or into the DC it was asked to print to
+      LRESULT result = CallWindowProcW (OldSciProc, hWnd, message, wParam, lParam) ;
+      if (hWnd == Sci)
+        DrawRules (message == WM_PRINTCLIENT ? (HDC) wParam : NULL) ;
+      return (result) ;
+    }
+
     case WM_SYSKEYDOWN :
          SwallowChar = Handlers.Key != NULL && Handlers.Key ((UINT) wParam) ;
          if (SwallowChar)
@@ -1154,10 +1244,8 @@ bool MessagePaneCreate (HWND container)
   Call (SCI_SETHSCROLLBAR, 0) ;
   for (int m = 0 ; m <= SC_MAX_MARGIN ; m++)
     Call (SCI_SETMARGINWIDTHN, m, 0) ;
-  // an underline marker is drawn in the text only if some margin's mask names it, even one of no width
-  Call (SCI_SETMARGINTYPEN, MarginDivider, SC_MARGIN_SYMBOL) ;
-  Call (SCI_SETMARGINMASKN, MarginDivider, 1 << MarkerDivider) ;
-  Call (SCI_MARKERDEFINE, MarkerDivider, SC_MARK_UNDERLINE) ;
+  Call (SCI_MARKERDEFINE, MarkerDivider, SC_MARK_EMPTY) ;
+  Call (SCI_STYLESETVISIBLE, DividerStyle, 0) ;
   // Folding is the pane's own: it sets the levels, opens and closes blocks itself and handles the margin's clicks, so
   // that it knows when the user did it. No automatic folding at all: the only changes to the text are the pane's, and
   // Scintilla would open closed blocks on its own when lines are inserted in front of hidden ones or trimmed.
@@ -1233,8 +1321,14 @@ void MessagePaneSetStyle (const MessagePaneStyle *style)
     Call (SCI_STYLESETFORE, StrongBase + k, style->HeaderColourSet ? style->HeaderColour : style->Colours [k]) ;
     Call (SCI_STYLESETWEIGHT, StrongBase + k, ValidWeight (style->HeaderWeight) != 0 ? style->HeaderWeight : weight) ;
   }
+  // the dashes of a divider are not shown (SCI_STYLECLEARALL made every style visible). The rule has its kind's colour,
+  // blended towards the background, and is twice as thick when the kind's weight (its own or the font's) is bold.
+  Call (SCI_STYLESETVISIBLE, DividerStyle, 0) ;
   MessagePaneSetIndent (style->Indent) ;
-  Call (SCI_MARKERSETBACK, MarkerDivider, Blend (back, style->Colours [mpkDivider], 45)) ;
+  RuleColour = Blend (back, style->Colours [mpkDivider], 45) ;
+  int ruleWeight = ValidWeight (style->Weights [mpkDivider]) != 0 ? style->Weights [mpkDivider] : style->FontWeight ;
+  RuleThickness = ruleWeight >= FW_SEMIBOLD ? 2 : 1 ;
+  InvalidateRect (Sci, NULL, FALSE) ;
   Call (SCI_SETELEMENTCOLOUR, SC_ELEMENT_CARET, Opaque (text)) ;
   // the fold margin and its markers in the editor's way: a faint margin, the boxes between background and text
   COLORREF margin = Blend (back, text, 6) ;
@@ -1620,7 +1714,8 @@ bool MessagePaneSelectedLine (std::string *text)
     return (false) ;
   sptr_t start = Call (SCI_GETSELECTIONSTART) ;
   sptr_t end = Call (SCI_GETSELECTIONEND) ;
-  if (Call (SCI_LINEFROMPOSITION, start) != Call (SCI_LINEFROMPOSITION, end))
+  sptr_t line = Call (SCI_LINEFROMPOSITION, start) ;
+  if (Call (SCI_LINEFROMPOSITION, end) != line || ((size_t) line < Records.size () && Records [line].Kind == mpkDivider))
     return (false) ;
   std::string utf8 ((size_t) (end - start) + 1, '\0') ;
   Sci_TextRangeFull range = { { start, end }, &utf8 [0] } ;
@@ -1658,10 +1753,20 @@ bool MessagePaneSearch (const char *text, int flags, bool reverse)
   for (int pass = 0 ; pass < 2 ; pass++)            // the second goes on from the other end
   {
     Call (SCI_SETTARGETRANGE, from, reverse ? 0 : length) ;
-    if (Call (SCI_SEARCHINTARGET, what.size (), (sptr_t) what.data ()) >= 0)
+    while (Call (SCI_SEARCHINTARGET, what.size (), (sptr_t) what.data ()) >= 0)
     {
       sptr_t start = Call (SCI_GETTARGETSTART) ;
       sptr_t end = Call (SCI_GETTARGETEND) ;
+      // a divider's hidden dashes are not text to find: go on past its line
+      sptr_t divider ;
+      if (InDivider (start, end, &divider))
+      {
+        if (reverse)
+          Call (SCI_SETTARGETRANGE, Call (SCI_POSITIONFROMLINE, divider), 0) ;
+        else
+          Call (SCI_SETTARGETRANGE, Call (SCI_POSITIONFROMLINE, divider + 1), length) ;
+        continue ;
+      }
       sptr_t top = Call (SCI_GETFIRSTVISIBLELINE) ;
       // the pane folds by itself (no automatic folding): open what hides the lines of the match
       bool opened = false ;

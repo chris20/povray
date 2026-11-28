@@ -55,6 +55,11 @@
 //
 // A line with text is shown indented by its level: the pane puts the spaces in front of the text in the document (so
 // that a copied selection has them too). The text given to and kept by the host never has them.
+//
+// A divider is a rule across the middle of its line, which the pane draws over what Scintilla has painted, from the
+// text's left edge to the window's right edge whatever the wrap column. The line holds MessagePaneDividerLength dashes in
+// a style that is not shown, so that they take no room and never wrap while a copy of the text still shows a rule. Find passes over them. The host's text for a divider (and what the
+// host keeps) is still empty.
 
 // the pane's own kinds of line; the host maps its msgtype values onto these
 enum MessagePaneKind
@@ -63,7 +68,7 @@ enum MessagePaneKind
   mpkWarning,
   mpkError,
   mpkDebug,
-  mpkDivider,                                       // shown as an empty line with a rule under it; its text is ignored
+  mpkDivider,                                       // shown as a rule across the pane; its text is ignored (see above)
   mpkCount
 } ;
 
@@ -99,6 +104,7 @@ const int MessagePaneMinMaxLines = 1000 ;
 const int MessagePaneMaxMaxLines = 5000000 ;
 const int MessagePaneDefaultMaxLines = 500000 ;
 const int MessagePaneMaxWrapWidth = 1000 ;
+const int MessagePaneDividerLength = 80 ;           // the hidden dashes a divider line holds
 
 // The right margin that makes the text area at most Columns columns wide (columns of ColumnWidth pixels, counted from
 // the text's left edge): what the text area of TextWidth pixels has beyond them, never less than NormalMargin. Columns 0:

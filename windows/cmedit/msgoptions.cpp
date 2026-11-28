@@ -424,6 +424,23 @@ void CarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault)
   MessageSetOldFontRead (ini.c_str ()) ;
 }
 
+// the pane's zoom changed (a key, the wheel with Ctrl, the settings applied): kept in [Messages] Zoom for the next run
+void SaveMessagePaneZoom (int Zoom)
+{
+  MessageSettings s ;
+  std::string     ini = IniFile () ;
+
+  if (Zoom < MessagePaneMinZoom || Zoom > MessagePaneMaxZoom)
+    return ;
+  MessageSettingsRead (ini.c_str (), &s) ;
+  if (s.Zoom == Zoom)
+    return ;
+  s.Zoom = Zoom ;
+  if (!MessageSettingsWrite (ini.c_str (), &s))
+    EditReportWriteFailure (ini.c_str ()) ;
+  Settings.Zoom = Zoom ;                            // the page's copy, should it be open
+}
+
 int GetMessageMaxLines (void)
 {
   MessageSettings s ;

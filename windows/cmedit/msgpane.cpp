@@ -53,6 +53,7 @@
 // the editor's small-pane state (editorinterface.cpp): Esc in the pane closes the small pane as Esc in an editor does
 extern bool             MessagePaneVisible ;
 void                    ShowMessagePane (void) ;
+void                    SaveMessagePaneZoom (int Zoom) ;   // msgoptions.cpp: [Messages] Zoom, when it differs
 extern "C" void         SetTabFocus (void) ;
 
 // How the document is kept. Every complete line ends with a line end, so the document always ends in one more line
@@ -1363,6 +1364,8 @@ void MessagePaneSetStyle (const MessagePaneStyle *style)
   if (!style->Wrap)
     Call (SCI_SETSCROLLWIDTH, 1) ;
   WrapOn = style->Wrap ;
+  if (style->Zoom >= MessagePaneMinZoom && style->Zoom <= MessagePaneMaxZoom && Call (SCI_GETZOOM) != style->Zoom)
+    Call (SCI_SETZOOM, style->Zoom) ;
   WrapColumns = style->WrapWidth > 0 && style->WrapWidth <= MessagePaneMaxWrapWidth ? style->WrapWidth : 0 ;
   ApplyWrapWidth () ;
   // the lines wrap again in the new font: keep the end in view while they settle
@@ -1444,9 +1447,11 @@ void MessagePaneNotify (const NMHDR *header)
 
     case SCN_ZOOM :
          // the lines wrap again at the new size, while Scintilla is still at the zoom: look at the end from the timer.
-         // A column is wider or narrower now.
+         // A column is wider or narrower now. The zoom is kept for the next run, whoever changed it (a key, the
+         // wheel with Ctrl, the settings).
          ApplyWrapWidth () ;
          Settle () ;
+         SaveMessagePaneZoom ((int) Call (SCI_GETZOOM)) ;
          break ;
 
     case SCN_MARGINCLICK :

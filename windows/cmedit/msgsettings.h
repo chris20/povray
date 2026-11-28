@@ -60,6 +60,7 @@
 //   RememberStates        1: a block the user opens or closes sets the state new blocks of its kind start in
 //   Open<Block>           1: blocks of that kind start open (the host names the kinds: MessageBlockSwitch)
 //   OldFontRead           1: the old message window's font has been looked at (it is carried over once)
+//   Zoom                  the pane's zoom, -10 to 60 (points added to the font size), kept apart from the editors'
 //
 // A value that is not understood counts as absent.
 
@@ -78,6 +79,7 @@ struct MessageSettings
   COLORREF    HeaderColour ;
   int         MaxLines ;
   bool        RememberStates ;
+  int         Zoom ;
 } ;
 
 // One kind of block whose open or closed state is a setting, as the host describes it: the key is "Open" + Key, the

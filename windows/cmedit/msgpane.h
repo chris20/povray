@@ -104,6 +104,8 @@ const int MessagePaneMinMaxLines = 1000 ;
 const int MessagePaneMaxMaxLines = 5000000 ;
 const int MessagePaneDefaultMaxLines = 500000 ;
 const int MessagePaneMaxWrapWidth = 1000 ;
+const int MessagePaneMinZoom = -10 ;                // the zoom's range, Scintilla's own (as the editors')
+const int MessagePaneMaxZoom = 60 ;
 const int MessagePaneDividerLength = 80 ;           // the hidden dashes a divider line holds
 
 // The right margin that makes the text area at most Columns columns wide (columns of ColumnWidth pixels, counted from
@@ -125,6 +127,7 @@ struct MessagePaneStyle
   bool        HeaderColourSet ;
   COLORREF    HeaderColour ;                        // of strong lines if HeaderColourSet; else their kind's colour
   int         Indent ;                              // spaces per level, 0 to MessagePaneMaxIndent
+  int         Zoom ;                                // points added to the font size, as Scintilla's zoom
 } ;
 
 // what the pane asks of the host

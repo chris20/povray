@@ -84,6 +84,19 @@ int ReadNumber (const char *file, const char *key, int low, int high, int defval
   return (val < low || val > high ? defval : val) ;
 }
 
+// as ReadNumber, a minus sign allowed
+int ReadSigned (const char *file, const char *key, int low, int high, int defval)
+{
+  std::string s = ReadValue (file, key) ;
+  bool        minus = !s.empty () && s [0] == '-' ;
+  std::string digits = minus ? s.substr (1) : s ;
+
+  if (digits.empty () || digits.size () > 9 || digits.find_first_not_of ("0123456789") != std::string::npos)
+    return (defval) ;
+  int val = minus ? -atoi (digits.c_str ()) : atoi (digits.c_str ()) ;
+  return (val < low || val > high ? defval : val) ;
+}
+
 bool ReadColour (const char *file, const char *key, COLORREF *colour)
 {
   std::string s = ReadValue (file, key) ;
@@ -203,6 +216,7 @@ void MessageSettingsDefaults (MessageSettings *s)
   s->HeaderColour = RGB (0, 0, 0) ;
   s->MaxLines = MessagePaneDefaultMaxLines ;
   s->RememberStates = true ;
+  s->Zoom = 0 ;
 }
 
 void MessageSettingsRead (const char *file, MessageSettings *s)
@@ -225,6 +239,7 @@ void MessageSettingsRead (const char *file, MessageSettings *s)
   s->HeaderColourSet = ReadColour (file, "HeaderColour", &s->HeaderColour) ;
   s->MaxLines = ReadNumber (file, "MaxLines", MessagePaneMinMaxLines, MessagePaneMaxMaxLines, MessagePaneDefaultMaxLines) ;
   s->RememberStates = ReadNumber (file, "RememberStates", 0, 1, 1) != 0 ;
+  s->Zoom = ReadSigned (file, "Zoom", MessagePaneMinZoom, MessagePaneMaxZoom, 0) ;
 }
 
 bool MessageSettingsWrite (const char *file, const MessageSettings *s)
@@ -251,6 +266,7 @@ bool MessageSettingsWrite (const char *file, const MessageSettings *s)
   ok = Put (file, "HeaderColour", s->HeaderColourSet ? ColourText (s->HeaderColour).c_str () : NULL) && ok ;
   ok = PutNumber (file, "MaxLines", s->MaxLines) && ok ;
   ok = PutNumber (file, "RememberStates", s->RememberStates) && ok ;
+  ok = PutNumber (file, "Zoom", s->Zoom) && ok ;
   return (ok) ;
 }
 
@@ -324,4 +340,5 @@ void MessageSettingsToStyle (const MessageSettings *s, const char *editorFont, i
   style->HeaderColourSet = s->HeaderColourSet ;
   style->HeaderColour = s->HeaderColour ;
   style->Indent = s->Indent ;
+  style->Zoom = s->Zoom ;
 }

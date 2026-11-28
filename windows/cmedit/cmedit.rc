@@ -852,7 +852,7 @@ END
 STRINGTABLE
 BEGIN
     CM_RECORDMACRO          "Start recording a keyboard macro"
-    CM_KEYBINDINGS          "Change the editor's key bindings (Preferences, Editor Keyboard; saved in pvedit-keys.ini)"
+    CM_KEYBINDINGS          "Change the editor's key bindings (Preferences, Keyboard; saved in pvedit-keys.ini)"
     CM_PLAYLASTMACRO        "Play the last recorded macro"
 END
 

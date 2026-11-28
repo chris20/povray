@@ -1000,7 +1000,7 @@ void update_menu_for_render (bool rendering)
 
   if (rendering)
   {
-    PVModifyMenu (CM_FILERENDER, MF_STRING, CM_FILERENDER, "&Stop Rendering\tAlt+G") ;
+    PVModifyMenu (CM_FILERENDER, MF_STRING, CM_FILERENDER, menu_text_with_key ("&Stop Rendering", "Render").c_str ()) ;
     PVEnableMenuItem (CM_COMMANDLINE, MF_GRAYED) ;
     PVEnableMenuItem (CM_RENDERINSERT, MF_GRAYED) ;
     PVEnableMenuItem (CM_SOURCEFILE, MF_GRAYED) ;
@@ -1020,7 +1020,7 @@ void update_menu_for_render (bool rendering)
     PVEnableMenuItem (CM_RENDERINSERT, MF_ENABLED) ;
     PVEnableMenuItem (CM_DEMO, MF_ENABLED) ;
     PVEnableMenuItem (CM_BENCHMARK, MF_ENABLED) ;
-    PVModifyMenu (CM_FILERENDER, MF_STRING, CM_FILERENDER, "&Start Rendering\tAlt+G") ;
+    PVModifyMenu (CM_FILERENDER, MF_STRING, CM_FILERENDER, menu_text_with_key ("&Start Rendering", "Render").c_str ()) ;
     PVEnableMenuItem (CM_FORCE8BITS, MF_ENABLED) ;
     PVEnableMenuItem (CM_RENDERSLEEP, MF_GRAYED) ;
     PVEnableMenuItem (CM_RENDERTHREADCOUNT, MF_ENABLED) ;

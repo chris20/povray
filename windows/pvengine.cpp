@@ -443,7 +443,14 @@ extern HMENU            hMenuBar ;
 extern HMENU            hMainMenu ;
 extern HMENU            hPopupMenus ;
 extern HMENU            hVidcapMenu ;
-extern HACCEL           hAccelerators ;
+
+// the editor's key map binds these main-window commands (pvedit.h) by number
+static_assert (HOST_CM_TOOLBARCMDLINE == CM_TOOLBARCMDLINE && HOST_CM_FILEQUEUE == CM_FILEQUEUE &&
+               HOST_CM_FILERENDER == CM_FILERENDER && HOST_CM_STOPRENDER == CM_STOPRENDER && HOST_CM_STARTRENDER == CM_STARTRENDER &&
+               HOST_CM_HELPABOUT == CM_HELPABOUT && HOST_CM_HELPLOOKUP == CM_HELPLOOKUP &&
+               HOST_CM_SOURCEFILE == CM_SOURCEFILE && HOST_CM_PREVWINDOW == CM_PREVWINDOW &&
+               HOST_CM_NEXTWINDOW == CM_NEXTWINDOW && HOST_CM_SHOWMAINWINDOW == CM_SHOWMAINWINDOW,
+               "pvedit.h's HOST_CM_* ids must be resource.h's") ;
 
 #define MAX_INSERT_MENU_SECTIONS  8192
 
@@ -2902,6 +2909,10 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            handle_main_command (CM_FILEEXIT, 0) ;
            break ;
 
+      case NotifyKeysChanged :
+           set_menu_keys () ;
+           break ;
+
       case NotifyEditorMessage :
            // round 4: a notice from the editor (problems in its settings files, a file it could not write)
            if (lParam != 0)
@@ -2947,7 +2958,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            if (RenderwinIsChild == false && HideRenderWithMain == true)
              if (GetRenderWindow() != NULL)
                GetRenderWindow()->Show();
-           PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, "Minimize to System &Tray\tAlt+W") ;
+           PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, menu_text_with_key ("Minimize to System &Tray", "SystemTray").c_str ()) ;
            main_window_hidden = 0 ;
            TaskBarDeleteIcon (main_window, 0) ;
          }
@@ -2965,7 +2976,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
                if (RenderwinIsChild == false && HideRenderWithMain == true)
                  if (GetRenderWindow() != NULL)
                    GetRenderWindow()->Hide();
-               PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, "Restore &Main Window from System Tray") ;
+               PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, menu_text_with_key ("Restore &Main Window from System Tray", "SystemTray").c_str ()) ;
                main_window_hidden = true ;
              }
            }
@@ -3085,9 +3096,16 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          }
          return (true) ;
 
+    case CM_STARTRENDER :
+         // Start rendering (the key map's StartRendering, F5) never stops a render: Shift+F5 does, or Alt+G
+         if (rendering)
+           return (true) ;
     case CM_FILERENDER :
     case CM_STOPRENDER :
          if (Session.BackendFailed())
+           return (true) ;
+         // Stop rendering (the toolbar's Stop button, the key map's StopRendering) never starts a render
+         if (!rendering && LOWORD (wParam) == CM_STOPRENDER)
            return (true) ;
          if (!rendering)
          {
@@ -3547,7 +3565,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            if (RenderwinIsChild == false && HideRenderWithMain == true)
              if (GetRenderWindow() != NULL)
                GetRenderWindow()->Show();
-           PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, "Minimize to System &Tray\tAlt+W") ;
+           PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, menu_text_with_key ("Minimize to System &Tray", "SystemTray").c_str ()) ;
            main_window_hidden = 0 ;
            TaskBarDeleteIcon (main_window, 0) ;
            return (0) ;
@@ -3744,7 +3762,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            if (RenderwinIsChild == false && HideRenderWithMain == true)
              if (GetRenderWindow() != NULL)
                GetRenderWindow()->Show();
-           PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, "Minimize to System &Tray\tAlt+W") ;
+           PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, menu_text_with_key ("Minimize to System &Tray", "SystemTray").c_str ()) ;
            main_window_hidden = 0 ;
            TaskBarDeleteIcon (main_window, 0) ;
            return (0) ;
@@ -4024,7 +4042,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            if (GetRenderWindow() != NULL)
              if (RenderwinIsChild == false && HideRenderWithMain == true)
                GetRenderWindow()->Show();
-           PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, "Minimize to System &Tray\tAlt+W") ;
+           PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, menu_text_with_key ("Minimize to System &Tray", "SystemTray").c_str ()) ;
            main_window_hidden = 0 ;
            TaskBarDeleteIcon (main_window, 0) ;
          }
@@ -4631,7 +4649,7 @@ void ShowAboutBox (void)
     EnableWindow (main_window, FALSE) ;
     while (about_showing && GetMessage (&msg, NULL, 0, 0) != 0 && quit == 0)
     {
-      if (!TranslateAccelerator (main_window, hAccelerators, &msg))
+      if (!TranslateAccelerator (main_window, EditGetAccelerators (), &msg))
       {
         TranslateMessage (&msg) ;
         DispatchMessage (&msg) ;
@@ -5665,6 +5683,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   set_toggles () ;
 
   EditRestoreState (!NoRestore) ;
+  set_menu_keys () ;                                // the keys of the editor's key map, in the main window's menus
   // the editor's settings are read now: its colour scheme and font, which the pane follows
   update_message_pane_style () ;
   msgmodel_set_max_lines (EditGetMessageMaxLines ()) ;
@@ -5895,6 +5914,11 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   if (firstStart)
     msgmodel_show_startup () ;                      // the start-up text, with the notices of the libraries, is shown open once
 
+  // the editor's key set, if it has not been chosen yet: asked once, at an ordinary start only (a render from the command
+  // line, /EXIT, the demo and the benchmark leave the question for the next one)
+  if (!(argc > 1 || render_requested || exit_after_render || demo_mode || benchmark_mode))
+    EditAskKeySet () ;
+
 #if POV_RAY_HAS_UPDATE_CHECK
   DoUpdateCheck () ;
 #endif
@@ -5982,7 +6006,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
             if (HtmlHelp (NULL, NULL, HH_PRETRANSLATEMESSAGE, (DWORD_PTR) &msg))
               continue ;
     #endif
-        if (!TranslateAccelerator (main_window, hAccelerators, &msg))
+        if (!TranslateAccelerator (main_window, EditGetAccelerators (), &msg))
         {
           TranslateMessage (&msg) ;
           if (msg.hwnd == toolbar_cmdline)

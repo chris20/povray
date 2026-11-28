@@ -96,7 +96,7 @@ extern CStdString       DocumentsPath ;
 
 const char *OptionPageNames [OptionsPageCount] =
 {
-  "Editor General", "Editing", "Editor Display", "Editor Fonts and Colours", "Editor Keyboard", "Editor Macros", "Editor Printing",
+  "Editor General", "Editing", "Editor Display", "Editor Fonts and Colours", "Keyboard", "Editor Macros", "Editor Printing",
   "Editor Files", "Messages"
 } ;
 

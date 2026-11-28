@@ -243,35 +243,6 @@ END
 
 /////////////////////////////////////////////////////////////////////////////
 //
-// Accelerator
-//
-
-PVENGINE_MENU ACCELERATORS
-BEGIN
-    "X",            CM_FILEEXIT,            ASCII,  ALT, NOINVERT
-    "x",            CM_FILEEXIT,            ASCII,  ALT, NOINVERT
-    "Q",            CM_FILEQUEUE,           ASCII,  ALT, NOINVERT
-    "q",            CM_FILEQUEUE,           ASCII,  ALT, NOINVERT
-    "G",            CM_FILERENDER,          ASCII,  ALT, NOINVERT
-    "g",            CM_FILERENDER,          ASCII,  ALT, NOINVERT
-    "b",            CM_HELPABOUT,           ASCII,  ALT, NOINVERT
-    "B",            CM_HELPABOUT,           ASCII,  ALT, NOINVERT
-    VK_F1,          CM_HELPLOOKUP,          VIRTKEY, NOINVERT
-    VK_RIGHT,       CM_NEXTWINDOW,          VIRTKEY, ALT, NOINVERT
-    VK_TAB,         CM_NEXTWINDOW,          VIRTKEY, CONTROL, NOINVERT
-    VK_LEFT,        CM_PREVWINDOW,          VIRTKEY, ALT, NOINVERT
-    VK_TAB,         CM_PREVWINDOW,          VIRTKEY, SHIFT, CONTROL, NOINVERT
-    "Y",            CM_SHOWMAINWINDOW,      ASCII,  ALT, NOINVERT
-    "y",            CM_SHOWMAINWINDOW,      ASCII,  ALT, NOINVERT
-    "S",            CM_SOURCEFILE,          ASCII,  ALT, NOINVERT
-    "s",            CM_SOURCEFILE,          ASCII,  ALT, NOINVERT
-    "C",            CM_TOOLBARCMDLINE,      ASCII,  ALT, NOINVERT
-    "c",            CM_TOOLBARCMDLINE,      ASCII,  ALT, NOINVERT
-END
-
-
-/////////////////////////////////////////////////////////////////////////////
-//
 // Menu
 //
 

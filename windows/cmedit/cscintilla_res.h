@@ -232,3 +232,11 @@
 #define IDC_MSG_WEIGHT                  1868    // to 1873
 #define IDC_MSG_BLOCKFIRST              1874    // the block switches, made at run time
 #define IDC_MSG_BLOCKLAST               1899
+// Keyboard: the key set list; the first-start question about the key set (keydialog.cpp)
+#define IDC_KEYS_SET                    1900
+#define IDD_KEYSET                      1901
+#define IDC_KEYSET_TEXT                 1902
+#define IDC_KEYSET_CLASSIC              1903
+#define IDC_KEYSET_STANDARD             1904
+#define IDC_KEYSET_SHOW                 1905
+#define IDC_KEYSET_LIST                 1906

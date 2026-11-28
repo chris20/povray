@@ -49,6 +49,9 @@
 
 extern CCodeMax         *Editors [MAX_EDITORS] ;
 extern int              EditorCount ;
+extern HWND             hMainWindow ;
+
+static void BuildAccelerators (void) ;
 
 //------------------------------------------------------------------------------------------------------------------------
 // The command table. The first 87 default keys are the round-2 static keymap (help 1.2.7.6.2 "Default Key Mappings",
@@ -57,7 +60,8 @@ extern int              EditorCount ;
 // only had a menu item. The table is also the macro whitelist: a macro step can only name a row of it.
 // Round 3, coder C added 9 default keys (zoom on Ctrl + keypad plus / minus / divide, rectangular selection on
 // Alt+Shift+arrows / Home / End: Scintilla's own defaults). Zoom also has the keys of the main keyboard (Ctrl+=, Ctrl+-,
-// and Ctrl+0 or Ctrl+Num0 to reset), first so that the menu shows a key a laptop has; the defaults are 108 keys.
+// and Ctrl+0 or Ctrl+Num0 to reset), first so that the menu shows a key a laptop has. With the main window's commands
+// (the rows at the end of the table, 13 keys) the defaults are 121 keys.
 
 const char *EditCategoryNames [] =
 {
@@ -70,7 +74,7 @@ const EditCommand EditCommands [] =
   { "Save",                     "Save",                                        ccFile,      0, CM_SAVE,                              CM_SAVE,              0, "Ctrl+S" },
   { "SaveAs",                   "Save as ...",                                 ccFile,      0, CM_SAVEAS,                            CM_SAVEAS,            0, "Ctrl+Shift+A" },
   { "SaveAll",                  "Save all",                                    ccFile,      0, CM_SAVEALL,                           CM_SAVEALL,           0, "Ctrl+Shift+V" },
-  { "Exit",                     "Exit POV-Ray",                                ccFile,      0, CM_EXIT,                              CM_EXIT,              0, "Alt+X" },
+  { "Exit",                     "Exit POV-Ray",                                ccMainWindow, 0, CM_EXIT,                              CM_EXIT,              0, "Alt+X" },
   { "ShowMessages",             "Show or hide the message pane",               ccView,      0, CM_SHOWMESSAGES,                      CM_SHOWMESSAGES,      0, "Alt+M" },
   { "NewFile",                  "New file",                                    ccFile,      0, CM_NEWFILE,                           CM_NEWFILE,           0, "Ctrl+N" },
   { "OpenFile",                 "Open file ...",                               ccFile,      0, CM_OPENFILE,                          CM_OPENFILE,          0, "Ctrl+O" },
@@ -286,6 +290,26 @@ const EditCommand EditCommands [] =
   { "LineEndsLF",               "Line ends: LF (Unix)",                        ccEdit,      1, CM_EOLLF,                             CM_EOLLF,             0, "" },
   { "ToggleSyntaxHighlighting", "Display: syntax colouring",                   ccView,      0, CM_SYNTAXHIGHLIGHT,                   CM_SYNTAXHIGHLIGHT,   0, "" },
   { "ToggleBookmarkMargin",     "Display: bookmark margin",                    ccView,      0, CM_BOOKMARKMARGIN,                    CM_BOOKMARKMARGIN,    0, "" },
+  // The main window's commands (with Exit, above). Until these rows they were fixed accelerators in pvengine.rc; now
+  // their keys make the main window's accelerator table (BuildAccelerators), which pvengine's message loop applies
+  // before any window sees a key, so they act wherever those accelerators did (not inside a dialog). Post is the main
+  // window's command id (pvedit.h). StartRendering (F5) and StopRendering (Shift+F5) are new, in every key set: F5 only
+  // starts a render and Shift+F5 only stops one, while Render (Alt+G) toggles as it always has. Next tab and Previous tab do what
+  // Next window and Previous window do; they are rows of their own so that a key set can give them Ctrl+PageDown and
+  // Ctrl+PageUp beside the window keys.
+  { "Render",                   "Start or stop rendering",                     ccMainWindow, 0, 0,                                   HOST_CM_FILERENDER,   0, "Alt+G" },
+  { "StartRendering",           "Start rendering",                             ccMainWindow, 0, 0,                                   HOST_CM_STARTRENDER,  0, "F5" },
+  { "StopRendering",            "Stop rendering",                              ccMainWindow, 0, 0,                                   HOST_CM_STOPRENDER,   0, "Shift+F5" },
+  { "SelectFileAndRender",      "Select a file and render ...",                ccMainWindow, 0, 0,                                   HOST_CM_SOURCEFILE,   0, "Alt+S" },
+  { "FileQueue",                "File queue ...",                              ccMainWindow, 0, 0,                                   HOST_CM_FILEQUEUE,    0, "Alt+Q" },
+  { "CommandLine",              "Go to the toolbar's command line",            ccMainWindow, 0, 0,                                   HOST_CM_TOOLBARCMDLINE, 0, "Alt+C" },
+  { "SystemTray",               "Minimise to the system tray (or restore)",    ccMainWindow, 0, 0,                                   HOST_CM_SHOWMAINWINDOW, 0, "Alt+Y" },
+  { "About",                    "About POV-Ray ...",                           ccMainWindow, 0, 0,                                   HOST_CM_HELPABOUT,    0, "Alt+B" },
+  { "Help",                     "Help on the word at the caret",               ccMainWindow, 0, 0,                                   HOST_CM_HELPLOOKUP,   0, "F1" },
+  { "NextWindow",               "Next window",                                 ccMainWindow, 0, 0,                                   HOST_CM_NEXTWINDOW,   0, "Ctrl+Tab, Alt+Right" },
+  { "PreviousWindow",           "Previous window",                             ccMainWindow, 0, 0,                                   HOST_CM_PREVWINDOW,   0, "Ctrl+Shift+Tab, Alt+Left" },
+  { "NextTab",                  "Next tab",                                    ccMainWindow, 0, 0,                                   HOST_CM_NEXTWINDOW,   0, "" },
+  { "PreviousTab",              "Previous tab",                                ccMainWindow, 0, 0,                                   HOST_CM_PREVWINDOW,   0, "" },
 } ;
 
 const int EditCommandCount = sizeof (EditCommands) / sizeof (EditCommands [0]) ;
@@ -293,26 +317,6 @@ const int EditCommandCount = sizeof (EditCommands) / sizeof (EditCommands [0]) ;
 #define C_                HOTKEYF_CONTROL
 #define S_                HOTKEYF_SHIFT
 #define A_                HOTKEYF_ALT
-
-// the main window's accelerators (pvengine.rc:249-270, PVENGINE_MENU). pvengine's message loop runs TranslateAccelerator
-// before the editor sees a key, so these cannot be bound. The ASCII ones (Alt + letter) also match with Shift held.
-const ReservedKey ReservedKeys [] =
-{
-  { A_,       'G',        "Start rendering" },
-  { A_,       'S',        "Select file and render" },
-  { A_,       'Q',        "File queue" },
-  { A_,       'C',        "Toolbar command line" },
-  { A_,       'Y',        "Minimise to the system tray" },
-  { A_,       'B',        "About POV-Ray" },
-  { A_,       'X',        "Exit POV-Ray" },
-  { 0,        VK_F1,      "Help on the word at the caret" },
-  { C_,       VK_TAB,     "Next window" },
-  { C_ | S_,  VK_TAB,     "Previous window" },
-  { A_,       VK_RIGHT,   "Next window" },
-  { A_,       VK_LEFT,    "Previous window" },
-} ;
-
-const int ReservedKeyCount = sizeof (ReservedKeys) / sizeof (ReservedKeys [0]) ;
 
 // Round 4 (coder D): keys Windows itself needs. A binding would take them from DefWindowProc (TranslateKey consumes a
 // bound WM_SYSKEYDOWN and its WM_SYSCHAR), so they are refused in the dialog and in pvedit-keys.ini. Alt+Tab, Alt+Esc and
@@ -331,6 +335,54 @@ const ReservedKey SystemKeys [] =
 } ;
 
 const int SystemKeyCount = sizeof (SystemKeys) / sizeof (SystemKeys [0]) ;
+
+// The main window's accelerators before they joined the key map (pvengine.rc, PVENGINE_MENU), with the command that has
+// each now. The old editor refused to bind them, and they never acted in it. A keys file without a Base line was written
+// then: in it they stay refused (KeymapParse), and an import of the old editor's keys skips them. The Alt + letter ones
+// were ASCII accelerators, which matched with Shift held as well.
+typedef struct
+{
+  BYTE        Mods ;
+  UINT        Vk ;
+  const char  *Command ;
+  const char  *Text ;
+} FormerAccelerator ;
+
+static const FormerAccelerator FormerAccelerators [] =
+{
+  { A_,       'G',        "Render",               "Start rendering" },
+  { A_,       'S',        "SelectFileAndRender",  "Select file and render" },
+  { A_,       'Q',        "FileQueue",            "File queue" },
+  { A_,       'C',        "CommandLine",          "Toolbar command line" },
+  { A_,       'Y',        "SystemTray",           "Minimise to the system tray" },
+  { A_,       'B',        "About",                "About POV-Ray" },
+  { A_,       'X',        "Exit",                 "Exit POV-Ray" },
+  { 0,        VK_F1,      "Help",                 "Help on the word at the caret" },
+  { C_,       VK_TAB,     "NextWindow",           "Next window" },
+  { C_ | S_,  VK_TAB,     "PreviousWindow",       "Previous window" },
+  { A_,       VK_RIGHT,   "NextWindow",           "Next window" },
+  { A_,       VK_LEFT,    "PreviousWindow",       "Previous window" },
+} ;
+
+static int FindFormerAccelerator (BYTE Mods, UINT Vk)
+{
+  for (int i = 0 ; i < (int) (sizeof (FormerAccelerators) / sizeof (FormerAccelerators [0])) ; i++)
+  {
+    const FormerAccelerator &f = FormerAccelerators [i] ;
+    if (f.Vk != Vk)
+      continue ;
+    if (f.Mods == Mods || (f.Mods == A_ && Vk >= 'A' && Vk <= 'Z' && Mods == (A_ | S_)))
+      return (i) ;
+  }
+  return (-1) ;
+}
+
+// A main-window key acts wherever the focus is, outside dialogs: one without Ctrl or Alt (Enter, Tab, an arrow ...) would
+// be taken from the editor, the message pane and the toolbar's fields. Only the function keys may go without them.
+bool MainWindowPlainKey (int Command, BYTE Mods, UINT Vk)
+{
+  return (IsMainWindowCommand (Command) && (Mods & (HOTKEYF_CONTROL | HOTKEYF_ALT)) == 0 && !(Vk >= VK_F1 && Vk <= VK_F24)) ;
+}
 
 // the menu bar shown while an editor is current: "F" "File" pairs, one per line (see KeymapSetMenuBar)
 static std::string        MenuBarKeys ;
@@ -521,22 +573,6 @@ bool IsPrintableKey (UINT Vk)
           (Vk >= VK_NUMPAD0 && Vk <= VK_DIVIDE && Vk != VK_SEPARATOR)) ;
 }
 
-int FindReservedKey (BYTE Mods, UINT Vk)
-{
-  for (int i = 0 ; i < ReservedKeyCount ; i++)
-  {
-    const ReservedKey &r = ReservedKeys [i] ;
-    if (r.Vk != Vk)
-      continue ;
-    if (r.Mods == Mods)
-      return (i) ;
-    // ASCII accelerators match the character: Alt+Shift+G sends WM_SYSCHAR 'G', which the table lists as well
-    if (r.Mods == HOTKEYF_ALT && Vk >= 'A' && Vk <= 'Z' && Mods == (HOTKEYF_ALT | HOTKEYF_SHIFT))
-      return (i) ;
-  }
-  return (-1) ;
-}
-
 int FindSystemKey (BYTE Mods, UINT Vk)
 {
   for (int i = 0 ; i < SystemKeyCount ; i++)
@@ -610,8 +646,6 @@ int KeyValidity (BYTE Mods, UINT Vk)
 {
   if (FindSystemKey (Mods, Vk) >= 0)
     return (kvSystem) ;
-  if (FindReservedKey (Mods, Vk) >= 0)
-    return (kvReserved) ;
   if (IsPrintableKey (Vk))
   {
     if ((Mods & ~HOTKEYF_SHIFT) == 0)
@@ -743,12 +777,252 @@ static std::vector<std::string> SplitKeys (const std::string &Value)
   }
 }
 
+//------------------------------------------------------------------------------------------------------------------------
+// key sets. Classic POV-Ray is the command table's own keys. Standard is a list of changes to it. Notepad++ gives each
+// command the key Notepad++ has for the same action (its default keys, read from its source, PowerEditor/src/
+// Parameters.cpp, tables winKeyDefs and scintKeyDefs; the keys only) and no key to a command Notepad++ has no key for,
+// except the main window's commands and the zoom rows, which keep the table's keys. No set has a two-stroke key.
+
+typedef struct
+{
+  const char  *Name ;             // command
+  const char  *Keys ;             // its keys in the set; "" = no key
+} KeySetChange ;
+
+static const KeySetChange StandardKeys [] =
+{
+  { "SaveAs",                 "Ctrl+Shift+S" },
+  { "SaveAll",                "" },
+  { "Replace",                "Ctrl+H" },
+  { "SpacesToTabs",           "" },
+  { "TabsToSpaces",           "" },
+  { "ShowWhiteSpace",         "" },
+  { "Preferences",            "Ctrl+Comma" },
+  { "LineOpenAbove",          "Ctrl+Shift+Enter" },
+  { "LineOpenBelow",          "Ctrl+Enter" },
+  { "SelectLine",             "" },
+  { "ScrollLeft",             "" },
+  { "ScrollRight",            "" },
+  { "SentenceCut",            "" },
+  { "SetRepeatCount",         "" },
+  { "Redo",                   "Ctrl+Y, Ctrl+Shift+Z" },
+  { "Cut",                    "Ctrl+X, Shift+Delete" },
+  { "SwapMainAnchorCaret",    "" },
+  { "ParaUp",                 "" },
+  { "ParaDown",               "" },
+  { "CloseAllFiles",          "Ctrl+Shift+W" },
+  { "LineDelete",             "Ctrl+Shift+L" },
+  { "LineCut",                "Ctrl+L" },
+  { "LineTranspose",          "Ctrl+T" },
+  { "MoveSelectedLinesUp",    "Alt+Up, Ctrl+Shift+Up" },
+  { "MoveSelectedLinesDown",  "Alt+Down, Ctrl+Shift+Down" },
+  { "ToggleWordWrap",         "Alt+Z" },
+  { "FoldAll",                "Alt+0" },
+  { "UnfoldAll",              "Alt+Shift+0" },
+  { "ToggleLineComment",      "Ctrl+/, Ctrl+Q" },
+  { "Uncomment",              "Ctrl+Shift+K" },
+  { "NextTab",                "Ctrl+PageDown" },
+  { "PreviousTab",            "Ctrl+PageUp" },
+  { NULL,                     NULL }
+} ;
+
+static const KeySetChange NotepadPlusPlusKeys [] =
+{
+  { "Save",                   "Ctrl+S" },
+  { "SaveAs",                 "Ctrl+Alt+S" },
+  { "SaveAll",                "Ctrl+Shift+S" },
+  { "NewFile",                "Ctrl+N" },
+  { "OpenFile",               "Ctrl+O" },
+  { "CloseFile",              "Ctrl+W" },
+  { "CloseAllFiles",          "Ctrl+Shift+W" },
+  { "Print",                  "Ctrl+P" },
+  { "Find",                   "Ctrl+F" },
+  { "FindNext",               "F3" },
+  { "FindPrevious",           "Shift+F3" },
+  { "FindWordNext",           "Ctrl+F3" },
+  { "FindWordPrevious",       "Ctrl+Shift+F3" },
+  { "Replace",                "Ctrl+H" },
+  { "GoToLine",               "Ctrl+G" },
+  { "GoToMatchingBrace",      "Ctrl+B" },
+  { "SelectToBrace",          "Ctrl+Alt+B" },
+  { "ToggleBookmark",         "Ctrl+F2" },
+  { "NextBookmark",           "F2" },
+  { "PreviousBookmark",       "Shift+F2" },
+  { "CodeList",               "Ctrl+Space" },
+  { "LineOpenAbove",          "Ctrl+Alt+Enter" },
+  { "LineOpenBelow",          "Ctrl+Alt+Shift+Enter" },
+  { "RecordMacro",            "Ctrl+Shift+R" },
+  { "PlayLastMacro",          "Ctrl+Shift+P" },
+  { "Undo",                   "Ctrl+Z, Alt+Backspace" },
+  { "Redo",                   "Ctrl+Y, Ctrl+Shift+Z" },
+  { "Cut",                    "Ctrl+X, Shift+Delete" },
+  { "Copy",                   "Ctrl+C, Ctrl+Insert" },
+  { "Paste",                  "Ctrl+V, Shift+Insert" },
+  { "Clear",                  "Delete" },
+  { "DeleteBack",             "Backspace, Shift+Backspace" },
+  { "DelWordLeft",            "Ctrl+Backspace" },
+  { "DelWordRight",           "Ctrl+Delete" },
+  { "DelLineLeft",            "Ctrl+Shift+Backspace" },
+  { "DelLineRight",           "Ctrl+Shift+Delete" },
+  { "SelectAll",              "Ctrl+A" },
+  { "UpperCase",              "Ctrl+Shift+U" },
+  { "LowerCase",              "Ctrl+U" },
+  { "TitleCase",              "Alt+U" },
+  { "Tab",                    "Tab" },
+  { "BackTab",                "Shift+Tab" },
+  { "EditToggleOvertype",     "Insert" },
+  { "CharLeft",               "Left" },
+  { "CharLeftExtend",         "Shift+Left" },
+  { "CharRight",              "Right" },
+  { "CharRightExtend",        "Shift+Right" },
+  { "WordLeft",               "Ctrl+Left" },
+  { "WordLeftExtend",         "Ctrl+Shift+Left" },
+  { "WordRight",              "Ctrl+Right" },
+  { "WordRightEndExtend",     "Ctrl+Shift+Right" },
+  { "WordPartLeft",           "Ctrl+/" },
+  { "WordPartLeftExtend",     "Ctrl+Shift+/" },
+  { "WordPartRight",          "Ctrl+\\" },
+  { "WordPartRightExtend",    "Ctrl+Shift+\\" },
+  { "ParaUp",                 "Ctrl+[" },
+  { "ParaUpExtend",           "Ctrl+Shift+[" },
+  { "ParaDown",               "Ctrl+]" },
+  { "ParaDownExtend",         "Ctrl+Shift+]" },
+  { "LineUp",                 "Up" },
+  { "LineUpExtend",           "Shift+Up" },
+  { "LineDown",               "Down" },
+  { "LineDownExtend",         "Shift+Down" },
+  { "LineScrollUp",           "Ctrl+Up" },
+  { "LineScrollDown",         "Ctrl+Down" },
+  { "VCHomeWrap",             "Home" },
+  { "VCHomeWrapExtend",       "Shift+Home" },
+  { "LineEndWrap",            "End" },
+  { "LineEndWrapExtend",      "Shift+End" },
+  { "HomeDisplay",            "Alt+Home" },
+  { "LineEndDisplay",         "Alt+End" },
+  { "DocumentStart",          "Ctrl+Home" },
+  { "DocumentStartExtend",    "Ctrl+Shift+Home" },
+  { "DocumentEnd",            "Ctrl+End" },
+  { "DocumentEndExtend",      "Ctrl+Shift+End" },
+  { "PageUp",                 "PageUp" },
+  { "PageUpExtend",           "Shift+PageUp" },
+  { "PageDown",               "PageDown" },
+  { "PageDownExtend",         "Shift+PageDown" },
+  { "NewLine",                "Enter, Shift+Enter" },
+  { "Cancel",                 "Escape" },
+  { "SelectionDuplicate",     "Ctrl+D" },
+  { "MoveSelectedLinesUp",    "Ctrl+Shift+Up" },
+  { "MoveSelectedLinesDown",  "Ctrl+Shift+Down" },
+  { "LineDelete",             "Ctrl+Shift+L" },
+  { "LineCut",                "Ctrl+L" },
+  { "LineCopy",               "Ctrl+Shift+X" },
+  { "LineTranspose",          "Ctrl+T" },
+  { "LineDownRectExtend",     "Alt+Shift+Down" },
+  { "LineUpRectExtend",       "Alt+Shift+Up" },
+  { "CharLeftRectExtend",     "Alt+Shift+Left" },
+  { "CharRightRectExtend",    "Alt+Shift+Right" },
+  { "VCHomeRectExtend",       "Alt+Shift+Home" },
+  { "LineEndRectExtend",      "Alt+Shift+End" },
+  { "PageUpRectExtend",       "Alt+Shift+PageUp" },
+  { "PageDownRectExtend",     "Alt+Shift+PageDown" },
+  { "MoveTabLeft",            "Ctrl+Shift+PageUp" },
+  { "MoveTabRight",           "Ctrl+Shift+PageDown" },
+  { "JoinLines",              "Ctrl+J" },
+  { "ToggleLineComment",      "Ctrl+Q" },
+  { "BlockComment",           "Ctrl+Shift+Q" },
+  { "Uncomment",              "Ctrl+Shift+K" },
+  { "FoldAll",                "Alt+0" },
+  { "UnfoldAll",              "Alt+Shift+0" },
+  { "FoldLevel1",             "Alt+1" },
+  { "FoldLevel2",             "Alt+2" },
+  { "FoldLevel3",             "Alt+3" },
+  // the main window's commands that Notepad++ has a key for and the table has none (the others keep the table's keys:
+  // Notepad++'s Ctrl+Tab and Ctrl+Shift+Tab are theirs already, and it uses Alt+Right and Alt+Left for nothing)
+  { "NextTab",                "Ctrl+PageDown" },
+  { "PreviousTab",            "Ctrl+PageUp" },
+  { NULL,                     NULL }
+} ;
+
+typedef struct
+{
+  const KeySetChange  *Changes ;  // NULL: the table itself
+  bool                Replaces ;  // a command the list does not name has no key (but see KeySetDefaultKeys)
+} KeySetData ;
+
+static const KeySetData KeySets [ksCount] =
+{
+  { NULL,                 false },
+  { StandardKeys,         false },
+  { NotepadPlusPlusKeys,  true  },
+} ;
+
+const KeySetName KeySetNames [ksCount] =
+{
+  { "classic",            "Classic POV-Ray" },
+  { "standard",           "Standard" },
+  { "notepad++",          "Notepad++" },
+} ;
+
+int KeySetActive = ksClassic ;
+
+int FindKeySet (const char *Name)
+{
+  for (int i = 0 ; i < ksCount ; i++)
+    if (_stricmp (KeySetNames [i].Name, Name) == 0)
+      return (i) ;
+  return (-1) ;
+}
+
+bool IsMainWindowCommand (int Command)
+{
+  return (Command >= 0 && Command < EditCommandCount && EditCommands [Command].Category == ccMainWindow) ;
+}
+
+std::string KeySetDefaultKeys (int Set, int Command)
+{
+  const EditCommand &c = EditCommands [Command] ;
+
+  if (Set <= ksClassic || Set >= ksCount)
+    return (c.DefaultKeys) ;
+  for (const KeySetChange *k = KeySets [Set].Changes ; k->Name != NULL ; k++)
+    if (strcmp (k->Name, c.Name) == 0)
+      return (k->Keys) ;
+  if (!KeySets [Set].Replaces || c.Category == ccMainWindow)
+    return (c.DefaultKeys) ;
+  // the zoom rows keep the table's keys in every set
+  if (c.Post == CM_ZOOMIN || c.Post == CM_ZOOMOUT || c.Post == CM_ZOOMRESET)
+    return (c.DefaultKeys) ;
+  return ("") ;
+}
+
+// "Save as ...: Ctrl+Shift+A, now Ctrl+Shift+S", one line per command whose keys differ, in table order
+std::string KeySetDifferences (int From, int To)
+{
+  std::string s ;
+
+  for (int i = 0 ; i < EditCommandCount ; i++)
+  {
+    std::string a = KeySetDefaultKeys (From, i) ;
+    std::string b = KeySetDefaultKeys (To, i) ;
+    if (a == b)
+      continue ;
+    if (s != "")
+      s += "\r\n" ;
+    s += std::string (EditCommands [i].Label) + ": " + (a == "" ? "no key" : a) + ", now " + (b == "" ? "no key" : b) ;
+  }
+  return (s) ;
+}
+
 void KeymapSetDefaults (KeyMapVector &Map)
+{
+  KeymapSetDefaultsFor (KeySetActive, Map) ;
+}
+
+void KeymapSetDefaultsFor (int Set, KeyMapVector &Map)
 {
   Map.clear () ;
   for (int i = 0 ; i < EditCommandCount ; i++)
   {
-    std::vector<std::string> keys = SplitKeys (EditCommands [i].DefaultKeys) ;
+    std::vector<std::string> keys = SplitKeys (KeySetDefaultKeys (Set, i)) ;
     for (size_t k = 0 ; k < keys.size () ; k++)
     {
       KeyBinding b ;
@@ -780,8 +1054,15 @@ typedef struct
 void KeymapParse (const char *Section, KeyMapVector &Map, std::vector<std::string> &Problems)
 {
   std::vector<FileLine> lines ;
+  bool                  hasBase = false ;
 
   KeymapSetDefaults (Map) ;
+  for (const char *p = Section ; p != NULL && *p != '\0' ; p += strlen (p) + 1)
+  {
+    std::string line = Trim (p) ;
+    if (SameText (Trim (line.substr (0, line.find ('='))), "Base") && line.find ('=') != std::string::npos)
+      hasBase = true ;
+  }
   for (const char *p = Section ; p != NULL && *p != '\0' ; p += strlen (p) + 1)
   {
     std::string line = Trim (p) ;
@@ -801,6 +1082,8 @@ void KeymapParse (const char *Section, KeyMapVector &Map, std::vector<std::strin
         Problems.push_back ("Version " + value + " is not known; read as version 1") ;
       continue ;
     }
+    if (SameText (name, "Base"))
+      continue ;                                    // the key set: KeymapLoad has read it
     int command = FindCommandByName (name.c_str ()) ;
     if (command < 0)
     {
@@ -824,15 +1107,22 @@ void KeymapParse (const char *Section, KeyMapVector &Map, std::vector<std::strin
              Problems.push_back (name + ": " + KeyToString (b.Mods, b.Vk) + " types a character and cannot be bound") ;
              continue ;
 
-        case kvReserved :
-             Problems.push_back (name + ": " + KeyToString (b.Mods, b.Vk) + " is fixed (main window: " +
-                                 ReservedKeys [FindReservedKey (b.Mods, b.Vk)].Text + ")") ;
-             continue ;
-
         case kvSystem :
              Problems.push_back (name + ": " + KeyToString (b.Mods, b.Vk) + " cannot be bound (" +
                                  SystemKeys [FindSystemKey (b.Mods, b.Vk)].Text + ")") ;
              continue ;
+      }
+      // a file without a Base line was written when the main window's keys were fixed: refused as they were then
+      int former = hasBase ? -1 : FindFormerAccelerator (b.Mods, b.Vk) ;
+      if (former >= 0)
+      {
+        Problems.push_back (name + ": " + KeyToString (b.Mods, b.Vk) + " is fixed (main window: " + FormerAccelerators [former].Text + ")") ;
+        continue ;
+      }
+      if (MainWindowPlainKey (command, b.Mods, b.Vk))
+      {
+        Problems.push_back (name + ": " + KeyToString (b.Mods, b.Vk) + " has neither Ctrl nor Alt, which a main-window command needs (it would take the key from every field)") ;
+        continue ;
       }
       b.Command = command ;
       fl.Keys.push_back (b) ;
@@ -876,10 +1166,30 @@ void KeymapParse (const char *Section, KeyMapVector &Map, std::vector<std::strin
           inFile |= lines [j].Command == other ;
         if (other == b.Command)
           continue ;                                // the same key twice on one line
-        Problems.push_back (KeyToString (b.Mods, b.Vk) + (inFile ? " is on two lines (" : " was a default of (") +
-                            EditCommands [other].Name + "); it goes to " + EditCommands [b.Command].Name) ;
+        // A file without a Base line was written before F5 and Shift+F5 were defaults: a line of it that has one of
+        // them is older than that default, so the key moves without a note. Any later save writes the Base line and
+        // the command that lost the key, after which there is nothing to note.
+        if (inFile || hasBase || !IsMainWindowCommand (other))
+          Problems.push_back (KeyToString (b.Mods, b.Vk) + (inFile ? " is on two lines (" : " was a default of (") +
+                              EditCommands [other].Name + "); it goes to " + EditCommands [b.Command].Name) ;
         Map.erase (Map.begin () + at) ;
       }
+      Map.push_back (b) ;
+    }
+  }
+
+  // ... and whatever its lines said, the main window kept those keys: "Exit=Ctrl+Q" still exited on Alt+X. So the
+  // command that has such a key now keeps it (after the line's own keys); the first save writes it on the line.
+  for (int i = 0 ; !hasBase && i < (int) (sizeof (FormerAccelerators) / sizeof (FormerAccelerators [0])) ; i++)
+  {
+    const FormerAccelerator &f = FormerAccelerators [i] ;
+    int owner = FindCommandByName (f.Command) ;
+    if (owner >= 0 && FindKey (Map, f.Mods, f.Vk) < 0)
+    {
+      KeyBinding b ;
+      b.Mods = f.Mods ;
+      b.Vk = f.Vk ;
+      b.Command = owner ;
       Map.push_back (b) ;
     }
   }
@@ -898,9 +1208,19 @@ void KeymapLoad (void)
   std::string              file = KeysFileName () ;
   std::vector<std::string> problems ;
 
+  // the key set first: the file's lines are its differences from that set's keys
+  std::string base = ProfileString (file.c_str (), "Keys", "Base", "") ;
+  int set = base == "" ? ksClassic : FindKeySet (base.c_str ()) ;
+  if (set < 0)
+  {
+    problems.push_back ("Base=" + base + " is not a key set (classic, standard or notepad++); Classic POV-Ray is used") ;
+    set = ksClassic ;
+  }
+  KeySetActive = set ;
   KeymapSetDefaults (DefaultKeys) ;
   std::string section = ReadSection (file, "Keys") ;
   KeymapParse (section.c_str (), ActiveKeys, problems) ;
+  BuildAccelerators () ;
   KeymapProblems.clear () ;
   for (size_t i = 0 ; i < problems.size () ; i++)
     KeymapProblems.push_back ("pvedit-keys.ini: " + problems [i]) ;
@@ -914,8 +1234,9 @@ void KeymapLoad (void)
 }
 
 static const char KeysFileHeader [] =
-  "; POV-Ray for Windows editor key bindings.\r\n"
+  "; POV-Ray for Windows key bindings: the editor's and the main window's.\r\n"
   "; Only commands whose keys differ from the defaults are listed. A missing line means \"the default\".\r\n"
+  "; Base names the key set whose keys are the defaults: classic, standard or notepad++ (missing: classic).\r\n"
   "; Value: one or more keys separated by commas. An empty value means \"no key\".\r\n"
   "; Modifiers: Ctrl, Alt, Shift. Keys: A-Z, 0-9, F1-F24, Left, Right, Up, Down, Home, End, PageUp, PageDown,\r\n"
   "; Insert, Delete, Backspace, Tab, Enter, Escape, Space, Num0-Num9, NumPlus, NumMinus, NumMultiply, NumDivide,\r\n"
@@ -955,6 +1276,9 @@ bool KeymapSave (const KeyMapVector &Map)
   current = ProfileString (file.c_str (), "Keys", "Version", "") ;
   if (current != "1")
     ok &= WritePrivateProfileString ("Keys", "Version", "1", file.c_str ()) != 0 ;
+  current = ProfileString (file.c_str (), "Keys", "Base", "") ;
+  if (current != KeySetNames [KeySetActive].Name)
+    ok &= WritePrivateProfileString ("Keys", "Base", KeySetNames [KeySetActive].Name, file.c_str ()) != 0 ;
   for (int i = 0 ; i < EditCommandCount ; i++)
   {
     const char *name = EditCommands [i].Name ;
@@ -982,6 +1306,7 @@ void KeymapApply (void)
   for (int i = 0 ; i < EditorCount ; i++)
     Editors [i]->InstallKeyMap () ;
   SetMenuShortcuts () ;
+  EditKeysChanged () ;                              // the main window's menus show its commands' keys
 }
 
 static bool SamePath (const std::string &a, const char *b)
@@ -1027,4 +1352,616 @@ void EditConfigFileSaved (const char *Path)
       PutStatusMessage (msg.c_str ()) ;
     }
   }
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// the main window's keys
+
+static HACCEL             Accelerators ;
+
+// The keys of the main-window commands, as an accelerator table that pvengine's message loop applies before any window
+// sees the key (the same place pvengine.rc's table had). Remade at every load of the key map.
+static void BuildAccelerators (void)
+{
+  std::vector<ACCEL> table ;
+
+  for (size_t i = 0 ; i < ActiveKeys.size () ; i++)
+  {
+    const KeyBinding &k = ActiveKeys [i] ;
+    if (!IsMainWindowCommand (k.Command))
+      continue ;
+    ACCEL a ;
+    a.fVirt = FVIRTKEY | FNOINVERT ;
+    if (k.Mods & HOTKEYF_CONTROL)
+      a.fVirt |= FCONTROL ;
+    if (k.Mods & HOTKEYF_ALT)
+      a.fVirt |= FALT ;
+    if (k.Mods & HOTKEYF_SHIFT)
+      a.fVirt |= FSHIFT ;
+    a.key = (WORD) k.Vk ;
+    a.cmd = EditCommands [k.Command].Post ;
+    table.push_back (a) ;
+    // pvengine.rc's Alt + letter accelerators were ASCII ones, which Alt+Shift + the letter matched too: so does this
+    // table, as long as Alt+Shift + the letter is not bound to a command of its own
+    if (k.Mods == HOTKEYF_ALT && k.Vk >= 'A' && k.Vk <= 'Z' && FindKey (ActiveKeys, HOTKEYF_ALT | HOTKEYF_SHIFT, k.Vk) < 0)
+    {
+      a.fVirt |= FSHIFT ;
+      table.push_back (a) ;
+    }
+  }
+  if (Accelerators != NULL)
+    DestroyAcceleratorTable (Accelerators) ;
+  Accelerators = table.empty () ? NULL : CreateAcceleratorTable (&table [0], (int) table.size ()) ;
+}
+
+extern "C" HACCEL GetAccelerators (void)
+{
+  return (Accelerators) ;
+}
+
+// the first key of a command, for the main window's menus
+extern "C" const char *GetKeyText (const char *Command)
+{
+  static std::string text ;
+
+  text = "" ;
+  int command = FindCommandByName (Command) ;
+  for (size_t i = 0 ; command >= 0 && i < ActiveKeys.size () ; i++)
+  {
+    if (ActiveKeys [i].Command == command)
+    {
+      text = KeyToString (ActiveKeys [i].Mods, ActiveKeys [i].Vk) ;
+      break ;
+    }
+  }
+  return (text.c_str ()) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// changing the key set
+
+int KeymapOwnChanges (void)
+{
+  int n = 0 ;
+
+  for (int i = 0 ; i < EditCommandCount ; i++)
+    if (!SameKeys (ActiveKeys, DefaultKeys, i))
+      n++ ;
+  return (n) ;
+}
+
+// Keep: the user's lines stay, now measured against the new set. A key that a line takes from one of the new set's
+// defaults is noted once (in KeymapProblems, which the Keyboard page shows) and saved as such, so that the next start
+// has nothing to say about it. Not keep: every command line goes.
+bool KeymapChangeSet (int Set, bool KeepOwnChanges)
+{
+  std::string file = KeysFileName () ;
+  bool        ok = KeymapCreateFile () ;
+  std::vector<std::string> notes ;
+
+  if (Set < 0 || Set >= ksCount)
+    return (false) ;
+  if (ok && KeepOwnChanges)
+  {
+    ok = WritePrivateProfileString ("Keys", "Base", KeySetNames [Set].Name, file.c_str ()) != 0 ;
+    KeymapLoad () ;
+    notes = KeymapProblems ;
+    ok &= KeymapSave (ActiveKeys) ;
+  }
+  else if (ok)
+  {
+    KeySetActive = Set ;
+    KeymapSetDefaults (DefaultKeys) ;
+    ok = KeymapSave (DefaultKeys) ;
+  }
+  else
+    EditReportWriteFailure (file.c_str ()) ;
+  KeymapLoad () ;
+  for (size_t i = 0 ; i < notes.size () ; i++)
+    if (std::find (KeymapProblems.begin (), KeymapProblems.end (), notes [i]) == KeymapProblems.end ())
+      KeymapProblems.push_back (notes [i]) ;
+  KeymapApply () ;
+  return (ok) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// the old editor's keys (CodeMax, the KeyBindings value of HKCU\Software\POV-Ray\<version>\POV-Edit)
+
+// CodeMax's commands, by number, and the command of this editor that does the same (NULL: none does). The numbers are
+// CodeMax's CMD_* constants; the ones our code still names are in cscintilla.h.
+typedef struct
+{
+  WORD        Cmd ;
+  const char  *Row ;
+  const char  *What ;
+} CodeMaxCommand ;
+
+static const CodeMaxCommand CodeMaxCommands [] =
+{
+  { 100, NULL,                    "upper-case the word" },
+  { 101, NULL,                    "swap two words" },
+  { 102, "WordRightExtend",       "extend a word right" },
+  { 103, "WordRight",             "word right" },
+  { 104, "WordRightEnd",          "word end right" },
+  { 105, "WordRightEndExtend",    "extend to the word end right" },
+  { 106, NULL,                    "lower-case the word" },
+  { 107, "WordLeftExtend",        "extend a word left" },
+  { 108, "WordLeft",              "word left" },
+  { 109, "WordLeftEnd",           "word end left" },
+  { 110, "WordLeftEndExtend",     "extend to the word end left" },
+  { 111, "DelWordLeft",           "delete to the start of the word" },
+  { 112, "DelWordRight",          "delete to the end of the word" },
+  { 113, NULL,                    "capitalise the word" },
+  { 114, NULL,                    "caret to the top of the window" },
+  { 115, "LineScrollDown",        "scroll the window (CodeMax: up)" },
+  { 116, NULL,                    "scroll the caret line to the top" },
+  { 117, "VerticalCentreCaret",   "scroll the caret line to the centre" },
+  { 118, NULL,                    "scroll the caret line to the bottom" },
+  { 119, "ScrollRight",           "scroll right" },
+  { 120, "ScrollLeft",            "scroll left" },
+  { 121, "LineScrollUp",          "scroll the window (CodeMax: down)" },
+  { 122, NULL,                    "caret to the right edge of the window" },
+  { 123, NULL,                    "caret to the left edge of the window" },
+  { 124, NULL,                    "caret to the bottom of the window" },
+  { 125, "UpperCase",             "upper-case the selection" },
+  { 126, "TabsToSpaces",          "tabs to spaces" },
+  { 127, "BackTab",               "unindent the selection" },
+  { 128, NULL,                    "undo all changes" },
+  { 129, "Undo",                  "undo" },
+  { 130, "SpacesToTabs",          "spaces to tabs" },
+  { 131, "ParaDown",              "sentence right" },
+  { 132, "ParaUp",                "sentence left" },
+  { 133, "SentenceCut",           "cut the sentence" },
+  { 134, "SwapMainAnchorCaret",   "swap the ends of the selection" },
+  { 135, NULL,                    "select the paragraph" },
+  { 136, "SelectLine",            "select the line" },
+  { 137, "SelectAll",             "select all" },
+  { 138, NULL,                    "redo all changes" },
+  { 139, "Redo",                  "redo" },
+  { 140, "Paste",                 "paste" },
+  { 141, "ParaUp",                "paragraph up" },
+  { 142, "ParaDown",              "paragraph down" },
+  { 143, "PageUpExtend",          "extend a page up" },
+  { 144, "PageUp",                "page up" },
+  { 145, "PageDownExtend",        "extend a page down" },
+  { 146, "PageDown",              "page down" },
+  { 147, "LowerCase",             "lower-case the selection" },
+  { 148, "LineUpExtend",          "extend a line up" },
+  { 149, "LineUp",                "line up" },
+  { 150, "LineTranspose",         "swap two lines" },
+  { 151, "Home",                  "line start" },
+  { 152, "LineOpenBelow",         "open a line below" },
+  { 153, "LineOpenAbove",         "open a line above" },
+  { 154, "LineEndExtend",         "extend to the line end" },
+  { 155, "LineEnd",               "line end" },
+  { 156, "LineDownExtend",        "extend a line down" },
+  { 157, "LineDown",              "line down" },
+  { 158, "DelLineLeft",           "delete to the line start" },
+  { 159, "DelLineRight",          "delete to the line end" },
+  { 160, "LineDelete",            "delete the line" },
+  { 161, "LineCut",               "cut the line" },
+  { 162, "IndentToPrevious",      "indent to the line above" },
+  { 163, "Tab",                   "indent the selection" },
+  { 164, "VCHomeExtend",          "extend to the line text start" },
+  { 165, "VCHome",                "line text start" },
+  { 166, "GoToMatchingBrace",     "go to the matching brace" },
+  { 167, NULL,                    "go to the indentation" },
+  { 168, "GoToLine",              "go to line" },
+  { 169, "Replace",               "find and replace" },
+  { 170, NULL,                    "replace once" },
+  { 171, NULL,                    "replace all in the file" },
+  { 172, NULL,                    "replace all in the selection" },
+  { 173, "FindWordPrevious",      "find the word, backwards" },
+  { 174, "FindPrevious",          "find previous" },
+  { 175, "FindWordNext",          "find the word" },
+  { 176, "FindNext",              "find next" },
+  { 177, NULL,                    "bookmark every match" },
+  { 178, "Find",                  "find" },
+  { 179, NULL,                    "set the find text" },
+  { 180, NULL,                    "set the replace text" },
+  { 181, NULL,                    "preserve case on or off" },
+  { 182, NULL,                    "whole word on or off" },
+  { 183, NULL,                    "match case on or off" },
+  { 185, "ShowWhiteSpace",        "show white space" },
+  { 186, "EditToggleOvertype",    "insert or overtype" },
+  { 187, "SetRepeatCount",        "set the repeat count" },
+  { 188, "DocumentStartExtend",   "extend to the document start" },
+  { 189, "DocumentStart",         "document start" },
+  { 190, "DocumentEndExtend",     "extend to the document end" },
+  { 191, "DocumentEnd",           "document end" },
+  { 192, NULL,                    "delete the spaces around the caret" },
+  { 193, NULL,                    "delete the blank lines around the caret" },
+  { 194, "DeleteBack",            "delete the previous character" },
+  { 195, "Clear",                 "delete" },
+  { 196, "Cut",                   "cut the selection" },
+  { 197, "Cut",                   "cut" },
+  { 198, "Copy",                  "copy" },
+  { 199, NULL,                    "swap two characters" },
+  { 200, "CharRightExtend",       "extend right" },
+  { 201, "CharRight",             "right" },
+  { 202, "CharLeftExtend",        "extend left" },
+  { 203, "CharLeft",              "left" },
+  { 204, "ToggleBookmark",        "toggle bookmark" },
+  { 205, "PreviousBookmark",      "previous bookmark" },
+  { 206, "NextBookmark",          "next bookmark" },
+  { 207, "ClearBookmarks",        "clear all bookmarks" },
+  { 208, "FirstBookmark",         "first bookmark" },
+  { 209, "LastBookmark",          "last bookmark" },
+  { 210, NULL,                    "append the next cut" },
+  { 211, NULL,                    "insert a character" },
+  { 212, "NewLine",               "new line" },
+  { 213, "RecordMacro",           "record a macro" },
+  { 214, "PlayMacro1",            "play macro 1" },
+  { 215, "PlayMacro2",            "play macro 2" },
+  { 216, "PlayMacro3",            "play macro 3" },
+  { 217, "PlayMacro4",            "play macro 4" },
+  { 218, "PlayMacro5",            "play macro 5" },
+  { 219, "PlayMacro6",            "play macro 6" },
+  { 220, "PlayMacro7",            "play macro 7" },
+  { 221, "PlayMacro8",            "play macro 8" },
+  { 222, "PlayMacro9",            "play macro 9" },
+  { 223, "PlayMacro10",           "play macro 10" },
+  { 224, "Options",               "editor properties" },
+  { 242, "CodeList",              "keyword list (POV-Ray's own command)" },
+} ;
+
+// CodeMax's default keys, as the old editor stored them when the user never changed one: 75 bindings, the classic
+// table above without the 9 keys the old editor added itself (Save ... Print) and the 3 cmedit added (Enter, Shift+Enter,
+// Escape). An old value equal to this set (in any order) was never altered.
+typedef struct
+{
+  WORD        Cmd ;
+  const char  *Key ;
+} CodeMaxDefault ;
+
+static const CodeMaxDefault CodeMaxDefaults [] =
+{
+  { 102, "Ctrl+Shift+Right" },  { 103, "Ctrl+Right" },        { 107, "Ctrl+Shift+Left" },   { 108, "Ctrl+Left" },
+  { 111, "Ctrl+Backspace" },    { 112, "Ctrl+Delete" },       { 115, "Ctrl+Down" },         { 119, "Ctrl+PageDown" },
+  { 120, "Ctrl+PageUp" },       { 121, "Ctrl+Up" },           { 125, "Ctrl+Shift+U" },      { 126, "Ctrl+Shift+Space" },
+  { 127, "Shift+Tab" },         { 129, "Alt+Backspace" },     { 129, "Ctrl+Z" },            { 130, "Ctrl+Shift+T" },
+  { 131, "Ctrl+Alt+Right" },    { 132, "Ctrl+Alt+Left" },     { 133, "Ctrl+Alt+K" },        { 134, "Ctrl+Shift+X" },
+  { 136, "Ctrl+Alt+F8" },       { 137, "Ctrl+A" },            { 139, "Ctrl+Y" },            { 140, "Ctrl+V" },
+  { 140, "Shift+Insert" },      { 143, "Shift+PageUp" },      { 144, "PageUp" },            { 145, "Shift+PageDown" },
+  { 146, "PageDown" },          { 147, "Ctrl+U" },            { 148, "Shift+Up" },          { 149, "Up" },
+  { 153, "Ctrl+Shift+N" },      { 154, "Shift+End" },         { 155, "End" },               { 156, "Shift+Down" },
+  { 157, "Down" },              { 163, "Tab" },               { 164, "Shift+Home" },        { 165, "Home" },
+  { 166, "Ctrl+]" },            { 168, "Ctrl+G" },            { 169, "Ctrl+Alt+F3" },       { 169, "Ctrl+H" },
+  { 173, "Ctrl+Shift+F3" },     { 174, "Shift+F3" },          { 175, "Ctrl+F3" },           { 176, "F3" },
+  { 178, "Alt+F3" },            { 178, "Ctrl+F" },            { 185, "Ctrl+Alt+T" },        { 186, "Insert" },
+  { 187, "Ctrl+R" },            { 188, "Ctrl+Shift+Home" },   { 189, "Ctrl+Home" },         { 190, "Ctrl+Shift+End" },
+  { 191, "Ctrl+End" },          { 194, "Backspace" },         { 194, "Shift+Backspace" },   { 195, "Delete" },
+  { 196, "Ctrl+Alt+W" },        { 197, "Ctrl+X" },            { 197, "Shift+Delete" },      { 198, "Ctrl+C" },
+  { 198, "Ctrl+Insert" },       { 200, "Shift+Right" },       { 201, "Right" },             { 202, "Shift+Left" },
+  { 203, "Left" },              { 204, "Ctrl+F2" },           { 205, "Shift+F2" },          { 206, "F2" },
+  { 213, "Ctrl+Shift+R" },      { 224, "Alt+Enter" },         { 242, "Ctrl+Space" },
+} ;
+
+static const CodeMaxCommand *FindCodeMaxCommand (WORD Cmd)
+{
+  for (size_t i = 0 ; i < sizeof (CodeMaxCommands) / sizeof (CodeMaxCommands [0]) ; i++)
+    if (CodeMaxCommands [i].Cmd == Cmd)
+      return (&CodeMaxCommands [i]) ;
+  return (NULL) ;
+}
+
+static DWORD LittleDword (const BYTE *p)
+{
+  return ((DWORD) p [0] | ((DWORD) p [1] << 8) | ((DWORD) p [2] << 16) | ((DWORD) p [3] << 24)) ;
+}
+
+static std::string CodeMaxName (WORD Cmd) ;
+
+// the value must be exactly what the old editor wrote; anything else is refused whole (the pad bytes were never
+// initialised and are not looked at)
+bool DecodeCodeMaxKeys (const std::string &Blob, std::vector<CodeMaxBinding> &Out, std::string *Why)
+{
+  const BYTE *b = (const BYTE *) Blob.data () ;
+
+  Out.clear () ;
+  if (Blob.size () < 5)
+  {
+    *Why = "it is " + std::to_string (Blob.size ()) + " bytes long, too short to hold anything" ;
+    return (false) ;
+  }
+  if (b [0] != 1)
+  {
+    *Why = "its format number is " + std::to_string (b [0]) + ", and only 1 is known" ;
+    return (false) ;
+  }
+  DWORD count = LittleDword (b + 1) ;
+  if (count > 4096 || Blob.size () != 5 + 18 * (size_t) count)
+  {
+    *Why = "it is " + std::to_string (Blob.size ()) + " bytes long, where " + std::to_string (count) + " bindings take " +
+           (count > 4096 ? std::string ("more") : std::to_string (5 + 18 * (size_t) count)) ;
+    return (false) ;
+  }
+  for (DWORD i = 0 ; i < count ; i++)
+  {
+    const BYTE *p = b + 5 + 18 * i ;
+    CodeMaxBinding k ;
+    k.Cmd = (WORD) (p [0] | (p [1] << 8)) ;
+    k.Mods1 = p [2] ;
+    k.Vk1 = LittleDword (p + 6) ;
+    k.Mods2 = p [10] ;
+    k.Vk2 = LittleDword (p + 14) ;
+    if (k.Cmd == 0 || k.Vk1 == 0 || k.Vk1 > 0xfe || k.Vk2 > 0xfe || (k.Mods1 & ~7) != 0 || (k.Mods2 & ~7) != 0 || (k.Vk2 == 0 && k.Mods2 != 0))
+    {
+      *Why = "binding " + std::to_string (i + 1) + " of " + std::to_string (count) + " is not one the old editor could have written" ;
+      Out.clear () ;
+      return (false) ;
+    }
+    Out.push_back (k) ;
+  }
+  // The old editor always had its plain movement and deletion keys (it was not usable without them). A value with no
+  // binding, or without one of these, is not taken as the user's keys: refusing it loses an import, taking it could
+  // leave the editor without its arrow keys.
+  static const struct { WORD Cmd ; UINT Vk ; } plain [] =
+  {
+    { 203, VK_LEFT },  { 201, VK_RIGHT }, { 149, VK_UP },    { 157, VK_DOWN },  { 165, VK_HOME },
+    { 155, VK_END },   { 144, VK_PRIOR }, { 146, VK_NEXT },  { 194, VK_BACK },  { 195, VK_DELETE },
+  } ;
+  if (count == 0)
+  {
+    *Why = "it holds no bindings at all" ;
+    return (false) ;
+  }
+  for (size_t p = 0 ; p < sizeof (plain) / sizeof (plain [0]) ; p++)
+  {
+    bool found = false ;
+    for (size_t i = 0 ; i < Out.size () && !found ; i++)
+      found = Out [i].Cmd == plain [p].Cmd && Out [i].Mods1 == 0 && Out [i].Vk1 == plain [p].Vk && Out [i].Vk2 == 0 ;
+    if (!found)
+    {
+      *Why = "it does not give " + KeyToString (0, plain [p].Vk) + " to " + CodeMaxName (plain [p].Cmd) + ", which the old editor always did" ;
+      Out.clear () ;
+      return (false) ;
+    }
+  }
+  return (true) ;
+}
+
+static bool SameCodeMaxBinding (const CodeMaxBinding &a, const CodeMaxBinding &b)
+{
+  return (a.Cmd == b.Cmd && a.Mods1 == b.Mods1 && a.Vk1 == b.Vk1 && a.Mods2 == b.Mods2 && a.Vk2 == b.Vk2) ;
+}
+
+static bool HasCodeMaxBinding (const std::vector<CodeMaxBinding> &Keys, const CodeMaxBinding &k)
+{
+  for (size_t i = 0 ; i < Keys.size () ; i++)
+    if (SameCodeMaxBinding (Keys [i], k))
+      return (true) ;
+  return (false) ;
+}
+
+static std::vector<CodeMaxBinding> CodeMaxDefaultBindings (void)
+{
+  std::vector<CodeMaxBinding> keys ;
+
+  for (size_t i = 0 ; i < sizeof (CodeMaxDefaults) / sizeof (CodeMaxDefaults [0]) ; i++)
+  {
+    CodeMaxBinding k ;
+    k.Cmd = CodeMaxDefaults [i].Cmd ;
+    k.Mods2 = 0 ;
+    k.Vk2 = 0 ;
+    if (KeyFromString (CodeMaxDefaults [i].Key, &k.Mods1, &k.Vk1))
+      keys.push_back (k) ;
+  }
+  return (keys) ;
+}
+
+bool CodeMaxKeysUnaltered (const std::vector<CodeMaxBinding> &Keys)
+{
+  std::vector<CodeMaxBinding> defaults = CodeMaxDefaultBindings () ;
+
+  for (size_t i = 0 ; i < Keys.size () ; i++)
+    if (!HasCodeMaxBinding (defaults, Keys [i]))
+      return (false) ;
+  for (size_t i = 0 ; i < defaults.size () ; i++)
+    if (!HasCodeMaxBinding (Keys, defaults [i]))
+      return (false) ;
+  return (true) ;
+}
+
+static std::string CodeMaxName (WORD Cmd)
+{
+  const CodeMaxCommand *c = FindCodeMaxCommand (Cmd) ;
+
+  return ("CodeMax command " + std::to_string (Cmd) + (c != NULL ? std::string (", ") + c->What : std::string (", not known"))) ;
+}
+
+// The old keys' differences from CodeMax's defaults, made on the classic map: a default key the user removed goes, a
+// key the user added comes in (and leaves the command that had it). What cannot come in is named in Skipped.
+int ImportCodeMaxKeys (const std::vector<CodeMaxBinding> &Keys, KeyMapVector &Map, std::vector<std::string> &Skipped)
+{
+  std::vector<CodeMaxBinding> defaults = CodeMaxDefaultBindings () ;
+  int                         changes = 0 ;
+
+  KeymapSetDefaultsFor (ksClassic, Map) ;
+  for (size_t i = 0 ; i < defaults.size () ; i++)
+  {
+    const CodeMaxBinding &d = defaults [i] ;
+    if (HasCodeMaxBinding (Keys, d))
+      continue ;
+    const CodeMaxCommand *c = FindCodeMaxCommand (d.Cmd) ;
+    int row = c != NULL && c->Row != NULL ? FindCommandByName (c->Row) : -1 ;
+    int at = FindKey (Map, d.Mods1, d.Vk1) ;
+    if (row >= 0 && at >= 0 && Map [at].Command == row)
+    {
+      Map.erase (Map.begin () + at) ;
+      changes++ ;
+    }
+  }
+  for (size_t i = 0 ; i < Keys.size () ; i++)
+  {
+    const CodeMaxBinding &k = Keys [i] ;
+    if (HasCodeMaxBinding (defaults, k))
+      continue ;
+    std::string key = KeyToString (k.Mods1, (UINT) k.Vk1) ;
+    if (k.Vk2 != 0)
+    {
+      Skipped.push_back (key + " then " + KeyToString (k.Mods2, (UINT) k.Vk2) + " (" + CodeMaxName (k.Cmd) + "): keys of two strokes cannot be bound") ;
+      continue ;
+    }
+    int former = FindFormerAccelerator (k.Mods1, (UINT) k.Vk1) ;
+    if (former >= 0)
+    {
+      Skipped.push_back (key + " (" + CodeMaxName (k.Cmd) + "): the old main window kept this key (" + FormerAccelerators [former].Text + "), so it never acted in the editor") ;
+      continue ;
+    }
+    const CodeMaxCommand *c = FindCodeMaxCommand (k.Cmd) ;
+    int row = c != NULL && c->Row != NULL ? FindCommandByName (c->Row) : -1 ;
+    if (row < 0)
+    {
+      Skipped.push_back (key + " (" + CodeMaxName (k.Cmd) + "): no command of this editor does that") ;
+      continue ;
+    }
+    switch (KeyValidity (k.Mods1, (UINT) k.Vk1))
+    {
+      case kvPrintable :
+           Skipped.push_back (key + " (" + CodeMaxName (k.Cmd) + "): it types a character") ;
+           continue ;
+
+      case kvSystem :
+           Skipped.push_back (key + " (" + CodeMaxName (k.Cmd) + "): it belongs to Windows") ;
+           continue ;
+    }
+    int at = FindKey (Map, k.Mods1, (UINT) k.Vk1) ;
+    if (at >= 0)
+    {
+      if (Map [at].Command == row)
+        continue ;
+      Map.erase (Map.begin () + at) ;
+    }
+    KeyBinding b ;
+    b.Mods = k.Mods1 ;
+    b.Vk = (UINT) k.Vk1 ;
+    b.Command = row ;
+    Map.push_back (b) ;
+    changes++ ;
+  }
+  return (changes) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// first start: which key set, when pvedit-keys.ini does not name one
+
+static bool               QuestionDue ;
+
+// a command line of the user's own: anything but the comments, Version and Base
+static bool FileHasOwnLines (const std::string &File)
+{
+  std::string section = ReadSection (File, "Keys") ;
+
+  for (const char *p = section.c_str () ; *p != '\0' ; p += strlen (p) + 1)
+  {
+    std::string line = Trim (p) ;
+    if (line == "" || line [0] == ';' || line [0] == '#')
+      continue ;
+    std::string name = Trim (line.substr (0, line.find ('='))) ;
+    if (!SameText (name, "Version") && !SameText (name, "Base"))
+      return (true) ;
+  }
+  return (false) ;
+}
+
+static bool WriteBase (int Set)
+{
+  std::string file = KeysFileName () ;
+
+  if (KeymapCreateFile () && WritePrivateProfileString ("Keys", "Base", KeySetNames [Set].Name, file.c_str ()) != 0)
+    return (true) ;
+  EditReportWriteFailure (file.c_str ()) ;
+  return (false) ;
+}
+
+// A file that names its set: that set. A file with lines of the user's own but no set: Classic, as before sets existed.
+// No file and no old editor keys: a new installation, Standard. Old keys the user changed: imported onto Classic. Old
+// keys never changed, old keys in a form not known, or a file with no lines of the user's own: the user is asked once
+// (EditAskKeySet, after start-up and never in an unattended run); until then Classic, and nothing is written.
+void KeymapStartup (void)
+{
+  std::string file = KeysFileName () ;
+  bool        exists = GetFileAttributes (file.c_str ()) != INVALID_FILE_ATTRIBUTES ;
+  std::string version ;
+  std::string blob ;
+
+  DWORD       type = 0 ;
+  std::vector<CodeMaxBinding> old ;
+  std::string                 why ;
+  std::vector<std::string>    details ;
+
+  QuestionDue = false ;
+  if (exists)
+  {
+    if (ProfileString (file.c_str (), "Keys", "Base", "") == "" && !FileHasOwnLines (file))
+    {
+      QuestionDue = true ;
+      // the old editor's keys, if the user changed them, are not imported over a keys file: say so, and how to get them
+      if (ReadLegacyKeyBindings (&version, &blob, &type) && type == REG_BINARY && DecodeCodeMaxKeys (blob, old, &why) && !CodeMaxKeysUnaltered (old))
+      {
+        details.push_back ("The changed key bindings of POV-Ray " + version + " were not imported, because the keys file " + file +
+                           " already exists. To import them, close POV-Ray, delete that file and start POV-Ray again.") ;
+        EditNotice ("Key bindings of the earlier version not imported (see the message window)", details) ;
+      }
+    }
+    KeymapLoad () ;
+    return ;
+  }
+  if (!ReadLegacyKeyBindings (&version, &blob, &type))
+  {
+    WriteBase (ksStandard) ;
+    KeymapLoad () ;
+    return ;
+  }
+  std::string                 from = "POV-Ray " + version + "'s editor (registry, KeyBindings)" ;
+  if (type != REG_BINARY)
+    why = "it is not binary data (registry type " + std::to_string (type) + ")" ;
+  if (type != REG_BINARY || !DecodeCodeMaxKeys (blob, old, &why))
+  {
+    details.push_back ("The key bindings of " + from + " were not imported: " + why + ".") ;
+    EditNotice ("Key bindings of the earlier version not imported (see the message window)", details) ;
+    QuestionDue = true ;
+    KeymapLoad () ;
+    return ;
+  }
+  if (CodeMaxKeysUnaltered (old))
+  {
+    QuestionDue = true ;
+    KeymapLoad () ;
+    return ;
+  }
+  KeyMapVector             map ;
+  std::vector<std::string> skipped ;
+  int changes = ImportCodeMaxKeys (old, map, skipped) ;
+  KeySetActive = ksClassic ;
+  KeymapSetDefaults (DefaultKeys) ;
+  if (WriteBase (ksClassic))
+    KeymapSave (map) ;
+  KeymapLoad () ;
+  details.push_back ("From " + from + ": " + std::to_string (changes) + " change(s) to the classic POV-Ray keys carried over, into " + file + ".") ;
+  for (size_t i = 0 ; i < skipped.size () ; i++)
+    details.push_back ("Not carried over: " + skipped [i]) ;
+  std::string status = "Key bindings imported from POV-Ray " + version + (skipped.empty () ? std::string ("") : ", " + std::to_string (skipped.size ()) + " not carried over") + " (see the message window)" ;
+  EditNotice (status.c_str (), details) ;
+}
+
+bool KeySetQuestionDue (void)
+{
+  return (QuestionDue) ;
+}
+
+void KeySetAnswer (int Set)
+{
+  QuestionDue = false ;
+  WriteBase (Set) ;
+  KeymapLoad () ;
+  KeymapApply () ;
+}
+
+extern "C" void AskKeySet (void)
+{
+  if (!QuestionDue)
+    return ;
+  KeySetAnswer (ShowKeySetQuestion (hMainWindow)) ;
 }

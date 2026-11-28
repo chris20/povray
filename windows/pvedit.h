@@ -70,6 +70,20 @@
 #define TASKBAR_NOTIFY_MESSAGE    WM_USER + 1100 // reserved 1100-1199
 #define GUIEXT_CREATE_EDITOR      WM_USER + 1200 // reserved 1200-1299
 
+// The main window's commands that the editor's key map binds (windows/resource.h; pvengine.cpp checks that the two
+// agree). Their keys form the main window's accelerator table (EditGetAccelerators).
+#define HOST_CM_TOOLBARCMDLINE    2017
+#define HOST_CM_FILEQUEUE         2045
+#define HOST_CM_FILERENDER        2050
+#define HOST_CM_STOPRENDER        2051
+#define HOST_CM_STARTRENDER       2052
+#define HOST_CM_HELPABOUT         2060
+#define HOST_CM_HELPLOOKUP        2087
+#define HOST_CM_SOURCEFILE        2130
+#define HOST_CM_PREVWINDOW        2395
+#define HOST_CM_NEXTWINDOW        2400
+#define HOST_CM_SHOWMAINWINDOW    2440
+
 // NOTE: REGKEY and REGVERKEY are also used to construct the default path to the
 // documents directory if it is not found in the registry, hence must be valid
 // path components as well as valid registry keys.
@@ -101,7 +115,8 @@ enum
   NotifyModifiedChange,
   NotifyExitRequest,
   NotifyFocusSaveModified,
-  NotifyEditorMessage                     // round 4: lParam = const char *, one line for the message window
+  NotifyEditorMessage,                    // round 4: lParam = const char *, one line for the message window
+  NotifyKeysChanged                       // the key map changed: the main window's menus show the new keys
 } ;
 
 typedef enum
@@ -163,6 +178,9 @@ void EditSetKeywords (LPCSTR SDLKeywords, LPCSTR INIKeywords) ;
 const char **EditGetWindowList(void);
 void EditDpiChanged (int Dpi) ;
 void EditForwardMessage (UINT message, WPARAM wParam, LPARAM lParam) ;
+HACCEL EditGetAccelerators (void) ;                 // the main window's keys, from the editor's key map
+const char *EditKeyText (const char *Command) ;     // "Alt+G": the first key of a key map command, "" if none
+void EditAskKeySet (void) ;                         // the first-start question about the key set, if it is due
 
 }
 

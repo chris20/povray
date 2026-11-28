@@ -235,6 +235,9 @@ struct LegacyEditSettings { LegacyValues Main, Open, Recent, Older ; } ;
 
 extern CStdString EditRegistryBase ;           // "Software\POV-Ray"; the harness points it at a key that does not exist
 bool ReadLegacyEditKey (const char *Version, LegacyEditSettings *Out) ;      // KEY_READ only
+// the old editor's KeyBindings value: the first of this version and the versions inherited from that has one, of any
+// registry type (Type); KEY_READ only
+bool ReadLegacyKeyBindings (std::string *Version, std::string *Blob, DWORD *Type) ;
 void WriteMigratedSettings (const LegacyEditSettings &In, LPCSTR IniFile) ;  // file only
 void WriteDefaultSettingsFile (LPCSTR IniFile, LPCSTR DocumentsPath) ;       // no key anywhere: defaults + start-up files
 CStdString MigrateEditorSettings (LPCSTR IniFile) ;          // returns the version migrated from, "" for the defaults

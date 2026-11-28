@@ -100,8 +100,6 @@ typedef std::vector<KeyBinding> KeyMapVector ;
 extern const EditCommand        EditCommands [] ;
 extern const int                EditCommandCount ;
 extern const char               *EditCategoryNames [] ;
-extern const ReservedKey        ReservedKeys [] ;
-extern const int                ReservedKeyCount ;
 extern KeyMapVector             ActiveKeys ;
 extern KeyMapVector             DefaultKeys ;
 extern std::vector<std::string> KeymapProblems ;
@@ -122,14 +120,13 @@ int FindCommandByName (const char *Name) ;                             // -1 if 
 int FindCommandBySci (int Sci) ;
 int FindCommandByPost (WORD Post) ;
 int FindKey (const KeyMapVector &Map, BYTE Mods, UINT Vk) ;            // index into Map, -1 if unbound
-int FindReservedKey (BYTE Mods, UINT Vk) ;                            // index into ReservedKeys, -1 if not reserved
 bool IsPrintableKey (UINT Vk) ;                                        // a key that types a character
 bool IsModifierKey (UINT Vk) ;
 int SciKeyFromVk (UINT Vk) ;                                           // the key code Scintilla's key map uses (SCK_*)
 bool SciKeyDirect (UINT Vk) ;                                          // false: Scintilla cannot tell the key apart
 bool SameKeys (const KeyMapVector &a, const KeyMapVector &b, int Command) ;
 
-enum { kvOk, kvPrintable, kvReserved, kvAltGr, kvSystem } ;
+enum { kvOk, kvPrintable, kvAltGr, kvSystem } ;
 int KeyValidity (BYTE Mods, UINT Vk) ;
 
 // round 4 (coder D): keys Windows needs (Alt+F4, Alt+Space, F10 ...) are refused outright
@@ -144,8 +141,54 @@ std::string MenuBarMnemonics (HMENU Bar) ;                             // "FFile
 void KeymapSetMenuBar (const std::string &Mnemonics) ;
 std::string MenuForMnemonic (BYTE Mods, UINT Vk) ;                     // "Edit" if Alt(+Shift)+E opens the Edit menu, else ""
 
+// Key sets: the defaults that the lines of pvedit-keys.ini are measured against ("Base=" in [Keys]; missing: classic)
+enum { ksClassic, ksStandard, ksNotepadPlusPlus, ksCount } ;
+
+typedef struct
+{
+  const char  *Name ;             // in the file: "classic"
+  const char  *Label ;            // shown: "Classic POV-Ray"
+} KeySetName ;
+
+extern const KeySetName         KeySetNames [ksCount] ;
+extern int                      KeySetActive ;
+
+int FindKeySet (const char *Name) ;                                    // -1 if unknown
+std::string KeySetDefaultKeys (int Set, int Command) ;                 // the set's key string for a command
+void KeymapSetDefaultsFor (int Set, KeyMapVector &Map) ;
+bool IsMainWindowCommand (int Command) ;                               // its keys are main-window accelerators
+int KeymapOwnChanges (void) ;                                          // commands whose keys differ from the set's
+bool KeymapChangeSet (int Set, bool KeepOwnChanges) ;                  // saved and applied
+std::string KeySetDifferences (int From, int To) ;                     // one line per command, CR LF between them
+
+// a key without Ctrl or Alt that is not a function key, for a main-window command: refused (it would be taken from every
+// field and from the editor)
+bool MainWindowPlainKey (int Command, BYTE Mods, UINT Vk) ;
+
+// first start: the key set to use when the keys file does not name one, and the import of the old editor's keys
+void KeymapStartup (void) ;                                            // at start-up, in place of KeymapLoad
+bool KeySetQuestionDue (void) ;
+void KeySetAnswer (int Set) ;                                          // the answer to the question: saved and applied
+int ShowKeySetQuestion (HWND Parent) ;                                 // keydialog.cpp: ksClassic or ksStandard
+
+// CodeMax's KeyBindings registry value (the editor before Scintilla): one byte version (1), a DWORD count, then 18-byte
+// records: WORD command, BYTE modifiers, 3 pad bytes, DWORD key, then the second keystroke the same way
+typedef struct
+{
+  WORD        Cmd ;
+  BYTE        Mods1 ;
+  UINT        Vk1 ;
+  BYTE        Mods2 ;
+  UINT        Vk2 ;
+} CodeMaxBinding ;
+
+bool DecodeCodeMaxKeys (const std::string &Blob, std::vector<CodeMaxBinding> &Out, std::string *Why) ;
+bool CodeMaxKeysUnaltered (const std::vector<CodeMaxBinding> &Keys) ;
+// the classic map with the old keys' differences from CodeMax's defaults; Skipped names each one not carried over
+int ImportCodeMaxKeys (const std::vector<CodeMaxBinding> &Keys, KeyMapVector &Map, std::vector<std::string> &Skipped) ;
+
 // pvedit-keys.ini
-void KeymapSetDefaults (KeyMapVector &Map) ;
+void KeymapSetDefaults (KeyMapVector &Map) ;                           // the active set's
 void KeymapParse (const char *Section, KeyMapVector &Map, std::vector<std::string> &Problems) ;   // GetPrivateProfileSection text
 void KeymapLoad (void) ;
 bool KeymapSave (const KeyMapVector &Map) ;
@@ -164,9 +207,9 @@ typedef struct
 } CaptureState ;
 
 LRESULT CaptureKeyMessage (CaptureState *s, UINT Message, WPARAM wParam, LPARAM lParam) ;
-std::vector<int> KeyDialogRows (const KeyMapVector &Map, const char *Filter) ;   // command index, or -1 - reserved index
+std::vector<int> KeyDialogRows (const KeyMapVector &Map, const char *Filter) ;   // command indices, sorted
 std::string KeyDialogStatus (const KeyMapVector &Map, int Command, const CaptureState &c) ;
-enum { kaAdded, kaNeedsMove, kaRefusedPrintable, kaRefusedReserved, kaAlready, kaNothing, kaRefusedSystem, kaNeedsMenuKeyConfirm } ;
+enum { kaAdded, kaNeedsMove, kaRefusedPrintable, kaAlready, kaNothing, kaRefusedSystem, kaNeedsMenuKeyConfirm, kaRefusedPlain } ;
 // TakeMenuKey: the user has agreed that an Alt + menu letter key may take that menu's key in the editor
 int KeyDialogAssign (KeyMapVector &Map, int Command, BYTE Mods, UINT Vk, bool Move, bool TakeMenuKey = false) ;
 void KeyDialogRemove (KeyMapVector &Map, int Command, BYTE Mods, UINT Vk) ;

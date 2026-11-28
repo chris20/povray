@@ -28,6 +28,7 @@
 #define CM_FILEQUEUE                    2045
 #define CM_FILERENDER                   2050
 #define CM_STOPRENDER                   2051
+#define CM_STARTRENDER                  2052
 #define CM_FORCE8BITS                   2055
 #define CM_HELPABOUT                    2060
 #define CM_HELPCONTENTS                 2065

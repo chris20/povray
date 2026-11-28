@@ -78,7 +78,6 @@ HMENU                   hHelpMenu ;
 HMENU                   hOldRenderwinMenu ;
 HMENU                   hNewRenderwinMenu ;
 HMENU                   hVidcapMenu ;
-HACCEL                  hAccelerators ;
 
 extern HWND             main_window ;
 extern HWND             toolbar_window ;
@@ -124,6 +123,56 @@ bool PVModifyMenu (UINT idItem, UINT flags, UINT idNewItem, LPCSTR lpNewItem)
   return (true) ;
 }
 
+// a menu item's text with the key of an editor key map command after the tab ("Start Rendering\tAlt+G"); the
+// main window's keys are in that key map (pvedit-keys.ini)
+std::string menu_text_with_key (const char *Text, const char *Command)
+{
+  std::string key = EditKeyText (Command) ;
+
+  return (key.empty () ? std::string (Text) : std::string (Text) + "\t" + key) ;
+}
+
+// the key shown after the tab of one item, wherever the item is in the menu; the item keeps its state
+static void set_menu_key (HMENU hMenu, UINT idItem, const char *Command)
+{
+  char        str [256] ;
+
+  if (GetMenuString (hMenu, idItem, str, sizeof (str), MF_BYCOMMAND) <= 0)
+    return ;
+  char *tab = strchr (str, '\t') ;
+  if (tab != NULL)
+    *tab = '\0' ;
+  std::string text = menu_text_with_key (str, Command) ;
+  MENUITEMINFO info ;
+  memset (&info, 0, sizeof (info)) ;
+  info.cbSize = sizeof (info) ;
+  info.fMask = MIIM_STRING ;
+  info.dwTypeData = (LPSTR) text.c_str () ;
+  SetMenuItemInfo (hMenu, idItem, FALSE, &info) ;
+}
+
+// the main window's menu items whose commands are in the editor's key map, and the command whose first key each shows
+void set_menu_keys (void)
+{
+  static const struct { UINT Id ; const char *Command ; } items [] =
+  {
+    { CM_FILERENDER,      "Render" },
+    { CM_SOURCEFILE,      "SelectFileAndRender" },
+    { CM_FILEQUEUE,       "FileQueue" },
+    { CM_SHOWMAINWINDOW,  "SystemTray" },
+    { CM_HELPABOUT,       "About" },
+    { CM_FILEEXIT,        "Exit" },
+    { CM_HELPPOVWIN,      "Help" },
+  } ;
+
+  for (size_t i = 0 ; i < sizeof (items) / sizeof (items [0]) ; i++)
+  {
+    set_menu_key (hMenuBar, items [i].Id, items [i].Command) ;
+    set_menu_key (hPopupMenus, items [i].Id, items [i].Command) ;
+  }
+  DrawMenuBar (main_window) ;
+}
+
 bool PVDeleteMenuItem (UINT idItem)
 {
   DeleteMenu (hPopupMenus, idItem, MF_BYCOMMAND) ;
@@ -148,7 +197,6 @@ int find_menuitem (HMENU hMenu, LPCSTR title)
 void init_menus (void)
 {
   hPopupMenus = LoadMenu (hInstance, MAKEINTRESOURCE (POPUP_MENUS32)) ;
-  hAccelerators = LoadAccelerators (hInstance, MAKEINTRESOURCE (PVENGINE_MENU)) ;
   hMenuBar = LoadMenu (hInstance, MAKEINTRESOURCE (PVENGINE_MENU32)) ;
   hFileMenu = GetSubMenu (hMenuBar, 0) ;
   hEditMenu = GetSubMenu (hMenuBar, 1) ;

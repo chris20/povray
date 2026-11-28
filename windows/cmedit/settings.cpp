@@ -1033,6 +1033,42 @@ bool ReadLegacyEditKey (const char *Version, LegacyEditSettings *Out)
   return (true) ;
 }
 
+// The first of this version and the versions inherited from (MigrateEditorSettings' order) whose POV-Edit key has a
+// KeyBindings value, of whatever type: a value that is not binary is not passed over for an older one. Read only.
+bool ReadLegacyKeyBindings (std::string *Version, std::string *Blob, DWORD *Type)
+{
+  std::vector<std::string> versions ;
+
+  versions.push_back (REGVERKEY) ;
+  for (const char * const *v = InheritVersions ; v != NULL && *v != NULL ; v++)
+    versions.push_back (*v) ;
+  for (size_t i = 0 ; i < versions.size () ; i++)
+  {
+    HKEY        key ;
+    CStdString  path = EditRegistryBase + "\\" + versions [i].c_str () + "\\POV-Edit" ;
+    if (RegOpenKeyEx (HKEY_CURRENT_USER, path, 0, KEY_READ, &key) != ERROR_SUCCESS)
+      continue ;
+    DWORD type = 0 ;
+    DWORD size = 0 ;
+    LONG r = RegQueryValueEx (key, "KeyBindings", NULL, &type, NULL, &size) ;
+    if (r == ERROR_SUCCESS)
+    {
+      std::vector<BYTE> data (size + 1) ;
+      r = RegQueryValueEx (key, "KeyBindings", NULL, &type, &data [0], &size) ;
+      if (r == ERROR_SUCCESS)
+      {
+        RegCloseKey (key) ;
+        *Version = versions [i] ;
+        *Type = type ;
+        Blob->assign ((const char *) &data [0], size) ;
+        return (true) ;
+      }
+    }
+    RegCloseKey (key) ;
+  }
+  return (false) ;
+}
+
 static const LegacyValue *FindLegacy (const LegacyValues &Values, LPCSTR Name, DWORD Type)
 {
   LegacyValues::const_iterator it = Values.find (Name) ;

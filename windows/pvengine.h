@@ -370,6 +370,8 @@ bool PVEnableMenuItem (UINT idItem, UINT state) ;
 bool PVCheckMenuItem (UINT idItem, UINT state) ;
 bool PVCheckMenuRadioItem (UINT idFirst, UINT idLast, UINT idItem) ;
 bool PVModifyMenu (UINT idItem, UINT flags, UINT idNewItem, LPCSTR lpNewItem) ;
+std::string menu_text_with_key (const char *Text, const char *Command) ;
+void set_menu_keys (void) ;
 bool PVDeleteMenuItem (UINT idItem) ;
 void init_menus (void) ;
 void setup_menus (void) ;

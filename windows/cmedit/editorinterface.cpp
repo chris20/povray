@@ -253,6 +253,13 @@ static void FlushNoticeLines (void)
   NoticeLines.clear () ;
 }
 
+// the key map changed: the host sets the keys in its own menus again
+void EditKeysChanged (void)
+{
+  if (hNotifyWindow != NULL)
+    SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + NotifyKeysChanged, 0) ;
+}
+
 void EditNotice (const char *Status, const std::vector<std::string> &Details)
 {
   NoticeStatus = Status ;
@@ -1054,7 +1061,7 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
 
   // round 3: before the first editor is created (its constructor installs the key map), after the menus are loaded
   // (both set menu text)
-  KeymapLoad () ;
+  KeymapStartup () ;                                // the key set; on a first start, perhaps the old editor's keys
   MacrosLoad () ;
 
   CCodeMax::RegisterCommand (CM_SAVE, "Save", "Save the current file") ;

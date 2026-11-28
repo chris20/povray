@@ -117,6 +117,9 @@ extern "C"
   void SetInheritVersions (const char * const *Versions) ;
   void EditorDpiChanged (int Dpi) ;
   void ForwardToEditors (UINT message, WPARAM wParam, LPARAM lParam) ;
+  HACCEL GetAccelerators (void) ;
+  const char *GetKeyText (const char *Command) ;
+  void AskKeySet (void) ;
 }
 
 extern const char       *CanInheritFromVersions[] ;
@@ -474,6 +477,23 @@ void EditDpiChanged (int Dpi)
 void EditForwardMessage (UINT message, WPARAM wParam, LPARAM lParam)
 {
   ForwardToEditors (message, wParam, lParam) ;
+}
+
+// the main window's accelerator table: the keys of the key map's main-window commands (pvedit-keys.ini)
+HACCEL EditGetAccelerators (void)
+{
+  return (GetAccelerators ()) ;
+}
+
+const char *EditKeyText (const char *Command)
+{
+  return (GetKeyText (Command)) ;
+}
+
+// asks which key set the editor is to use, once, if the keys file does not say yet (not called for unattended runs)
+void EditAskKeySet (void)
+{
+  AskKeySet () ;
 }
 
 const char **EditGetWindowList (void)

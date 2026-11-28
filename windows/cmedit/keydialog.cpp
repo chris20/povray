@@ -122,26 +122,14 @@ std::vector<int> KeyDialogRows (const KeyMapVector &Map, const char *Filter)
       tokens.push_back (f.substr (start, end - start)) ;
     start = end + 1 ;
   }
-  for (int r = -ReservedKeyCount ; r < EditCommandCount ; r++)
+  for (int r = 0 ; r < EditCommandCount ; r++)
   {
     SortRow     row ;
-    std::string text ;
-    if (r < 0)
-    {
-      const ReservedKey &k = ReservedKeys [-r - 1] ;
-      row.Row = r ;
-      row.Category = ccMainWindow ;
-      row.Label = k.Text ;
-      text = std::string (EditCategoryNames [ccMainWindow]) + "\n" + k.Text + "\n" + KeyToString (k.Mods, k.Vk) ;
-    }
-    else
-    {
-      const EditCommand &c = EditCommands [r] ;
-      row.Row = r ;
-      row.Category = c.Category ;
-      row.Label = c.Label ;
-      text = std::string (EditCategoryNames [c.Category]) + "\n" + c.Label + "\n" + c.Name + "\n" + KeysForCommand (Map, r) ;
-    }
+    const EditCommand &c = EditCommands [r] ;
+    row.Row = r ;
+    row.Category = c.Category ;
+    row.Label = c.Label ;
+    std::string text = std::string (EditCategoryNames [c.Category]) + "\n" + c.Label + "\n" + c.Name + "\n" + KeysForCommand (Map, r) ;
     text = Lower (text) ;
     bool match = true ;
     for (size_t t = 0 ; t < tokens.size () && match ; t++)
@@ -164,12 +152,11 @@ std::string KeyDialogStatus (const KeyMapVector &Map, int Command, const Capture
   int sk = FindSystemKey (c.Mods, c.Vk) ;
   if (sk >= 0)
     return ("Not allowed: " + key + " belongs to Windows (" + SystemKeys [sk].Text + ")") ;
-  int r = FindReservedKey (c.Mods, c.Vk) ;
-  if (r >= 0)
-    return ("Fixed: main window (" + key + ": " + ReservedKeys [r].Text + ")") ;
   int v = KeyValidity (c.Mods, c.Vk) ;
   if (v == kvPrintable)
     return ("Not allowed: " + key + " types a character") ;
+  if (MainWindowPlainKey (Command, c.Mods, c.Vk))
+    return ("Not allowed for a main-window command: " + key + " has neither Ctrl nor Alt, and the main window would take it from the editor, the message pane and the toolbar's fields") ;
   std::string s ;
   int at = FindKey (Map, c.Mods, c.Vk) ;
   if (at < 0)
@@ -195,9 +182,10 @@ int KeyDialogAssign (KeyMapVector &Map, int Command, BYTE Mods, UINT Vk, bool Mo
   switch (KeyValidity (Mods, Vk))
   {
     case kvSystem :    return (kaRefusedSystem) ;
-    case kvReserved :  return (kaRefusedReserved) ;
     case kvPrintable : return (kaRefusedPrintable) ;
   }
+  if (MainWindowPlainKey (Command, Mods, Vk))
+    return (kaRefusedPlain) ;
   int at = FindKey (Map, Mods, Vk) ;
   if (!TakeMenuKey && MenuForMnemonic (Mods, Vk) != "" && (at < 0 || Map [at].Command != Command))
     return (kaNeedsMenuKeyConfirm) ;
@@ -272,18 +260,14 @@ static void SetStatus (void)
 
 static std::string RowLabel (int Row)
 {
-  if (Row < 0)
-    return (ReservedKeys [-Row - 1].Text) ;
   std::string s = EditCommands [Row].Label ;
   if (!SameKeys (Dlg->Keys, DefaultKeys, Row))
-    s += " *" ;                                     // changed from the default
+    s += " *" ;                                     // changed from the key set's default
   return (s) ;
 }
 
 static std::string RowKeys (int Row)
 {
-  if (Row < 0)
-    return (KeyToString (ReservedKeys [-Row - 1].Mods, ReservedKeys [-Row - 1].Vk)) ;
   return (KeysForCommand (Dlg->Keys, Row)) ;
 }
 
@@ -309,10 +293,10 @@ static void FillCurrent (void)
   if (Dlg->Command >= 0 && (EditCommands [Dlg->Command].Sci == SCI_TAB || EditCommands [Dlg->Command].Sci == SCI_BACKTAB ||
                             EditCommands [Dlg->Command].Post == ID_KEYWORDEXPAND || EditCommands [Dlg->Command].Post == ID_KEYWORDEXPANDBACK))
     str = std::string ("Name in pvedit-keys.ini: ") + EditCommands [Dlg->Command].Name + ". Keyword expansion follows the Tab key itself, ahead of any binding." ;
+  else if (IsMainWindowCommand (Dlg->Command))
+    str = std::string ("Name in pvedit-keys.ini: ") + EditCommands [Dlg->Command].Name + ". A main-window key: it acts everywhere but in dialogs." ;
   else if (Dlg->Command >= 0)
     str = std::string ("Command name in pvedit-keys.ini: ") + EditCommands [Dlg->Command].Name ;
-  else
-    str = "Main-window keys are fixed: pvengine handles them before the editor sees them." ;
   SetDlgItemText (Dlg->hDlg, IDC_KEYS_HELP, str.c_str ()) ;
 }
 
@@ -334,7 +318,7 @@ static void UpdateRow (int Row)
 
 static void UpdateAllRows (void)
 {
-  for (int r = -ReservedKeyCount ; r < EditCommandCount ; r++)
+  for (int r = 0 ; r < EditCommandCount ; r++)
     UpdateRow (r) ;
 }
 
@@ -350,7 +334,7 @@ static void FillList (void)
   ListView_DeleteAllItems (lv) ;
   for (size_t i = 0 ; i < rows.size () ; i++)
   {
-    std::string category = EditCategoryNames [rows [i] < 0 ? ccMainWindow : EditCommands [rows [i]].Category] ;
+    std::string category = EditCategoryNames [EditCommands [rows [i]].Category] ;
     std::string label = RowLabel (rows [i]) ;
     std::string keys = RowKeys (rows [i]) ;
     LVITEM item ;
@@ -538,6 +522,38 @@ static void Assign (void)
   SetStatus () ;
 }
 
+// the Key set list: the user's own changes are kept on the new set or removed, as the user says
+static void ChangeSet (void)
+{
+  HWND combo = GetDlgItem (Dlg->hDlg, IDC_KEYS_SET) ;
+  int  set = (int) SendMessage (combo, CB_GETCURSEL, 0, 0) ;
+  bool keep = false ;
+
+  if (set < 0 || set >= ksCount || set == KeySetActive)
+    return ;
+  int own = KeymapOwnChanges () ;
+  if (own > 0)
+  {
+    std::string q = "You have changed the keys of " + std::to_string (own) + (own == 1 ? " command" : " commands") + " from those of the " +
+                    KeySetNames [KeySetActive].Label + " key set.\n\nKeep your changes on top of the " + KeySetNames [set].Label +
+                    " key set?\n\nYes: your changes stay. No: they are removed, and every key is the " + KeySetNames [set].Label + " set's." ;
+    int answer = MessageBox (GetAncestor (Dlg->hDlg, GA_ROOT), q.c_str (), "Key Set", MB_YESNOCANCEL | MB_ICONQUESTION) ;
+    if (answer == IDCANCEL)
+    {
+      SendMessage (combo, CB_SETCURSEL, KeySetActive, 0) ;
+      return ;
+    }
+    keep = answer == IDYES ;
+  }
+  KeymapChangeSet (set, keep) ;
+  Dlg->Keys = ActiveKeys ;
+  SendMessage (combo, CB_SETCURSEL, KeySetActive, 0) ;
+  FillList () ;
+  FillCurrent () ;
+  ShowProblems () ;
+  SetStatus () ;
+}
+
 void KeyPageRestoreDefaults (void)
 {
   if (Dlg == NULL)
@@ -599,6 +615,10 @@ INT_PTR CALLBACK KeyPageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
            col.cx = w - w * 18 / 100 - w * 50 / 100 ;
            ListView_InsertColumn (lv, 2, &col) ;
            Dlg->OldCaptureProc = (WNDPROC) SetWindowLongPtr (GetDlgItem (hDlg, IDC_KEYS_CAPTURE), GWLP_WNDPROC, (LONG_PTR) CaptureProc) ;
+           HWND combo = GetDlgItem (hDlg, IDC_KEYS_SET) ;
+           for (int i = 0 ; i < ksCount ; i++)
+             SendMessage (combo, CB_ADDSTRING, 0, (LPARAM) KeySetNames [i].Label) ;
+           SendMessage (combo, CB_SETCURSEL, KeySetActive, 0) ;
            FillList () ;
            ShowProblems () ;
            SetStatus () ;
@@ -635,17 +655,6 @@ INT_PTR CALLBACK KeyPageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
              Arm (true) ;
              return (TRUE) ;
            }
-           if (nm->code == NM_CUSTOMDRAW)
-           {
-             NMLVCUSTOMDRAW *cd = (NMLVCUSTOMDRAW *) lParam ;
-             LRESULT result = CDRF_DODEFAULT ;
-             if (cd->nmcd.dwDrawStage == CDDS_PREPAINT)
-               result = CDRF_NOTIFYITEMDRAW ;
-             else if (cd->nmcd.dwDrawStage == CDDS_ITEMPREPAINT && (int) cd->nmcd.lItemlParam < 0)
-               cd->clrText = GetSysColor (COLOR_GRAYTEXT ) ;   // main-window keys: fixed
-             SetWindowLongPtr (hDlg, DWLP_MSGRESULT, result) ;
-             return (TRUE) ;
-           }
          }
          break ;
 
@@ -657,6 +666,11 @@ INT_PTR CALLBACK KeyPageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
            case IDC_KEYS_FILTER :
                 if (HIWORD (wParam) == EN_CHANGE)
                   FillList () ;
+                return (TRUE) ;
+
+           case IDC_KEYS_SET :
+                if (HIWORD (wParam) == CBN_SELCHANGE)
+                  ChangeSet () ;
                 return (TRUE) ;
 
            case IDC_KEYS_SETKEY :
@@ -701,8 +715,11 @@ INT_PTR CALLBACK KeyPageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
                 return (TRUE) ;
 
            case IDC_KEYS_RESETALL :
-                if (MessageBox (GetAncestor (hDlg, GA_ROOT), "Put every key binding back to the default?\n\nThis cannot be undone.", "Key Bindings", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES)
-                  KeyPageRestoreDefaults () ;
+                {
+                  std::string q = std::string ("Put every key back to the keys of the ") + KeySetNames [KeySetActive].Label + " key set?\n\nThis cannot be undone." ;
+                  if (MessageBox (GetAncestor (hDlg, GA_ROOT), q.c_str (), "Key Bindings", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES)
+                    KeyPageRestoreDefaults () ;
+                }
                 return (TRUE) ;
 
            case IDC_KEYS_EDITFILE :
@@ -723,4 +740,71 @@ INT_PTR CALLBACK KeyPageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 void ShowKeyBindingsDialog (void)
 {
   ShowOptionsDialog (OptionsPageKeys) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// the first-start question: the classic keys or the Standard set. The list of differences is made from the sets' tables
+// and shown under the buttons on request. Closing the dialog keeps the classic keys.
+
+static INT_PTR CALLBACK KeySetQuestionProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
+{
+  RECT        r ;
+
+  switch (message)
+  {
+    case WM_INITDIALOG :
+         {
+           std::string list = KeySetDifferences (ksClassic, ksStandard) ;
+           SetDlgItemText (hDlg, IDC_KEYSET_LIST, list.c_str ()) ;
+           // the list is hidden at first: the dialog ends below the button that shows it
+           HWND show = GetDlgItem (hDlg, IDC_KEYSET_SHOW) ;
+           GetWindowRect (show, &r) ;
+           MapWindowPoints (NULL, hDlg, (POINT *) &r, 2) ;
+           RECT client ;
+           GetClientRect (hDlg, &client) ;
+           RECT window ;
+           GetWindowRect (hDlg, &window) ;
+           int cut = client.bottom - (r.bottom + (r.bottom - r.top) / 2) ;
+           SetWindowPos (hDlg, NULL, 0, 0, window.right - window.left, window.bottom - window.top - cut, SWP_NOMOVE | SWP_NOZORDER) ;
+           SetWindowLongPtr (hDlg, DWLP_USER, cut) ;
+           SetFocus (GetDlgItem (hDlg, IDC_KEYSET_CLASSIC)) ;
+         }
+         return (FALSE) ;
+
+    case WM_COMMAND :
+         switch (LOWORD (wParam))
+         {
+           case IDC_KEYSET_CLASSIC :
+           case IDCANCEL :
+                EndDialog (hDlg, ksClassic) ;
+                return (TRUE) ;
+
+           case IDC_KEYSET_STANDARD :
+                EndDialog (hDlg, ksStandard) ;
+                return (TRUE) ;
+
+           case IDC_KEYSET_SHOW :
+                {
+                  int cut = (int) GetWindowLongPtr (hDlg, DWLP_USER) ;
+                  if (cut <= 0)
+                    return (TRUE) ;
+                  GetWindowRect (hDlg, &r) ;
+                  SetWindowPos (hDlg, NULL, 0, 0, r.right - r.left, r.bottom - r.top + cut, SWP_NOMOVE | SWP_NOZORDER) ;
+                  SetWindowLongPtr (hDlg, DWLP_USER, 0) ;
+                  ShowWindow (GetDlgItem (hDlg, IDC_KEYSET_LIST), SW_SHOW) ;
+                  EnableWindow (GetDlgItem (hDlg, IDC_KEYSET_SHOW), FALSE) ;
+                  SetFocus (GetDlgItem (hDlg, IDC_KEYSET_LIST)) ;
+                }
+                return (TRUE) ;
+         }
+         break ;
+  }
+  return (FALSE) ;
+}
+
+int ShowKeySetQuestion (HWND Parent)
+{
+  INT_PTR result = DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_KEYSET), Parent, KeySetQuestionProc, 0) ;
+
+  return (result == ksStandard ? ksStandard : ksClassic) ;
 }

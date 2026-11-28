@@ -161,9 +161,11 @@ IDD_OPTPAGE_KEYS DIALOGEX 0, 0, 345, 250
 STYLE DS_SETFONT | DS_FIXEDSYS | DS_CONTROL | WS_CHILD
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
-    LTEXT           "&Filter:",IDC_STATIC,0,2,26,8
-    EDITTEXT        IDC_KEYS_FILTER,30,0,315,12,ES_AUTOHSCROLL
-    CONTROL         "",IDC_KEYS_LIST,"SysListView32",LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER | WS_BORDER | WS_TABSTOP,0,16,345,92
+    LTEXT           "&Key set:",IDC_STATIC,0,2,30,8
+    COMBOBOX        IDC_KEYS_SET,34,0,120,60,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&Filter:",IDC_STATIC,0,18,26,8
+    EDITTEXT        IDC_KEYS_FILTER,34,16,311,12,ES_AUTOHSCROLL
+    CONTROL         "",IDC_KEYS_LIST,"SysListView32",LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER | WS_BORDER | WS_TABSTOP,0,32,345,76
     LTEXT           "Keys for this command:",IDC_STATIC,0,112,120,8
     LISTBOX         IDC_KEYS_CURRENT,0,122,150,32,LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP
     PUSHBUTTON      "&Remove",IDC_KEYS_REMOVE,154,122,50,14
@@ -180,6 +182,20 @@ BEGIN
     LTEXT           "",IDC_KEYS_PROBLEMS,0,220,345,16,SS_NOPREFIX
     PUSHBUTTON      "All &Defaults ...",IDC_KEYS_RESETALL,0,236,60,14
     PUSHBUTTON      "&Edit File ...",IDC_KEYS_EDITFILE,64,236,60,14
+END
+
+// the first-start question about the key set (keydialog.cpp); the list under the buttons is shown on request
+IDD_KEYSET DIALOGEX 0, 0, 300, 236
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "POV-Ray Keys"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    LTEXT           "POV-Ray has a new default key set, Standard, which is closer to other Windows programs: for example Ctrl+PageUp and Ctrl+PageDown switch tabs, Save As is Ctrl+Shift+S and Ctrl+L cuts a line. Your keys are the classic POV-Ray keys.",IDC_KEYSET_TEXT,7,7,286,34,SS_NOPREFIX
+    LTEXT           "Keep the classic POV-Ray keys, or use the new ones? You can change this later in Preferences, on the Keyboard page (Key set).",IDC_STATIC,7,44,286,18,SS_NOPREFIX
+    DEFPUSHBUTTON   "Keep the &Classic POV-Ray Keys",IDC_KEYSET_CLASSIC,7,68,130,14
+    PUSHBUTTON      "Use the &Standard Keys",IDC_KEYSET_STANDARD,143,68,100,14
+    PUSHBUTTON      "Show the &Differences",IDC_KEYSET_SHOW,7,88,130,14
+    EDITTEXT        IDC_KEYSET_LIST,7,110,286,119,ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | NOT WS_VISIBLE
 END
 
 IDD_OPTPAGE_MACROS DIALOGEX 0, 0, 345, 250

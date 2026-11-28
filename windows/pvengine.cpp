@@ -5892,6 +5892,9 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   }
   EditFileCount = 0 ;
 
+  if (firstStart)
+    msgmodel_show_startup () ;                      // the start-up text, with the notices of the libraries, is shown open once
+
 #if POV_RAY_HAS_UPDATE_CHECK
   DoUpdateCheck () ;
 #endif

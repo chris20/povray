@@ -123,6 +123,7 @@ void msgmodel_item (MessageItemType type, const std::string& message, const std:
 
 void msgmodel_startup_begin (void) ;
 void msgmodel_startup_end (void) ;
+void msgmodel_show_startup (void) ;                 // before msgmodel_startup_end: this start shows the start-up block open
 void msgmodel_render_begin (void) ;
 void msgmodel_render_scene (const char *fileName, unsigned width, unsigned height) ;
 void msgmodel_render_frame (int frame, int totalFrames) ;   // a frame of an animation starts

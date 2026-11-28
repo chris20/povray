@@ -62,20 +62,20 @@
 namespace povwin
 {
 
-// option echoes start closed, statistics and times open
+// every kind starts open
 MessageFoldDefaults     MessageFoldStates =
 {
-  false,
-  false,
-  false,
+  true,
+  true,
+  true,
   {
-    false,                                          // msParserOptions
-    false,                                          // msAnimationOptions
-    false,                                          // msImageOutputOptions
-    false,                                          // msInformationOutputOptions
+    true,                                           // msParserOptions
+    true,                                           // msAnimationOptions
+    true,                                           // msImageOutputOptions
+    true,                                           // msInformationOutputOptions
     true,                                           // msParserStatistics
     true,                                           // msParserTime
-    false,                                          // msRenderOptions
+    true,                                           // msRenderOptions
     true,                                           // msRenderStatistics
     true                                            // msRenderTime
   }
@@ -93,14 +93,14 @@ const char              StatisticsAndTimes [] = "Statistics and times:" ;
 
 const MessageBlockSwitch BlockSwitches [] =
 {
-  { "Startup",                  "The start-up text",            NULL,               &MessageFoldStates.StartupBlock,                              false },
-  { "Warning",                  "The detail of warnings",       NULL,               &MessageFoldStates.WarningItem,                               false },
-  { "PossibleError",            "The detail of possible errors", NULL,              &MessageFoldStates.PossibleErrorItem,                         false },
-  { "ParserOptions",            "Parser options",               OptionEchoes,       &MessageFoldStates.Sections [msParserOptions],                false },
-  { "AnimationOptions",         "Animation options",            OptionEchoes,       &MessageFoldStates.Sections [msAnimationOptions],             false },
-  { "ImageOutputOptions",       "Image output options",         OptionEchoes,       &MessageFoldStates.Sections [msImageOutputOptions],           false },
-  { "InformationOutputOptions", "Information output options",   OptionEchoes,       &MessageFoldStates.Sections [msInformationOutputOptions],     false },
-  { "RenderOptions",            "Render options",               OptionEchoes,       &MessageFoldStates.Sections [msRenderOptions],                false },
+  { "Startup",                  "The start-up text",            NULL,               &MessageFoldStates.StartupBlock,                              true },
+  { "Warning",                  "The detail of warnings",       NULL,               &MessageFoldStates.WarningItem,                               true },
+  { "PossibleError",            "The detail of possible errors", NULL,              &MessageFoldStates.PossibleErrorItem,                         true },
+  { "ParserOptions",            "Parser options",               OptionEchoes,       &MessageFoldStates.Sections [msParserOptions],                true },
+  { "AnimationOptions",         "Animation options",            OptionEchoes,       &MessageFoldStates.Sections [msAnimationOptions],             true },
+  { "ImageOutputOptions",       "Image output options",         OptionEchoes,       &MessageFoldStates.Sections [msImageOutputOptions],           true },
+  { "InformationOutputOptions", "Information output options",   OptionEchoes,       &MessageFoldStates.Sections [msInformationOutputOptions],     true },
+  { "RenderOptions",            "Render options",               OptionEchoes,       &MessageFoldStates.Sections [msRenderOptions],                true },
   { "ParserStatistics",         "Parser statistics",            StatisticsAndTimes, &MessageFoldStates.Sections [msParserStatistics],             true },
   { "ParserTime",               "Parser time",                  StatisticsAndTimes, &MessageFoldStates.Sections [msParserTime],                   true },
   { "RenderStatistics",         "Render statistics",            StatisticsAndTimes, &MessageFoldStates.Sections [msRenderStatistics],             true },
@@ -203,6 +203,7 @@ int                     LastPlainCount ;            // how many times it was sai
 MessagePaneKind         LastKind = mpkNormal ;      // of the last line added
 bool                    LastWasHeader ;
 bool                    Starting ;                  // the start-up block is open
+bool                    ShowStartup ;               // this start the start-up block stays open whatever its setting
 MessagePaneId           Startup ;                   // its header
 MessagePaneKind         StartupLastKind ;           // of its last line
 bool                    RenderSeen ;                // a render has started since start-up
@@ -875,6 +876,13 @@ void msgmodel_startup_begin (void)
   Startup = OpenBlockHeader (mbStartup, ClockTime (time (NULL)) + "  POV-Ray for Windows started", true) ;
 }
 
+// The first start after an installation or an upgrade shows the start-up text (the credits and the notices of the
+// libraries) open, whatever the setting of the start-up block says; the setting is left as it is for later starts.
+void msgmodel_show_startup (void)
+{
+  ShowStartup = true ;
+}
+
 void msgmodel_startup_end (void)
 {
   if (!Starting)
@@ -882,7 +890,7 @@ void msgmodel_startup_end (void)
   Starting = false ;
   for (size_t i = 0 ; i < Blocks.size () ; i++)
     if (Blocks [i].Kind == mbStartup)
-      MessagePaneSetExpanded (Blocks [i].Header, MessageFoldStates.StartupBlock) ;
+      MessagePaneSetExpanded (Blocks [i].Header, MessageFoldStates.StartupBlock || ShowStartup) ;
   CloseBlock (mbStartup) ;
 }
 

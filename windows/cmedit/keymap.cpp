@@ -56,7 +56,8 @@ extern int              EditorCount ;
 // Scintilla's other recordable keyboard commands (Editor::NotifyMacroRecord, Editor.cxx:2997) and host commands that
 // only had a menu item. The table is also the macro whitelist: a macro step can only name a row of it.
 // Round 3, coder C added 9 default keys (zoom on Ctrl + keypad plus / minus / divide, rectangular selection on
-// Alt+Shift+arrows / Home / End: Scintilla's own defaults), so the defaults are now 96 keys.
+// Alt+Shift+arrows / Home / End: Scintilla's own defaults). Zoom also has the keys of the main keyboard (Ctrl+=, Ctrl+-,
+// and Ctrl+0 or Ctrl+Num0 to reset), first so that the menu shows a key a laptop has; the defaults are 108 keys.
 
 const char *EditCategoryNames [] =
 {
@@ -149,9 +150,9 @@ const EditCommand EditCommands [] =
   { "NewLine",                  "New line",                                    ccEdit,      0, 0,                                    0, SCI_NEWLINE,              "Enter, Shift+Enter" },
   { "Cancel",                   "Cancel (closes the keyword list)",            ccEdit,      0, 0,                                    0, SCI_CANCEL,               "Escape" },
   // round 3, coder C: zoom on the numeric keypad (Scintilla's own default keys, D14); one zoom for every file
-  { "ZoomIn",                   "Zoom in (all files)",                         ccView,      0, CM_ZOOMIN,                            CM_ZOOMIN,            0, "Ctrl+NumPlus" },
-  { "ZoomOut",                  "Zoom out (all files)",                        ccView,      0, CM_ZOOMOUT,                           CM_ZOOMOUT,           0, "Ctrl+NumMinus" },
-  { "ZoomReset",                "Reset the zoom",                              ccView,      0, CM_ZOOMRESET,                         CM_ZOOMRESET,         0, "Ctrl+NumDivide" },
+  { "ZoomIn",                   "Zoom in (all files)",                         ccView,      0, CM_ZOOMIN,                            CM_ZOOMIN,            0, "Ctrl+=, Ctrl+NumPlus" },
+  { "ZoomOut",                  "Zoom out (all files)",                        ccView,      0, CM_ZOOMOUT,                           CM_ZOOMOUT,           0, "Ctrl+-, Ctrl+NumMinus" },
+  { "ZoomReset",                "Reset the zoom",                              ccView,      0, CM_ZOOMRESET,                         CM_ZOOMRESET,         0, "Ctrl+0, Ctrl+Num0, Ctrl+NumDivide" },
 
   // ---- no default key from here on ----
   // host commands that only had a menu item

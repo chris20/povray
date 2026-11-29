@@ -127,6 +127,7 @@ extern int                                  RenderwinSide ;
 extern int                                  RenderwinGap ;
 extern int                                  RenderwinShift ;
 extern int                                  RenderwinFollow ;
+extern bool                                 RenderwinDragSelects ;
 extern bool                                 RenderwinPositionStored ;
 extern bool                                 IsW95UserInterface ;
 extern bool                                 use_16bit_editor ;
@@ -474,6 +475,7 @@ void read_INI_settings (void)
   RenderwinShift = GetINISigned("RenderWindow", "PlacementShift", 0) ;
   if (RenderwinShift < RenderOffsetMin || RenderwinShift > RenderOffsetMax)
     RenderwinShift = 0 ;
+  RenderwinDragSelects = GetHKCU("RenderWindow", "DragSelects", 0) != 0 ;
   RenderwinFollow = GetHKCU("RenderWindow", "Follow", rfWhileMoving) ;
   if (RenderwinFollow < rfWhileMoving || RenderwinFollow > rfNever)
     RenderwinFollow = rfWhileMoving ;
@@ -597,6 +599,7 @@ void write_INI_settings (bool noreset)
   PutINISigned("RenderWindow", "PlacementGap", RenderwinGap) ;
   PutINISigned("RenderWindow", "PlacementShift", RenderwinShift) ;
   PutHKCU("RenderWindow", "Follow", RenderwinFollow) ;
+  PutHKCU("RenderWindow", "DragSelects", RenderwinDragSelects) ;
   PutHKCU("RenderWindow", "Transparency",  renderwin_transparency) ;
   PutHKCU("Renderer", "AlertSound", alert_sound) ;
   PutHKCU("Renderer", "Completion", on_completion) ;

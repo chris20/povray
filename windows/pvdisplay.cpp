@@ -107,6 +107,12 @@ int                     RenderwinSide = rsMostRoom ;
 int                     RenderwinGap ;
 int                     RenderwinShift ;
 int                     RenderwinFollow = rfWhileMoving ;
+bool                    RenderwinDragSelects ;
+
+// A plain drag in the render window moves it (with Drag Selects an Area, Shift with a drag does): the button went down
+// here and the mouse has not gone far enough yet to make it a drag
+static bool             DragPending ;
+static POINT            DragFrom ;
 bool                    RenderwinPositionStored ;
 bool                    RenderwinPlacementAdvice ;
 
@@ -893,6 +899,12 @@ void WinLegacyDisplay::SetRenderState(bool IsRendering)
   }
 }
 
+// whether a drag in the render window, with Shift down or not, would select an area (and so the cross for a cursor)
+bool WinLegacyDisplay::DragWouldSelect (bool shift)
+{
+  return (RenderwinDragSelects != shift && !m_Rendering && GetWidth () >= 2 && GetHeight () >= 2) ;
+}
+
 LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam)
 {
   int                   dest_width ;
@@ -983,7 +995,29 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
            return (0) ;
          break ;
 
+    case WM_SETCURSOR :
+         if (LOWORD (lParam) != HTCLIENT)
+           break ;
+         SetCursor (LoadCursor (NULL, DragWouldSelect (GetKeyState (VK_SHIFT) < 0) ? IDC_CROSS : IDC_ARROW)) ;
+         return (TRUE) ;
+
+    case WM_KEYDOWN :
+    case WM_KEYUP :
+         // Shift changes what a drag would do: the cursor says so at once
+         if (wParam == VK_SHIFT && GetCursorPos (&pt) && WindowFromPoint (pt) == m_Handle)
+           SetCursor (LoadCursor (NULL, DragWouldSelect (message == WM_KEYDOWN) ? IDC_CROSS : IDC_ARROW)) ;
+         break ;
+
     case WM_LBUTTONDOWN :
+         if (RenderwinDragSelects == ((wParam & MK_SHIFT) != 0))
+         {
+           // a drag that moves the window, once the mouse has gone far enough; a click stays a click
+           DragPending = true ;
+           DragFrom.x = (short) LOWORD (lParam) ;
+           DragFrom.y = (short) HIWORD (lParam) ;
+           SetCapture (m_Handle) ;
+           return (0) ;
+         }
          if (m_Rendering)
          {
            FlashWindow (m_Handle, TRUE) ;
@@ -993,8 +1027,9 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          }
          if (GetWidth() < 2 || GetHeight() < 2)
            return (0) ;
+         // Ctrl with the selecting drag: a region kept on the command line
          m_RBand = 1 ;
-         if ((wParam & MK_SHIFT) != 0)
+         if ((wParam & MK_CONTROL) != 0)
            m_RBand++ ;
          if (zoomed)
          {
@@ -1012,6 +1047,45 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
 
     case WM_LBUTTONUP :
     case WM_MOUSEMOVE :
+         if (DragPending)
+         {
+           if (message == WM_LBUTTONUP)
+           {
+             // a click, not a drag: what a click did before (while rendering, it says no)
+             DragPending = false ;
+             ReleaseCapture () ;
+             if (m_Rendering)
+             {
+               FlashWindow (m_Handle, TRUE) ;
+               MessageBeep (-1) ;
+               FlashWindow (m_Handle, FALSE) ;
+             }
+             return (0) ;
+           }
+           if (abs ((short) LOWORD (lParam) - DragFrom.x) <= GetSystemMetrics (SM_CXDRAG) &&
+               abs ((short) HIWORD (lParam) - DragFrom.y) <= GetSystemMetrics (SM_CYDRAG))
+             return (0) ;
+           // Windows' own move, as on the title bar, until the button is released. The move loop runs messages, so
+           // this display may be gone when it returns: nothing of it is used after.
+           DragPending = false ;
+           ReleaseCapture () ;
+           HWND hWnd = m_Handle ;
+           RECT before ;
+           RECT after ;
+           GetWindowRect (hWnd, &before) ;
+           SendMessage (hWnd, WM_SYSCOMMAND, SC_MOVE | HTCAPTION, 0) ;
+           if (IsWindow (hWnd) && GetWindowRect (hWnd, &after) && (after.left != before.left || after.top != before.top) &&
+               !RenderwinDragSelects && !running_demo && !demo_mode && !benchmark_mode)
+             FeatureNotify ("RenderwinDragMove",
+                            "POV-Ray - Render Window",
+                            "Dragging in the render window now moves it, so that even a small one can be moved.\n\n"
+                            "To select an area to render, hold Shift while you drag (Ctrl and Shift for a region kept on the "
+                            "command line). To have a drag select an area again, tick Drag Selects an Area in the render "
+                            "window's right-click menu.",
+                            "Render Window Menu",
+                            true) ;
+           return (0) ;
+         }
          x2 = LOWORD (lParam) ;
          y2 = HIWORD (lParam) ;
          if (message == WM_MOUSEMOVE)
@@ -1094,7 +1168,8 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
                {
                  m_RBand = 0 ;
                  strcat (str, "Press OK to render this region now.\n") ;
-                 strcat (str, "(You may shift-drag to set a permanent region next time).") ;
+                 strcat (str, RenderwinDragSelects ? "(You may Ctrl-drag to set a permanent region next time)." :
+                                                     "(You may Ctrl+Shift-drag to set a permanent region next time).") ;
                  if (MessageBox (main_window, str, "Render region", MB_OKCANCEL) == IDOK)
                  {
                    if (EditSaveModified (NULL) == 0)

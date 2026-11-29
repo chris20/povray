@@ -48,6 +48,7 @@ namespace povwin
   extern int  RenderwinGap ;                        // [RenderWindow] PlacementGap: pixels between the drawn frames
   extern int  RenderwinShift ;                      // [RenderWindow] PlacementShift: pixels below the main window's top
   extern int  RenderwinFollow ;                     // RenderFollow (renderpos.h): [RenderWindow] Follow
+  extern bool RenderwinDragSelects ;                // [RenderWindow] DragSelects: a plain drag selects (as it once did)
   extern bool RenderwinPositionStored ;             // pvengine.ini held a position for the render window at start
   extern bool RenderwinPlacementAdvice ;            // the new default moved the window: say so once the render is over
 
@@ -113,6 +114,7 @@ namespace pov_frontend
 
     protected:
       LRESULT WindowProc (UINT message, WPARAM wParam, LPARAM lParam);
+      bool DragWouldSelect (bool shift);
       void InvalidatePixelBlock(unsigned int x1, unsigned int y1, unsigned int x2, unsigned int y2);
       inline void SetPixel (unsigned int x, unsigned int y, uchar colour);
       inline void SetPixel (unsigned int x, unsigned int y, const RGBA8 *colour);

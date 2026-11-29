@@ -3063,6 +3063,11 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          PVCheckMenuRadioItem (CM_RENDERSIDEAUTO, CM_RENDERSIDERIGHT, LOWORD (wParam)) ;
          break ;
 
+    case CM_RENDERDRAGSELECTS :
+         RenderwinDragSelects = !RenderwinDragSelects ;
+         PVCheckMenuItem (CM_RENDERDRAGSELECTS, RenderwinDragSelects ? MF_CHECKED : MF_UNCHECKED) ;
+         break ;
+
     case CM_RENDERFOLLOWMOVING :
     case CM_RENDERFOLLOWAFTER :
     case CM_RENDERFOLLOWNEVER :
@@ -5755,6 +5760,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   PVCheckMenuRadioItem (CM_RENDERPLACEFIRST, CM_RENDERPLACELAST, CM_RENDERPLACEFIRST + RenderwinPlacement) ;
   PVCheckMenuRadioItem (CM_RENDERSIDEAUTO, CM_RENDERSIDERIGHT, CM_RENDERSIDEAUTO + RenderwinSide) ;
   PVCheckMenuRadioItem (CM_RENDERFOLLOWMOVING, CM_RENDERFOLLOWNEVER, CM_RENDERFOLLOWMOVING + RenderwinFollow) ;
+  PVCheckMenuItem (CM_RENDERDRAGSELECTS, RenderwinDragSelects ? MF_CHECKED : MF_UNCHECKED) ;
   for (int id = CM_RENDERSIDEAUTO ; id <= CM_RENDERFOLLOWNEVER ; id++)
     PVEnableMenuItem (id, RenderwinPlacement == rpWhereLeft ? MF_GRAYED : MF_ENABLED) ;
 

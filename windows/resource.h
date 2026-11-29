@@ -118,6 +118,7 @@
 #define CM_RENDERFOLLOWMOVING           2567
 #define CM_RENDERFOLLOWAFTER            2568
 #define CM_RENDERFOLLOWNEVER            2569
+#define CM_RENDERDRAGSELECTS            2575
 #define IDD_RENDEROFFSET                2570
 #define IDC_RENDERGAP                   2571
 #define IDC_RENDERGAPSPIN               2572

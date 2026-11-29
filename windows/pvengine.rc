@@ -294,6 +294,7 @@ BEGIN
         MENUITEM "Preserve Contents During Animation", CM_PRESERVERENDERBITMAP
         MENUITEM "&AutoClose",                  CM_RENDERAUTOCLOSE
         MENUITEM "&Close",                      CM_RENDERCLOSE
+        MENUITEM "&Drag Selects an Area",       CM_RENDERDRAGSELECTS
         MENUITEM SEPARATOR
         POPUP "P&osition"
         BEGIN
@@ -323,6 +324,7 @@ BEGIN
         MENUITEM "&Keep Above Main",            CM_RENDERABOVEMAIN
         MENUITEM "Get &Focus On Creation",      CM_RENDERACTIVE
         MENUITEM "&Hide When Main Minimized",   CM_RENDERHIDE
+        MENUITEM "&Drag Selects an Area",       CM_RENDERDRAGSELECTS
         MENUITEM SEPARATOR
         POPUP "P&osition"
         BEGIN
@@ -501,6 +503,7 @@ BEGIN
             MENUITEM "&Keep Above Main",            CM_RENDERABOVEMAIN
             MENUITEM "Get &Focus On Creation",      CM_RENDERACTIVE
             MENUITEM "&Hide When Main Minimized",   CM_RENDERHIDE
+            MENUITEM "&Drag Selects an Area",       CM_RENDERDRAGSELECTS
             MENUITEM SEPARATOR
             POPUP "P&osition"
             BEGIN
@@ -716,6 +719,7 @@ BEGIN
     CM_RENDERFOLLOWMOVING   "Keep the render window beside the main window while the main window is moved or sized."
     CM_RENDERFOLLOWAFTER    "Put the render window back beside the main window when a move or size of the main window ends."
     CM_RENDERFOLLOWNEVER    "Leave the render window where it is when the main window moves."
+    CM_RENDERDRAGSELECTS    "If checked, a drag in the render window selects an area to render and Shift with a drag moves the window; if not, the other way round."
     IDS_PANEMENU_GOTO       "Open the file in the editor at this line."
     IDS_PANEMENU_FOLDER     "Open the folder that holds the file, in the file manager Windows uses."
     IDS_PANEMENU_COPYNAME   "Copy the file's name, without its folder, to the clipboard."

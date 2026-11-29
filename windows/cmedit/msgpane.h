@@ -143,6 +143,7 @@ struct MessagePaneHandlers
 bool MessagePaneCreate (HWND Container) ;           // the Scintilla window, a child filling Container
 void MessagePaneDestroyed (void) ;                  // Container is going (its WM_DESTROY): forget the windows
 HWND MessagePaneWindow (void) ;                     // the Scintilla window, or NULL
+int MessagePaneLinesHeight (int Lines) ;            // pixels for so many lines of its text (font, zoom, scroll bar)
 void MessagePaneSetHandlers (const MessagePaneHandlers *Handlers) ;
 void MessagePaneSetStyle (const MessagePaneStyle *Style) ;   // font, colours, weights and indent, applied at once
 void MessagePaneSetIndent (int Spaces) ;            // spaces per level, for the lines there are and those to come

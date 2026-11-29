@@ -54,6 +54,7 @@
 extern bool             MessagePaneVisible ;
 void                    ShowMessagePane (void) ;
 void                    SaveMessagePaneZoom (int Zoom) ;   // msgoptions.cpp: [Messages] Zoom, when it differs
+void                    MessagePaneLinesChanged (void) ;  // editorinterface.cpp: the pane's least height follows
 extern "C" void         SetTabFocus (void) ;
 
 // How the document is kept. Every complete line ends with a line end, so the document always ends in one more line
@@ -1284,6 +1285,18 @@ HWND MessagePaneWindow (void)
   return (Sci) ;
 }
 
+// The height of Lines lines of the pane's text at its font and zoom, with the horizontal scroll bar when the lines do
+// not wrap (it may be there): the least height of the pane under an editor is five of them.
+int MessagePaneLinesHeight (int lines)
+{
+  if (Sci == NULL)
+    return (lines * ScaleForDpi (16, Dpi)) ;
+  int h = lines * (int) Call (SCI_TEXTHEIGHT, 0) ;
+  if (!WrapOn)
+    h += MulDiv (GetSystemMetrics (SM_CYHSCROLL), Dpi, DpiForWindowOrSystem (NULL)) ;
+  return (h) ;
+}
+
 void MessagePaneSetHandlers (const MessagePaneHandlers *handlers)
 {
   if (handlers != NULL)
@@ -1375,6 +1388,7 @@ void MessagePaneSetStyle (const MessagePaneStyle *style)
     ShowEnd () ;
     Settle () ;
   }
+  MessagePaneLinesChanged () ;                      // a line is taller or shorter in the new font
 }
 
 // the lines there are get the new indent at the next write, which is at once if nothing holds it back
@@ -1454,6 +1468,7 @@ void MessagePaneNotify (const NMHDR *header)
          SaveMessagePaneZoom ((int) Call (SCI_GETZOOM)) ;
          if (!WrapOn)
            Call (SCI_SETSCROLLWIDTH, 1) ;          // the widest line seen is wider or narrower now
+         MessagePaneLinesChanged () ;               // so is a line
          break ;
 
     case SCN_MARGINCLICK :

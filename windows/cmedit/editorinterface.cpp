@@ -87,6 +87,8 @@ bool                    IgnoreNext ;
 bool                    ExpansionHasCompleteMatch ;
 bool                    AutoRenderSave ;
 bool                    EditPaneDragActive ;
+bool                    PaneShutWhileDragged ;      // the splitter is held below half the pane's least height
+bool                    PaneGivesWay ;              // no room for the pane and the editor both: hidden, still on
 bool                    HadSaveModified;
 bool                    WarnSaveModified = true;
 char                    *Keywords [MAX_KEYWORDS] ;
@@ -871,8 +873,9 @@ void ShowMessagePane (void)
   SetWindowPosition () ;
   if (TabCtrl_GetCurSel (hTabWindow) > 0)
   {
-    ShowWindow (hMessageWindow, MessagePaneVisible ? SW_SHOWNOACTIVATE : SW_HIDE) ;
-    ShowWindow (hDividerWindow, MessagePaneVisible ? SW_SHOW : SW_HIDE) ;
+    bool shown = MessagePaneVisible && !PaneGivesWay ;
+    ShowWindow (hMessageWindow, shown ? SW_SHOWNOACTIVATE : SW_HIDE) ;
+    ShowWindow (hDividerWindow, shown ? SW_SHOW : SW_HIDE) ;
   }
   else
   {
@@ -938,7 +941,7 @@ void TabIndexChanged (void)
   }
   if (TabIndex)
   {
-    ShowWindow (hMessageWindow, MessagePaneVisible ? SW_SHOWNOACTIVATE : SW_HIDE) ;
+    ShowWindow (hMessageWindow, MessagePaneVisible && !PaneGivesWay ? SW_SHOWNOACTIVATE : SW_HIDE) ;
     Editor = Editors [TabIndex - 1] ;
     ShowWindow (Editor->m_hWnd, SW_SHOW) ;
     BringWindowToTop (Editor->m_hWnd) ;
@@ -1141,6 +1144,18 @@ int CompareKeywords (const void *p1, const void *p2)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+// The least room under an editor for the message pane and its splitter: five lines of the pane's text
+static int PaneLeast (void)
+{
+  return (MessagePaneLinesHeight (5) + Px (4)) ;
+}
+
+// the editor's least height beside the pane: the pane gives way first
+static int EditorLeast (void)
+{
+  return (Px (64)) ;
+}
+
 void SetWindowPosition (void)
 {
   RECT        rect ;
@@ -1148,29 +1163,40 @@ void SetWindowPosition (void)
   ShowWindow (hTabWindow, SW_SHOW) ;
   GetClientRect (hTabWindow, &rect) ;
   TabCtrl_AdjustRect (hTabWindow, FALSE, &rect) ;
+  bool gaveWay = PaneGivesWay ;
+  PaneGivesWay = false ;
   if (TabCtrl_GetCurSel (hTabWindow) > 0 && MessagePaneVisible)
   {
-    if (EditDragOffset > rect.bottom - Px (64))
-      EditDragOffset = rect.bottom - Px (64) ;
-    if (EditDragOffset < Px (32))
+    // If shown at all, the pane is at least five lines high (a height stored smaller becomes that). With no room for it
+    // and the editor both, it gives way: hidden, but still on, it comes back when there is room again.
+    int least = PaneLeast () ;
+    if (!PaneShutWhileDragged && EditDragOffset < least)
+      EditDragOffset = least ;
+    if (EditDragOffset > rect.bottom - EditorLeast ())
+      EditDragOffset = rect.bottom - EditorLeast () ;
+    if (PaneShutWhileDragged || EditDragOffset < least)
     {
-      EditDragOffset = Px (32) ;
-      MessagePaneVisible = false ;
-      MoveWindow (hMessageWindow, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
+      PaneGivesWay = !PaneShutWhileDragged ;
       ShowWindow (hMessageWindow, SW_HIDE) ;
-      ShowWindow (hDividerWindow, SW_HIDE) ;
-      if (EditPaneDragActive)
+      if (PaneShutWhileDragged)
       {
-        EditPaneDragActive = false ;
-        EditDragOffset = EditStartDragOffset ;
-        ReleaseCapture () ;
+        // the splitter at the bottom, still held, the pane shut: let go here and it stays shut
+        rect.bottom -= Px (4) ;
+        MoveWindow (hDividerWindow, rect.left, rect.bottom, rect.right - rect.left, Px (4), TRUE) ;
       }
+      else
+        ShowWindow (hDividerWindow, SW_HIDE) ;
     }
     else
     {
       rect.bottom -= EditDragOffset ;
       MoveWindow (hMessageWindow, rect.left, rect.bottom + Px (4), rect.right - rect.left, EditDragOffset - Px (4), TRUE) ;
       MoveWindow (hDividerWindow, rect.left, rect.bottom, rect.right - rect.left, Px (4), TRUE) ;
+      if (gaveWay)
+      {
+        ShowWindow (hMessageWindow, SW_SHOWNOACTIVATE) ;
+        ShowWindow (hDividerWindow, SW_SHOW) ;
+      }
     }
   }
   else
@@ -2998,6 +3024,21 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
 
 //------------------------------------------------------------------------------------------------------------------------
 
+// the mouse's height on the screen, from a mouse message to the splitter (which moves while it is dragged)
+static int DragScreenY (HWND hWnd, LPARAM lParam)
+{
+  POINT pt = { GET_X_LPARAM (lParam), GET_Y_LPARAM (lParam) } ;
+  ClientToScreen (hWnd, &pt) ;
+  return (pt.y) ;
+}
+
+// the pane's least height changed (its font or zoom did): the layout follows if the pane is under an editor
+void MessagePaneLinesChanged (void)
+{
+  if (hTabWindow != NULL && TabCtrl_GetCurSel (hTabWindow) > 0 && MessagePaneVisible)
+    ShowMessagePane () ;
+}
+
 LRESULT CALLBACK DragPaneWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
   switch (message)
@@ -3006,7 +3047,7 @@ LRESULT CALLBACK DragPaneWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM
          SetCapture (hWnd) ;
          EditPaneDragActive = true ;
          EditStartDragOffset = EditDragOffset ;
-         EditStartDragY = GET_Y_LPARAM (lParam) ;
+         EditStartDragY = DragScreenY (hWnd, lParam) ;
          return (0) ;
 
     case WM_LBUTTONUP :
@@ -3014,8 +3055,10 @@ LRESULT CALLBACK DragPaneWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM
            break ;
          ReleaseCapture () ;
          EditPaneDragActive = false ;
-         if (EditDragOffset < Px (32))
+         if (PaneShutWhileDragged)
          {
+           // let go below half the least height: the pane shuts, and opens again at the height it had
+           PaneShutWhileDragged = false ;
            EditDragOffset = EditStartDragOffset ;
            MessagePaneVisible = false ;
            ShowMessagePane () ;
@@ -3030,14 +3073,12 @@ LRESULT CALLBACK DragPaneWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM
     case WM_MOUSEMOVE :
          if (EditPaneDragActive)
          {
-           RECT rect ;
-           GetClientRect (hTabWindow, &rect) ;
-           TabCtrl_AdjustRect (hTabWindow, FALSE, &rect) ;
-           int delta = EditStartDragY - GET_Y_LPARAM (lParam) ;
-           if (EditDragOffset + delta < 0 || EditDragOffset + delta > rect.bottom - Px (64))
-             return (0) ;
-           EditDragOffset += delta ;
-           MoveWindow (hDividerWindow, rect.left, rect.bottom - EditDragOffset, rect.right - rect.left, Px (4), TRUE) ;
+           // Between shut and the least height there is nothing: below half of it the pane is shown shut, above it
+           // the pane is at least that high. The height follows the mouse in screen terms, as the splitter does not.
+           int least = PaneLeast () ;
+           int wanted = EditStartDragOffset + EditStartDragY - DragScreenY (hWnd, lParam) ;
+           PaneShutWhileDragged = wanted < least / 2 ;
+           EditDragOffset = wanted < least ? least : wanted ;
            SetWindowPosition () ;
          }
          return (0) ;

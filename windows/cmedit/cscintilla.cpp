@@ -853,6 +853,7 @@ LRESULT CScintilla::OpenFile (LPCTSTR File)
   Call (SCI_CLEARALL) ;
   Call (SCI_SETCODEPAGE, DocumentCodePage (&text)) ;
   Call (SCI_APPENDTEXT, text.size (), (sptr_t) text.data ()) ;   // length-counted: NUL bytes survive
+  ResetScrollWidth () ;                             // the earlier text's lines do not count
   Call (SCI_SETUNDOCOLLECTION, 1) ;
   Call (SCI_EMPTYUNDOBUFFER) ;
   Call (SCI_SETSAVEPOINT) ;
@@ -1029,6 +1030,7 @@ void CScintilla::ApplyStyles (void)
   Call (SCI_STYLESETBOLD, STYLE_BRACELIGHT, 1) ;
   EnableLeftMargin (m_LeftMargin) ;                 // margin width depends on the font
   UpdateCaretStyle () ;
+  ResetScrollWidth () ;                             // the lines are as wide as the font makes them now
   ApplyDisplayStyles () ;                           // round 3, coder C: brace, error text, fold, occurrence colours
   if (!m_ColourSyntax)
     return ;

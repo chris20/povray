@@ -441,6 +441,7 @@ private:
   bool                  m_SearchInvalid;              // the last search failed on an invalid regular expression (C12)
 
   void InitDisplay (void);                            // constructor: margins 0 and 2, fold markers, indicator, styles
+  void ResetScrollWidth (void);                       // the scroll bar's range back to the lines in view
   void ApplyDisplayStyles (void);                     // colours of the C features, from the scheme (ApplyStyles)
   void ApplyFoldProperties (void);                    // after every SCI_SETILEXER (C4)
   void ApplyChangeHistory (void);                     // C9: only possible with an empty undo buffer

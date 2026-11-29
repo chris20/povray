@@ -1452,6 +1452,8 @@ void MessagePaneNotify (const NMHDR *header)
          ApplyWrapWidth () ;
          Settle () ;
          SaveMessagePaneZoom ((int) Call (SCI_GETZOOM)) ;
+         if (!WrapOn)
+           Call (SCI_SETSCROLLWIDTH, 1) ;          // the widest line seen is wider or narrower now
          break ;
 
     case SCN_MARGINCLICK :
@@ -1636,6 +1638,8 @@ void MessagePaneClear (void)
   Call (SCI_SETREADONLY, 0) ;
   Call (SCI_CLEARALL) ;
   Call (SCI_MARKERDELETEALL, -1) ;
+  if (!WrapOn)
+    Call (SCI_SETSCROLLWIDTH, 1) ;                  // the widest line seen went with the text
   // the one line left keeps the per-line data of the first line there was
   Call (SCI_SETFOLDLEVEL, 0, SC_FOLDLEVELBASE) ;
   Call (SCI_SETFOLDEXPANDED, 0, 1) ;

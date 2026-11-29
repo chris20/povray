@@ -123,6 +123,17 @@ void CScintilla::InitDisplay (void)
   Call (SCI_STYLESETITALIC, m_ErrorTextStyle, 1) ;
   Call (SCI_SETWRAPVISUALFLAGS, SC_WRAPVISUALFLAG_END) ;   // C7, used when wrapping is on
   Call (SCI_SETWRAPINDENTMODE, SC_WRAPINDENT_INDENT) ;
+  // The horizontal scroll bar's range is the widest line painted so far (Scintilla assumes 2,000 pixels unless told):
+  // it grows as wider lines come into view and is reset when what it has seen no longer counts (ResetScrollWidth)
+  Call (SCI_SETSCROLLWIDTHTRACKING, 1) ;
+  ResetScrollWidth () ;
+}
+
+// the widest line seen starts again from the lines in view: after a file is loaded, a change of font or zoom, and when
+// wrapping goes off (Scintilla only ever widens it, so a line deleted or a smaller font would leave the bar too wide)
+void CScintilla::ResetScrollWidth (void)
+{
+  Call (SCI_SETSCROLLWIDTH, 1) ;
 }
 
 // called by ApplyStyles after SCI_STYLECLEARALL
@@ -235,7 +246,11 @@ void CScintilla::SetDisplay (const EditDisplay &d)
   if (!d.IndentGuides)
     Call (SCI_SETHIGHLIGHTGUIDE, 0) ;
   // C7
-  Call (SCI_SETWRAPMODE, d.WordWrap ? SC_WRAP_WORD : SC_WRAP_NONE) ;
+  if ((Call (SCI_GETWRAPMODE) != SC_WRAP_NONE) != d.WordWrap)
+  {
+    Call (SCI_SETWRAPMODE, d.WordWrap ? SC_WRAP_WORD : SC_WRAP_NONE) ;
+    ResetScrollWidth () ;
+  }
   // C8
   UpdateOccurrences () ;
   // C9
@@ -400,6 +415,7 @@ void CScintilla::OnZoom (void)
 {
   m_Display.Zoom = (int) Call (SCI_GETZOOM) ;
   UpdateLineNumberWidth (true) ;
+  ResetScrollWidth () ;                             // the lines are wider or narrower now
 }
 
 void CScintilla::FoldAll (bool Expand)

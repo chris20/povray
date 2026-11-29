@@ -302,7 +302,7 @@ BEGIN
     LTEXT           "Without a colour of its own, a kind of line takes its colour from the editor's colour scheme; header lines take their kind's.",IDC_STATIC,8,197,158,28,SS_NOPREFIX
     GROUPBOX        "Blocks",IDC_STATIC,176,0,169,210
     LTEXT           "Open at first:",IDC_MSG_OPENLABEL,184,12,150,8
-    CONTROL         "&Remember the state I last gave each kind of block",IDC_MSG_REMEMBER,"Button",BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP,184,184,154,20
+    CONTROL         "&Remember the state I last gave each kind of block",IDC_MSG_REMEMBER,"Button",BS_AUTOCHECKBOX | BS_MULTILINE | BS_TOP | WS_TABSTOP,184,184,154,20
     GROUPBOX        "History",IDC_STATIC,176,214,169,34
     LTEXT           "&Lines kept (1000 to 5000000):",IDC_STATIC,184,228,100,8
     EDITTEXT        IDC_MSG_MAXLINES,284,226,54,12,ES_NUMBER | ES_AUTOHSCROLL

@@ -179,10 +179,15 @@ void SetupFrontend (void)
     str += "Insert Menu\\";
     gSession->AddWritePath (str, true);
 
-    // now add excluded write paths (e.g. the path containing the restrictions INI file)
-    str = DocumentsPath;
-    str += "ini\\";
-    gSession->AddExcludedPath(str, true);
+    // now add excluded write paths (e.g. the path containing the restrictions INI file): the settings folder in use
+    // and, when that was given with /INIDIR, the usual one as well
+    gSession->AddExcludedPath(string(SettingsPath), true);
+    if (SettingsDirGiven)
+    {
+      str = DocumentsPath;
+      str += "ini\\";
+      gSession->AddExcludedPath(str, true);
+    }
   }
 }
 

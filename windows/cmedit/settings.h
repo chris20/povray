@@ -238,6 +238,7 @@ bool ReadLegacyEditKey (const char *Version, LegacyEditSettings *Out) ;      // 
 // the old editor's KeyBindings value: the first of this version and the versions inherited from that has one, of any
 // registry type (Type); KEY_READ only
 bool ReadLegacyKeyBindings (std::string *Version, std::string *Blob, DWORD *Type) ;
+extern bool EditNoEarlierInstallation ;          // /INIDIR: neither of the two above reads the registry
 void WriteMigratedSettings (const LegacyEditSettings &In, LPCSTR IniFile) ;  // file only
 void WriteDefaultSettingsFile (LPCSTR IniFile, LPCSTR DocumentsPath) ;       // no key anywhere: defaults + start-up files
 CStdString MigrateEditorSettings (LPCSTR IniFile) ;          // returns the version migrated from, "" for the defaults

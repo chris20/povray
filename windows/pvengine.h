@@ -270,6 +270,8 @@ extern int              delay_next_status ;
 extern char             EngineIniFileName[];
 extern char             BinariesPath[];
 extern char             DocumentsPath[];
+extern char             SettingsPath[];         // pvengine.ini's folder, with a separator at the end
+extern bool             SettingsDirGiven;       // /INIDIR
 extern char             FontPath[];
 extern char             status_buffer [1024] ;
 extern HINSTANCE        hInstance;
@@ -315,7 +317,7 @@ FileType get_file_type (const char *filename) ;
 bool is_non_primary_file(const char *filename) ;
 void read_INI_settings (void) ;
 void write_INI_settings (bool noreset = false) ;
-void cloneOldIni(const std::string oldPath, const std::string newPath);
+void cloneOldIni(const std::string oldPath, const std::string newIniFile);   // newIniFile: the pvengine.ini to write
 void update_menu_for_render (bool rendering) ;
 void update_queue_status (bool write_files) ;
 void draw_ordinary_listbox (DRAWITEMSTRUCT *d, bool fitpath) ;
@@ -413,6 +415,8 @@ void resize_windows (unsigned left, unsigned top, unsigned width, unsigned heigh
 unsigned get_tab_index (HWND hwnd, void *editor) ;
 char *preparse_commandline (char *s) ;
 char *preparse_instance_commandline (char *s) ;
+int preparse_settings_dir (char *s, char *Dir, size_t size) ;
+char *GetInstallTime (void) ;
 void add_edit_file (char *file);
 char *extract_file (char *filename, size_t size, char *s);
 HWND create_rebar (HWND hwndParent) ;

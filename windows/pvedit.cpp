@@ -117,6 +117,7 @@ extern "C"
   void SetInheritVersions (const char * const *Versions) ;
   void EditorDpiChanged (int Dpi) ;
   void ForwardToEditors (UINT message, WPARAM wParam, LPARAM lParam) ;
+  void SetSettingsFolder (const char *Folder, bool NoEarlierInstallation) ;
   HACCEL GetAccelerators (void) ;
   const char *GetKeyText (const char *Command) ;
   void AskKeySet (void) ;
@@ -188,7 +189,7 @@ char *Get_User_Keywords(const char *DocumentsPath)
   FILE        *f;
   string      result;
 
-  sprintf(str, "%sini\\user-keywords.txt", DocumentsPath);
+  sprintf(str, "%suser-keywords.txt", SettingsPath);
   if ((f = fopen(str, "rt")) == NULL)
     return _strdup("");
   while (fgets(str, sizeof (str), f) != NULL)
@@ -220,6 +221,8 @@ HWND InitialiseEditor (HWND ParentWindow, HWND StatusWindow, const char *Binarie
   free(s3);
   // the earlier versions whose registry settings the editor may migrate once into pvedit.ini
   SetInheritVersions (CanInheritFromVersions) ;
+  // the folder of its settings files; one given with /INIDIR has no earlier installation to take anything from
+  SetSettingsFolder (SettingsPath, SettingsDirGiven) ;
   // NULL is a critical start-up error, reported by WinMain
   hwnd = CreateTabWindow (ParentWindow, StatusWindow, BinariesPath, DocumentsPath) ;
   return (hwnd) ;

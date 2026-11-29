@@ -498,11 +498,12 @@ void read_INI_settings (void)
   if (!dirExists(lastQueuePath))
     lastQueuePath[0] = '\0';
 
-  sprintf (str, "%sini", DocumentsPath) ;
+  sprintf (str, "%s", SettingsPath) ;
+  trimTrailingPathSeparator (str) ;
   GetHKCU("General", "LastINIPath", str, lastSecondaryIniFilePath, sizeof (lastSecondaryIniFilePath)) ;
   if (!dirExists (lastSecondaryIniFilePath))
     strcpy (lastSecondaryIniFilePath, str) ;
-  sprintf (str, "%sini\\quickres.ini", DocumentsPath) ;
+  sprintf (str, "%squickres.ini", SettingsPath) ;
   GetHKCU("General", "SecondaryINIFile", str, SecondaryRenderIniFileName, sizeof (SecondaryRenderIniFileName)) ;
   if (!fileExists (SecondaryRenderIniFileName))
     strcpy (SecondaryRenderIniFileName, str) ;
@@ -652,7 +653,7 @@ void cloneOldIni(string oldPath, string newPath)
   std::ifstream inF(line.c_str());
   if (inF.bad())
     return;
-  line = newPath + "ini\\pvengine.ini";
+  line = newPath;
   ofstream outF(line.c_str());
   if (outF.bad())
     return;
@@ -716,7 +717,7 @@ void cloneOldIni(string oldPath, string newPath)
     if (inF.bad())
       return;
   }
-  line = newPath + "ini\\pvengine.ini";
+  line = newPath;
   std::ofstream outF(line.c_str());
   if (outF.bad())
   {
@@ -1293,7 +1294,7 @@ char *parse_tool_command (char *command)
       switch (toupper (*command))
       {
         case 'I' :
-             s += sprintf (s, "%sini\\", DocumentsPath) ;
+             s += sprintf (s, "%s", SettingsPath) ;
              break ;
 
         case 'T' :

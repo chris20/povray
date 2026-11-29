@@ -228,6 +228,8 @@ char                    SecondaryRenderIniFileSection [64] ;
 char                    EngineIniFileName[_MAX_PATH] ;
 char                    BinariesPath [_MAX_PATH] ;
 char                    DocumentsPath [_MAX_PATH] ;
+char                    SettingsPath [_MAX_PATH] ;      // the folder of pvengine.ini and the other settings files
+bool                    SettingsDirGiven ;              // /INIDIR: SettingsPath was given on the command line
 char                    LastInferredHome [_MAX_PATH] ;
 char                    ToolIniFileName [_MAX_PATH] ;
 char                    tool_commands [MAX_TOOLCMD] [MAX_TOOLCMDTEXT] ;
@@ -1098,6 +1100,14 @@ int joinPath (char *out, const char *path, const char *name)
   return ((int) strlen (out)) ;
 }
 
+// With /INIDIR the values this program writes into the registry go into the settings folder's pvengine.ini instead, in
+// the section [Registry], named "key\value" (Software\POV-Ray\InstallTime); the registry itself is only read, for the
+// values that describe the installation (Home, DocPath).
+static std::string registry_entry (const char *keyName, const char *valName)
+{
+  return (std::string (keyName) + "\\" + valName) ;
+}
+
 bool reg_printf (bool useHKCU, char *keyName, char *valName, char *format, ...)
 {
   char                  str [2048] ;
@@ -1106,6 +1116,13 @@ bool reg_printf (bool useHKCU, char *keyName, char *valName, char *format, ...)
 
   if (strlen (format) > sizeof (str) - 256)
     return (false) ;
+  if (SettingsDirGiven)
+  {
+    va_start (arg_ptr, format) ;
+    vsprintf (str, format, arg_ptr) ;
+    va_end (arg_ptr) ;
+    return (WritePrivateProfileString ("Registry", registry_entry (keyName, valName).c_str (), str, EngineIniFileName) != 0) ;
+  }
   if (RegCreateKeyEx (useHKCU ? HKEY_CURRENT_USER : HKEY_LOCAL_MACHINE, keyName, 0, "", REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hKey, NULL) == ERROR_SUCCESS)
   {
     va_start (arg_ptr, format) ;
@@ -1116,6 +1133,81 @@ bool reg_printf (bool useHKCU, char *keyName, char *valName, char *format, ...)
     return (true) ;
   }
   return (false) ;
+}
+
+// An instance's settings folder, as a window property of its main window: none without /INIDIR, else a hash of the
+// folder's full path in lower case. Instances find each other (Keep Single Instance) only when the two agree.
+static const char       SettingsDirProperty [] = "POV-Ray.SettingsFolder" ;
+
+static DWORD settings_dir_tag (void)
+{
+  DWORD       hash = 2166136261u ;                  // FNV-1a
+
+  if (!SettingsDirGiven)
+    return (0) ;
+  for (const char *s = SettingsPath ; *s != '\0' ; s++)
+    hash = (hash ^ (unsigned char) tolower ((unsigned char) *s)) * 16777619u ;
+  return (hash | 1) ;
+}
+
+static BOOL CALLBACK find_instance_proc (HWND hwnd, LPARAM lParam)
+{
+  char        name [128] ;
+
+  if (GetClassName (hwnd, name, sizeof (name)) == 0 || strcmp (name, PovMainWinClass) != 0)
+    return (TRUE) ;
+  if ((DWORD) (ULONG_PTR) GetProp (hwnd, SettingsDirProperty) != settings_dir_tag ())
+    return (TRUE) ;
+  *(HWND *) lParam = hwnd ;
+  return (FALSE) ;
+}
+
+// the main window of another instance that uses the same settings folder, or NULL
+static HWND find_instance (void)
+{
+  HWND        hwnd = NULL ;
+
+  EnumWindows (find_instance_proc, (LPARAM) &hwnd) ;
+  return (hwnd) ;
+}
+
+// /INIDIR: the folder made absolute, created if absent (with its parents) and tried for writing; false after a message
+static bool set_settings_dir (const char *Dir)
+{
+  char        full [_MAX_PATH] ;
+  char        str [_MAX_PATH * 2] ;
+  char        *name ;
+
+  DWORD n = GetFullPathName (Dir, sizeof (full), full, &name) ;
+  // room for a separator and the longest name used in it ("pvedit-macros.ini", "themes\..."): 40 characters
+  if (n == 0 || n >= sizeof (full) - 40)
+  {
+    sprintf (str, "The folder following '/INIDIR' is too long (at most %u characters):\n\n%.*s", (unsigned) (sizeof (full) - 41), _MAX_PATH, Dir) ;
+    MessageBox (NULL, str, "Commandline processing error", MB_ICONSTOP) ;
+    return (false) ;
+  }
+  trimTrailingPathSeparator (full) ;
+  if (!dirExists (full))
+    SHCreateDirectoryEx (NULL, full, NULL) ;
+  HANDLE h = INVALID_HANDLE_VALUE ;
+  if (dirExists (full))
+  {
+    // a name of this process's own: instances started together must not trip over each other's file
+    sprintf (str, "%s\\pvengine-write-test-%lu.tmp", full, (unsigned long) GetCurrentProcessId ()) ;
+    h = CreateFile (str, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL) ;
+  }
+  if (h == INVALID_HANDLE_VALUE)
+  {
+    sprintf (str, "The settings folder given with '/INIDIR' cannot be created or written:\n\n%s\n\n"
+                  "POV-Ray for Windows does not start, so that it never uses other settings than those asked for.", full) ;
+    MessageBox (NULL, str, "Commandline processing error", MB_ICONSTOP) ;
+    return (false) ;
+  }
+  CloseHandle (h) ;
+  strcpy (SettingsPath, full) ;
+  appendPathSeparator (SettingsPath) ;
+  SettingsDirGiven = true ;
+  return (true) ;
 }
 
 // conditional version of reg_printf
@@ -1139,6 +1231,11 @@ char *GetInstallTime (void)
   static char str [64] ;
 
   len = sizeof (str) ;
+  if (SettingsDirGiven)
+  {
+    GetPrivateProfileString ("Registry", registry_entry ("Software\\" REGKEY, INSTALLTIMEKEY).c_str (), "", str, sizeof (str), EngineIniFileName) ;
+    return (str [0] != '\0' ? str : NULL) ;
+  }
   if (RegOpenKeyEx (HKEY_CURRENT_USER, "Software\\" REGKEY, 0, KEY_READ, &key) == ERROR_SUCCESS)
   {
     if (RegQueryValueEx (key, INSTALLTIMEKEY, 0, NULL, (BYTE *) str, &len) == ERROR_SUCCESS)
@@ -1788,6 +1885,10 @@ void setRunOnce (void)
   HKEY        key ;
   DWORD       result ;
 
+  // an instance with its own settings folder (/INIDIR) is not started again at the next logon: the entry would start
+  // the program without the folder
+  if (SettingsDirGiven)
+    return ;
   if (RegCreateKeyEx (HKEY_CURRENT_USER,
                       "Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce",
                       0,
@@ -3844,6 +3945,8 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 
     case WM_CREATE :
          main_window = hwnd ;
+         if (SettingsDirGiven)
+           SetProp (hwnd, SettingsDirProperty, (HANDLE) (ULONG_PTR) settings_dir_tag ()) ;
          hMainMenu = CreateMenu () ;
          build_main_menu (hMainMenu) ;           // runs before the editor exists: see build_main_menu
          SetMenu (main_window, hMainMenu) ;
@@ -4237,6 +4340,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          return (0) ;
 
     case WM_DESTROY :
+         RemoveProp (hwnd, SettingsDirProperty) ;
          if (debugging)
            message_printf ("Destroy requested, rendering is %d, quit is %u\n", rendering, quit) ;
          if (!quit)
@@ -5211,6 +5315,11 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     return (InstallSettings (argv[1], argv[2], quiet)) ;
   }
 
+  // /INIDIR: this instance's settings in a folder of their own, decided before anything reads or writes them
+  int given = preparse_settings_dir (szCmdLine, str, _MAX_PATH) ;
+  if (given < 0 || (given > 0 && !set_settings_dir (str)))
+    return (1) ;
+
   getHome () ;
   if (BinariesPath [0] == '\0')
   {
@@ -5254,16 +5363,27 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
       CreateDirectory(DocumentsPath, NULL);
   }
   appendPathSeparator(DocumentsPath) ;
-  sprintf(str, "%sini", DocumentsPath);
-  if (!dirExists(str))
-    CreateDirectory(str, NULL);
-  sprintf(ToolIniFileName, "%sini\\pvtools.ini", DocumentsPath);
-  sprintf(EngineIniFileName, "%sini\\pvengine.ini", DocumentsPath);
+  if (!SettingsDirGiven)
+  {
+    sprintf(str, "%sini", DocumentsPath);
+    if (!dirExists(str))
+      CreateDirectory(str, NULL);
+    sprintf(SettingsPath, "%sini\\", DocumentsPath);
+  }
+  sprintf(ToolIniFileName, "%spvtools.ini", SettingsPath);
+  sprintf(EngineIniFileName, "%spvengine.ini", SettingsPath);
+  if (SettingsDirGiven)
+  {
+    // what the registry would hold (reg_printf): read from the folder's pvengine.ini
+    GetPrivateProfileString ("Registry", registry_entry ("Software\\" REGKEY "\\" REGVERKEY "\\Windows", "LastInferredHome").c_str (),
+                             "", LastInferredHome, sizeof (LastInferredHome), EngineIniFileName) ;
+  }
 
   // the editor's settings are migrated from the registry (read-only) by the editor itself, the first time it finds
   // no pvedit.ini (MigrateEditorSettings in cmedit/settings.cpp); nothing is copied in the registry any more
 
-  if (checkRegKey () == false || FreshInstall == true)
+  // with /INIDIR the registry is not written to: the installation's entries are as the installation left them
+  if (!SettingsDirGiven && (checkRegKey () == false || FreshInstall == true))
     if (!CloneOptions())
       MessageBox (NULL, "ERROR : Could not clone options - POV-Ray may not work correctly for this user.", "Critical Error", MB_ICONERROR) ;
 
@@ -5282,7 +5402,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   if (!fileExists(EngineIniFileName))
   {
     bool foundOld = false;
-    for (const char **oldVer = CanInheritFromVersions; *oldVer != NULL; ++oldVer)
+    // a settings folder given with /INIDIR is a new installation with no earlier one: nothing is taken over
+    for (const char **oldVer = CanInheritFromVersions; !SettingsDirGiven && *oldVer != NULL; ++oldVer)
     {
       // no INI file: see if we can copy an older version's INI options, should they exist
       if (debugging)
@@ -5297,7 +5418,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
         if (debugging)
           debug_output("cloning INI file %s to %s\n", oldINIpath.c_str(), EngineIniFileName) ;
-        cloneOldIni(str, DocumentsPath);
+        cloneOldIni(str, EngineIniFileName);
         foundOld = true;
         break;
       }
@@ -5306,7 +5427,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     {
       if (debugging)
         debug_output("creating default INI file %s\n", EngineIniFileName) ;
-      cloneOldIni("", DocumentsPath);
+      cloneOldIni("", EngineIniFileName);
     }
   }
 
@@ -5326,8 +5447,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     reg_printf (true, "Software\\" REGKEY "\\" REGVERKEY "\\Windows", "LastInferredHome", "%s", BinariesPath) ;
   }
 
-  sprintf(ToolIniFileName, "%sini\\pvtools.ini", DocumentsPath);
-  sprintf (DefaultRenderIniFileName, "%sini\\povray.ini", DocumentsPath) ;
+  sprintf (DefaultRenderIniFileName, "%spovray.ini", SettingsPath) ;
   GetModuleFileName (hInst, str, sizeof (str) - 1) ;
   splitpath (str, modulePath, NULL) ;
   validatePath (modulePath) ;
@@ -5342,7 +5462,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   SHGetFolderPath (NULL, CSIDL_FONTS, NULL, SHGFP_TYPE_CURRENT, FontPath) ;
 
   one_instance = GetHKCU("General", "OneInstance", 1) != 0 ;
-  if ((hwnd = FindWindow (PovMainWinClass, NULL)) != NULL)
+  if ((hwnd = find_instance ()) != NULL)
   {
     if (one_instance)
     {
@@ -6011,6 +6131,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
   if (homeInferred)
     message_printf ("Warning: running with inferred home path due to missing registry entry.\n\n") ;
+  if (SettingsDirGiven)
+    message_printf ("Settings folder (/INIDIR): %s\n", SettingsPath) ;
 
 #ifdef _DEBUG
   if (sizeof (ExternalVarStruct) != 0x9350)

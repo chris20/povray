@@ -153,6 +153,7 @@ EditConfigStruct        EditConfig ;
 CStdString              EditRegistryBase = "Software\\" REGKEY ;
 
 static const char * const *InheritVersions ;
+bool                    EditNoEarlierInstallation ;   // /INIDIR: the registry's editor settings are not looked at
 
 extern int              EditDragOffset ;
 extern int              EditStartDragOffset ;
@@ -1023,6 +1024,8 @@ bool ReadLegacyEditKey (const char *Version, LegacyEditSettings *Out)
   HKEY        key ;
   CStdString  path = EditRegistryBase + "\\" + Version + "\\POV-Edit" ;
 
+  if (EditNoEarlierInstallation)
+    return (false) ;
   if (RegOpenKeyEx (HKEY_CURRENT_USER, path, 0, KEY_READ, &key) != ERROR_SUCCESS)
     return (false) ;
   ReadKeyValues (key, NULL, Out->Main) ;
@@ -1039,6 +1042,8 @@ bool ReadLegacyKeyBindings (std::string *Version, std::string *Blob, DWORD *Type
 {
   std::vector<std::string> versions ;
 
+  if (EditNoEarlierInstallation)
+    return (false) ;
   versions.push_back (REGVERKEY) ;
   for (const char * const *v = InheritVersions ; v != NULL && *v != NULL ; v++)
     versions.push_back (*v) ;

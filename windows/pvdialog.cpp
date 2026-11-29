@@ -438,7 +438,8 @@ INT_PTR CALLBACK PovCommandLineDialogProc (HWND hDlg, UINT message, WPARAM wPara
                 return (true) ;
 
            case IDC_INIDEFAULT :
-                sprintf (str, "%sini", DocumentsPath) ;
+                sprintf (str, "%s", SettingsPath) ;
+                trimTrailingPathSeparator (str) ;
                 SetDlgItemText (hDlg, IDC_INIFILEPATH, str) ;
                 SetDlgItemText (hDlg, IDC_INIFILENAME, "quickres.ini") ;
                 SendMessage (hDlg, WM_COMMAND, (EN_KILLFOCUS << 16) | IDC_INIFILENAME, 0L) ;

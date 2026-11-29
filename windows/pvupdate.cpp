@@ -72,25 +72,6 @@ using std::string;
 namespace povwin
 {
 
-static char *GetInstallTime (void)
-{
-  HKEY        key ;
-  DWORD       len ;
-  static char str [64] ;
-
-  len = sizeof (str) ;
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, "Software\\POV-Ray", 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    if (RegQueryValueEx (key, INSTALLTIMEKEY, 0, NULL, (BYTE *) str, &len) == ERROR_SUCCESS)
-    {
-      RegCloseKey (key) ;
-      return (str) ;
-    }
-    RegCloseKey (key) ;
-  }
-  return (NULL) ;
-}
-
 bool InternetConnected (void)
 {
   DWORD       flags ;

@@ -121,6 +121,7 @@ CCodeMax                *Editor ;
 const char              *WindowList[MAX_EDITORS + 1];
 CStdString              BinariesPath ;
 CStdString              DocumentsPath;
+static CStdString       SettingsFolder ;        // pvengine.ini's folder (SetSettingsFolder)
 CStdString              InitialDir ;
 CStdString              ExpansionWord ;
 CStdString              InsertPath ;
@@ -987,6 +988,14 @@ void TabIndexChanged (void)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+// the folder of pvengine.ini, where the editor's own settings files are too (/INIDIR gives another); called before
+// CreateTabWindow. NoEarlierInstallation: nothing is taken over from an earlier version's registry settings.
+extern "C" void SetSettingsFolder (const char *Folder, bool NoEarlierInstallation)
+{
+  SettingsFolder = Folder ;
+  EditNoEarlierInstallation = NoEarlierInstallation ;
+}
+
 HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char *pBinariesPath, const char *pDocumentsPath)
 {
   RECT                            rect ;
@@ -1007,8 +1016,10 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
   GetVersionEx (&VersionInfo) ;
 
   InsertPath = FixPath (DocumentsPath + "Insert Menu") ;
-  POVRayIniPath = FixPath (DocumentsPath + "ini\\povray.ini") ;
-  EditIniDir = FixPath (DocumentsPath + "ini\\") ;  // beside pvengine.ini; a later /CONFIG option only has to set this
+  if (SettingsFolder.IsEmpty ())
+    SettingsFolder = DocumentsPath + "ini\\" ;
+  POVRayIniPath = FixPath (SettingsFolder + "povray.ini") ;
+  EditIniDir = FixPath (SettingsFolder) ;         // beside pvengine.ini (SetSettingsFolder)
 
   icex.dwSize = sizeof (INITCOMMONCONTROLSEX) ;
   icex.dwICC = ICC_WIN95_CLASSES ;

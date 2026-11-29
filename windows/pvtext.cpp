@@ -1038,6 +1038,61 @@ static char *options_too_long (size_t limit)
   return (NULL) ;
 }
 
+// The settings folder given with /INIDIR, found before anything else reads the settings: the command line is walked as
+// preparse_commandline walks it (a '/' after a blank starts a command; the file names of /EDIT, /RENDER, /EDITDLLPATH,
+// /LISTEN and /CONTROL are stepped over with extract_file, so a '/' inside one is never taken for a command), and only
+// /INIDIR is acted on here; preparse_commandline itself then reports anything else that is wrong. Returns 1 with the
+// folder as given in Dir, 0 if the switch is not there, or -1 after a message (no folder, too long, given twice).
+int preparse_settings_dir (char *s, char *Dir, size_t size)
+{
+  char        last = ' ' ;
+  char        commandstr [256] ;
+  char        filename [_MAX_PATH] ;
+  int         found = 0 ;
+
+  while (*s)
+  {
+    if (*s == '/' && (last == ' ' || last == '\t'))
+    {
+      char *command = commandstr ;
+      while (*++s && *s != ' ' && *s != '\t')
+        if (command < commandstr + sizeof (commandstr) - 1)
+          *command++ = *s ;
+      *command = '\0' ;
+      last = *s ;
+      bool takesFile = _stricmp (commandstr, "EDIT") == 0 || _stricmp (commandstr, "RENDER") == 0 ||
+                       _stricmp (commandstr, "EDITDLLPATH") == 0 || _stricmp (commandstr, "LISTEN") == 0 ||
+                       _stricmp (commandstr, "CONTROL") == 0 ;
+      if (_stricmp (commandstr, "INIDIR") == 0)
+      {
+        if (found)
+        {
+          PovMessageBox ("'/INIDIR' may be given only once", "Commandline processing error") ;
+          return (-1) ;
+        }
+        if ((s = extract_file (Dir, size, s)) == NULL)
+        {
+          filename_too_long (commandstr) ;
+          return (-1) ;
+        }
+        if (Dir [0] == '\0')
+        {
+          PovMessageBox ("A folder must follow '/INIDIR'", "Commandline processing error") ;
+          return (-1) ;
+        }
+        found = 1 ;
+      }
+      else if (takesFile && (s = extract_file (filename, sizeof (filename), s)) == NULL)
+        return (0) ;                                // preparse_commandline says what is wrong
+      while (*s == ' ')
+        s++ ;
+      continue ;
+    }
+    last = *s++ ;
+  }
+  return (found) ;
+}
+
 char *preparse_commandline (char *s)
 {
   char        *out ;
@@ -1162,6 +1217,15 @@ char *preparse_commandline (char *s)
           s++ ;
         continue ;
       }
+      if (_stricmp (commandstr, "INIDIR") == 0)
+      {
+        // the settings folder: taken by preparse_settings_dir before the settings were read
+        if ((s = extract_file (filename, sizeof (filename), s)) == NULL)
+          return (filename_too_long (commandstr)) ;
+        while (*s == ' ')
+          s++ ;
+        continue ;
+      }
 #ifdef POVMS_NETWORK_SUPPORT
       if (_stricmp (commandstr, "LISTEN") == 0)
       {
@@ -1272,6 +1336,15 @@ char *preparse_instance_commandline (char *s)
       }
       if (_stricmp (commandstr, "NORESTORE") == 0 || _stricmp (commandstr, "NR") == 0)
       {
+        while (*s == ' ')
+          s++ ;
+        continue ;
+      }
+      if (_stricmp (commandstr, "INIDIR") == 0)
+      {
+        // the instance found uses the same settings folder (find_instance): nothing of it is passed on
+        if ((s = extract_file (filename, sizeof (filename), s)) == NULL)
+          return (filename_too_long (commandstr)) ;
         while (*s == ' ')
           s++ ;
         continue ;

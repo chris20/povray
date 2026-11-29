@@ -177,6 +177,22 @@ BEGIN
     PUSHBUTTON      "&Cancel",IDCANCEL,81,29,50,14
 END
 
+IDD_RENDEROFFSET DIALOGEX 0, 0, 224, 96
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU
+CAPTION "Render Window Offset"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    LTEXT           "&Gap from the main window:",IDC_STATIC,10,12,112,10
+    EDITTEXT        IDC_RENDERGAP,126,10,40,12,ES_RIGHT | ES_AUTOHSCROLL | WS_GROUP
+    CONTROL         "",IDC_RENDERGAPSPIN,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,166,9,11,14
+    LTEXT           "&Shift down from its top:",IDC_STATIC,10,30,112,10
+    EDITTEXT        IDC_RENDERSHIFT,126,28,40,12,ES_RIGHT | ES_AUTOHSCROLL | WS_GROUP
+    CONTROL         "",IDC_RENDERSHIFTSPIN,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,166,27,11,14
+    LTEXT           "In pixels of the screen, not scaled, -200 to 200. A negative gap overlaps the windows; 0 makes their frames touch.",IDC_STATIC,10,46,204,20
+    DEFPUSHBUTTON   "&OK",IDOK,54,74,50,14
+    PUSHBUTTON      "&Cancel",IDCANCEL,118,74,50,14
+END
+
 IDD_STATUSPANEL DIALOGEX 0, 0, 200, 63
 STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD | WS_VISIBLE
 FONT 8, "MS Shell Dlg", 400, 0, 0x0
@@ -278,6 +294,23 @@ BEGIN
         MENUITEM "Preserve Contents During Animation", CM_PRESERVERENDERBITMAP
         MENUITEM "&AutoClose",                  CM_RENDERAUTOCLOSE
         MENUITEM "&Close",                      CM_RENDERCLOSE
+        MENUITEM SEPARATOR
+        POPUP "P&osition"
+        BEGIN
+            MENUITEM "Beside Main at the &First Render", CM_RENDERPLACEFIRST
+            MENUITEM "Beside Main at &Every Render", CM_RENDERPLACEEVERY
+            MENUITEM "&Where It Was Last Left",     CM_RENDERPLACELAST
+            MENUITEM SEPARATOR
+            MENUITEM "On the Side with &More Room", CM_RENDERSIDEAUTO
+            MENUITEM "On the &Left",                CM_RENDERSIDELEFT
+            MENUITEM "On the &Right",               CM_RENDERSIDERIGHT
+            MENUITEM SEPARATOR
+            MENUITEM "&Offset ...",                 CM_RENDERPLACEOFFSET
+            MENUITEM SEPARATOR
+            MENUITEM "Follow Main While &Dragged",  CM_RENDERFOLLOWMOVING
+            MENUITEM "Follow Main &After a Move",   CM_RENDERFOLLOWAFTER
+            MENUITEM "Do&n't Follow Main",          CM_RENDERFOLLOWNEVER
+        END
     END
     POPUP "Render Window Options"
     BEGIN
@@ -290,6 +323,23 @@ BEGIN
         MENUITEM "&Keep Above Main",            CM_RENDERABOVEMAIN
         MENUITEM "Get &Focus On Creation",      CM_RENDERACTIVE
         MENUITEM "&Hide When Main Minimized",   CM_RENDERHIDE
+        MENUITEM SEPARATOR
+        POPUP "P&osition"
+        BEGIN
+            MENUITEM "Beside Main at the &First Render", CM_RENDERPLACEFIRST
+            MENUITEM "Beside Main at &Every Render", CM_RENDERPLACEEVERY
+            MENUITEM "&Where It Was Last Left",     CM_RENDERPLACELAST
+            MENUITEM SEPARATOR
+            MENUITEM "On the Side with &More Room", CM_RENDERSIDEAUTO
+            MENUITEM "On the &Left",                CM_RENDERSIDELEFT
+            MENUITEM "On the &Right",               CM_RENDERSIDERIGHT
+            MENUITEM SEPARATOR
+            MENUITEM "&Offset ...",                 CM_RENDERPLACEOFFSET
+            MENUITEM SEPARATOR
+            MENUITEM "Follow Main While &Dragged",  CM_RENDERFOLLOWMOVING
+            MENUITEM "Follow Main &After a Move",   CM_RENDERFOLLOWAFTER
+            MENUITEM "Do&n't Follow Main",          CM_RENDERFOLLOWNEVER
+        END
     END
     POPUP "Transparency"
     BEGIN
@@ -451,6 +501,23 @@ BEGIN
             MENUITEM "&Keep Above Main",            CM_RENDERABOVEMAIN
             MENUITEM "Get &Focus On Creation",      CM_RENDERACTIVE
             MENUITEM "&Hide When Main Minimized",   CM_RENDERHIDE
+            MENUITEM SEPARATOR
+            POPUP "P&osition"
+            BEGIN
+                MENUITEM "Beside Main at the &First Render", CM_RENDERPLACEFIRST
+                MENUITEM "Beside Main at &Every Render", CM_RENDERPLACEEVERY
+                MENUITEM "&Where It Was Last Left",     CM_RENDERPLACELAST
+                MENUITEM SEPARATOR
+                MENUITEM "On the Side with &More Room", CM_RENDERSIDEAUTO
+                MENUITEM "On the &Left",                CM_RENDERSIDELEFT
+                MENUITEM "On the &Right",               CM_RENDERSIDERIGHT
+                MENUITEM SEPARATOR
+                MENUITEM "&Offset ...",                 CM_RENDERPLACEOFFSET
+                MENUITEM SEPARATOR
+                MENUITEM "Follow Main While &Dragged",  CM_RENDERFOLLOWMOVING
+                MENUITEM "Follow Main &After a Move",   CM_RENDERFOLLOWAFTER
+                MENUITEM "Do&n't Follow Main",          CM_RENDERFOLLOWNEVER
+            END
         END
     END
     POPUP "&Tools"
@@ -639,6 +706,16 @@ BEGIN
     CM_PANEUNFOLDALL        "Open every block of messages"
     CM_MESSAGEOPTIONS       "The message pane's font, colours, history and blocks (the Preferences dialog's Messages page)"
     CM_PREFERENCES          "Open the Preferences dialog: the settings of the editor and the message pane (saved in pvedit.ini at once)."
+    CM_RENDERPLACEFIRST     "Open the render window beside the main window at the first render after POV-Ray starts; after that it stays where it is."
+    CM_RENDERPLACEEVERY     "Open the render window beside the main window at every render."
+    CM_RENDERPLACELAST      "Open the render window where it was last left."
+    CM_RENDERSIDEAUTO       "Put the render window on the side of the main window with more room."
+    CM_RENDERSIDELEFT       "Put the render window on the left of the main window."
+    CM_RENDERSIDERIGHT      "Put the render window on the right of the main window."
+    CM_RENDERPLACEOFFSET    "Set the gap between the render window and the main window, and how far below the main window's top it starts."
+    CM_RENDERFOLLOWMOVING   "Keep the render window beside the main window while the main window is moved or sized."
+    CM_RENDERFOLLOWAFTER    "Put the render window back beside the main window when a move or size of the main window ends."
+    CM_RENDERFOLLOWNEVER    "Leave the render window where it is when the main window moves."
     IDS_PANEMENU_GOTO       "Open the file in the editor at this line."
     IDS_PANEMENU_FOLDER     "Open the folder that holds the file, in the file manager Windows uses."
     IDS_PANEMENU_COPYNAME   "Copy the file's name, without its folder, to the clipboard."

@@ -41,6 +41,24 @@
 #include "vfe.h"
 #include "pvengine.h"
 
+namespace povwin
+{
+  extern int  RenderwinPlacement ;                  // RenderPlacement (renderpos.h): [RenderWindow] Placement
+  extern int  RenderwinSide ;                       // RenderSide: [RenderWindow] PlacementSide
+  extern int  RenderwinGap ;                        // [RenderWindow] PlacementGap: pixels between the drawn frames
+  extern int  RenderwinShift ;                      // [RenderWindow] PlacementShift: pixels below the main window's top
+  extern int  RenderwinFollow ;                     // RenderFollow (renderpos.h): [RenderWindow] Follow
+  extern bool RenderwinPositionStored ;             // pvengine.ini held a position for the render window at start
+  extern bool RenderwinPlacementAdvice ;            // the new default moved the window: say so once the render is over
+
+  void RenderPlacementPending (void) ;              // a render starts: the window may go beside the main window
+  bool TakeRenderPlacement (void) ;                 // whether to place it now (once per render)
+  void PlaceRenderWindow (HWND RenderWindow) ;      // beside the main window, as the settings say (the UI thread)
+  // the main window moved or changed size (Final: the move has ended, or it was not the user's drag): an attached render
+  // window keeps its place beside it
+  void FollowMainWindow (HWND RenderWindow, bool Final) ;
+}
+
 namespace pov_frontend
 {
   using namespace vfe;

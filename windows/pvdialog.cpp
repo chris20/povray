@@ -51,6 +51,7 @@
 #include "pvguiext.h"
 #include "pvdisplay.h"
 #include "pvdialog.h"
+#include "renderpos.h"
 #include "base/builtinfiles.h"
 
 // this must be the last file included
@@ -814,6 +815,58 @@ INT_PTR CALLBACK PovSoundsDialogProc (HWND hDlg, UINT message, WPARAM wParam, LP
            case IDC_CONTEXTHELP :
                 hh_aklink.pszKeywords = "sounds" ;
                 HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+                return (true) ;
+         }
+         break ;
+  }
+  return (false) ;
+}
+
+// The render window's gap from the main window and shift down from its top. A value that is not a number is refused
+// and one out of range is corrected to the nearest end; either way the dialog stays open to show it.
+INT_PTR CALLBACK PovRenderOffsetDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
+{
+  static const int fields [2] = { IDC_RENDERGAP, IDC_RENDERSHIFT } ;
+  int         values [2] ;
+
+  switch (message)
+  {
+    case WM_INITDIALOG :
+         SetDlgItemInt (hDlg, IDC_RENDERGAP, RenderwinGap, TRUE) ;
+         SetDlgItemInt (hDlg, IDC_RENDERSHIFT, RenderwinShift, TRUE) ;
+         SendDlgItemMessage (hDlg, IDC_RENDERGAPSPIN, UDM_SETRANGE32, RenderOffsetMin, RenderOffsetMax) ;
+         SendDlgItemMessage (hDlg, IDC_RENDERSHIFTSPIN, UDM_SETRANGE32, RenderOffsetMin, RenderOffsetMax) ;
+         SendDlgItemMessage (hDlg, IDC_RENDERGAP, EM_LIMITTEXT, 6, 0L) ;
+         SendDlgItemMessage (hDlg, IDC_RENDERSHIFT, EM_LIMITTEXT, 6, 0L) ;
+         CenterWindowRelative ((HWND) lParam, hDlg, true, true) ;
+         FitWindowInWindow (NULL, hDlg) ;
+         return (true) ;
+
+    case WM_COMMAND :
+         switch (LOWORD (wParam))
+         {
+           case IDOK :
+                for (int i = 0 ; i < 2 ; i++)
+                {
+                  BOOL ok ;
+                  values [i] = (int) GetDlgItemInt (hDlg, fields [i], &ok, TRUE) ;
+                  if (!ok || values [i] < RenderOffsetMin || values [i] > RenderOffsetMax)
+                  {
+                    if (ok)
+                      SetDlgItemInt (hDlg, fields [i], values [i] < RenderOffsetMin ? RenderOffsetMin : RenderOffsetMax, TRUE) ;
+                    MessageBeep (MB_ICONEXCLAMATION) ;
+                    SetFocus (GetDlgItem (hDlg, fields [i])) ;
+                    SendDlgItemMessage (hDlg, fields [i], EM_SETSEL, 0, -1) ;
+                    return (true) ;
+                  }
+                }
+                RenderwinGap = values [0] ;
+                RenderwinShift = values [1] ;
+                EndDialog (hDlg, true) ;
+                return (true) ;
+
+           case IDCANCEL :
+                EndDialog (hDlg, false) ;
                 return (true) ;
          }
          break ;

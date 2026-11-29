@@ -108,6 +108,21 @@
 #define CM_PANEFOLDALL                  2506
 #define CM_PANEUNFOLDALL                2507
 #define CM_PREFERENCES                  2509
+#define CM_RENDERPLACEFIRST             2560
+#define CM_RENDERPLACEEVERY             2561
+#define CM_RENDERPLACELAST              2562
+#define CM_RENDERSIDEAUTO               2563
+#define CM_RENDERSIDELEFT               2564
+#define CM_RENDERSIDERIGHT              2565
+#define CM_RENDERPLACEOFFSET            2566
+#define CM_RENDERFOLLOWMOVING           2567
+#define CM_RENDERFOLLOWAFTER            2568
+#define CM_RENDERFOLLOWNEVER            2569
+#define IDD_RENDEROFFSET                2570
+#define IDC_RENDERGAP                   2571
+#define IDC_RENDERGAPSPIN               2572
+#define IDC_RENDERSHIFT                 2573
+#define IDC_RENDERSHIFTSPIN             2574
 // strings: the status-line help of the message pane's context menu items that act on the line's file (in their order)
 #define IDS_PANEMENU_GOTO               2510
 #define IDS_PANEMENU_FOLDER             2511

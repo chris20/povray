@@ -89,6 +89,7 @@
 #include "pvmsgmodel.h"
 #include "backend/control/benchmark.h"
 #include "pvdisplay.h"
+#include "renderpos.h"
 #include "pvstartupfiles.h"
 #include "base/builtinfiles.h"
 #include "base/version_build.h"
@@ -259,6 +260,7 @@ bool                    no_shellout_wait ;
 bool                    debugging ;
 bool                    render_lock_up ;
 bool                    RenderwinIsChild = true ;
+static bool             MainSizeMove ;              // the user is moving or sizing the main window
 bool                    demo_mode ;
 bool                    benchmark_mode;
 bool                    ignore_auto_ini ;
@@ -1867,6 +1869,7 @@ bool start_rendering (bool ignore_source_file)
   // the pane keeps its history: each render is a block of its own, the previous one closed
   msgmodel_set_max_lines (EditGetMessageMaxLines ()) ;
   msgmodel_render_begin () ;
+  RenderPlacementPending () ;
 
   if (running_benchmark)
     threadCount = benchmark_mode || benchmark_multithread ? ThreadCount : 1 ;
@@ -2295,6 +2298,19 @@ void render_stopped (void)
   if (main_window_hidden)
     TaskBarModifyIcon (main_window, 0, "POV-Ray (Restore: DblClk ; Menu: Mouse2)") ;
   InvalidateRect (statuspanel, NULL, false) ;
+
+  // the first time the new default moved the render window from where the user had it: say so, once the render is over
+  if (RenderwinPlacementAdvice && !running_demo && !demo_mode && !benchmark_mode)
+  {
+    RenderwinPlacementAdvice = false ;
+    FeatureNotify ("RenderwinPlacement",
+                   "POV-Ray - Render Window",
+                   "The render window now opens beside the main window, on the side with more room, at the first "
+                   "render after POV-Ray starts.\n\nTo choose the side, or to have it open where you last left it, "
+                   "use Options > Render Window > Position.",
+                   "Render Window Menu",
+                   true) ;
+  }
 
   if (success == true && ErrorOccurred == false)
   {
@@ -3031,6 +3047,33 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          drop_to_editor = LOWORD (wParam) == CM_DROPEDITOR ;
          break ;
 
+    case CM_RENDERPLACEFIRST :
+    case CM_RENDERPLACEEVERY :
+    case CM_RENDERPLACELAST :
+         RenderwinPlacement = LOWORD (wParam) - CM_RENDERPLACEFIRST ;
+         PVCheckMenuRadioItem (CM_RENDERPLACEFIRST, CM_RENDERPLACELAST, LOWORD (wParam)) ;
+         for (int id = CM_RENDERSIDEAUTO ; id <= CM_RENDERFOLLOWNEVER ; id++)
+           PVEnableMenuItem (id, RenderwinPlacement == rpWhereLeft ? MF_GRAYED : MF_ENABLED) ;
+         break ;
+
+    case CM_RENDERSIDEAUTO :
+    case CM_RENDERSIDELEFT :
+    case CM_RENDERSIDERIGHT :
+         RenderwinSide = LOWORD (wParam) - CM_RENDERSIDEAUTO ;
+         PVCheckMenuRadioItem (CM_RENDERSIDEAUTO, CM_RENDERSIDERIGHT, LOWORD (wParam)) ;
+         break ;
+
+    case CM_RENDERFOLLOWMOVING :
+    case CM_RENDERFOLLOWAFTER :
+    case CM_RENDERFOLLOWNEVER :
+         RenderwinFollow = LOWORD (wParam) - CM_RENDERFOLLOWMOVING ;
+         PVCheckMenuRadioItem (CM_RENDERFOLLOWMOVING, CM_RENDERFOLLOWNEVER, LOWORD (wParam)) ;
+         break ;
+
+    case CM_RENDERPLACEOFFSET :
+         DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_RENDEROFFSET), main_window, (DLGPROC) PovRenderOffsetDialogProc, (LPARAM) main_window) ;
+         break ;
+
     case CM_RENDERPRIORITY_BACKGROUND :
     case CM_RENDERPRIORITY_LOW :
     case CM_RENDERPRIORITY_NORMAL :
@@ -3585,12 +3628,16 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          return (0) ;
 
     case WM_ENTERSIZEMOVE :
+         MainSizeMove = true ;
          if (!IsW95UserInterface)
            break ;
          resizing = true ;
          break ;
 
     case WM_EXITSIZEMOVE :
+         // the move or size has ended: an attached render window comes back beside the main window
+         MainSizeMove = false ;
+         FollowMainWindow (GetRenderwinHandle (), true) ;
          if (!IsW95UserInterface)
            break ;
          resizing = false ;
@@ -3668,6 +3715,12 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          return (0) ;
 
     case CREATE_RENDERWIN_MESSAGE :
+         // wParam 1: a render window that is there already goes beside the main window
+         if (wParam == 1)
+         {
+           PlaceRenderWindow (reinterpret_cast<HWND> (lParam)) ;
+           return (0) ;
+         }
          if (dynamic_cast<WinDisplay *>(reinterpret_cast<WinDisplay *>(lParam)) != NULL)
            return (dynamic_cast<WinDisplay *>(reinterpret_cast<WinDisplay *>(lParam))->CreateRenderWindow());
          return (0) ;
@@ -4085,6 +4138,8 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
                 }
                 CalculateClientWindows (true) ;
                 ExternalEvent (EventSize, wParam) ;
+                // maximised, restored or sized: an attached render window keeps its place beside it
+                FollowMainWindow (GetRenderwinHandle (), !MainSizeMove) ;
                 break ;
 
            case SIZE_MAXHIDE :
@@ -4098,6 +4153,8 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
     case WM_MOVE :
          mainwin_placement.length = sizeof (WINDOWPLACEMENT) ;
          GetWindowPlacement (main_window, &mainwin_placement) ;
+         // while the user drags it, or at once when it was moved otherwise: an attached render window follows
+         FollowMainWindow (GetRenderwinHandle (), !MainSizeMove) ;
          ExternalEvent (EventMove, lParam) ;
          return (0) ;
 
@@ -5695,6 +5752,11 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   PVEnableMenuItem (CM_RENDERSLEEP, MF_GRAYED) ;
 
   PVCheckMenuRadioItem (CM_RENDERPRIORITY_BACKGROUND, CM_RENDERPRIORITY_HIGH, render_priority) ;
+  PVCheckMenuRadioItem (CM_RENDERPLACEFIRST, CM_RENDERPLACELAST, CM_RENDERPLACEFIRST + RenderwinPlacement) ;
+  PVCheckMenuRadioItem (CM_RENDERSIDEAUTO, CM_RENDERSIDERIGHT, CM_RENDERSIDEAUTO + RenderwinSide) ;
+  PVCheckMenuRadioItem (CM_RENDERFOLLOWMOVING, CM_RENDERFOLLOWNEVER, CM_RENDERFOLLOWMOVING + RenderwinFollow) ;
+  for (int id = CM_RENDERSIDEAUTO ; id <= CM_RENDERFOLLOWNEVER ; id++)
+    PVEnableMenuItem (id, RenderwinPlacement == rpWhereLeft ? MF_GRAYED : MF_ENABLED) ;
 
   PVCheckMenuItem (drop_to_editor ? CM_DROPEDITOR : CM_DROPRENDERER, MF_CHECKED) ;
 

@@ -38,6 +38,8 @@
 
 #include <windows.h>
 
+#include <vector>
+
 #include "pvengine.h"
 #include "pvfrontend.h"
 #include "pvdisplay.h"
@@ -45,6 +47,7 @@
 #include "pvedit.h"
 #include "pvguiext.h"
 #include "pvdialog.h"
+#include "renderpos.h"
 
 #ifdef RTR_SUPPORT
   #include "rtrsupport.h"
@@ -98,6 +101,214 @@ extern unsigned         screen_height ;
 extern HPALETTE         hPalApp ;
 extern HPALETTE         hPalBitmap ;
 extern WINDOWPLACEMENT  mainwin_placement ;
+
+int                     RenderwinPlacement = rpBesideAtFirstRender ;
+int                     RenderwinSide = rsMostRoom ;
+int                     RenderwinGap ;
+int                     RenderwinShift ;
+int                     RenderwinFollow = rfWhileMoving ;
+bool                    RenderwinPositionStored ;
+bool                    RenderwinPlacementAdvice ;
+
+static volatile LONG    PlacementPending ;          // a render has started and its window is not placed yet
+static bool             PlacedThisSession ;
+// Placed beside the main window, the render window is attached to it: it keeps its side (and gap and shift) when the
+// main window moves, until the user moves it (the next placement attaches it again)
+static bool             Attached ;
+static bool             AttachedRight ;
+static bool             UserSizeMove ;              // the user is moving or sizing the render window
+static bool             UserMoved ;
+static bool             UserSized ;
+
+void RenderPlacementPending (void)
+{
+  InterlockedExchange (&PlacementPending, 1) ;
+}
+
+// once per render, the first time its window is made or taken over: not between the frames of an animation
+bool TakeRenderPlacement (void)
+{
+  if (InterlockedExchange (&PlacementPending, 0) == 0)
+    return (false) ;
+  return (RenderwinPlacement == rpBesideAtEveryRender || (RenderwinPlacement == rpBesideAtFirstRender && !PlacedThisSession)) ;
+}
+
+static BOOL CALLBACK AddMonitor (HMONITOR monitor, HDC, LPRECT, LPARAM data)
+{
+  std::vector<RenderMonitor> *list = reinterpret_cast<std::vector<RenderMonitor> *> (data) ;
+  MONITORINFO mi ;
+  mi.cbSize = sizeof (mi) ;
+  if (GetMonitorInfo (monitor, &mi))
+  {
+    RenderMonitor m = { mi.rcMonitor, mi.rcWork } ;
+    list->push_back (m) ;
+  }
+  return (TRUE) ;
+}
+
+static std::vector<RenderMonitor> AllMonitors (void)
+{
+  std::vector<RenderMonitor> list ;
+  EnumDisplayMonitors (NULL, NULL, AddMonitor, reinterpret_cast<LPARAM> (&list)) ;
+  return (list) ;
+}
+
+// The frame Windows draws (DWMWA_EXTENDED_FRAME_BOUNDS): since Windows 10 a window's rectangle includes a resize
+// border that is not drawn, so frames that are to meet are measured by this. dwmapi is looked up, not linked.
+static bool DrawnFrame (HWND hWnd, RECT *frame)
+{
+  typedef HRESULT (WINAPI *GetAttribute) (HWND, DWORD, PVOID, DWORD) ;
+  static GetAttribute get = NULL ;
+  static bool looked = false ;
+
+  if (!looked)
+  {
+    looked = true ;
+    HMODULE dwm = LoadLibraryA ("dwmapi.dll") ;
+    if (dwm != NULL)
+      get = (GetAttribute) GetProcAddress (dwm, "DwmGetWindowAttribute") ;
+  }
+  return (get != NULL && SUCCEEDED (get (hWnd, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, frame, sizeof (RECT)))) ;
+}
+
+// The main window's drawn frame where it is (maximised: its work area), or where it would be when restored if it is
+// minimised or in the tray; Insets, the hidden border of an overlapped window here, gives the drawn frame of that
+// restored place. False if it cannot be known.
+static bool MainFrame (const RECT &insets, RECT *frame)
+{
+  if (main_window == NULL)
+    return (false) ;
+  if (!main_window_hidden && IsWindowVisible (main_window) && !IsIconic (main_window))
+    return (DrawnFrame (main_window, frame)) ;
+  WINDOWPLACEMENT wp ;
+  wp.length = sizeof (wp) ;
+  if (!GetWindowPlacement (main_window, &wp))
+    return (false) ;
+  // the restored place is in workspace coordinates: the work area's corner is its origin
+  MONITORINFO mi ;
+  mi.cbSize = sizeof (mi) ;
+  if (!GetMonitorInfo (MonitorFromRect (&wp.rcNormalPosition, MONITOR_DEFAULTTONEAREST), &mi))
+    return (false) ;
+  if (wp.flags & WPF_RESTORETOMAXIMIZED)
+  {
+    *frame = mi.rcWork ;
+    return (true) ;
+  }
+  OffsetRect (&wp.rcNormalPosition, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top) ;
+  frame->left = wp.rcNormalPosition.left + insets.left ;
+  frame->top = wp.rcNormalPosition.top + insets.top ;
+  frame->right = wp.rcNormalPosition.right - insets.right ;
+  frame->bottom = wp.rcNormalPosition.bottom - insets.bottom ;
+  return (true) ;
+}
+
+// What placing the render window beside the main window needs: its window rectangle and hidden border (measured on
+// itself: DWM gives the drawn frame of a window that is not shown yet), the main window's drawn frame, the monitors
+struct Beside
+{
+  RECT                        Outer ;
+  RECT                        Insets ;
+  RECT                        Main ;
+  int                         Width ;               // of the drawn frame
+  int                         Height ;
+  std::vector<RenderMonitor>  Monitors ;
+} ;
+
+static bool MeasureBeside (HWND hWnd, Beside *b)
+{
+  RECT        drawn ;
+
+  if (hWnd == NULL || !GetWindowRect (hWnd, &b->Outer))
+    return (false) ;
+  SetRect (&b->Insets, 0, 0, 0, 0) ;
+  if (DrawnFrame (hWnd, &drawn))
+    SetRect (&b->Insets, drawn.left - b->Outer.left, drawn.top - b->Outer.top, b->Outer.right - drawn.right, b->Outer.bottom - drawn.bottom) ;
+  if (!MainFrame (b->Insets, &b->Main))
+    return (false) ;
+  b->Width = b->Outer.right - b->Outer.left - b->Insets.left - b->Insets.right ;
+  b->Height = b->Outer.bottom - b->Outer.top - b->Insets.top - b->Insets.bottom ;
+  b->Monitors = AllMonitors () ;
+  return (!b->Monitors.empty ()) ;
+}
+
+static void MoveRenderWindow (HWND hWnd, const Beside &b, int x, int y) ;
+
+// The render window beside the main window, its drawn frame touching the main window's (or as far from it as the gap
+// says), and attached to it. When the place cannot be found, or the window is larger than the work area, it stays where
+// it is.
+void PlaceRenderWindow (HWND hWnd)
+{
+  Beside      b ;
+  POINT       p ;
+  bool        right ;
+
+  if (!MeasureBeside (hWnd, &b) ||
+      !PlaceBeside (b.Main, b.Width, b.Height, RenderwinSide, RenderwinGap, RenderwinShift, &b.Monitors [0], (int) b.Monitors.size (), &p, &right))
+    return ;
+  int x = p.x - b.Insets.left ;
+  int y = p.y - b.Insets.top ;
+  PlacedThisSession = true ;
+  Attached = true ;
+  AttachedRight = right ;
+  if (x == b.Outer.left && y == b.Outer.top)
+    return ;
+  if (RenderwinPlacement == rpBesideAtFirstRender && RenderwinPositionStored)
+    RenderwinPlacementAdvice = true ;
+  MoveRenderWindow (hWnd, b, x, y) ;
+}
+
+// An attached render window back beside the main window, on its side. While the main window is being moved it stays on
+// that side whatever the room (at the edge of the work area if need be); when the move has ended and it no longer fits
+// wholly on that side, it is placed by the normal rule. It is not moved while the user moves or sizes it, when it is
+// maximised, or while the main window is minimised or in the tray. A window that is hidden moves too, and one that is
+// closed is put beside the main window when it is made again (CreateRenderWindow).
+void FollowMainWindow (HWND hWnd, bool final)
+{
+  Beside      b ;
+  POINT       p ;
+  bool        right ;
+
+  if (!Attached || RenderwinPlacement == rpWhereLeft || RenderwinFollow == rfNever || (RenderwinFollow == rfAfterMoving && !final))
+    return ;
+  if (hWnd == NULL || UserSizeMove || IsZoomed (hWnd) || main_window_hidden || IsIconic (main_window))
+    return ;
+  if (!MeasureBeside (hWnd, &b))
+    return ;
+  int side = AttachedRight ? rsRight : rsLeft ;
+  if (final && !FitsBeside (b.Main, b.Width, AttachedRight, RenderwinGap, &b.Monitors [0], (int) b.Monitors.size ()))
+    side = RenderwinSide ;
+  if (!PlaceBeside (b.Main, b.Width, b.Height, side, RenderwinGap, RenderwinShift, &b.Monitors [0], (int) b.Monitors.size (), &p, &right))
+    return ;
+  if (final)
+    AttachedRight = right ;
+  int x = p.x - b.Insets.left ;
+  int y = p.y - b.Insets.top ;
+  if (x != b.Outer.left || y != b.Outer.top)
+    MoveRenderWindow (hWnd, b, x, y) ;
+}
+
+static void MoveRenderWindow (HWND hWnd, const Beside &b, int x, int y)
+{
+  const RECT &main = b.Main ;
+  WINDOWPLACEMENT wp ;
+  wp.length = sizeof (wp) ;
+  if (IsIconic (hWnd) && GetWindowPlacement (hWnd, &wp))
+  {
+    // a minimised window keeps its state: its restored place moves (workspace coordinates)
+    MONITORINFO mi ;
+    mi.cbSize = sizeof (mi) ;
+    if (GetMonitorInfo (MonitorFromRect (&main, MONITOR_DEFAULTTONEAREST), &mi))
+    {
+      OffsetRect (&wp.rcNormalPosition, x - (mi.rcWork.left - mi.rcMonitor.left) - wp.rcNormalPosition.left,
+                  y - (mi.rcWork.top - mi.rcMonitor.top) - wp.rcNormalPosition.top) ;
+      SetWindowPlacement (hWnd, &wp) ;
+    }
+  }
+  else
+    SetWindowPos (hWnd, NULL, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) ;
+  renderwin_left = x ;
+  renderwin_top = y ;
+}
 
 }
 
@@ -208,6 +419,16 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
     renderwin_left = virtual_screen_width - width + screen_origin_x ;
   if (renderwin_top + height > virtual_screen_height + screen_origin_y)
     renderwin_top = virtual_screen_height - height + screen_origin_y ;
+  // the rectangle of all monitors can hold space that no monitor shows: a window there goes onto the nearest monitor
+  {
+    std::vector<RenderMonitor> monitors = AllMonitors () ;
+    RECT where = { renderwin_left, renderwin_top, renderwin_left + width, renderwin_top + height } ;
+    if (!monitors.empty () && OntoAMonitor (&where, &monitors [0], (int) monitors.size ()))
+    {
+      renderwin_left = where.left ;
+      renderwin_top = where.top ;
+    }
+  }
 
   if (m_BitmapSurface != NULL)
   {
@@ -259,6 +480,13 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   // store a pointer to this instance for the window procedure
   SetWindowLongPtr (m_Handle, 0, LONG_PTR (this));
 
+  // beside the main window, before it is shown, if this render is one that puts it there; else, if it is attached,
+  // beside the main window where that is now
+  if (TakeRenderPlacement ())
+    PlaceRenderWindow (m_Handle) ;
+  else
+    FollowMainWindow (m_Handle, true) ;
+
   if (width < m_MaxWidth)
   {
     SetScrollRange (m_Handle, SB_HORZ, 0, GetWidth() - width, false) ;
@@ -302,7 +530,12 @@ void WinLegacyDisplay::Initialise()
   // previous render (see TakeOver()) is already marked as initialised.
   InitialiseSharedBuffer();
   if (m_Initialised)
+  {
+    // the window of the previous render, taken over: back beside the main window if this render puts it there
+    if (m_Handle != NULL && TakeRenderPlacement ())
+      SendMessage (main_window, CREATE_RENDERWIN_MESSAGE, 1, LPARAM (m_Handle)) ;
     return;
+  }
   m_Initialised = true;
   // we do this so that the window is created in the context of the main UI thread
   if (SendMessage (main_window, CREATE_RENDERWIN_MESSAGE, 0, LPARAM (this)) == false)
@@ -947,6 +1180,25 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
            TrackPopupMenu (GetSubMenu (hPopupMenus, 1), TPM_LEFTALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, main_window, NULL) ;
          }
          return (0) ;
+
+    case WM_ENTERSIZEMOVE :
+         UserSizeMove = true ;
+         UserMoved = UserSized = false ;
+         break ;
+
+    case WM_MOVING :
+         UserMoved = true ;
+         break ;
+
+    case WM_SIZING :
+         UserSized = true ;
+         break ;
+
+    case WM_EXITSIZEMOVE :
+         UserSizeMove = false ;
+         if (UserMoved && !UserSized)
+           Attached = false ;                       // the user put it somewhere else
+         break ;
 
     case WM_GETMINMAXINFO :
          if (zoomed)

@@ -51,6 +51,7 @@ INT_PTR CALLBACK PovStatusPanelDialogProc (HWND hDlg, UINT message, WPARAM wPara
 INT_PTR CALLBACK RenderAlternativeFileDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam);
 
 void FeatureNotify (const char *labelStr, const char *titleStr, const char *textStr, const char *helpStr, bool checked) ;
+INT_PTR CALLBACK PovRenderOffsetDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
 
 }
 

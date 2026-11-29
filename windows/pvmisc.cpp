@@ -59,6 +59,7 @@
 #include "pvdpi.h"
 #include <climits>
 #include "resource.h"
+#include "renderpos.h"
 #include "pvguiext.h"
 #include "base/version_build.h"
 #include "backend/povray.h"
@@ -121,6 +122,12 @@ extern bool                                 no_shellout_wait ;
 extern bool                                 debugging ;
 extern bool                                 HideRenderWithMain ;
 extern bool                                 RenderwinIsChild ;
+extern int                                  RenderwinPlacement ;
+extern int                                  RenderwinSide ;
+extern int                                  RenderwinGap ;
+extern int                                  RenderwinShift ;
+extern int                                  RenderwinFollow ;
+extern bool                                 RenderwinPositionStored ;
 extern bool                                 IsW95UserInterface ;
 extern bool                                 use_16bit_editor ;
 extern bool                                 newVersionPending ;
@@ -454,6 +461,22 @@ void read_INI_settings (void)
   mainwin_placement.rcNormalPosition.bottom = rescale_geometry (GetINISigned("MainWindow", "NormalPositionBottom", -1), dpi, savedDpi, -1) ;
   renderwin_left = rescale_geometry (GetINISigned("RenderWindow", "NormalPositionX", 256), dpi, savedDpi, -1) ;
   renderwin_top = rescale_geometry (GetINISigned("RenderWindow", "NormalPositionY", 256), dpi, savedDpi, -1) ;
+  RenderwinPositionStored = GetINISigned("RenderWindow", "NormalPositionX", INT_MIN) != INT_MIN ;
+  RenderwinPlacement = GetHKCU("RenderWindow", "Placement", rpBesideAtFirstRender) ;
+  if (RenderwinPlacement < rpBesideAtFirstRender || RenderwinPlacement > rpWhereLeft)
+    RenderwinPlacement = rpBesideAtFirstRender ;
+  RenderwinSide = GetHKCU("RenderWindow", "PlacementSide", rsMostRoom) ;
+  if (RenderwinSide < rsMostRoom || RenderwinSide > rsRight)
+    RenderwinSide = rsMostRoom ;
+  RenderwinGap = GetINISigned("RenderWindow", "PlacementGap", 0) ;
+  if (RenderwinGap < RenderOffsetMin || RenderwinGap > RenderOffsetMax)
+    RenderwinGap = 0 ;
+  RenderwinShift = GetINISigned("RenderWindow", "PlacementShift", 0) ;
+  if (RenderwinShift < RenderOffsetMin || RenderwinShift > RenderOffsetMax)
+    RenderwinShift = 0 ;
+  RenderwinFollow = GetHKCU("RenderWindow", "Follow", rfWhileMoving) ;
+  if (RenderwinFollow < rfWhileMoving || RenderwinFollow > rfNever)
+    RenderwinFollow = rfWhileMoving ;
   renderwin_flags = GetHKCU("RenderWindow", "Flags", 0) ;
   renderwin_transparency = GetHKCU("RenderWindow", "Transparency", 128) ;
   alert_sound = GetHKCU("Renderer", "AlertSound", MB_ICONASTERISK) ;
@@ -569,6 +592,11 @@ void write_INI_settings (bool noreset)
   PutINISigned("RenderWindow", "NormalPositionX", renderwin_left) ;
   PutINISigned("RenderWindow", "NormalPositionY",  renderwin_top) ;
   PutHKCU("RenderWindow", "Flags",  renderwin_flags) ;
+  PutHKCU("RenderWindow", "Placement", RenderwinPlacement) ;
+  PutHKCU("RenderWindow", "PlacementSide", RenderwinSide) ;
+  PutINISigned("RenderWindow", "PlacementGap", RenderwinGap) ;
+  PutINISigned("RenderWindow", "PlacementShift", RenderwinShift) ;
+  PutHKCU("RenderWindow", "Follow", RenderwinFollow) ;
   PutHKCU("RenderWindow", "Transparency",  renderwin_transparency) ;
   PutHKCU("Renderer", "AlertSound", alert_sound) ;
   PutHKCU("Renderer", "Completion", on_completion) ;

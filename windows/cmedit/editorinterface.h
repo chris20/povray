@@ -136,7 +136,8 @@ void EditNotice (const char *Status, const std::vector<std::string> &Details) ;
 void EditNoticeKeyPressed (void) ;
 void EditNoticeTimer (void) ;                         // PassOnMessage (WM_TIMER)
 void EditMessageLine (const char *Text) ;             // one line to the message window, now
-void EditKeysChanged (void) ;                         // the key map changed (the host's menus show its keys)
+void EditKeysChanged (void) ;
+void EditMessageLineLater (const char *Text) ;       // a line for the message window, when it can take one                         // the key map changed (the host's menus show its keys)
 // A settings file of the editor could not be written: said once per file per run (status bar and message window).
 // Returns true if this call reported it.
 bool EditReportWriteFailure (const char *File) ;

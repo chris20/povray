@@ -223,6 +223,7 @@ toggle_struct toggles [] =
 
 bool PutHKCU(const char *section, const char *entry, const char *value)
 {
+  ::SettingsFileBackup (EngineIniFileName) ;        // the day's backup of pvengine.ini, before its first change
   if (WritePrivateProfileString(section, entry, value, EngineIniFileName) != 0)
     return true;
   ::EditReportWriteFailure (EngineIniFileName) ;

@@ -43,6 +43,9 @@
 #include "..\pvedit.h"
 #include "..\pvdpi.h"
 #include <stdio.h>
+#include <algorithm>
+#include <string>
+#include <vector>
 
 CodemaxColors DefaultColours =
 {
@@ -154,6 +157,7 @@ CStdString              EditRegistryBase = "Software\\" REGKEY ;
 
 static const char * const *InheritVersions ;
 bool                    EditNoEarlierInstallation ;   // /INIDIR: the registry's editor settings are not looked at
+CStdString              EditSettingsFolder ;          // pvengine.ini's folder, where the editor's settings files are
 
 extern int              EditDragOffset ;
 extern int              EditStartDragOffset ;
@@ -210,6 +214,138 @@ CEditIni::CEditIni (LPCSTR File, LPCSTR Section)
   m_Section = Section ;
   m_Writes = 0 ;
   m_Failures = 0 ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// The daily backup of the settings files. The first time on a local date that the program is about to change one of
+// them, the file as it stands is copied to backups\<name>-<yyyy>-<mm>-<dd>.<ext> in its folder ("pvengine-2026-11-30.ini":
+// not a second pvengine.ini to a search). One copy per file and day: a copy already there (an earlier run that day) is
+// kept. The newest [General] SettingsBackups of pvengine.ini (default 14; 0: no backups) are kept for each file, older
+// ones of the same pattern deleted. The copy goes to a temporary name first and is renamed. A failure does not stop the
+// change and is said once per run in the message pane, as the first backup of a run is. The host calls this for
+// pvengine.ini (PutHKCU), the editor through SettingsWriteString and SettingsWriteSection, and the editor's own save of a
+// settings file opened in it. Theme files are the user's own and are not backed up.
+
+static const char * const BackedUpFiles [] =
+{
+  "pvengine.ini", "pvedit.ini", "pvedit-keys.ini", "pvedit-macros.ini", "pvtools.ini", "povray.ini", "quickres.ini",
+  "user-keywords.txt", NULL
+} ;
+
+static std::string LowerPath (const std::string &s)
+{
+  std::string t (s) ;
+  for (size_t i = 0 ; i < t.size () ; i++)
+    t [i] = (char) tolower ((unsigned char) t [i]) ;
+  return (t) ;
+}
+
+static bool IsBackupOf (const char *Name, const std::string &Stem, const std::string &Ext)
+{
+  // <stem>-yyyy-mm-dd<ext>
+  std::string n (Name) ;
+  if (n.size () != Stem.size () + 11 + Ext.size () || _strnicmp (n.c_str (), Stem.c_str (), Stem.size ()) != 0 ||
+      _stricmp (n.c_str () + n.size () - Ext.size (), Ext.c_str ()) != 0)
+    return (false) ;
+  const char *d = n.c_str () + Stem.size () ;
+  for (int i = 0 ; i < 11 ; i++)
+    if ((i == 0 || i == 5 || i == 8) ? d [i] != '-' : !isdigit ((unsigned char) d [i]))
+      return (false) ;
+  return (true) ;
+}
+
+extern "C" void SettingsFileBackup (const char *File)
+{
+  static std::string  today ;
+  static std::vector<std::string> done ;            // the files backed up (or found backed up) today, lower case
+  static bool         toldBackup ;
+  static bool         toldFailure ;
+  char                full [_MAX_PATH] ;
+  char                *name ;
+  SYSTEMTIME          st ;
+  char                date [16] ;
+
+  if (File == NULL || GetFullPathName (File, sizeof (full), full, &name) == 0 || name == NULL)
+    return ;
+  std::string folder (full, name - full) ;
+  // only the settings files, and only in the settings folder in use (once the editor knows it)
+  bool known = false ;
+  for (const char * const *f = BackedUpFiles ; *f != NULL && !known ; f++)
+    known = _stricmp (name, *f) == 0 ;
+  if (!known || (!EditSettingsFolder.IsEmpty () && LowerPath (folder) != LowerPath ((LPCSTR) GetFullPath (EditSettingsFolder))))
+    return ;
+  // once per file and day: the first change decides (a file that does not exist yet needs no copy)
+  GetLocalTime (&st) ;
+  sprintf (date, "%04u-%02u-%02u", st.wYear, st.wMonth, st.wDay) ;
+  if (today != date)
+  {
+    today = date ;
+    done.clear () ;
+  }
+  std::string key = LowerPath (full) ;
+  if (std::find (done.begin (), done.end (), key) != done.end ())
+    return ;
+  done.push_back (key) ;
+  if (GetFileAttributes (full) == INVALID_FILE_ATTRIBUTES)
+    return ;
+  int keep = GetPrivateProfileInt ("General", "SettingsBackups", 14, (folder + "pvengine.ini").c_str ()) ;
+  if (keep <= 0)
+    return ;
+  std::string base (name) ;
+  size_t dot = base.rfind ('.') ;
+  std::string stem = dot == std::string::npos ? base : base.substr (0, dot) ;
+  std::string ext = dot == std::string::npos ? std::string () : base.substr (dot) ;
+  std::string dir = folder + "backups\\" ;
+  std::string copy = dir + stem + "-" + date + ext ;
+  if (GetFileAttributes (copy.c_str ()) != INVALID_FILE_ATTRIBUTES)
+    return ;                                        // made earlier today
+  CreateDirectory (dir.c_str (), NULL) ;
+  std::string temp = copy + ".tmp" ;
+  if (!CopyFile (full, temp.c_str (), FALSE) || !MoveFileEx (temp.c_str (), copy.c_str (), MOVEFILE_REPLACE_EXISTING))
+  {
+    DeleteFile (temp.c_str ()) ;
+    if (!toldFailure)
+    {
+      toldFailure = true ;
+      EditMessageLineLater (("Settings backup: " + std::string (name) + " could not be copied to " + dir +
+                             " (the change itself is saved); no further failure is reported in this run.").c_str ()) ;
+    }
+    return ;
+  }
+  if (!toldBackup)
+  {
+    toldBackup = true ;
+    EditMessageLineLater (("Settings backup: " + copy + " (each settings file is copied once a day, before its first change; the newest " +
+                           std::to_string (keep) + " are kept).").c_str ()) ;
+  }
+  // the newest copies kept, the older ones of the same pattern deleted
+  std::vector<std::string> copies ;
+  WIN32_FIND_DATA fd ;
+  HANDLE h = FindFirstFile ((dir + stem + "-*" + ext).c_str (), &fd) ;
+  if (h != INVALID_HANDLE_VALUE)
+  {
+    do
+      if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 && IsBackupOf (fd.cFileName, stem, ext))
+        copies.push_back (fd.cFileName) ;
+    while (FindNextFile (h, &fd)) ;
+    FindClose (h) ;
+  }
+  std::sort (copies.begin (), copies.end ()) ;
+  for (size_t i = 0 ; i + keep < copies.size () ; i++)
+    DeleteFile ((dir + copies [i]).c_str ()) ;
+}
+
+// the editor's writes to its settings files: the day's backup first
+BOOL SettingsWriteString (LPCSTR Section, LPCSTR Name, LPCSTR Value, LPCSTR File)
+{
+  SettingsFileBackup (File) ;
+  return (WritePrivateProfileString (Section, Name, Value, File)) ;
+}
+
+BOOL SettingsWriteSection (LPCSTR Section, LPCSTR Lines, LPCSTR File)
+{
+  SettingsFileBackup (File) ;
+  return (WritePrivateProfileSection (Section, Lines, File)) ;
 }
 
 bool CEditIni::Exists (void)
@@ -286,7 +422,7 @@ bool CEditIni::WriteString (LPCSTR Name, LPCSTR data)
   if (!CreateWithHeader ())
     return (Failed ()) ;
   m_Writes++ ;
-  if (WritePrivateProfileString (m_Section, Name, data, m_File) == 0)
+  if (SettingsWriteString (m_Section, Name, data, m_File) == 0)
     return (Failed ()) ;
   return (true) ;
 }
@@ -317,7 +453,7 @@ bool CEditIni::DeleteValue (LPCSTR Name)
   if (!HasValue (Name))
     return (true) ;
   m_Writes++ ;
-  if (WritePrivateProfileString (m_Section, Name, NULL, m_File) == 0)
+  if (SettingsWriteString (m_Section, Name, NULL, m_File) == 0)
     return (Failed ()) ;
   return (true) ;
 }
@@ -354,7 +490,7 @@ bool CEditIni::WriteSection (const std::vector<std::string> &Lines)
   if (Lines.empty ())
     block += '\0' ;
   m_Writes++ ;
-  if (WritePrivateProfileSection (m_Section, block.data (), m_File) == 0)
+  if (SettingsWriteSection (m_Section, block.data (), m_File) == 0)
     return (Failed ()) ;
   return (true) ;
 }

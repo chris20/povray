@@ -867,6 +867,7 @@ LRESULT CScintilla::OpenFile (LPCTSTR File)
 
 LRESULT CScintilla::SaveFile (LPCTSTR pszFileName, BOOL bClearUndo)
 {
+  SettingsFileBackup (pszFileName) ;                // a settings file edited here: the day's backup first
   HANDLE      h = CreateFile (pszFileName, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL) ;
   DWORD       wrote = 0 ;
 

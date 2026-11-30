@@ -44,6 +44,7 @@
 #include "editorinterface.h"
 #include "dialogs.h"
 #include "editcmds.h"
+#include "settings.h"
 #include "..\pvedit.h"
 
 #include <string>
@@ -661,7 +662,7 @@ bool MacrosSave (int Slot)
   }
   if (Macros [Slot].empty ())
   {
-    if (WritePrivateProfileSection (SectionName (Slot, section), NULL, file.c_str ()) != 0)
+    if (SettingsWriteSection (SectionName (Slot, section), NULL, file.c_str ()) != 0)
       return (true) ;
     EditReportWriteFailure (file.c_str ()) ;
     return (false) ;
@@ -675,7 +676,7 @@ bool MacrosSave (int Slot)
   }
   lines += std::string (1, '\0') ;
   // one call replaces the whole section, so steps of a longer old macro do not linger
-  if (WritePrivateProfileSection (SectionName (Slot, section), lines.c_str (), file.c_str ()) != 0)
+  if (SettingsWriteSection (SectionName (Slot, section), lines.c_str (), file.c_str ()) != 0)
     return (true) ;
   EditReportWriteFailure (file.c_str ()) ;          // round 4: said once per run (status bar and message window)
   return (false) ;

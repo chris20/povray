@@ -121,7 +121,6 @@ CCodeMax                *Editor ;
 const char              *WindowList[MAX_EDITORS + 1];
 CStdString              BinariesPath ;
 CStdString              DocumentsPath;
-static CStdString       SettingsFolder ;        // pvengine.ini's folder (SetSettingsFolder)
 CStdString              InitialDir ;
 CStdString              ExpansionWord ;
 CStdString              InsertPath ;
@@ -261,6 +260,14 @@ void EditKeysChanged (void)
 {
   if (hNotifyWindow != NULL)
     SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + NotifyKeysChanged, 0) ;
+}
+
+// a line for the message window: now if start-up is over, else with the first timer tick (when the pane is there)
+void EditMessageLineLater (const char *Text)
+{
+  NoticeLines.push_back (Text) ;
+  if (NoticeTimerRunning)
+    FlushNoticeLines () ;
 }
 
 void EditNotice (const char *Status, const std::vector<std::string> &Details)
@@ -994,7 +1001,7 @@ void TabIndexChanged (void)
 // CreateTabWindow. NoEarlierInstallation: nothing is taken over from an earlier version's registry settings.
 extern "C" void SetSettingsFolder (const char *Folder, bool NoEarlierInstallation)
 {
-  SettingsFolder = Folder ;
+  EditSettingsFolder = Folder ;
   EditNoEarlierInstallation = NoEarlierInstallation ;
 }
 
@@ -1018,10 +1025,10 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
   GetVersionEx (&VersionInfo) ;
 
   InsertPath = FixPath (DocumentsPath + "Insert Menu") ;
-  if (SettingsFolder.IsEmpty ())
-    SettingsFolder = DocumentsPath + "ini\\" ;
-  POVRayIniPath = FixPath (SettingsFolder + "povray.ini") ;
-  EditIniDir = FixPath (SettingsFolder) ;         // beside pvengine.ini (SetSettingsFolder)
+  if (EditSettingsFolder.IsEmpty ())
+    EditSettingsFolder = DocumentsPath + "ini\\" ;
+  POVRayIniPath = FixPath (EditSettingsFolder + "povray.ini") ;
+  EditIniDir = FixPath (EditSettingsFolder) ;     // beside pvengine.ini (SetSettingsFolder)
 
   icex.dwSize = sizeof (INITCOMMONCONTROLSEX) ;
   icex.dwICC = ICC_WIN95_CLASSES ;

@@ -156,6 +156,7 @@
 #define RGBWHITE     RGB(255,255,255)
 
 bool EditReportWriteFailure (const char *File) ;   // cmedit/editorinterface.cpp: said once per file per run
+extern "C" void SettingsFileBackup (const char *File) ;   // cmedit/settings.cpp: the daily backup of a settings file
 
 namespace povwin
 {

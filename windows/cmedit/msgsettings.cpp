@@ -45,6 +45,8 @@
 
 #include "msgsettings.h"
 
+extern "C" void SettingsFileBackup (const char *File) ;   // cmedit/settings.cpp: the daily backup
+
 namespace
 {
 
@@ -142,13 +144,20 @@ std::string ColourText (COLORREF c)
   return (str) ;
 }
 
-// the value written, unless it is there already; NULL removes the key. Returns false if a write failed.
+// the value written, unless it is there already; NULL removes the key. Returns false if a write failed. The day's
+// backup of the file comes first (cmedit/settings.cpp).
 bool Put (const char *file, const char *key, const char *value)
 {
   if (value == NULL)
-    return (!HasValue (file, key) || WritePrivateProfileStringA (Section, key, NULL, file) != 0) ;
+  {
+    if (!HasValue (file, key))
+      return (true) ;
+    SettingsFileBackup (file) ;
+    return (WritePrivateProfileStringA (Section, key, NULL, file) != 0) ;
+  }
   if (HasValue (file, key) && ReadValue (file, key) == value)
     return (true) ;
+  SettingsFileBackup (file) ;
   return (WritePrivateProfileStringA (Section, key, value, file) != 0) ;
 }
 

@@ -239,6 +239,11 @@ bool ReadLegacyEditKey (const char *Version, LegacyEditSettings *Out) ;      // 
 // registry type (Type); KEY_READ only
 bool ReadLegacyKeyBindings (std::string *Version, std::string *Blob, DWORD *Type) ;
 extern bool EditNoEarlierInstallation ;          // /INIDIR: neither of the two above reads the registry
+extern CStdString EditSettingsFolder ;           // pvengine.ini's folder (SetSettingsFolder)
+// the daily backup of a settings file before it is changed (the host calls it too), and the editor's writes with it
+extern "C" void SettingsFileBackup (const char *File) ;
+BOOL SettingsWriteString (LPCSTR Section, LPCSTR Name, LPCSTR Value, LPCSTR File) ;
+BOOL SettingsWriteSection (LPCSTR Section, LPCSTR Lines, LPCSTR File) ;
 void WriteMigratedSettings (const LegacyEditSettings &In, LPCSTR IniFile) ;  // file only
 void WriteDefaultSettingsFile (LPCSTR IniFile, LPCSTR DocumentsPath) ;       // no key anywhere: defaults + start-up files
 CStdString MigrateEditorSettings (LPCSTR IniFile) ;          // returns the version migrated from, "" for the defaults

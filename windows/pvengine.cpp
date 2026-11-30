@@ -1120,6 +1120,7 @@ bool reg_printf (bool useHKCU, char *keyName, char *valName, char *format, ...)
     va_start (arg_ptr, format) ;
     vsprintf (str, format, arg_ptr) ;
     va_end (arg_ptr) ;
+    ::SettingsFileBackup (EngineIniFileName) ;
     return (WritePrivateProfileString ("Registry", registry_entry (keyName, valName).c_str (), str, EngineIniFileName) != 0) ;
   }
   if (RegCreateKeyEx (useHKCU ? HKEY_CURRENT_USER : HKEY_LOCAL_MACHINE, keyName, 0, "", REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hKey, NULL) == ERROR_SUCCESS)

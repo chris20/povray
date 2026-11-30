@@ -1275,10 +1275,10 @@ bool KeymapSave (const KeyMapVector &Map)
   }
   current = ProfileString (file.c_str (), "Keys", "Version", "") ;
   if (current != "1")
-    ok &= WritePrivateProfileString ("Keys", "Version", "1", file.c_str ()) != 0 ;
+    ok &= SettingsWriteString ("Keys", "Version", "1", file.c_str ()) != 0 ;
   current = ProfileString (file.c_str (), "Keys", "Base", "") ;
   if (current != KeySetNames [KeySetActive].Name)
-    ok &= WritePrivateProfileString ("Keys", "Base", KeySetNames [KeySetActive].Name, file.c_str ()) != 0 ;
+    ok &= SettingsWriteString ("Keys", "Base", KeySetNames [KeySetActive].Name, file.c_str ()) != 0 ;
   for (int i = 0 ; i < EditCommandCount ; i++)
   {
     const char *name = EditCommands [i].Name ;
@@ -1289,12 +1289,12 @@ bool KeymapSave (const KeyMapVector &Map)
     if (SameKeys (Map, DefaultKeys, i))
     {
       if (present)
-        ok &= WritePrivateProfileString ("Keys", name, NULL, file.c_str ()) != 0 ;
+        ok &= SettingsWriteString ("Keys", name, NULL, file.c_str ()) != 0 ;
       continue ;
     }
     std::string value = KeysForCommand (Map, i) ;
     if (!present || value != current)
-      ok &= WritePrivateProfileString ("Keys", name, value.c_str (), file.c_str ()) != 0 ;
+      ok &= SettingsWriteString ("Keys", name, value.c_str (), file.c_str ()) != 0 ;
   }
   if (!ok)
     EditReportWriteFailure (file.c_str ()) ;
@@ -1443,7 +1443,7 @@ bool KeymapChangeSet (int Set, bool KeepOwnChanges)
     return (false) ;
   if (ok && KeepOwnChanges)
   {
-    ok = WritePrivateProfileString ("Keys", "Base", KeySetNames [Set].Name, file.c_str ()) != 0 ;
+    ok = SettingsWriteString ("Keys", "Base", KeySetNames [Set].Name, file.c_str ()) != 0 ;
     KeymapLoad () ;
     notes = KeymapProblems ;
     ok &= KeymapSave (ActiveKeys) ;
@@ -1869,7 +1869,7 @@ static bool WriteBase (int Set)
 {
   std::string file = KeysFileName () ;
 
-  if (KeymapCreateFile () && WritePrivateProfileString ("Keys", "Base", KeySetNames [Set].Name, file.c_str ()) != 0)
+  if (KeymapCreateFile () && SettingsWriteString ("Keys", "Base", KeySetNames [Set].Name, file.c_str ()) != 0)
     return (true) ;
   EditReportWriteFailure (file.c_str ()) ;
   return (false) ;

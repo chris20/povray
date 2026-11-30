@@ -315,7 +315,9 @@ extern "C" void SettingsFileBackup (const char *File)
   if (!toldBackup)
   {
     toldBackup = true ;
-    EditMessageLineLater (("Settings backup: " + copy + " (each settings file is copied once a day, before its first change; the newest " +
+    // the path on a line of its own, the rule indented under it as the detail lines of EditNotice are
+    EditMessageLineLater (("Settings backup: " + copy).c_str ()) ;
+    EditMessageLineLater (("  (each settings file is copied once a day, before its first change; the newest " +
                            std::to_string (keep) + " are kept).").c_str ()) ;
   }
   // the newest copies kept, the older ones of the same pattern deleted

@@ -448,6 +448,54 @@ static int rescale_geometry (int value, int to, int from, int sentinel)
   return (value == sentinel || to == from ? value : MulDiv (value, to, from)) ;
 }
 
+// The toolbar's presets when the settings folder has no quickres.ini (a new folder given with /INIDIR, say): a short
+// list with the names and values of the distribution's file. It is kept in a temporary file of this instance, so that
+// the rest of the program treats it as any preset file; that file's name is never written to pvengine.ini.
+#define BUILTIN_PRESET(name, w, h)     "[" name "]\nWidth=" #w "\nHeight=" #h "\nAntialias=Off\n\n"
+#define BUILTIN_PRESET_AA(name, w, h)  "[" name "]\nWidth=" #w "\nHeight=" #h "\nAntialias=On\nAntialias_Threshold=0.3\n\n"
+
+static const char       BuiltinPresets [] =
+  BUILTIN_PRESET    ("320x240, No AA", 320, 240)            BUILTIN_PRESET_AA ("320x240, AA 0.3", 320, 240)
+  BUILTIN_PRESET    ("512x384, No AA", 512, 384)            BUILTIN_PRESET_AA ("512x384, AA 0.3", 512, 384)
+  BUILTIN_PRESET    ("640x480, No AA", 640, 480)            BUILTIN_PRESET_AA ("640x480, AA 0.3", 640, 480)
+  BUILTIN_PRESET    ("800x600, No AA", 800, 600)            BUILTIN_PRESET_AA ("800x600, AA 0.3", 800, 600)
+  BUILTIN_PRESET    ("1024x768, No AA", 1024, 768)          BUILTIN_PRESET_AA ("1024x768, AA 0.3", 1024, 768)
+  BUILTIN_PRESET    ("1280x720, 16:9 No AA", 1280, 720)     BUILTIN_PRESET_AA ("1280x720, 16:9, AA 0.3", 1280, 720)
+  BUILTIN_PRESET    ("1920x1080, 16:9, No AA", 1920, 1080)  BUILTIN_PRESET_AA ("1920x1080 16:9 AA 0.3", 1920, 1080) ;
+static char             BuiltinPresetsFileName [_MAX_PATH] ;
+
+bool UsingBuiltinPresets (void)
+{
+  return (BuiltinPresetsFileName [0] != '\0' && _stricmp (SecondaryRenderIniFileName, BuiltinPresetsFileName) == 0) ;
+}
+
+static void UseBuiltinPresets (void)
+{
+  char                  path [_MAX_PATH] ;
+  FILE                  *f ;
+
+  if (BuiltinPresetsFileName [0] == '\0')
+  {
+    DWORD n = GetTempPath (sizeof (path) - 48, path) ;      // ends with a separator
+    if (n == 0 || n > sizeof (path) - 48)
+      return ;
+    sprintf (path + n, "pvengine-presets-%lu.ini", (unsigned long) GetCurrentProcessId ()) ;
+    if ((f = fopen (path, "wt")) == NULL)
+      return ;
+    fputs (BuiltinPresets, f) ;
+    fclose (f) ;
+    strcpy (BuiltinPresetsFileName, path) ;
+  }
+  strcpy (SecondaryRenderIniFileName, BuiltinPresetsFileName) ;
+}
+
+void RemoveBuiltinPresets (void)
+{
+  if (BuiltinPresetsFileName [0] != '\0')
+    _unlink (BuiltinPresetsFileName) ;
+  BuiltinPresetsFileName [0] = '\0' ;
+}
+
 void read_INI_settings (void)
 {
   char        str [_MAX_PATH] ;
@@ -509,6 +557,9 @@ void read_INI_settings (void)
   GetHKCU("General", "SecondaryINIFile", str, SecondaryRenderIniFileName, sizeof (SecondaryRenderIniFileName)) ;
   if (!fileExists (SecondaryRenderIniFileName))
     strcpy (SecondaryRenderIniFileName, str) ;
+  // no quickres.ini in the settings folder either: the built-in presets
+  if (!fileExists (SecondaryRenderIniFileName))
+    UseBuiltinPresets () ;
 
   if (!debugging)
     debugging = (GetHKCU("General", "Debug", 0) != 0);
@@ -622,7 +673,14 @@ void write_INI_settings (bool noreset)
   PutHKCU("Sounds", "ParseErrorSoundEnabled", parse_error_sound_enabled) ;
   PutHKCU("Sounds", "RenderErrorSoundEnabled", render_error_sound_enabled) ;
   PutHKCU("General", "LastINIPath", lastSecondaryIniFilePath) ;
-  PutHKCU("General", "SecondaryINIFile", SecondaryRenderIniFileName) ;
+  // the built-in presets' temporary file is this instance's own: the settings keep the folder's quickres.ini
+  if (UsingBuiltinPresets ())
+  {
+    sprintf (str, "%squickres.ini", SettingsPath) ;
+    PutHKCU("General", "SecondaryINIFile", str) ;
+  }
+  else
+    PutHKCU("General", "SecondaryINIFile", SecondaryRenderIniFileName) ;
   PutHKCU("Sounds", "RenderCompleteSound", render_complete_sound) ;
   PutHKCU("Sounds", "ParseErrorSound", parse_error_sound) ;
   PutHKCU("Sounds", "RenderErrorSound", render_error_sound) ;

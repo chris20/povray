@@ -2046,7 +2046,11 @@ bool start_rendering (bool ignore_source_file)
     vfeRenderOptions opts ;
 
     opts.SetThreadCount (threadCount);
-    opts.AddINI (DefaultRenderIniFileName) ;
+    // a settings folder without povray.ini (a new one given with /INIDIR, say): POV-Ray's built-in defaults hold
+    if (fileExists (DefaultRenderIniFileName))
+      opts.AddINI (DefaultRenderIniFileName) ;
+    else
+      wrapped_printf ("No povray.ini in the settings folder: the built-in defaults are used.") ;
 
     if (AutoAppendPaths || homeInferred)
     {
@@ -2066,7 +2070,9 @@ bool start_rendering (bool ignore_source_file)
             splitpath (SecondaryRenderIniFileName, NULL, str) ;
             if (str [0] != '\0')
             {
-              if (SecondaryRenderIniFileSection [0] == '\0')
+              if (UsingBuiltinPresets ())
+                wrapped_printf ("No quickres.ini in the settings folder: the built-in preset '%s' is used.", SecondaryRenderIniFileSection) ;
+              else if (SecondaryRenderIniFileSection [0] == '\0')
                 wrapped_printf ("Preset INI file is '%s'.", SecondaryRenderIniFileName) ;
               else
                 wrapped_printf ("Preset INI file is '%s', section is '%s'.", SecondaryRenderIniFileName, SecondaryRenderIniFileSection) ;
@@ -4906,6 +4912,7 @@ void cleanup_all (void)
 {
   // TODO: nuke any render threads still running
   ExternalCleanupAll () ;
+  RemoveBuiltinPresets () ;
   EditUnload () ;
   if (use_taskbar)
     TaskBarDeleteIcon (main_window, 0) ;

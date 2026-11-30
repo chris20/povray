@@ -321,6 +321,8 @@ FileType get_file_type (const char *filename) ;
 bool is_non_primary_file(const char *filename) ;
 void read_INI_settings (void) ;
 void write_INI_settings (bool noreset = false) ;
+bool UsingBuiltinPresets (void) ;        // no quickres.ini in the settings folder: the built-in presets are in use
+void RemoveBuiltinPresets (void) ;
 void cloneOldIni(const std::string oldPath, const std::string newIniFile);   // newIniFile: the pvengine.ini to write
 void update_menu_for_render (bool rendering) ;
 void update_queue_status (bool write_files) ;

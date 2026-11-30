@@ -44,8 +44,6 @@
 #define CM_RENDERCLOSE                  2195
 #define CM_RENDERDESTROY                2197
 #define CM_CLEARMESSAGES                2200
-#define CM_TIPOFTHEDAY                  2210
-#define CM_SHOWNEXTTIP                  2215
 #define CM_TINYCAPTION                  2220
 #define CM_NONCLIENT                    2225
 #define CM_HELPPOVCD                    2236
@@ -230,7 +228,6 @@
 #define IDD_COMMANDLINE                 6005
 #define IDD_SHORTCOMMANDLINE            6007
 #define IDD_FILEQUEUE                   6010
-#define IDD_TIP                         6015
 #define IDD_VIEW                        6025
 #define IDD_COMMFILE                    6030
 #define IDD_FEATUREADVICE               6035

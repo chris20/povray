@@ -274,7 +274,6 @@ BEGIN
         MENUITEM "Clear &Messages",             CM_CLEARMESSAGES
         MENUITEM "Minimize to System &Tray\tAlt+W", CM_SHOWMAINWINDOW
         MENUITEM "Re-display Render &Window",   CM_RENDERSHOW
-        MENUITEM "Show T&ip",                   CM_SHOWNEXTTIP
         MENUITEM SEPARATOR
         POPUP "Render &Priority"
         BEGIN
@@ -482,11 +481,9 @@ BEGIN
                 MENUITEM "(No video source available)", CM_FIRSTVIDEOSOURCE, GRAYED
             END
             MENUITEM SEPARATOR
-            MENUITEM "Show &Tips of the Day",       CM_TIPOFTHEDAY
             MENUITEM "&Show Tooltips",              CM_USETOOLTIPS
             MENUITEM "&Hide New User Help",         CM_HIDENEWUSERHELP
             MENUITEM SEPARATOR
-            MENUITEM "Show &Next Tip",              CM_SHOWNEXTTIP
             MENUITEM "&Re-Render Insert Menu Bitmaps", CM_RENDERINSERT
         END
         MENUITEM SEPARATOR
@@ -531,7 +528,6 @@ BEGIN
     BEGIN
         MENUITEM "&Help on POV-Ray\tF1",        CM_HELPPOVWIN
         MENUITEM "Bug &Reporting",              CM_HELPBUGS
-        MENUITEM "Show &Tip",                   CM_SHOWNEXTTIP
         MENUITEM SEPARATOR
         MENUITEM "Go to the POV-Ray &Web Site", CM_GOPOVRAYORG
         MENUITEM "Check For &Update",           CM_CHECKUPDATENOW
@@ -816,12 +812,6 @@ END
 STRINGTABLE
 BEGIN
     CM_LOADTOOLMENU         "Re-load the tool menu from PVTOOLS.INI."
-END
-
-STRINGTABLE
-BEGIN
-    CM_TIPOFTHEDAY          "When selected, POV-Ray will show a Tip Of The Day message once a day, on startup."
-    CM_SHOWNEXTTIP          "Show a Tip Of The Day now !"
 END
 
 STRINGTABLE

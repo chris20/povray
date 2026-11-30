@@ -710,67 +710,6 @@ void draw_ordinary_listbox (DRAWITEMSTRUCT *d, bool fitpath)
   DeleteObject (hpen2) ;
 }
 
-void write_wrapped_text (HDC hdc, RECT *rect, const char *text)
-{
-  int         oldMode ;
-  HFONT       hFont ;
-  HFONT       hFontOld ;
-  LOGFONT     lf ;
-  COLORREF    oldForeground ;
-
-  memset (&lf, 0, sizeof (LOGFONT)) ;
-  lf.lfHeight = -MulDiv (8, GetDeviceCaps (hdc, LOGPIXELSY), 72) ;
-  lf.lfWeight = FW_NORMAL ;
-  lf.lfPitchAndFamily = VARIABLE_PITCH ;
-  lf.lfCharSet = DEFAULT_CHARSET ;
-  strcpy (lf.lfFaceName, "MS Sans Serif") ;
-  if ((hFont = CreateFontIndirect (&lf)) != NULL)
-  {
-    hFontOld = (HFONT) SelectObject (hdc, hFont) ;
-    oldMode = SetBkMode (hdc, TRANSPARENT) ;
-    oldForeground = SetTextColor (hdc, RGB (0, 0, 0)) ;
-    DrawText (hdc, text, -1, rect, DT_WORDBREAK | DT_EXPANDTABS) ;
-    SetTextColor (hdc, oldForeground) ;
-    SetBkMode (hdc, oldMode) ;
-    SelectObject (hdc, hFontOld) ;
-    DeleteObject (hFont) ;
-  }
-}
-
-void tip_of_the_day (HDC hdc, RECT *rect, char *text)
-{
-  int         oldMode ;
-  RECT        rc ;
-  HFONT       hFont ;
-  HFONT       hFontOld ;
-  LOGFONT     lf ;
-  COLORREF    oldForeground ;
-
-  rc = *rect ;
-  memset (&lf, 0, sizeof (LOGFONT)) ;
-  lf.lfHeight = -MulDiv (9, GetDeviceCaps (hdc, LOGPIXELSY), 72) ;
-  lf.lfWeight = FW_BOLD ;
-  lf.lfPitchAndFamily = VARIABLE_PITCH ;
-  lf.lfCharSet = DEFAULT_CHARSET ;
-  strcpy (lf.lfFaceName, "MS Sans Serif") ;
-  if ((hFont = CreateFontIndirect (&lf)) != NULL)
-  {
-//  hIcon = LoadIcon (hInstance, MAKEINTRESOURCE (IDI_BULB)) ;
-//  DrawIcon (hdc, rc.left, rc.top, hIcon) ;
-//  DestroyIcon (hIcon) ;
-    hFontOld = (HFONT) SelectObject (hdc, hFont) ;
-    oldMode = SetBkMode (hdc, TRANSPARENT) ;
-    oldForeground = SetTextColor (hdc, RGB (0, 0, 0)) ;
-    ExtTextOut (hdc, rc.left, rc.top, ETO_CLIPPED, &rc, "Did you know ... ? ", 19, NULL) ;
-    rc.top += 25 ;
-    SetTextColor (hdc, oldForeground) ;
-    SetBkMode (hdc, oldMode) ;
-    SelectObject (hdc, hFontOld) ;
-    DeleteObject (hFont) ;
-    write_wrapped_text (hdc, &rc, text) ;
-  }
-}
-
 void handle_menu_select (WPARAM wParam, LPARAM lParam)
 {
   char        str [128] ;

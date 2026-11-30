@@ -650,7 +650,7 @@ void cloneOldIni(string oldPath, string newPath)
   const regex               section("^\\[\\s*([^\\]]*)\\s*\\].*");
   const regex               entry("^([^=\\s]+)\\s*=.*");
   const regex               skipEntries("runcount|itsabouttime|commandline|lastinipath|secondaryinifile|version|backgroundfile|.*sound");
-  const regex               copiedSections("general|editor|tipoftheday|toolbar|mainwindow|renderwindow|messages|renderer|lastrender|dontshowagain|sounds");
+  const regex               copiedSections("general|editor|toolbar|mainwindow|renderwindow|messages|renderer|lastrender|dontshowagain|sounds");
   map<string, bool>         hadSection;
 
   line = oldPath + "ini\\pvengine.ini";

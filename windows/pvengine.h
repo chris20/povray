@@ -395,8 +395,6 @@ int find_menuitem (HMENU hMenu, LPCSTR title) ;
 
 // file PVTEXT.C
 
-void write_wrapped_text (HDC hdc, RECT *rect, const char *text) ;
-void tip_of_the_day (HDC hdc, RECT *rect, char *text) ;
 void paint_statusbar (int nSection) ;
 void say_status_message (int section, const char *message) ;
 void handle_menu_select (WPARAM wParam, LPARAM lParam) ;

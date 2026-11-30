@@ -1098,6 +1098,21 @@ int joinPath (char *out, const char *path, const char *name)
   return ((int) strlen (out)) ;
 }
 
+// A start nobody is watching: /EXIT, /DEMO or /BENCHMARK on the command line (known once preparse_commandline has
+// run). Such an instance writes none of the program's state (the run counter, the window places, the last render, the
+// mark that a render is running, the editor's open files): it leaves the settings files as it found them, byte for
+// byte. A choice made in its menus or dialogs is still saved when it is made, as in any instance.
+bool UnattendedStart (void)
+{
+  return (exit_after_render || demo_mode || benchmark_mode) ;
+}
+
+// PutHKCU for a piece of the program's state, as opposed to a choice of the user's: nothing in an unattended start
+template <typename T> static bool PutStateHKCU (const char *section, const char *entry, T value)
+{
+  return (UnattendedStart () || PutHKCU (section, entry, value)) ;
+}
+
 // With /INIDIR the values this program writes into the registry go into the settings folder's pvengine.ini instead, in
 // the section [Registry], named "key\value" (Software\POV-Ray\InstallTime); the registry itself is only read, for the
 // values that describe the installation (Home, DocPath).
@@ -2152,10 +2167,10 @@ bool start_rendering (bool ignore_source_file)
       throw POV_EXCEPTION (kParseErr, "Minimum permitted render block size is 4 (+BS4 or Render_Block_Size=4)") ;
 
     output_to_file = opts.GetOptions().TryGetBool(kPOVAttrib_OutputToFile, true) ;
-    PutHKCU("LastRender", "SceneFile", "") ;
-    PutHKCU("LastRender", "OutputFile", "") ;
-    PutHKCU("LastRender", "IniOutputFile", "") ;
-    PutHKCU("LastRender", "IniOutputFile", "") ;
+    PutStateHKCU("LastRender", "SceneFile", "") ;
+    PutStateHKCU("LastRender", "OutputFile", "") ;
+    PutStateHKCU("LastRender", "IniOutputFile", "") ;
+    PutStateHKCU("LastRender", "IniOutputFile", "") ;
 
     UseAlpha = Session.GetBoolOption("Output_Alpha", false);
     if (Session.GetBoolOption("Display", true) == false)
@@ -2166,7 +2181,7 @@ bool start_rendering (bool ignore_source_file)
     else
       status_printf (StatusMessage, "Parsing %s", InputFileName.c_str()) ;
 
-    if (!running_demo && !demo_mode && !benchmark_mode)
+    if (!running_demo && !UnattendedStart ())
     {
       GetCurrentDirectory (sizeof (dir), dir) ;
       PutHKCU("LastRender", "CurrentDirectory", dir) ;
@@ -2231,7 +2246,8 @@ bool start_rendering (bool ignore_source_file)
     if (parse_error_sound_enabled)
     {
       PlaySound (parse_error_sound, NULL, SND_NOWAIT | SND_ASYNC | SND_NODEFAULT) ;
-      if (!running_demo && !demo_mode && !benchmark_mode)
+      // not in an unattended start: under /EXIT nobody would answer the message, and the program would not end
+      if (!running_demo && !UnattendedStart ())
         FeatureNotify ("ParserErrorSound",
                         "POV-Ray - Parse Error Sound",
                         "You can change the sound played upon parse errors "
@@ -2257,7 +2273,7 @@ bool start_rendering (bool ignore_source_file)
     CalculateClientWindows (true) ;
     if (show)
       ShowWindow (message_window, SW_SHOW) ;
-    PutHKCU ("Info", "Rendering", 1) ;
+    PutStateHKCU ("Info", "Rendering", 1) ;
   }
 
   currentX = seconds_for_last_line = -1 ;
@@ -2376,7 +2392,7 @@ void render_stopped (void)
   }
   end_render_block (success) ;
 
-  PutHKCU("Info", "Rendering", 0U) ;
+  PutStateHKCU("Info", "Rendering", 0U) ;
   set_render_priority (CM_RENDERPRIORITY_NORMAL) ;
 
   if (quit != 0 || exit_after_render)
@@ -3963,7 +3979,9 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
     case WM_ENDSESSION :
          if (wParam != 0)
          {
-           setRunOnce () ;
+           // an unattended start is not started again at the next logon
+           if (!UnattendedStart ())
+             setRunOnce () ;
            SendMessage (toolbar_combobox, CB_GETLBTEXT, SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0), (LPARAM) SecondaryRenderIniFileSection) ;
            if (restore_command_line)
            {
@@ -4136,7 +4154,8 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          }
          if (!rendering)
          {
-           if (auto_render)
+           // an unattended start renders what its command line names, not the file queue an earlier session left
+           if (auto_render && !UnattendedStart ())
            {
              if (queued_file_count)
              {
@@ -5742,7 +5761,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
                   MB_ICONEXCLAMATION) ;
     }
   }
-  PutHKCU ("General", "RunCount", ++run_count) ;
+  PutStateHKCU ("General", "RunCount", ++run_count) ;
 
   /* Create the main window */
   placement = mainwin_placement ;
@@ -5796,7 +5815,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   GetHKCU("Editor", "LastPath", "", str, sizeof (str)) ;
   validatePath (lastRenderPath) ;
   if (str [0] == '\0')
-    PutHKCU("Editor", "LastPath", lastRenderPath) ;
+    PutStateHKCU("Editor", "LastPath", lastRenderPath) ;
   if (lastRenderName [0] != '\0' && !demo_mode && !benchmark_mode)
     joinPath (source_file_name, lastRenderPath, lastRenderName) ;
 

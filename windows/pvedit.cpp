@@ -245,6 +245,9 @@ void EditRestoreState (int RestoreFiles)
 
 void EditSaveState (void)
 {
+  // the editor's state (its open files, their places) is not written by an unattended start (/EXIT, /DEMO, /BENCHMARK)
+  if (UnattendedStart ())
+    return ;
   SaveState () ;
 }
 

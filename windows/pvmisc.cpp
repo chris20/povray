@@ -556,6 +556,10 @@ void write_INI_settings (bool noreset)
   char                  str [sizeof (command_line)] ;
   REBARBANDINFO         rebarInfo ;
 
+  // the state of the program is not written by an unattended start (/EXIT, /DEMO, /BENCHMARK)
+  if (UnattendedStart ())
+    return ;
+
   if (noreset)
     strcpy (str, command_line) ;
   if (RegionStr [0] != '\0')

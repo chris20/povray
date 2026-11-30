@@ -114,7 +114,6 @@ extern bool                                 render_complete_sound_enabled ;
 extern bool                                 parse_error_sound_enabled  ;
 extern bool                                 render_error_sound_enabled ;
 extern bool                                 alert_on_completion ;
-extern bool                                 save_settings ;
 extern bool                                 running_demo ;
 extern bool                                 MakeRenderwinActive ;
 extern bool                                 renderwin_destroyed ;
@@ -194,7 +193,6 @@ toggle_struct toggles [] =
 {
 // rval should be true if no special processing is required within handle_main_command
 //  ID                       VarPtr                         RVal AutoWrite  Section        Name                       DefVal
-  { CM_SAVE_SETTINGS,       (bool *) &save_settings,        false, true,  "General",       "SaveSettingsOnExit"      , true  },
   { CM_FORCE8BITS,          (bool *) &renderwin_8bits,      false, true,  "RenderWindow",  "Use8BitMode"             , false },
   { CM_RENDERACTIVE,        (bool *) &MakeRenderwinActive,  true , true,  "RenderWindow",  "MakeActive"              , true  },
   { CM_RENDERABOVEMAIN,     (bool *) &RenderwinIsChild,     false, true,  "RenderWindow",  "KeepAboveMain"           , true  },
@@ -219,18 +217,21 @@ toggle_struct toggles [] =
 } ;
 
 // GetHKCU and PutHKCU read and write pvengine.ini (the registry variant behind MAP_INI_TO_REGISTRY was dead code
-// and was removed in round 3; the names stay to keep the change small)
+// and was removed in round 3; the names stay to keep the change small). A value that cannot be written (the file
+// read-only, its folder gone) is said once per run in the message pane, as the editor does for its own files
+// (EditReportWriteFailure); the program goes on with the value in memory.
 
 bool PutHKCU(const char *section, const char *entry, const char *value)
 {
-  WritePrivateProfileString(section, entry, value, EngineIniFileName);
-  return true;
+  if (WritePrivateProfileString(section, entry, value, EngineIniFileName) != 0)
+    return true;
+  ::EditReportWriteFailure (EngineIniFileName) ;
+  return false;
 }
 
 bool PutHKCU(const char *section, const char *entry, const string& value)
 {
-  WritePrivateProfileString(section, entry, value.c_str(), EngineIniFileName);
-  return true;
+  return PutHKCU(section, entry, value.c_str());
 }
 
 bool PutHKCU(const char *section, const char *entry, unsigned int value)
@@ -238,8 +239,7 @@ bool PutHKCU(const char *section, const char *entry, unsigned int value)
   char        str [32] ;
 
   sprintf (str, "%u", value) ;
-  WritePrivateProfileString(section, entry, str, EngineIniFileName);
-  return true;
+  return PutHKCU(section, entry, str);
 }
 
 unsigned GetHKCU(const char *section, const char *name, unsigned defval)
@@ -273,6 +273,9 @@ bool process_toggles (WPARAM wParam)
     {
       *t->varptr = !*t->varptr ;
       PVCheckMenuItem (t->id, *t->varptr ? MF_CHECKED : MF_UNCHECKED) ;
+      // a choice made in a menu is saved at once, as the Preferences dialog saves its own (OneInstance: by its handler)
+      if (t->autowrite)
+        PutHKCU(t->section, t->entry, *t->varptr) ;
       return (t->rval) ;
     }
   }

@@ -475,7 +475,57 @@ void OlderFilesClick (int id)
   }
 }
 
+static bool HandleCommandOf (WPARAM wParam, LPARAM lParam) ;
+
+// The editor's settings its own menus change (Editor > Display, Auto-Indent Style, Scroll Bars, Auto Reload, the colour
+// schemes, Multi-line Tabs and the others) are saved when they change, as the Preferences dialog saves its own
+// (OptionsWriteNow: pvedit.ini's settings sections, only the keys whose value differs). The zoom, the open files and the
+// file lists are state, written at exit.
+static bool ChangesSetting (WORD Id)
+{
+  if (Id >= CM_FIRSTDISPLAYTOGGLE && Id <= CM_LASTDISPLAYTOGGLE)
+    return (true) ;
+  switch (Id)
+  {
+    case CM_SHOWWHITESPACE :
+    case CM_INDENTSTYLENONE :
+    case CM_INDENTSTYLELANGUAGE :
+    case CM_INDENTSTYLECOPY :
+    case CM_CREATEBACKUPS :
+    case CM_UNDOAFTERSAVE :
+    case CM_OVERLAYKEYWORDEXPANSION :
+    case CM_AUTORELOADNEVER :
+    case CM_AUTORELOADASK :
+    case CM_AUTORELOADALWAYS :
+    case CM_SCROLLNONE :
+    case CM_SCROLLHORIZONTAL :
+    case CM_SCROLLVERTICAL :
+    case CM_SCROLLBOTH :
+    case CM_BLACKONWHITE :
+    case CM_WHITEONBLACK :
+    case CM_MULTILINETABS :
+    case CM_SETTABSIZE :
+    case CM_AUTOSAVE :
+    case CM_CONSTRAINCARET :
+    case CM_SHOWPARSEMESSAGES :
+    case CM_AUTOLOADERRORFILE :
+    case CM_CURSORBEYONDEOL :
+    case CM_PAGESETUP :
+         return (true) ;
+  }
+  return (false) ;
+}
+
 bool HandleCommand (WPARAM wParam, LPARAM lParam)
+{
+  bool handled = HandleCommandOf (wParam, lParam) ;
+
+  if (handled && ChangesSetting (LOWORD (wParam)))
+    OptionsWriteNow () ;
+  return (handled) ;
+}
+
+static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
 {
   PutStatusMessage ("") ;
   // Copy, Find, Zoom ... act on the message pane while it has the focus (msgoptions.cpp)

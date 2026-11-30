@@ -248,7 +248,6 @@ bool                    render_complete_sound_enabled ;
 bool                    parse_error_sound_enabled  ;
 bool                    render_error_sound_enabled ;
 bool                    alert_on_completion ;
-bool                    save_settings ;
 bool                    IsW95UserInterface = true;
 bool                    IsW98 ;
 bool                    IsWNT ;
@@ -2015,18 +2014,16 @@ bool start_rendering (bool ignore_source_file)
         RegionStr [0] = '\0' ;
   }
 
-  if (save_settings)
+  // the state of the program (window places, the last render's values, the editor's open files) at each render's start
+  if (restore_command_line)
   {
-    if (restore_command_line)
-    {
-      strcpy (str, command_line) ;
-      strcpy (command_line, old_command_line) ;
-    }
-    write_INI_settings (true) ;
-    if (restore_command_line)
-      strcpy (command_line, str) ;
-    EditSaveState () ;
+    strcpy (str, command_line) ;
+    strcpy (command_line, old_command_line) ;
   }
+  write_INI_settings (true) ;
+  if (restore_command_line)
+    strcpy (command_line, str) ;
+  EditSaveState () ;
 
   try
   {
@@ -2945,6 +2942,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
   {
     PVCheckMenuRadioItem (CM_DUTYCYCLE_10, CM_DUTYCYCLE_100, LOWORD (wParam)) ;
     Duty_Cycle = LOWORD (wParam) - CM_DUTYCYCLE_10 ;
+    PutHKCU ("Renderer", "DutyCycle", Duty_Cycle) ;
     return (true) ;
   }
 
@@ -2957,6 +2955,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
       CheckMenuRadioItem (hVidcapMenu, CM_FIRSTVIDEOSOURCE, CM_LASTVIDEOSOURCE, LOWORD (wParam), MF_BYCOMMAND) ;
       status_printf (StatusMessage, "Selected video source '%s'", name) ;
       SetVideoSourceName (name) ;
+      PutHKCU ("RTR", "VideoSource", name) ;
     }
     return (true) ;
   }
@@ -3146,12 +3145,14 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          PVCheckMenuItem (CM_DROPEDITOR, LOWORD (wParam) == CM_DROPEDITOR ? MF_CHECKED : MF_UNCHECKED) ;
          PVCheckMenuItem (CM_DROPRENDERER, LOWORD (wParam) == CM_DROPRENDERER ? MF_CHECKED : MF_UNCHECKED) ;
          drop_to_editor = LOWORD (wParam) == CM_DROPEDITOR ;
+         PutHKCU ("General", "DropToEditor", drop_to_editor) ;
          break ;
 
     case CM_RENDERPLACEFIRST :
     case CM_RENDERPLACEEVERY :
     case CM_RENDERPLACELAST :
          RenderwinPlacement = LOWORD (wParam) - CM_RENDERPLACEFIRST ;
+         PutHKCU ("RenderWindow", "Placement", RenderwinPlacement) ;
          PVCheckMenuRadioItem (CM_RENDERPLACEFIRST, CM_RENDERPLACELAST, LOWORD (wParam)) ;
          for (int id = CM_RENDERSIDEAUTO ; id <= CM_RENDERFOLLOWNEVER ; id++)
            PVEnableMenuItem (id, RenderwinPlacement == rpWhereLeft ? MF_GRAYED : MF_ENABLED) ;
@@ -3161,11 +3162,13 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_RENDERSIDELEFT :
     case CM_RENDERSIDERIGHT :
          RenderwinSide = LOWORD (wParam) - CM_RENDERSIDEAUTO ;
+         PutHKCU ("RenderWindow", "PlacementSide", RenderwinSide) ;
          PVCheckMenuRadioItem (CM_RENDERSIDEAUTO, CM_RENDERSIDERIGHT, LOWORD (wParam)) ;
          break ;
 
     case CM_RENDERDRAGSELECTS :
          RenderwinDragSelects = !RenderwinDragSelects ;
+         PutHKCU ("RenderWindow", "DragSelects", RenderwinDragSelects) ;
          PVCheckMenuItem (CM_RENDERDRAGSELECTS, RenderwinDragSelects ? MF_CHECKED : MF_UNCHECKED) ;
          break ;
 
@@ -3173,6 +3176,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_RENDERFOLLOWAFTER :
     case CM_RENDERFOLLOWNEVER :
          RenderwinFollow = LOWORD (wParam) - CM_RENDERFOLLOWMOVING ;
+         PutHKCU ("RenderWindow", "Follow", RenderwinFollow) ;
          PVCheckMenuRadioItem (CM_RENDERFOLLOWMOVING, CM_RENDERFOLLOWNEVER, LOWORD (wParam)) ;
          break ;
 
@@ -3186,6 +3190,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_RENDERPRIORITY_HIGH :
          render_priority = LOWORD (wParam) ;
          PVCheckMenuRadioItem (CM_RENDERPRIORITY_BACKGROUND, CM_RENDERPRIORITY_HIGH, render_priority) ;
+         PutHKCU ("Renderer", "Priority", render_priority) ;
          // only change process priority when the renderer is running
          if (rendering)
            set_render_priority (render_priority) ;
@@ -3197,6 +3202,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          PVCheckMenuItem (on_completion, MF_UNCHECKED) ;
          on_completion = LOWORD (wParam) ;
          PVCheckMenuItem (on_completion, MF_CHECKED) ;
+         PutHKCU ("Renderer", "Completion", on_completion) ;
          return (true) ;
 
     case CM_PREVWINDOW :
@@ -3292,10 +3298,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
              cancel_render () ;
            }
          }
-         return (true) ;
-
-    case CM_SAVE_SETTINGS :
-         PutHKCU ("General", "SaveSettingsOnExit", save_settings) ;
          return (true) ;
 
     case CM_DUMPPANE :
@@ -3970,18 +3972,15 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          if (wParam != 0)
          {
            setRunOnce () ;
-           if (save_settings)
+           SendMessage (toolbar_combobox, CB_GETLBTEXT, SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0), (LPARAM) SecondaryRenderIniFileSection) ;
+           if (restore_command_line)
            {
-             SendMessage (toolbar_combobox, CB_GETLBTEXT, SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0), (LPARAM) SecondaryRenderIniFileSection) ;
-             if (restore_command_line)
-             {
-               strcpy (command_line, old_command_line) ;
-               SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
-               restore_command_line = false ;
-             }
-             write_INI_settings () ;
-             EditSaveState () ;
+             strcpy (command_line, old_command_line) ;
+             SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
+             restore_command_line = false ;
            }
+           write_INI_settings () ;
+           EditSaveState () ;
          }
          break ;
 
@@ -4030,7 +4029,18 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
                }
              }
              else
+             {
+               // the preset chosen on the toolbar is saved at once
+               char preset [256] ;
                tb_combo_sel = i ;
+               if (SendMessage (toolbar_combobox, CB_GETLBTEXTLEN, i, 0) < (LRESULT) sizeof (preset) &&
+                   SendMessage (toolbar_combobox, CB_GETLBTEXT, i, (LPARAM) preset) != CB_ERR)
+               {
+                 strncpy (SecondaryRenderIniFileSection, preset, sizeof (SecondaryRenderIniFileSection) - 1) ;
+                 SecondaryRenderIniFileSection [sizeof (SecondaryRenderIniFileSection) - 1] = '\0' ;
+                 PutHKCU ("General", "SecondaryINISection", SecondaryRenderIniFileSection) ;
+               }
+             }
              cb_expect_selchange = 0 ;
              return (0) ;
            }
@@ -4350,18 +4360,16 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
              cancel_render () ;
          }
          ExternalEvent (EventDestroy, 0) ;
-         if (save_settings)
+         // the state of the program at exit, always (the choices made in menus were saved when they were made)
+         SendMessage (toolbar_combobox, CB_GETLBTEXT, SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0), (LPARAM) SecondaryRenderIniFileSection) ;
+         if (restore_command_line)
          {
-           SendMessage (toolbar_combobox, CB_GETLBTEXT, SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0), (LPARAM) SecondaryRenderIniFileSection) ;
-           if (restore_command_line)
-           {
-             strcpy (command_line, old_command_line) ;
-             SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
-             restore_command_line = false ;
-           }
-           write_INI_settings () ;
-           EditSaveState () ;
+           strcpy (command_line, old_command_line) ;
+           SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
+           restore_command_line = false ;
          }
+         write_INI_settings () ;
+         EditSaveState () ;
          PostQuitMessage (0) ;
          return (0) ;
   }

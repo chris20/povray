@@ -484,7 +484,6 @@ BEGIN
             MENUITEM SEPARATOR
             MENUITEM "Show &Tips of the Day",       CM_TIPOFTHEDAY
             MENUITEM "&Show Tooltips",              CM_USETOOLTIPS
-            MENUITEM "Save Settings on E&xit",      CM_SAVE_SETTINGS
             MENUITEM "&Hide New User Help",         CM_HIDENEWUSERHELP
             MENUITEM SEPARATOR
             MENUITEM "Show &Next Tip",              CM_SHOWNEXTTIP
@@ -756,7 +755,6 @@ STRINGTABLE
 BEGIN
     CM_RENDERCLOSE          "Close the render window."
     CM_CLEARMESSAGES        "Clear all messages."
-    CM_SAVE_SETTINGS        "Save the state of any changes you made to menu selection, etc. when POV-Ray for Windows exits."
 END
 
 STRINGTABLE

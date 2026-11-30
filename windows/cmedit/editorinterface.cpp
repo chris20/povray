@@ -298,6 +298,8 @@ static CStdString WhatIsNotSaved (const char *File)
     return ("key bindings") ;
   if (name.CompareNoCase ("pvedit-macros.ini") == 0)
     return ("macros") ;
+  if (name.CompareNoCase ("pvengine.ini") == 0)
+    return ("settings") ;
   return ("editor settings") ;
 }
 

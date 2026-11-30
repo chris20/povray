@@ -806,6 +806,13 @@ INT_PTR CALLBACK PovSoundsDialogProc (HWND hDlg, UINT message, WPARAM wParam, LP
                 GetDlgItemText (hDlg, IDC_SOUND_RENDERCOMPLETE, render_complete_sound, _MAX_PATH) ;
                 GetDlgItemText (hDlg, IDC_SOUND_PARSEERROR, parse_error_sound, _MAX_PATH) ;
                 GetDlgItemText (hDlg, IDC_SOUND_RENDERERROR, render_error_sound, _MAX_PATH) ;
+                // saved at once, as every choice made in the program is
+                PutHKCU ("Sounds", "RenderCompleteSoundEnabled", render_complete_sound_enabled) ;
+                PutHKCU ("Sounds", "ParseErrorSoundEnabled", parse_error_sound_enabled) ;
+                PutHKCU ("Sounds", "RenderErrorSoundEnabled", render_error_sound_enabled) ;
+                PutHKCU ("Sounds", "RenderCompleteSound", render_complete_sound) ;
+                PutHKCU ("Sounds", "ParseErrorSound", parse_error_sound) ;
+                PutHKCU ("Sounds", "RenderErrorSound", render_error_sound) ;
                 EndDialog (hDlg, true) ;
                 return (true) ;
 
@@ -863,6 +870,15 @@ INT_PTR CALLBACK PovRenderOffsetDialogProc (HWND hDlg, UINT message, WPARAM wPar
                 }
                 RenderwinGap = values [0] ;
                 RenderwinShift = values [1] ;
+                // saved at once, as every choice made in the program is; as text, since PutHKCU writes numbers unsigned
+                {
+                  char num [32] ;
+
+                  sprintf (num, "%d", RenderwinGap) ;
+                  PutHKCU ("RenderWindow", "PlacementGap", num) ;
+                  sprintf (num, "%d", RenderwinShift) ;
+                  PutHKCU ("RenderWindow", "PlacementShift", num) ;
+                }
                 EndDialog (hDlg, true) ;
                 return (true) ;
 

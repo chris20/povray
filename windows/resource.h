@@ -44,7 +44,6 @@
 #define CM_RENDERCLOSE                  2195
 #define CM_RENDERDESTROY                2197
 #define CM_CLEARMESSAGES                2200
-#define CM_SAVE_SETTINGS                2205
 #define CM_TIPOFTHEDAY                  2210
 #define CM_SHOWNEXTTIP                  2215
 #define CM_TINYCAPTION                  2220

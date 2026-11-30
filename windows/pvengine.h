@@ -155,6 +155,8 @@
 #define RGBLTCYAN    RGB(0,255,255)
 #define RGBWHITE     RGB(255,255,255)
 
+bool EditReportWriteFailure (const char *File) ;   // cmedit/editorinterface.cpp: said once per file per run
+
 namespace povwin
 {
 

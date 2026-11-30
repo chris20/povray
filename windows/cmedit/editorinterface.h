@@ -144,6 +144,7 @@ bool EditReportWriteFailure (const char *File) ;
 bool EditFileWritable (const char *File) ;            // false: it exists and cannot be opened for writing
 void EditCheckSettingsFilesWritable (void) ;          // at start-up: pvedit.ini, pvedit-keys.ini, pvedit-macros.ini
 void EditResetWriteFailures (void) ;                  // harness: forget which files were reported
+void EditQuietOpenErrors (bool Quiet) ;               // an unattended start's files: an open error is a notice, no box
 
 // round 4 (coder D): the editor tabs. Tab 0 is the Messages tab; file tab i + 1 shows Editors [i].
 bool MoveEditorTab (int FromTab, int ToTab) ;         // tab indices; false if not a move between file tabs

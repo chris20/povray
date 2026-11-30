@@ -156,6 +156,7 @@
 #define RGBWHITE     RGB(255,255,255)
 
 bool EditReportWriteFailure (const char *File) ;   // cmedit/editorinterface.cpp: said once per file per run
+void EditQuietOpenErrors (bool Quiet) ;            // cmedit/editorinterface.cpp: open errors as notices, not boxes
 extern "C" void SettingsFileBackup (const char *File) ;   // cmedit/settings.cpp: the daily backup of a settings file
 
 namespace povwin
@@ -312,7 +313,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam) ;
 char *file_open (HWND hWnd) ;
 bool OkToStopRendering (void);
 bool reg_printf (bool useHKCU, char *keyName, char *valName, char *format, ...);
-bool UnattendedStart (void) ;           // started with /EXIT, /DEMO or /BENCHMARK: the settings files are left as found
+bool UnattendedStart (void) ;           // started with /EXIT, /DEMO or /BENCHMARK: settings left as found, no message box
 static inline bool isPathSeparator (char c) { return (c == '\\' || c == '/'); }
 
 // file PVMISC.C
@@ -420,6 +421,7 @@ unsigned get_tab_index (HWND hwnd, void *editor) ;
 char *preparse_commandline (char *s) ;
 char *preparse_instance_commandline (char *s) ;
 int preparse_settings_dir (char *s, char *Dir, size_t size) ;
+bool preparse_unattended (char *s) ;
 char *GetInstallTime (void) ;
 void add_edit_file (char *file);
 char *extract_file (char *filename, size_t size, char *s);

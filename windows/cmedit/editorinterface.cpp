@@ -283,6 +283,16 @@ void EditNotice (const char *Status, const std::vector<std::string> &Details)
     FlushNoticeLines () ;                           // start-up is over: no need to wait for the banner
 }
 
+// Set by the host while an unattended start (/EXIT, /DEMO, /BENCHMARK) opens its files at start-up (the files of the
+// last session and those of /EDIT): a file that cannot be opened is a notice then, not a message box that would hold
+// the start until someone answers it. Files the user opens later are reported as usual.
+static bool                     QuietOpenErrors ;
+
+void EditQuietOpenErrors (bool Quiet)
+{
+  QuietOpenErrors = Quiet ;
+}
+
 void EditNoticeKeyPressed (void)
 {
   NoticeStatus.clear () ;
@@ -820,7 +830,10 @@ CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool 
   }
   if (EditorCount == MAX_EDITORS)
   {
-    ShowMessage ("Maximum number of editing sessions reached", MB_ICONEXCLAMATION) ;
+    if (QuietOpenErrors)
+      EditNotice ("Maximum number of editing sessions reached", std::vector<std::string> (1, std::string ("File not opened: ") + (FileName != NULL ? FileName : "(new file)"))) ;
+    else
+      ShowMessage ("Maximum number of editing sessions reached", MB_ICONEXCLAMATION) ;
     return (NULL) ;
   }
 
@@ -842,7 +855,14 @@ CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool 
         // file not found is OK, too
         if (lastError != ERROR_FILE_NOT_FOUND)
         {
-          ShowErrorMessage (c->m_Tag.ShortName, "Failed to open file", lastError) ;
+          if (QuietOpenErrors)
+          {
+            std::vector<std::string> details (1, std::string ("File: ") + c->m_Tag.LongName) ;
+            details.push_back ("Windows error " + std::to_string (lastError)) ;
+            EditNotice ((std::string ("Failed to open file '") + c->m_Tag.ShortName + "'").c_str (), details) ;
+          }
+          else
+            ShowErrorMessage (c->m_Tag.ShortName, "Failed to open file", lastError) ;
           delete c ;
           return (NULL) ;
         }

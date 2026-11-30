@@ -530,7 +530,8 @@ void initialise_list_font (void)
   if (create_listbox_font (hdc, &lf) != 0)
   {
     strcpy (lf.lfFaceName, "Courier New") ;
-    if (create_listbox_font (hdc, &lf) != 0)
+    // the program goes on without the font; an unattended start without the message, which nobody would answer
+    if (create_listbox_font (hdc, &lf) != 0 && !UnattendedStart ())
       PovMessageBox ("Failed to create listbox font", "Initialize Message Display") ;
   }
   ReleaseDC (NULL, hdc) ;
@@ -1027,6 +1028,74 @@ int preparse_settings_dir (char *s, char *Dir, size_t size)
         s++ ;
       continue ;
     }
+    last = *s++ ;
+  }
+  return (found) ;
+}
+
+// Whether the command line asks for an unattended start (/EXIT, /DEMO or /BENCHMARK), known before anything can show a
+// message or write a setting: the line is walked step for step as preparse_commandline walks it, with no side effects
+// (no message, no flag, no file added). Where preparse_commandline would stop with a message, this stops too and gives
+// what it has found up to there, as preparse_commandline would have set the flags up to there. Any change to the
+// commands preparse_commandline knows, or to how it steps over them, must be made here as well.
+bool preparse_unattended (char *s)
+{
+  char        last = ' ' ;
+  char        commandstr [256] ;
+  char        filename [_MAX_PATH] ;
+  size_t      copied = 0 ;                          // the characters preparse_commandline would copy to its outstr
+  bool        found = false ;
+
+  while (*s)
+  {
+    if (*s == '/' && (last == ' ' || last == '\t'))
+    {
+      char *command = commandstr ;
+      while (*++s && *s != ' ' && *s != '\t')
+      {
+        if (command == commandstr + sizeof (commandstr) - 1)
+          return (found) ;                          // command_too_long
+        *command++ = *s ;
+      }
+      *command = '\0' ;
+      last = *s ;
+      if (commandstr [0] == '\0')
+        return (found) ;                            // an empty command
+      if (_stricmp (commandstr, "EXIT") == 0 || _stricmp (commandstr, "DEMO") == 0 || _stricmp (commandstr, "BENCHMARK") == 0)
+        found = true ;
+      else if (_stricmp (commandstr, "EDIT") == 0 || _stricmp (commandstr, "RENDER") == 0 ||
+               _stricmp (commandstr, "EDITDLLPATH") == 0 || _stricmp (commandstr, "INIDIR") == 0)
+      {
+        if ((s = extract_file (filename, sizeof (filename), s)) == NULL)
+          return (found) ;                          // filename_too_long
+      }
+#ifdef POVMS_NETWORK_SUPPORT
+      else if (_stricmp (commandstr, "LISTEN") == 0 || _stricmp (commandstr, "CONTROL") == 0)
+      {
+        if ((s = extract_file (filename, sizeof (filename), s)) == NULL)    // NetworkAddress is as long
+          return (found) ;                          // filename_too_long
+      }
+#endif
+      else if (_stricmp (commandstr, "THREADS") == 0)
+      {
+        int n ;
+        while (*s == ' ')
+          s++ ;
+        if (sscanf (s, "%d", &n) != 1 || n < 1 || n > 255)
+          return (found) ;                          // not a number, or out of range
+        while (isdigit (*s))
+          s++ ;
+      }
+      else if (_stricmp (commandstr, "DEBUG") != 0 && _stricmp (commandstr, "NOEXEC") != 0 &&
+               _stricmp (commandstr, "NORESTORE") != 0 && _stricmp (commandstr, "NR") != 0)
+        return (found) ;                            // an unrecognized command
+      while (*s == ' ')
+        s++ ;
+      continue ;
+    }
+    if (copied == _MAX_PATH * 3 - 1)
+      return (found) ;                              // options_too_long
+    copied++ ;
     last = *s++ ;
   }
   return (found) ;

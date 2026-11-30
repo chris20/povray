@@ -1098,13 +1098,19 @@ int joinPath (char *out, const char *path, const char *name)
   return ((int) strlen (out)) ;
 }
 
-// A start nobody is watching: /EXIT, /DEMO or /BENCHMARK on the command line (known once preparse_commandline has
-// run). Such an instance writes none of the program's state (the run counter, the window places, the last render, the
-// mark that a render is running, the editor's open files): it leaves the settings files as it found them, byte for
-// byte. A choice made in its menus or dialogs is still saved when it is made, as in any instance.
+// set at the start of WinMain by preparse_unattended, before anything can show a message or write a setting; the
+// flags of preparse_commandline say the same from the time it has run
+static bool             UnattendedCommandLine = false ;
+
+// A start nobody is watching: /EXIT, /DEMO or /BENCHMARK on the command line. Such an instance writes none of the
+// program's state (the run counter, the window places, the last render, the mark that a render is running, the
+// editor's open files): it leaves the settings files as it found them, byte for byte. A choice made in its menus or
+// dialogs is still saved when it is made, as in any instance. It shows no message box that would wait for an answer
+// before something the user did in it, since a script that started it would wait for the click; it neither looks for
+// another instance to hand its command line to, nor is it found by a later start (find_instance).
 bool UnattendedStart (void)
 {
-  return (exit_after_render || demo_mode || benchmark_mode) ;
+  return (UnattendedCommandLine || exit_after_render || demo_mode || benchmark_mode) ;
 }
 
 // PutHKCU for a piece of the program's state, as opposed to a choice of the user's: nothing in an unattended start
@@ -1151,7 +1157,10 @@ bool reg_printf (bool useHKCU, char *keyName, char *valName, char *format, ...)
 
 // An instance's settings folder, as a window property of its main window: none without /INIDIR, else a hash of the
 // folder's full path in lower case. Instances find each other (Keep Single Instance) only when the two agree.
+// An unattended start's main window has UnattendedTag, which no instance looks for (a tag is 0 or odd): a file the
+// user opens while a script's render runs is not handed to an instance that is about to exit.
 static const char       SettingsDirProperty [] = "POV-Ray.SettingsFolder" ;
+static const DWORD      UnattendedTag = 2 ;
 
 static DWORD settings_dir_tag (void)
 {
@@ -1975,7 +1984,11 @@ bool start_rendering (bool ignore_source_file)
 
   if (Session.BackendFailed())
   {
-    MessageBox (main_window, "The render backend has shut down due to an error: please re-start POV-Ray", "Error", MB_OK | MB_ICONSTOP) ;
+    // in an unattended start in the message pane only: nobody would answer the message, and under /EXIT the program ends
+    if (UnattendedStart ())
+      message_printf ("The render backend has shut down due to an error: please re-start POV-Ray\n") ;
+    else
+      MessageBox (main_window, "The render backend has shut down due to an error: please re-start POV-Ray", "Error", MB_OK | MB_ICONSTOP) ;
     return false;
   }
 
@@ -2240,8 +2253,8 @@ bool start_rendering (bool ignore_source_file)
       say_status_message (StatusMessage, str) ;
       message_printf ("%s\n", str) ;
     }
-    // no message box if we were asked to exit after the render: nobody may be there to dismiss it
-    if (!exit_after_render && errorCode != kCannotOpenFileErr && errorCode != kParseErr && errorCode != kOutOfMemoryErr)
+    // no message box in an unattended start (/EXIT, /DEMO, /BENCHMARK): nobody may be there to dismiss it
+    if (!UnattendedStart () && errorCode != kCannotOpenFileErr && errorCode != kParseErr && errorCode != kOutOfMemoryErr)
     {
       sprintf (str, "Failed to set render options (%s).\nSee message pane for more details.", e.what()) ;
       MessageBox (main_window, str, "Error", MB_OK | MB_ICONSTOP) ;
@@ -2456,7 +2469,10 @@ void render_stopped (void)
            break ;
 
       case CM_COMPLETION_MESSAGE :
-           PovMessageBox ("Render completed", "Message from POV-Ray for Windows", MB_ICONINFORMATION) ;
+           // not in an unattended start: /DEMO and /BENCHMARK reach this after their render (/EXIT has ended above),
+           // and the demonstration has its own closing message
+           if (!UnattendedStart ())
+             PovMessageBox ("Render completed", "Message from POV-Ray for Windows", MB_ICONINFORMATION) ;
            break ;
     }
     if (!running_demo && !demo_mode && !benchmark_mode && !rendering_insert_menu && !running_benchmark && !was_insert_render)
@@ -3961,7 +3977,9 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 
     case WM_CREATE :
          main_window = hwnd ;
-         if (SettingsDirGiven)
+         if (UnattendedStart ())
+           SetProp (hwnd, SettingsDirProperty, (HANDLE) (ULONG_PTR) UnattendedTag) ;
+         else if (SettingsDirGiven)
            SetProp (hwnd, SettingsDirProperty, (HANDLE) (ULONG_PTR) settings_dir_tag ()) ;
          hMainMenu = CreateMenu () ;
          build_main_menu (hMainMenu) ;           // runs before the editor exists: see build_main_menu
@@ -5257,6 +5275,21 @@ void InvalidParameterHandler(const wchar_t* expression, const wchar_t* function,
   throw POV_EXCEPTION(kParamErr, "Run-Time Library Invalid Parameter Handler invoked");
 }
 
+// A file association's start: a command line that is the quoted name of an existing file and nothing else. That file is
+// opened for editing, and preparse_commandline never sees the line. Name gets the name without the quotes.
+static bool sole_quoted_file (const char *CmdLine, char *Name)
+{
+  size_t      n = strlen (CmdLine) ;
+
+  if (n < _MAX_PATH && n > 2 && CmdLine [0] == '"' && CmdLine [n - 1] == '"')
+  {
+    memcpy (Name, CmdLine + 1, n - 2) ;
+    Name [n - 2] = '\0' ;
+    return (fileExists (Name)) ;
+  }
+  return (false) ;
+}
+
 int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 {
 #ifdef BUILD_SSE2
@@ -5346,6 +5379,10 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   if (given < 0 || (given > 0 && !set_settings_dir (str)))
     return (1) ;
 
+  // /EXIT, /DEMO, /BENCHMARK: whether this start is unattended (UnattendedStart), known from here on, before anything
+  // shows a message or writes a setting; preparse_commandline sets the same flags later
+  UnattendedCommandLine = !sole_quoted_file (szCmdLine, str) && preparse_unattended (szCmdLine) ;
+
   getHome () ;
   if (BinariesPath [0] == '\0')
   {
@@ -5368,7 +5405,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   appendPathSeparator(BinariesPath) ;
   if (DocumentsPath[0] == '\0')
   {
-    if (SHGetFolderPath (NULL, CSIDL_MYDOCUMENTS, NULL, SHGFP_TYPE_CURRENT, DocumentsPath) != S_OK)
+    // the program goes on either way; an unattended start without the message, which nobody would answer
+    if (SHGetFolderPath (NULL, CSIDL_MYDOCUMENTS, NULL, SHGFP_TYPE_CURRENT, DocumentsPath) != S_OK && !UnattendedStart ())
     {
       MessageBox (NULL,
                   "ERROR : Cannot find DocPath entry in registry (and cannot infer it).\n\n"
@@ -5409,8 +5447,9 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   // no pvedit.ini (MigrateEditorSettings in cmedit/settings.cpp); nothing is copied in the registry any more
 
   // with /INIDIR the registry is not written to: the installation's entries are as the installation left them
+  // the program goes on either way; an unattended start without the message, which nobody would answer
   if (!SettingsDirGiven && (checkRegKey () == false || FreshInstall == true))
-    if (!CloneOptions())
+    if (!CloneOptions() && !UnattendedStart ())
       MessageBox (NULL, "ERROR : Could not clone options - POV-Ray may not work correctly for this user.", "Critical Error", MB_ICONERROR) ;
 
 #ifdef POVRAY_IS_BETA
@@ -5457,7 +5496,9 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     }
   }
 
-  if (homeInferred)
+  // an unattended start neither warns nor records the path warned about, so the warning comes at the next ordinary start
+  // (the message pane says that the path was inferred in any start)
+  if (homeInferred && !UnattendedStart ())
   {
     if (_stricmp (LastInferredHome, BinariesPath) != 0)
     {
@@ -5488,7 +5529,9 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   SHGetFolderPath (NULL, CSIDL_FONTS, NULL, SHGFP_TYPE_CURRENT, FontPath) ;
 
   one_instance = GetHKCU("General", "OneInstance", 1) != 0 ;
-  if ((hwnd = find_instance ()) != NULL)
+  // an unattended start runs as an instance of its own, also beside another on the same settings folder: it could not
+  // pass its command line on (preparse_instance_commandline refuses /EXIT, /DEMO, /BENCHMARK) and it writes nothing
+  if (!UnattendedStart () && (hwnd = find_instance ()) != NULL)
   {
     if (one_instance)
     {
@@ -5686,23 +5729,18 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   // default; in such cases the script should explicitly pass /RENDER). the shell
   // always quotes files passed in this way; by testing for the quotes we can
   // eliminate some unnecessary tests.
-  n = strlen(szCmdLine);
-  if (n < _MAX_PATH && n > 2 && szCmdLine[0] == '"' && szCmdLine[n - 1] == '"')
+  // (sole_quoted_file decides it here as for UnattendedCommandLine: such a start is never unattended)
+  if (sole_quoted_file (szCmdLine, str))
   {
-    memcpy(str, szCmdLine + 1, n - 2);
-    str[n - 2] = '\0';
-    if (fileExists(str))
-    {
-      FeatureNotify ("EditByDefault",
-                      "POV-Ray - Filename passed on command-line",
-                      "Quoted filenames which are the sole command-line parameter are now "
-                      "opened in the editor by default. If you wish to render them instead "
-                      "please pass the /RENDER switch (or provide more than one parameter).\n\n"
-                      "Click &Help for more information.",
-                      "associations", false) ;
-      add_edit_file(str);
-      szCmdLine = "";
-    }
+    FeatureNotify ("EditByDefault",
+                    "POV-Ray - Filename passed on command-line",
+                    "Quoted filenames which are the sole command-line parameter are now "
+                    "opened in the editor by default. If you wish to render them instead "
+                    "please pass the /RENDER switch (or provide more than one parameter).\n\n"
+                    "Click &Help for more information.",
+                    "associations", false) ;
+    add_edit_file(str);
+    szCmdLine = "";
   }
 
   if ((szCmdLine = preparse_commandline (szCmdLine)) != NULL)
@@ -5747,7 +5785,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   }
   registerChangesFile () ;
 
-  if ((run_count = GetHKCU("General", "RunCount", 0)) == 0 || newVersion)
+  // the notes about the screen: not in an unattended start, which nobody is watching; they come at an ordinary start
+  if (((run_count = GetHKCU("General", "RunCount", 0)) == 0 || newVersion) && !UnattendedStart ())
   {
     if (screen_depth < 8)
     {
@@ -5890,6 +5929,9 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
   set_toggles () ;
 
+  // the files an unattended start opens at start-up (the last session's, those of /EDIT, the notes of a new version):
+  // one that cannot be opened is a notice in the message pane, not a message box (until the last of them, below)
+  ::EditQuietOpenErrors (UnattendedStart ()) ;
   EditRestoreState (!NoRestore) ;
   set_menu_keys () ;                                // the keys of the editor's key map, in the main window's menus
   // the editor's settings are read now: its colour scheme and font, which the pane follows
@@ -6056,7 +6098,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
   buffer_message (mDivider, "\n") ;
 
-  if (GetHKCU("General", "CheckColorsInc", 1) == 1)
+  // the question about a missing COLORS.INC: asked at an ordinary start only (it holds an unattended one until answered)
+  if (!UnattendedStart () && GetHKCU("General", "CheckColorsInc", 1) == 1)
   {
     sprintf (str, "%sinclude\\colors.inc", DocumentsPath) ;
     if (stat (str, &statbuf) != 0)
@@ -6126,6 +6169,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
   if (firstStart)
     msgmodel_show_startup () ;                      // the start-up text, with the notices of the libraries, is shown open once
+  ::EditQuietOpenErrors (false) ;
+
 
   // the editor's key set, if it has not been chosen yet: asked once, at an ordinary start only (a render from the command
   // line, /EXIT, the demo and the benchmark leave the question for the next one)

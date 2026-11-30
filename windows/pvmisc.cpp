@@ -161,7 +161,6 @@ extern unsigned                             auto_render ;
 extern unsigned                             queued_file_count ;
 extern unsigned                             renderwin_flags ;
 extern unsigned                             render_priority ;
-extern unsigned                             Duty_Cycle ;
 extern unsigned                             on_completion ;
 extern unsigned                             window_count ;
 extern HWND                                 main_window ;
@@ -487,7 +486,6 @@ void read_INI_settings (void)
   renderwin_transparency = GetHKCU("RenderWindow", "Transparency", 128) ;
   alert_sound = GetHKCU("Renderer", "AlertSound", MB_ICONASTERISK) ;
   render_priority = GetHKCU("Renderer", "Priority", CM_RENDERPRIORITY_NORMAL) ;
-  Duty_Cycle = GetHKCU("Renderer", "DutyCycle", 9) ;
   on_completion = GetHKCU("Renderer", "Completion", CM_COMPLETION_NOTHING) ;
   GetHKCU("General", "SecondaryINISection", "[512x384, No AA]", SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)) ;
 
@@ -609,7 +607,6 @@ void write_INI_settings (bool noreset)
   PutHKCU("Renderer", "AlertSound", alert_sound) ;
   PutHKCU("Renderer", "Completion", on_completion) ;
   PutHKCU("Renderer", "Priority", render_priority) ;
-  PutHKCU("Renderer", "DutyCycle", Duty_Cycle) ;
   PutHKCU("General", "DropToEditor", drop_to_editor) ;
   PutHKCU("General", "LastRenderName",  lastRenderName) ;
   PutHKCU("General", "LastRenderPath", lastRenderPath) ;

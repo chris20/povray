@@ -148,16 +148,6 @@
 #define CM_HIDENEWUSERHELP              2945
 #define CM_PRESERVERENDERBITMAP         2950
 #define INSTANCE_COMMAND_MESSAGE        2955
-#define CM_DUTYCYCLE_10                 2960
-#define CM_DUTYCYCLE_20                 2961
-#define CM_DUTYCYCLE_30                 2962
-#define CM_DUTYCYCLE_40                 2963
-#define CM_DUTYCYCLE_50                 2964
-#define CM_DUTYCYCLE_60                 2965
-#define CM_DUTYCYCLE_70                 2966
-#define CM_DUTYCYCLE_80                 2967
-#define CM_DUTYCYCLE_90                 2968
-#define CM_DUTYCYCLE_100                2969
 #define CM_CHECKNEWVERSION              2970
 #define CM_SENDSYSTEMINFO               2972
 #define CM_CHECKUPDATENOW               2974

@@ -178,7 +178,6 @@ string                  ErrorFilename ;
 unsigned                ErrorLine ;
 unsigned                ErrorCol ;
 unsigned                render_priority = CM_RENDERPRIORITY_NORMAL ;
-unsigned                Duty_Cycle = 9 ;
 unsigned                renderwin_8bits ;
 
 extern int              renderwin_xoffset ;
@@ -2936,14 +2935,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
   if (LOWORD (wParam) >= CM_FIRSTMENUHELP && LOWORD (wParam) <= CM_LASTMENUHELP)
   {
     menuhelp (LOWORD (wParam)) ;
-    return (true) ;
-  }
-
-  if (LOWORD (wParam) >= CM_DUTYCYCLE_10 && LOWORD (wParam) <= CM_DUTYCYCLE_100)
-  {
-    PVCheckMenuRadioItem (CM_DUTYCYCLE_10, CM_DUTYCYCLE_100, LOWORD (wParam)) ;
-    Duty_Cycle = LOWORD (wParam) - CM_DUTYCYCLE_10 ;
-    PutHKCU ("Renderer", "DutyCycle", Duty_Cycle) ;
     return (true) ;
   }
 
@@ -5897,7 +5888,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
   PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
   PVEnableMenuItem (CM_RENDERCLOSE, MF_GRAYED) ;
-  PVCheckMenuRadioItem (CM_DUTYCYCLE_10, CM_DUTYCYCLE_100, CM_DUTYCYCLE_10 + Duty_Cycle) ;
   set_newuser_menus (hide_newuser_help) ;
 
   if (ThreadCount == 1)

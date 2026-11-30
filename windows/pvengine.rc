@@ -407,19 +407,6 @@ BEGIN
             MENUITEM "&Normal",                     CM_RENDERPRIORITY_NORMAL
             MENUITEM "&High",                       CM_RENDERPRIORITY_HIGH
         END
-        POPUP "Duty &Cycle"
-        BEGIN
-            MENUITEM "&10%",                        CM_DUTYCYCLE_10
-            MENUITEM "&20%",                        CM_DUTYCYCLE_20
-            MENUITEM "&30%",                        CM_DUTYCYCLE_30
-            MENUITEM "&40%",                        CM_DUTYCYCLE_40
-            MENUITEM "&50%",                        CM_DUTYCYCLE_50
-            MENUITEM "&60%",                        CM_DUTYCYCLE_60
-            MENUITEM "&70%",                        CM_DUTYCYCLE_70
-            MENUITEM "&80%",                        CM_DUTYCYCLE_80
-            MENUITEM "&90%",                        CM_DUTYCYCLE_90
-            MENUITEM "1&00%",                       CM_DUTYCYCLE_100
-        END
         MENUITEM "Thr&ead Count ...",           CM_RENDERTHREADCOUNT
         MENUITEM "Pre&vent Sleep",              CM_PREVENTSLEEP
         MENUITEM SEPARATOR
@@ -880,16 +867,6 @@ END
 
 STRINGTABLE
 BEGIN
-    CM_DUTYCYCLE_10         "Operate at 10% duty cycle (POV-Ray only uses 10% of available CPU time)"
-    CM_DUTYCYCLE_20         "Operate at 20% duty cycle (POV-Ray only uses 20% of available CPU time)"
-    CM_DUTYCYCLE_30         "Operate at 30% duty cycle (POV-Ray only uses 30% of available CPU time)"
-    CM_DUTYCYCLE_40         "Operate at 40% duty cycle (POV-Ray only uses 40% of available CPU time)"
-    CM_DUTYCYCLE_50         "Operate at 50% duty cycle (POV-Ray only uses 50% of available CPU time)"
-    CM_DUTYCYCLE_60         "Operate at 60% duty cycle (POV-Ray uses 60% of available CPU time)"
-    CM_DUTYCYCLE_70         "Operate at 70% duty cycle (POV-Ray uses 70% of available CPU time)"
-    CM_DUTYCYCLE_80         "Operate at 80% duty cycle (POV-Ray uses 80% of available CPU time)"
-    CM_DUTYCYCLE_90         "Operate at 90% duty cycle (POV-Ray uses 90% of available CPU time)"
-    CM_DUTYCYCLE_100        "Operate at 100% duty cycle (POV-Ray uses all available CPU time)"
     CM_CHECKNEWVERSION      "Periodically check for a new version of POV-Ray for Windows, and notify you if there is one. Does not download any files."
     CM_SENDSYSTEMINFO       "When performing check for new versions, assist the POV-Team in planning by including non-identifying system information."
     CM_CHECKUPDATENOW       "Check online for an updated version of POV-Ray for Windows."

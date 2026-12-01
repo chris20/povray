@@ -183,8 +183,8 @@ static const char       Absent [] = "\x01<absent>" ;
 // would end up below the keys.
 static const char       IniHeader [] =
   "; POV-Ray for Windows editor settings.\r\n"
-  "; Written at exit when \"Save Settings on Exit\" is on. Only values that changed are rewritten, so comments\r\n"
-  "; and the order of lines are kept (the file lists are rewritten as a whole). Saved from POV-Ray's own editor,\r\n"
+  "; Written when the Preferences dialog changes a setting, and at exit. Only values that changed are rewritten,\r\n"
+  "; so comments and the order of lines are kept (the file lists are rewritten as a whole). Saved from POV-Ray's own editor,\r\n"
   "; this file is read again at once. If it is deleted, the next start makes a new one from the settings of an\r\n"
   "; earlier version in the registry, or from the defaults. Key bindings: pvedit-keys.ini; macros: pvedit-macros.ini.\r\n"
   ";\r\n"
@@ -366,6 +366,13 @@ bool CEditIni::CreateWithHeader (void)
   fclose (f) ;
   m_Writes++ ;
   return (true) ;
+}
+
+// the same header for a pvedit.ini whose first write comes from outside CEditIni (the message pane's settings,
+// msgsettings.cpp, which writes [Messages] at the first start before anything else writes the file)
+extern "C" void SettingsFileCreateWithHeader (const char *File)
+{
+  CEditIni (File, "").CreateWithHeader () ;
 }
 
 std::string ProfileString (LPCSTR File, LPCSTR Section, LPCSTR Name, LPCSTR Default)

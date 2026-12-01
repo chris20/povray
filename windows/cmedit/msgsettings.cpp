@@ -46,6 +46,7 @@
 #include "msgsettings.h"
 
 extern "C" void SettingsFileBackup (const char *File) ;   // cmedit/settings.cpp: the daily backup
+extern "C" void SettingsFileCreateWithHeader (const char *File) ;   // and pvedit.ini's header, if the file is new
 
 namespace
 {
@@ -158,6 +159,7 @@ bool Put (const char *file, const char *key, const char *value)
   if (HasValue (file, key) && ReadValue (file, key) == value)
     return (true) ;
   SettingsFileBackup (file) ;
+  SettingsFileCreateWithHeader (file) ;
   return (WritePrivateProfileStringA (Section, key, value, file) != 0) ;
 }
 

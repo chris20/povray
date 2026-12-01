@@ -96,7 +96,7 @@ extern CStdString       DocumentsPath ;
 
 const char *OptionPageNames [OptionsPageCount] =
 {
-  "Editor General", "Editing", "Editor Display", "Editor Fonts and Colours", "Keyboard", "Editor Macros", "Editor Printing",
+  "Editor General", "Editing", "Editor Display", "Editor Fonts and Colors", "Keyboard", "Editor Macros", "Editor Printing",
   "Editor Files", "Messages"
 } ;
 
@@ -158,7 +158,7 @@ const OptionDef OptionDefs [] =
   { "Display", "HighlightOccurrences", D, IDC_OPT_OCCURRENCES,    otCheck,  0, 1,   NULL, "occurrences" },
   { "Display", "BraceHighlight",       D, IDC_OPT_BRACES,         otCheck,  0, 1,   NULL, "brace highlight" },
   { "Display", "ShowErrorText",        D, IDC_OPT_ERRORTEXT,      otCheck,  0, 1,   NULL, "error text" },
-  { "Editor",  "SyntaxHighlighting",   D, IDC_OPT_SYNTAX,         otCheck,  0, 1,   NULL, "syntax colouring" },
+  { "Editor",  "SyntaxHighlighting",   D, IDC_OPT_SYNTAX,         otCheck,  0, 1,   NULL, "syntax coloring" },
   { "Editor",  "WhiteSpaceDisplay",    D, IDC_OPT_WHITESPACE,     otCheck,  0, 1,   NULL, "white space" },
   { "Display", "ShowLineEnds",         D, IDC_OPT_LINEENDS,       otCheck,  0, 1,   NULL, "line ends" },
   { "Display", "Zoom",                 D, IDC_OPT_ZOOM,           otNumber, -10, 60, NULL, "zoom" },
@@ -166,7 +166,7 @@ const OptionDef OptionDefs [] =
   { "Editor",  "ScrollBars",           D, IDC_OPT_SCROLLBARS,     otChoice, 0, 3,   "None|Horizontal only|Vertical only|Both", "scroll bars" },
   { "Editor",  "MultiLineTabs",        D, IDC_OPT_MULTILINETABS,  otCheck,  0, 1,   NULL, "tabs in rows" },
   { "Print",   "PointSize",            P, IDC_OPT_PRINTSIZE,      otNumber, 0, 72,  NULL, "print font size" },
-  { "Print",   "UseColor",             P, IDC_OPT_PRINTCOLOUR,    otCheck,  0, 1,   NULL, "print in colour" },
+  { "Print",   "UseColor",             P, IDC_OPT_PRINTCOLOUR,    otCheck,  0, 1,   NULL, "print in color" },
   { "Print",   "UseFancyText",         P, IDC_OPT_PRINTFANCY,     otCheck,  0, 1,   NULL, "print styles" },
   { "Print",   "UseBorder",            P, IDC_OPT_PRINTBORDER,    otChoice, 0, 2,   "None|Thin|Thick", "print border" },
   { "Print",   "UsePageNumbers",       P, IDC_OPT_PRINTPAGENUMBERS, otCheck, 0, 1,  NULL, "page numbers" },
@@ -179,7 +179,7 @@ const OptionDef OptionDefs [] =
   { "Font",    "Size",                 C, IDC_OPT_FONT,           otSpecial, 0, 0,  NULL, "font size" },
   { "Font",    "Weight",               C, IDC_OPT_FONT,           otSpecial, 0, 0,  NULL, "font weight" },
   { "Font",    "Italic",               C, IDC_OPT_FONT,           otSpecial, 0, 0,  NULL, "italic font" },
-  { "Colours", "*",                    C, IDC_OPT_COLOURLIST,     otSpecial, 0, 0,  NULL, "colours" },
+  { "Colours", "*",                    C, IDC_OPT_COLOURLIST,     otSpecial, 0, 0,  NULL, "colors" },
   { "Styles",  "*",                    C, IDC_OPT_STYLE,          otSpecial, 0, 0,  NULL, "text styles" },
   { "Print",   "LeftMargin",           P, IDC_OPT_PAGESETUP,      otSpecial, 0, 0,  NULL, "left margin" },
   { "Print",   "TopMargin",            P, IDC_OPT_PAGESETUP,      otSpecial, 0, 0,  NULL, "top margin" },
@@ -751,7 +751,7 @@ static std::string MarginsText (void)
   return (buf) ;
 }
 
-// ---- Fonts and Colours
+// ---- Fonts and Colors
 
 static int SelectedColour (HWND Page)
 {
@@ -764,7 +764,7 @@ static void ShowColourItem (HWND Page)
   int         ci = SelectedColour (Page) ;
   COLORREF    c = ((COLORREF *) &EditConfig.Colours) [ci] ;
   int         style = OptionsStyleForColour (ci) ;
-  std::string s = c == CLR_INVALID ? "Windows default colour" : "Colour " + std::string ((LPCSTR) ColourToText (c)) ;
+  std::string s = c == CLR_INVALID ? "Windows default color" : "Color " + std::string ((LPCSTR) ColourToText (c)) ;
 
   SetDlgItemText (Page, IDC_OPT_COLOURTEXT, s.c_str ()) ;
   EnableWindow (GetDlgItem (Page, IDC_OPT_COLOURDEFAULT), c != CLR_INVALID) ;

@@ -52,7 +52,7 @@ enum
 enum { otCheck, otNumber, otChoice, otSpecial } ;
 
 // one key of pvedit.ini and the page control that sets it. Key "*" stands for every key of the section (the 31
-// colours and the 12 styles each have one list or combo box on the Fonts and Colours page).
+// colours and the 12 styles each have one list or combo box on the Fonts and Colors page).
 typedef struct
 {
   const char  *Section ;

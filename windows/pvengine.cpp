@@ -2509,7 +2509,7 @@ void render_stopped (void)
     if (ErrorNotified == false && ErrorMessage.empty() == false)
       say_status_message (StatusMessage, ErrorMessage.c_str()) ;
     else if (stop_rendering)
-      say_status_message (StatusMessage, "Render cancelled by user") ;
+      say_status_message (StatusMessage, "Render canceled by user") ;
     else
       say_status_message (StatusMessage, "Render failed") ;
     if (ErrorFilename.empty() == false)

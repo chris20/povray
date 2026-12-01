@@ -953,7 +953,7 @@ void msgmodel_render_end (RenderOutcome outcome, double seconds)
     return ;
   NotConsole () ;
   Render.Active = false ;
-  std::string result = outcome == roCompleted ? Elapsed (seconds) : outcome == roCancelled ? "cancelled" : "failed" ;
+  std::string result = outcome == roCompleted ? Elapsed (seconds) : outcome == roCancelled ? "canceled" : "failed" ;
   std::string s = RenderHeader (result.c_str ()) ;
   MessagePaneReplaceLine (Render.Header, mpkNormal, s.data (), s.size ()) ;
   CloseBlock (mbRender) ;

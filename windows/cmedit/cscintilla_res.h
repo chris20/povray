@@ -172,7 +172,7 @@
 #define IDC_OPT_TECHNOLOGY              1774
 #define IDC_OPT_SCROLLBARS              1775
 #define IDC_OPT_MULTILINETABS           1776
-// Fonts and Colours
+// Fonts and Colors
 #define IDC_OPT_FONTTEXT                1780
 #define IDC_OPT_FONT                    1781
 #define IDC_OPT_COLOURLIST              1782

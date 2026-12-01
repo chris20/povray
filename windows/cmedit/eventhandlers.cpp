@@ -617,7 +617,7 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
          ShowOptionsDialog (-1) ;
          return (true) ;
 
-    case CM_CUSTOMCOLOURS:                          // Color Scheme > Custom: the Fonts and Colours page
+    case CM_CUSTOMCOLOURS:                          // Color Scheme > Custom: the Fonts and Colors page
          ShowOptionsDialog (OptionsPageColours) ;
          return (true) ;
 

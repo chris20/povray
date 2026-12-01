@@ -310,7 +310,7 @@ BEGIN
             MENUITEM SEPARATOR
             MENUITEM "&Declared Names In Keyword List", CM_COMPLETEIDENTIFIERS
             MENUITEM SEPARATOR
-            MENUITEM "&Syntax Colouring",           CM_SYNTAXHIGHLIGHT
+            MENUITEM "&Syntax Coloring",            CM_SYNTAXHIGHLIGHT
             MENUITEM "Boo&kmark Margin",            CM_BOOKMARKMARGIN
         END
         MENUITEM SEPARATOR
@@ -724,7 +724,7 @@ END
 
 STRINGTABLE
 BEGIN
-    CM_CUSTOMCOLOURS        "Set each colour of the editor yourself (Preferences, Editor Fonts and Colours)"
+    CM_CUSTOMCOLOURS        "Set each color of the editor yourself (Preferences, Editor Fonts and Colors)"
     CM_BLACKONWHITE         "Black text on a white background"
     CM_WHITEONBLACK         "White text on a black background"
 END
@@ -998,7 +998,7 @@ BEGIN
     CM_INSERTFILEPATH       "Insert the full path of this file"
     CM_EOLCRLF              "Use Windows line ends (CR LF) in this file, converting the ones there"
     CM_EOLLF                "Use Unix line ends (LF) in this file, converting the ones there"
-    CM_SYNTAXHIGHLIGHT      "Colour POV-Ray and INI files by syntax (all files)"
+    CM_SYNTAXHIGHLIGHT      "Color POV-Ray and INI files by syntax (all files)"
     CM_BOOKMARKMARGIN       "Show the margin with the bookmarks (all files)"
 END
 

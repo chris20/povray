@@ -153,7 +153,7 @@ BEGIN
     CONTROL         "E&nabled",IDC_ENABLE_PARSEERRORSOUND,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,57,54,13
     EDITTEXT        IDC_SOUND_PARSEERROR,84,57,244,13,ES_AUTOHSCROLL,WS_EX_ACCEPTFILES
     PUSHBUTTON      "...",IDC_BROWSE_PARSEERRORSOUND,331,57,18,14,BS_BOTTOM
-    GROUPBOX        "&Render Error/Render Cancelled",IDC_STATIC,7,85,351,35
+    GROUPBOX        "&Render Error/Render Canceled",IDC_STATIC,7,85,351,35
     CONTROL         "En&abled",IDC_ENABLE_RENDERERRORSOUND,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,97,54,13
     EDITTEXT        IDC_SOUND_RENDERERROR,84,97,244,13,ES_AUTOHSCROLL,WS_EX_ACCEPTFILES
     PUSHBUTTON      "...",IDC_BROWSE_RENDERERRORSOUND,331,97,18,14,BS_BOTTOM
@@ -689,7 +689,7 @@ BEGIN
     CM_PANEFINDPREVIOUS     "Find the previous occurrence of the text last searched for"
     CM_PANEFOLDALL          "Close every block of messages"
     CM_PANEUNFOLDALL        "Open every block of messages"
-    CM_MESSAGEOPTIONS       "The message pane's font, colours, history and blocks (the Preferences dialog's Messages page)"
+    CM_MESSAGEOPTIONS       "The message pane's font, colors, history and blocks (the Preferences dialog's Messages page)"
     CM_PREFERENCES          "Open the Preferences dialog: the settings of the editor and the message pane (saved in pvedit.ini at once)."
     CM_RENDERPLACEFIRST     "Open the render window beside the main window at the first render after POV-Ray starts; after that it stays where it is."
     CM_RENDERPLACEEVERY     "Open the render window beside the main window at every render."
@@ -722,7 +722,7 @@ BEGIN
     CM_COMPLETION_NOTHING   "Do nothing when a render completes."
     CM_COMPLETION_MESSAGE   "Show a message box when a render completes."
     CM_COMPLETION_EXIT      "Exit POV-Ray for Windows when a render completes."
-    CM_RENDERSOUNDS         "Choose the sounds played when a render completes, a parse error occurs, or a render fails or is cancelled."
+    CM_RENDERSOUNDS         "Choose the sounds played when a render completes, a parse error occurs, or a render fails or is canceled."
     CM_USEEXTENSIONS        "Load the GUI extensions when POV-Ray for Windows starts."
     CM_IO_NO_RESTRICTIONS   "Let scenes read and write files anywhere."
     CM_IO_RESTRICT_WRITE    "Let scenes read files anywhere, but restrict where they may write."

@@ -120,7 +120,7 @@ BEGIN
     CONTROL         "Mark the &other visible copies of a selected word",IDC_OPT_OCCURRENCES,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,8,76,330,10
     CONTROL         "Light up matching b&races",IDC_OPT_BRACES,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,8,88,160,10
     CONTROL         "&Error text beside the error line",IDC_OPT_ERRORTEXT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,175,88,165,10
-    CONTROL         "&Syntax colouring",IDC_OPT_SYNTAX,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,8,100,160,10
+    CONTROL         "&Syntax coloring",IDC_OPT_SYNTAX,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,8,100,160,10
     GROUPBOX        "Invisible characters",IDC_STATIC,0,122,345,30
     CONTROL         "Show &white space",IDC_OPT_WHITESPACE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,8,134,160,10
     CONTROL         "Show &line ends",IDC_OPT_LINEENDS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,175,134,165,10
@@ -143,15 +143,15 @@ BEGIN
     GROUPBOX        "Font",IDC_STATIC,0,0,345,32
     LTEXT           "",IDC_OPT_FONTTEXT,8,14,260,8,SS_NOPREFIX
     PUSHBUTTON      "&Font ...",IDC_OPT_FONT,280,11,58,14
-    GROUPBOX        "Colours",IDC_STATIC,0,38,345,212
+    GROUPBOX        "Colors",IDC_STATIC,0,38,345,212
     LTEXT           "&Item:",IDC_STATIC,8,50,150,8
     LISTBOX         IDC_OPT_COLOURLIST,8,60,150,164,LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP
     LTEXT           "",IDC_OPT_COLOURTEXT,165,60,173,8,SS_NOPREFIX
-    PUSHBUTTON      "&Change Colour ...",IDC_OPT_COLOURCHANGE,165,72,85,14
+    PUSHBUTTON      "&Change Color ...",IDC_OPT_COLOURCHANGE,165,72,85,14
     PUSHBUTTON      "&Windows Default",IDC_OPT_COLOURDEFAULT,253,72,85,14
     LTEXT           "&Style of this item's text:",IDC_STATIC,165,92,173,8
     COMBOBOX        IDC_OPT_STYLE,165,102,173,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "Sample (the colours in use):",IDC_STATIC,165,120,173,8
+    LTEXT           "Sample (the colors in use):",IDC_STATIC,165,120,173,8
     CONTROL         "",IDC_OPT_SAMPLE,"Static",SS_OWNERDRAW | WS_BORDER,165,130,173,94
     PUSHBUTTON      "&Black on White",IDC_OPT_BLACKONWHITE,8,230,100,14
     PUSHBUTTON      "White on Blac&k",IDC_OPT_WHITEONBLACK,112,230,100,14
@@ -221,7 +221,7 @@ BEGIN
     LTEXT           "&Font size (points; 0 = as in the editor):",IDC_STATIC,8,14,180,8
     EDITTEXT        IDC_OPT_PRINTSIZE,190,12,40,12,ES_NUMBER | ES_AUTOHSCROLL
     CONTROL         "",IDC_OPT_PRINTSIZESPIN,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,230,12,10,12
-    CONTROL         "Print in &colour",IDC_OPT_PRINTCOLOUR,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,8,30,330,10
+    CONTROL         "Print in &color",IDC_OPT_PRINTCOLOUR,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,8,30,330,10
     CONTROL         "Print the st&yles (bold, italic) of the editor",IDC_OPT_PRINTFANCY,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,8,42,330,10
     GROUPBOX        "Page",IDC_STATIC,0,64,345,66
     LTEXT           "&Border round the text:",IDC_STATIC,8,78,180,8
@@ -272,8 +272,8 @@ BEGIN
     CONTROL         "",IDC_MSG_INDENTSPIN,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,154,42,10,12
     LTEXT           "Wrap at &column (0: window edge):",IDC_MSG_WRAPLABEL,8,59,124,8
     EDITTEXT        IDC_MSG_WRAPWIDTH,134,57,30,12,ES_NUMBER | ES_AUTOHSCROLL
-    GROUPBOX        "Colours and weight",IDC_STATIC,0,78,170,150
-    LTEXT           "Own colour",IDC_STATIC,58,89,40,8
+    GROUPBOX        "Colors and weight",IDC_STATIC,0,78,170,150
+    LTEXT           "Own color",IDC_STATIC,58,89,40,8
     LTEXT           "Weight",IDC_STATIC,118,89,40,8
     LTEXT           "",IDC_MSG_LABEL+0,8,101,52,10,SS_NOPREFIX
     CONTROL         "",IDC_MSG_OWN+0,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,62,102,10,10

@@ -183,10 +183,11 @@ static const char       Absent [] = "\x01<absent>" ;
 // would end up below the keys.
 static const char       IniHeader [] =
   "; POV-Ray for Windows editor settings.\r\n"
-  "; Written when the Preferences dialog changes a setting, and at exit. Only values that changed are rewritten,\r\n"
-  "; so comments and the order of lines are kept (the file lists are rewritten as a whole). Saved from POV-Ray's own editor,\r\n"
-  "; this file is read again at once. If it is deleted, the next start makes a new one from the settings of an\r\n"
-  "; earlier version in the registry, or from the defaults. Key bindings: pvedit-keys.ini; macros: pvedit-macros.ini.\r\n"
+  "; Written when a setting changes, from the Preferences dialog or a menu. The file lists, the find history and the\r\n"
+  "; other state are written at each render's start and at exit. Only values that changed are rewritten, so comments\r\n"
+  "; and the order of lines are kept (the file lists are rewritten as a whole). Saved from POV-Ray's own editor, this\r\n"
+  "; file is read again at once. If it is deleted, the next start makes a new one from the settings of an earlier\r\n"
+  "; version in the registry, or from the defaults. Key bindings: pvedit-keys.ini; macros: pvedit-macros.ini.\r\n"
   ";\r\n"
   "; [Editor] SmallMessageWindowSize: height of the message pane under an editor, in pixels at 100% scaling.\r\n"
   "; [Editor] FindHistory, ReplaceHistory: \\n separates the entries; \\\\ is a backslash.\r\n"
@@ -214,6 +215,24 @@ CEditIni::CEditIni (LPCSTR File, LPCSTR Section)
   m_Section = Section ;
   m_Writes = 0 ;
   m_Failures = 0 ;
+  m_Only = NULL ;
+  m_Capture = NULL ;
+}
+
+bool CEditIni::Wanted (LPCSTR Name)
+{
+  if (m_Only == NULL)
+    return (true) ;
+  for (size_t i = 0 ; i < m_Only->size () ; i++)
+  {
+    const std::string &k = (*m_Only) [i] ;
+    size_t slash = k.find ('/') ;
+    if (slash == std::string::npos || slash != m_Section.length () || _strnicmp (k.c_str (), m_Section, slash) != 0)
+      continue ;
+    if (k.compare (slash + 1, std::string::npos, "*") == 0 || _stricmp (k.c_str () + slash + 1, Name) == 0)
+      return (true) ;
+  }
+  return (false) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -426,6 +445,13 @@ bool CEditIni::ReadBool (LPCSTR Name, bool defval)
 
 bool CEditIni::WriteString (LPCSTR Name, LPCSTR data)
 {
+  if (!Wanted (Name))
+    return (true) ;                                 // not one of the keys this write is for
+  if (m_Capture != NULL)
+  {
+    (*m_Capture) [std::string (m_Section) + "/" + Name] = data ;
+    return (true) ;
+  }
   if (ProfileString (m_File, m_Section, Name, Absent) == data)
     return (true) ;                                 // unchanged: the file is not touched
   if (!CreateWithHeader ())
@@ -459,6 +485,13 @@ bool CEditIni::WriteBool (LPCSTR Name, bool val)
 
 bool CEditIni::DeleteValue (LPCSTR Name)
 {
+  if (!Wanted (Name))
+    return (true) ;
+  if (m_Capture != NULL)
+  {
+    (*m_Capture) [std::string (m_Section) + "/" + Name] = Absent ;
+    return (true) ;
+  }
   if (!HasValue (Name))
     return (true) ;
   m_Writes++ ;
@@ -489,6 +522,8 @@ bool CEditIni::WriteSection (const std::vector<std::string> &Lines)
 {
   std::string block ;
 
+  if (m_Capture != NULL || !Wanted ("*"))
+    return (true) ;                                 // a whole section only when the write is for all of it
   if (Exists () && ReadSection () == Lines)
     return (true) ;                                 // unchanged
   if (!CreateWithHeader ())
@@ -1016,7 +1051,8 @@ static void WriteFileList (CEditIni *t, LPCSTR Section, int Max, CStdStringList 
 }
 
 // Round 4 (coder E): the settings sections, [Editor] to [Display], without the file lists. The Options dialog writes
-// these after every change; PutSettings (at exit) writes them and the file lists.
+// these after every change; PutSettings (at exit) writes them and the file lists. A menu command writes only the keys
+// it changed (SettingsChange, below), through this function with CEditIni::m_Only.
 void PutOptionSettings (CEditIni *t, EditConfigStruct *ec)
 {
   if (Editor != NULL)
@@ -1123,6 +1159,63 @@ void PutSettings (CEditIni *t, EditConfigStruct *ec)
   UpdateRecent () ;
   WriteFileList (t, "Recent Files", 9, RecentFiles) ;
   WriteFileList (t, "Older Files", MAX_OLDER_FILES, OlderFiles) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// A setting changed from a menu (Editor > Display, Auto-Indent Style, Print ..., the Find dialog's options and the
+// others) is written as soon as the command has run, as the Preferences dialog writes its own, through
+// PutOptionSettings, so that a crash, a killed process or a second instance does not lose it. Only the keys the command
+// changed are written: a choice writes nothing the user did not choose (the open-file lists, the find history and the
+// other state wait for the next render's start or the exit; a new file gets no defaults), and a dialog that was
+// canceled, or a value set again as it was, writes nothing. The same holds in an unattended start (/EXIT, /DEMO,
+// /BENCHMARK): a choice made in its menus is the user's and is saved.
+
+// the values PutOptionSettings would write now for Keys, taken from the current editor as it does (EditConfig itself
+// is left as it is)
+static std::map<std::string, std::string> SettingValues (const std::vector<std::string> &Keys)
+{
+  std::map<std::string, std::string> values ;
+  EditConfigStruct                   ec = EditConfig ;
+  CEditIni                           ini (EditIniFile (EDIT_INI_NAME), "Editor") ;
+
+  ini.m_Only = &Keys ;
+  ini.m_Capture = &values ;
+  PutOptionSettings (&ini, &ec) ;
+  return (values) ;
+}
+
+bool SettingsWriteKeys (const std::vector<std::string> &Keys)
+{
+  CEditIni ini (EditIniFile (EDIT_INI_NAME), "Editor") ;
+
+  ini.m_Only = &Keys ;
+  PutOptionSettings (&ini, &EditConfig) ;
+  return (ini.m_Failures == 0) ;
+}
+
+SettingsChange::SettingsChange (const char * const *Keys)
+{
+  for (const char * const *k = Keys ; k != NULL && *k != NULL ; k++)
+    m_Keys.push_back (*k) ;
+  if (!m_Keys.empty ())
+    m_Before = SettingValues (m_Keys) ;
+}
+
+void SettingsChange::Write (void)
+{
+  std::vector<std::string> changed ;
+
+  if (m_Keys.empty ())
+    return ;
+  std::map<std::string, std::string> after = SettingValues (m_Keys) ;
+  for (std::map<std::string, std::string>::const_iterator i = after.begin () ; i != after.end () ; i++)
+  {
+    std::map<std::string, std::string>::const_iterator b = m_Before.find (i->first) ;
+    if (b == m_Before.end () || b->second != i->second)
+      changed.push_back (i->first) ;
+  }
+  if (!changed.empty ())
+    SettingsWriteKeys (changed) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------

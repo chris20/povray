@@ -1606,18 +1606,29 @@ INT_PTR CALLBACK CScintilla::FindDlgProc (HWND hDlg, UINT message, WPARAM wParam
   return (FALSE) ;
 }
 
+// The dialog's options (match case, whole word, regular expression) are settings ([Editor] in pvedit.ini, on the Editing
+// page too): written when the dialog closes, those that changed, whichever way it was opened (Search > Find, Replace,
+// Find Next or Find Previous with nothing to find, their keys). The find history is state, written at exit.
+static const char * const FindOptionKeys [] = { "Editor/CaseSensitive", "Editor/WholeWordEnabled", "Editor/RegexpEnabled", NULL } ;
+
 void CScintilla::Find (void)
 {
+  SettingsChange change (FindOptionKeys) ;
+
   m_ReplaceMode = false ;
   if (Call (SCI_GETSELECTIONEMPTY) == 0 && Call (SCI_LINEFROMPOSITION, Call (SCI_GETSELECTIONSTART)) == Call (SCI_LINEFROMPOSITION, Call (SCI_GETSELECTIONEND)))
     FindWhat = FromDocument ((LPCSTR) GetCurrentSelection ()) ;   // seed with a one-line selection
   DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_SCIFIND), hMainWindow, FindDlgProc, (LPARAM) this) ;
+  change.Write () ;
 }
 
 void CScintilla::Replace (void)
 {
+  SettingsChange change (FindOptionKeys) ;
+
   m_ReplaceMode = true ;
   DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_SCIFIND), hMainWindow, FindDlgProc, (LPARAM) this) ;
+  change.Write () ;
 }
 
 void CScintilla::FindNext (void)

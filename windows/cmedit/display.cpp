@@ -528,7 +528,7 @@ bool DisplayCommand (WORD Id)
 
   if (flag != NULL)
   {
-    // a toggle applies to every open editor at once, and is saved in pvedit.ini at exit
+    // a toggle applies to every open editor at once; HandleCommand writes it to pvedit.ini as soon as this returns
     *flag = !*flag ;
     for (int i = 0 ; i < EditorCount ; i++)
       Editors [i]->SetDisplay (EditConfig.Display) ;
@@ -565,18 +565,28 @@ bool DisplayCommand (WORD Id)
   return (true) ;
 }
 
-// one zoom for every file: the current editor's zoom goes to the others and into [Display] Zoom
+// one zoom for every file: the current editor's zoom goes to the others and into [Display] Zoom. The zoom is a setting
+// (the Editor Display page has it): a change made here (Text > Zoom, its keys, Ctrl + mouse wheel) is written at once,
+// one short write of the one key for each step, as the message pane writes its own zoom. A zoom the program sets from
+// the settings (an editor opened, the settings read again, the Preferences dialog) is the value in EditConfig already:
+// nothing is written for it.
 void DisplayZoomChanged (void)
 {
   if (Editor == NULL)
     return ;
   int zoom = (int) Editor->Send (SCI_GETZOOM) ;
+  bool changed = zoom != EditConfig.Display.Zoom ;
   EditConfig.Display.Zoom = zoom ;
   for (int i = 0 ; i < EditorCount ; i++)
   {
     if (Editors [i] != Editor && Editors [i]->Send (SCI_GETZOOM) != zoom)
       Editors [i]->Send (SCI_SETZOOM, zoom) ;       // its own SCN_ZOOM stops in TabWndProc (not the current editor)
     Editors [i]->OnZoom () ;
+  }
+  if (changed)
+  {
+    CEditIni ini (EditIniFile (EDIT_INI_NAME), "Display") ;
+    ini.WriteInt ("Zoom", zoom) ;
   }
 }
 

@@ -477,51 +477,70 @@ void OlderFilesClick (int id)
 
 static bool HandleCommandOf (WPARAM wParam, LPARAM lParam) ;
 
-// The editor's settings its own menus change (Editor > Display, Auto-Indent Style, Scroll Bars, Auto Reload, the colour
-// schemes, Multi-line Tabs and the others) are saved when they change, as the Preferences dialog saves its own
-// (OptionsWriteNow: pvedit.ini's settings sections, only the keys whose value differs). The zoom, the open files and the
-// file lists are state, written at exit.
-static bool ChangesSetting (WORD Id)
+// The keys of pvedit.ini's settings sections that a command of the editor's menus can change ("Section/Key", "Section/*"
+// for the whole section). A key bound to one of these posts the same command, and a macro runs it here too. Each key
+// whose value the command changed is written as soon as it has run (SettingsChange, settings.cpp), as the Preferences
+// dialog writes its own; a canceled dialog writes nothing. Elsewhere: the zoom is written as it changes
+// (DisplayZoomChanged) and the Find dialog's options when it closes (CScintilla::Find). The open files, the file
+// lists, the find history, the Open dialog's folder and the message pane's height are state, written at each
+// render's start and at exit.
+static const char * const *SettingKeys (WORD Id)
 {
-  if (Id >= CM_FIRSTDISPLAYTOGGLE && Id <= CM_LASTDISPLAYTOGGLE)
-    return (true) ;
-  switch (Id)
+  static const struct { WORD Id ; const char *Keys [3] ; } Table [] =
   {
-    case CM_SHOWWHITESPACE :
-    case CM_INDENTSTYLENONE :
-    case CM_INDENTSTYLELANGUAGE :
-    case CM_INDENTSTYLECOPY :
-    case CM_CREATEBACKUPS :
-    case CM_UNDOAFTERSAVE :
-    case CM_OVERLAYKEYWORDEXPANSION :
-    case CM_AUTORELOADNEVER :
-    case CM_AUTORELOADASK :
-    case CM_AUTORELOADALWAYS :
-    case CM_SCROLLNONE :
-    case CM_SCROLLHORIZONTAL :
-    case CM_SCROLLVERTICAL :
-    case CM_SCROLLBOTH :
-    case CM_BLACKONWHITE :
-    case CM_WHITEONBLACK :
-    case CM_MULTILINETABS :
-    case CM_SETTABSIZE :
-    case CM_AUTOSAVE :
-    case CM_CONSTRAINCARET :
-    case CM_SHOWPARSEMESSAGES :
-    case CM_AUTOLOADERRORFILE :
-    case CM_CURSORBEYONDEOL :
-    case CM_PAGESETUP :
-         return (true) ;
-  }
-  return (false) ;
+    { CM_BRACEHIGHLIGHT,          { "Display/BraceHighlight" } },          // Editor > Display
+    { CM_SHOWERRORTEXT,           { "Display/ShowErrorText" } },
+    { CM_LINENUMBERS,             { "Display/LineNumbers" } },
+    { CM_FOLDMARGIN,              { "Display/FoldMargin" } },
+    { CM_CHANGEHISTORY,           { "Display/ChangeHistory" } },
+    { CM_HIGHLIGHTLINE,           { "Display/HighlightCurrentLine" } },
+    { CM_HIGHLIGHTOCCURRENCES,    { "Display/HighlightOccurrences" } },
+    { CM_INDENTGUIDES,            { "Display/IndentGuides" } },
+    { CM_WORDWRAP,                { "Display/WordWrap" } },
+    { CM_SHOWLINEENDS,            { "Display/ShowLineEnds" } },
+    { CM_COMPLETEIDENTIFIERS,     { "Display/CompleteIdentifiers" } },
+    { CM_SYNTAXHIGHLIGHT,         { "Editor/SyntaxHighlighting" } },
+    { CM_BOOKMARKMARGIN,          { "Editor/LeftMarginVisible" } },
+    { CM_AUTOLOADERRORFILE,       { "Editor/AutoLoadErrorFile" } },         // Editor
+    { CM_SHOWPARSEMESSAGES,       { "Editor/ShowParseMessages" } },
+    { CM_AUTOSAVE,                { "Editor/AutoSaveTime" } },
+    { CM_CREATEBACKUPS,           { "Editor/CreateBackups" } },
+    { CM_UNDOAFTERSAVE,           { "Editor/UndoAfterSave" } },
+    { CM_CURSORBEYONDEOL,         { "Editor/CursorBeyondEOL" } },
+    { CM_CONSTRAINCARET,          { "Editor/SelBoundsEnabled", "Editor/CursorBeyondEOL" } },   // it clears Click Beyond EOL
+    { CM_OVERLAYKEYWORDEXPANSION, { "Editor/TabKeywordExpansion" } },
+    { CM_AUTORELOADNEVER,         { "Editor/AutoReload" } },
+    { CM_AUTORELOADASK,           { "Editor/AutoReload" } },
+    { CM_AUTORELOADALWAYS,        { "Editor/AutoReload" } },
+    { CM_SCROLLNONE,              { "Editor/ScrollBars" } },
+    { CM_SCROLLHORIZONTAL,        { "Editor/ScrollBars" } },
+    { CM_SCROLLVERTICAL,          { "Editor/ScrollBars" } },
+    { CM_SCROLLBOTH,              { "Editor/ScrollBars" } },
+    { CM_BLACKONWHITE,            { "Colours/*" } },                        // Editor > Color Scheme: either of the
+    { CM_WHITEONBLACK,            { "Colours/*" } },                        // two built-in schemes sets all of [Colours]
+    { CM_SHOWWHITESPACE,          { "Editor/WhiteSpaceDisplay" } },         // Text
+    { CM_SETTABSIZE,              { "Editor/TabSize" } },
+    { CM_INDENTSTYLENONE,         { "Editor/AutoIndent" } },
+    { CM_INDENTSTYLELANGUAGE,     { "Editor/AutoIndent" } },
+    { CM_INDENTSTYLECOPY,         { "Editor/AutoIndent" } },
+    { CM_MULTILINETABS,           { "Editor/MultiLineTabs" } },             // Window
+    { CM_PRINT,                   { "Print/*" } },                          // File: the Print dialog's options
+    { CM_PAGESETUP,               { "Print/*" } },                          // and Page Setup's, with the margins
+  } ;
+
+  for (size_t i = 0 ; i < sizeof (Table) / sizeof (Table [0]) ; i++)
+    if (Table [i].Id == Id)
+      return (Table [i].Keys) ;
+  return (NULL) ;
 }
 
 bool HandleCommand (WPARAM wParam, LPARAM lParam)
 {
+  SettingsChange change (SettingKeys (LOWORD (wParam))) ;
   bool handled = HandleCommandOf (wParam, lParam) ;
 
-  if (handled && ChangesSetting (LOWORD (wParam)))
-    OptionsWriteNow () ;
+  if (handled)
+    change.Write () ;
   return (handled) ;
 }
 

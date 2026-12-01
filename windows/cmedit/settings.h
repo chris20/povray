@@ -144,10 +144,15 @@ public:
   CStdString m_Section ;
   int        m_Writes ;                     // writes actually made (the harness checks that a second save makes none)
   int        m_Failures ;                   // round 4: writes that failed (each also reported, once per file per run)
+  // not NULL: only these keys are written, "Section/Key" or "Section/*" for every key of a section (SettingsWriteKeys)
+  const std::vector<std::string> *m_Only ;
+  // not NULL: each value that would be written is noted here under "Section/Key" instead, and the file is left alone
+  std::map<std::string, std::string> *m_Capture ;
 
 public:
   CEditIni (LPCSTR File, LPCSTR Section) ;
   void SetSection (LPCSTR Section) { m_Section = Section ; }
+  bool Wanted (LPCSTR Name) ;                                  // Name, in the current section, is one m_Only lets through
   bool Exists (void) ;
   bool HasValue (LPCSTR Name) ;
   int ReadInt (LPCSTR Name, int defval) ;
@@ -198,6 +203,21 @@ CStdString DecodeFilename(CStdString str);
 void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles) ;
 void PutSettings (CEditIni *t, EditConfigStruct *ec) ;
 void PutOptionSettings (CEditIni *t, EditConfigStruct *ec) ;   // round 4: [Editor] to [Display] only (the Options dialog)
+bool SettingsWriteKeys (const std::vector<std::string> &Keys) ; // PutOptionSettings for these keys only ("Section/Key")
+
+// A setting changed from a menu, a key or a dialog the menu opens: the values of the keys the command can change are
+// taken when this is made, and Write, after the command, writes those whose value is now different, and nothing else
+class SettingsChange
+{
+public:
+  SettingsChange (const char * const *Keys) ;                  // NULL-terminated "Section/Key" or "Section/*"; NULL: none
+  void Write (void) ;
+
+private:
+  std::vector<std::string>           m_Keys ;
+  std::map<std::string, std::string> m_Before ;
+} ;
+
 void SetDefaultSettings (EditConfigStruct *ec) ;               // the values GetSettings uses for missing keys
 
 // B2: set by RestoreState from the /NORESTORE switch; PutSettings then leaves [Open Files] as it is

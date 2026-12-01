@@ -281,6 +281,11 @@ bool MessageSettingsWrite (const char *file, const MessageSettings *s)
   return (ok) ;
 }
 
+bool MessageZoomWrite (const char *file, int zoom)
+{
+  return (file != NULL && PutNumber (file, "Zoom", zoom)) ;
+}
+
 void MessageBlocksRead (const char *file, const MessageBlockSwitch *blocks, int count)
 {
   for (int i = 0 ; i < count ; i++)

@@ -424,7 +424,9 @@ void CarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault)
   MessageSetOldFontRead (ini.c_str ()) ;
 }
 
-// the pane's zoom changed (a key, the wheel with Ctrl, the settings applied): kept in [Messages] Zoom for the next run
+// the pane's zoom changed (a key, the wheel with Ctrl, the settings applied): kept in [Messages] Zoom for the next run.
+// Only that key is written: the pane's other settings stay as the user left them (a key not in the file is not written
+// with its default).
 void SaveMessagePaneZoom (int Zoom)
 {
   MessageSettings s ;
@@ -435,8 +437,7 @@ void SaveMessagePaneZoom (int Zoom)
   MessageSettingsRead (ini.c_str (), &s) ;
   if (s.Zoom == Zoom)
     return ;
-  s.Zoom = Zoom ;
-  if (!MessageSettingsWrite (ini.c_str (), &s))
+  if (!MessageZoomWrite (ini.c_str (), Zoom))
     EditReportWriteFailure (ini.c_str ()) ;
   Settings.Zoom = Zoom ;                            // the page's copy, should it be open
 }

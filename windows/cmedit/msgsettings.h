@@ -111,6 +111,7 @@ void MessageSettingsRead (const char *IniFile, MessageSettings *Settings) ;
 // every key as Settings has it: values that mean "absent" (the editor's font, a scheme colour, the font's weight)
 // remove their key; a key whose value is unchanged is not written again. Returns false if a write failed.
 bool MessageSettingsWrite (const char *IniFile, const MessageSettings *Settings) ;
+bool MessageZoomWrite (const char *IniFile, int Zoom) ;   // [Messages] Zoom alone, unless it is that already
 // the switches' values from the file (absent: their defaults), and back
 void MessageBlocksRead (const char *IniFile, const MessageBlockSwitch *Blocks, int Count) ;
 bool MessageBlocksWrite (const char *IniFile, const MessageBlockSwitch *Blocks, int Count) ;

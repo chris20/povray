@@ -1953,6 +1953,8 @@ void display_cleanup (bool unconditional)
 void cancel_render (void)
 {
   stop_rendering = true ;
+  // a real-time render's picture stops changing here, not when the render threads have stopped
+  WinLegacyDisplay::FramesEnd (false) ;
   if (GetSession().BackendFailed())
   {
     render_stopped() ;
@@ -3939,6 +3941,11 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          return (0) ;
 #endif
 
+    case RENDER_FRAME_MESSAGE :
+         // a real-time render has finished a frame: the render window shows the newest when it is due (pvdisplay.cpp)
+         WinLegacyDisplay::FrameMessage () ;
+         return (0) ;
+
     case RENDER_MESSAGE :
          s = getCommandLine () ;
          if (rendering && (strlen (s) || wParam))
@@ -4394,6 +4401,8 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            if (rendering)
              cancel_render () ;
          }
+         // a real-time render's frames are no longer posted to this window
+         WinLegacyDisplay::FramesEnd (true) ;
          ExternalEvent (EventDestroy, 0) ;
          // the state of the program at exit, always (the choices made in menus were saved when they were made)
          SendMessage (toolbar_combobox, CB_GETLBTEXT, SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0), (LPARAM) SecondaryRenderIniFileSection) ;

@@ -38,6 +38,7 @@
 
 #include <windows.h>
 
+#include <mutex>
 #include <vector>
 
 #include "pvengine.h"
@@ -329,6 +330,17 @@ namespace pov_frontend
 
 using namespace povwin;
 
+// The frames of a real-time render (+RTR) come through a mailbox (see AttachFrameMailbox() below). FrameLock is held
+// by the UI thread while it takes a frame and puts it into the picture and the shared display buffer (+SM), and by the
+// worker thread when it hands the window to the next render's display (TakeOver()), when the render no longer runs
+// (FramesEnd(), before vfe unmaps the shared display buffer) and when a display goes (DetachFrameMailbox()). It is
+// never held while a message is sent to another thread or while the program waits for one. (It is defined before
+// gDisplay, so that it outlives a display that gDisplay still holds when the program ends.)
+static std::mutex       FrameLock ;
+static WinLegacyDisplay *MailboxDisplay ;           // the display taking a real-time render's frames (under FrameLock)
+static UINT_PTR         FrameTimer ;                // the UI thread's one-shot timer for the next frame due, or 0
+static LONGLONG         CounterFrequency ;          // of the performance counter
+
 shared_ptr<Display> gDisplay;
 
 BitmapInfo WinLegacyDisplay::m_BitmapTemplate;
@@ -348,10 +360,22 @@ WinLegacyDisplay::WinLegacyDisplay(unsigned int w, unsigned int h, vfeSession *s
   m_MaxHeight = 0;
   m_Rendering = true;
   m_Initialised = false;
+  m_FrameSignalled = 0;
+  m_FramesEnded = false;
+  m_LastSerial = 0;
+  m_FramesShown = 0;
+  m_FramesDropped = 0;
+  m_FramesDisorder = 0;
+  m_ConvertMicroseconds = 0;
+  m_EncodeMicroseconds = 0;
+  m_NextFrameDue = 0;
+  m_FrameInterval = 0;
+  m_FrameMonitor = NULL;
 }
 
 WinLegacyDisplay::~WinLegacyDisplay()
 {
+  DetachFrameMailbox();
   Close();
 }
 
@@ -367,7 +391,11 @@ bool WinLegacyDisplay::TakeOver(WinDisplay *display)
   if ((GetWidth() != p->GetWidth()) || (GetHeight() != p->GetHeight()))
     return (false);
 
-  // TODO: protect this with a mutex
+  // the UI thread may be putting a real-time render's frame into the picture: that is finished first, and the display
+  // given up takes no frame into it afterwards (its bitmap is gone)
+  std::lock_guard<std::mutex> lock (FrameLock);
+
+  // TODO: protect this with a mutex (the window procedure still reads the picture without one)
   m_Bitmap = p->m_Bitmap;
   m_BitmapSurface = p->m_BitmapSurface;
   m_Handle = p->m_Handle;
@@ -801,6 +829,326 @@ void WinLegacyDisplay::DrawPixelBlock(unsigned int x1, unsigned int y1, unsigned
   }
   else
     InvalidatePixelBlock (x1, y1, x2, y2) ;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////
+//
+// Real-time raytracing (+RTR): frames from a mailbox
+//
+// The back end puts each finished frame into the mailbox of the render, in place of the newest one there, and calls
+// FramePublished() on a render thread. That only posts RENDER_FRAME_MESSAGE to the main window, and only when no
+// message is on its way (m_FrameSignalled): the render threads never wait for the window and never fill its queue. On
+// the UI thread, FrameMessage() takes the newest frame, converts it into the window's picture (the bitmap the 8-bit
+// calls fill, so zoom, scroll and the rest work as before) and into the shared display buffer of +SM, and paints it
+// at once: one conversion per paint. The next frame is due a refresh of the monitor later, so frames are shown no
+// faster than the monitor refreshes; frames finished in between are dropped. Till shortly before that time the flag
+// stays set (no messages) and a one-shot timer brings the UI thread back; from then on the next frame finished posts a
+// message again, and the first that comes at or after the due time shows the newest frame. Windows' timers come in
+// steps of 10 to 16 ms, too coarse to meet a refresh on their own; a timer for the due time still covers a render
+// that finishes no frame by then, and is all that is used while the user's input waits (a timer comes after input,
+// a posted message before it). When the render no longer runs, the picture stays as it was last shown.
+//
+////////////////////////////////////////////////////////////////////////////////////////
+
+// the refresh interval of a monitor, in performance counter ticks (60 Hz where Windows gives no rate)
+static LONGLONG RefreshInterval (HMONITOR monitor)
+{
+  MONITORINFOEX         mi ;
+  DEVMODE               dm ;
+  DWORD                 hz = 0 ;
+
+  mi.cbSize = sizeof (mi) ;
+  memset (&dm, 0, sizeof (dm)) ;
+  dm.dmSize = sizeof (dm) ;
+  if (monitor != NULL && GetMonitorInfo (monitor, &mi) && EnumDisplaySettings (mi.szDevice, ENUM_CURRENT_SETTINGS, &dm))
+    hz = dm.dmDisplayFrequency ;
+  // 0 and 1 stand for the hardware's default rate
+  if (hz <= 1)
+    hz = 60 ;
+  return (CounterFrequency / hz) ;
+}
+
+static VOID CALLBACK FrameTimerProc (HWND, UINT, UINT_PTR id, DWORD)
+{
+  KillTimer (NULL, id) ;
+  if (id == FrameTimer)
+    FrameTimer = 0 ;
+  WinLegacyDisplay::FrameMessage () ;
+}
+
+// the UI thread: the frame message handler again after so many performance counter ticks (at least the shortest
+// interval Windows' timers have), in place of any time set before
+static void SetFrameTimer (LONGLONG ticks)
+{
+  if (FrameTimer != 0)
+    KillTimer (NULL, FrameTimer) ;
+  FrameTimer = SetTimer (NULL, 0, (UINT) ((ticks * 1000 + CounterFrequency - 1) / CounterFrequency), FrameTimerProc) ;
+  if (FrameTimer == 0)
+    PostMessage (main_window, RENDER_FRAME_MESSAGE, 0, 0) ;
+}
+
+bool WinLegacyDisplay::WantsFrameMailbox()
+{
+  return (true) ;
+}
+
+// The worker thread, before a real-time render starts (after Initialise()). The mailbox is kept as long as this
+// display is: the picture of the last frame stays after the render.
+void WinLegacyDisplay::AttachFrameMailbox(const shared_ptr<pov_base::FrameMailbox>& mailbox)
+{
+  shared_ptr<std::vector<RGBA8> > frame ;
+  LARGE_INTEGER                   frequency ;
+
+  if (CounterFrequency == 0 && QueryPerformanceFrequency (&frequency))
+    CounterFrequency = frequency.QuadPart ;
+  // the mailbox's frames are of the size of the display (both are the view's); without memory for the 8-bit frame
+  // the frames are taken but not shown
+  if (mailbox->GetWidth () == GetWidth () && mailbox->GetHeight () == GetHeight ())
+  {
+    try
+    {
+      frame.reset (new std::vector<RGBA8> (size_t (GetWidth ()) * GetHeight ())) ;
+    }
+    catch (std::bad_alloc&)
+    {
+      frame.reset () ;
+    }
+  }
+
+  std::lock_guard<std::mutex> lock (FrameLock) ;
+  if (m_Mailbox != nullptr)
+    m_Mailbox->SetNotify (nullptr, nullptr) ;
+  m_Mailbox = mailbox ;
+  m_Frame = frame ;
+  m_FrameSignalled = 0 ;
+  m_FramesEnded = false ;
+  m_LastSerial = m_FramesShown = m_FramesDropped = m_FramesDisorder = 0 ;
+  m_NextFrameDue = 0 ;
+  MailboxDisplay = this ;
+  m_Mailbox->SetNotify (FramePublished, this) ;
+}
+
+// The display goes: after SetNotify (nullptr, nullptr) the notify function is not running and is not called again.
+void WinLegacyDisplay::DetachFrameMailbox(void)
+{
+  std::lock_guard<std::mutex> lock (FrameLock) ;
+  if (MailboxDisplay == this)
+    MailboxDisplay = NULL ;
+  if (m_Mailbox != nullptr)
+  {
+    m_Mailbox->SetNotify (nullptr, nullptr) ;
+    m_Mailbox.reset () ;
+  }
+}
+
+// The mailbox's notify function: a frame finished (on a render thread, the others waiting for it) or the mailbox
+// closed (on the back end's thread, for which the UI thread may be waiting). The mailbox is locked: a message is
+// posted, if none is on its way, and nothing else is done.
+void WinLegacyDisplay::FramePublished(void *Context)
+{
+  WinLegacyDisplay *p = static_cast<WinLegacyDisplay *> (Context) ;
+
+  if (InterlockedExchange (&p->m_FrameSignalled, 1) == 0)
+    if (!PostMessage (main_window, RENDER_FRAME_MESSAGE, 0, 0))
+      InterlockedExchange (&p->m_FrameSignalled, 0) ;
+}
+
+// The render no longer runs: the worker thread calls this when the render's state changes from rendering and when it
+// fails (pvfrontend.cpp), before vfe unmaps the shared display buffer, so no frame is written to it afterwards. The
+// picture stays as it was last shown; the UI thread is asked to make the counters final. Detach (the UI thread, when
+// the main window goes): no more messages, and the counters go.
+void WinLegacyDisplay::FramesEnd(bool Detach)
+{
+  static const char *names [] = { "PovRTR.Rendered", "PovRTR.Shown", "PovRTR.Dropped", "PovRTR.Disorder",
+                                  "PovRTR.ConvertUs", "PovRTR.EncodeUs", "PovRTR.IntervalUs" } ;
+  std::lock_guard<std::mutex> lock (FrameLock) ;
+  WinLegacyDisplay *p = MailboxDisplay ;
+
+  if (Detach)
+  {
+    if (p != NULL)
+    {
+      p->m_FramesEnded = true ;
+      if (p->m_Mailbox != nullptr)
+        p->m_Mailbox->SetNotify (nullptr, nullptr) ;
+    }
+    for (size_t i = 0 ; i < sizeof (names) / sizeof (names [0]) ; i++)
+      RemoveProp (main_window, names [i]) ;
+    return ;
+  }
+  if (p == NULL || p->m_FramesEnded)
+    return ;
+  p->m_FramesEnded = true ;
+  if (InterlockedExchange (&p->m_FrameSignalled, 1) == 0)
+    if (!PostMessage (main_window, RENDER_FRAME_MESSAGE, 0, 0))
+      InterlockedExchange (&p->m_FrameSignalled, 0) ;
+}
+
+// The UI thread: a frame message, or the timer for the next frame due.
+void WinLegacyDisplay::FrameMessage(void)
+{
+  FrameTaken            taken ;
+
+  taken.Paint = NULL ;
+  taken.Width = taken.Height = 0 ;
+  {
+    std::lock_guard<std::mutex> lock (FrameLock) ;
+    if (MailboxDisplay == NULL || !MailboxDisplay->TakeNewFrame (&taken))
+      return ;
+  }
+
+  // outside the lock, since painting and the GUI extensions may do anything; the window and the frame given to the
+  // extensions go only on this thread
+  if (taken.Paint != NULL)
+    UpdateWindow (taken.Paint) ;
+  if (taken.Pixels != nullptr)
+    ExternalDisplayPlotBlock (0, 0, int (taken.Width) - 1, int (taken.Height) - 1, &(*taken.Pixels) [0]) ;
+}
+
+// Under the frame lock, on the UI thread: the newest frame taken and put into the picture, unless the render no longer
+// runs, nothing new has been finished, or the next frame is not due yet (WaitForDue() then brings the UI thread back).
+// True when a frame was taken.
+bool WinLegacyDisplay::TakeNewFrame(FrameTaken *Taken)
+{
+  LARGE_INTEGER         now ;
+  LARGE_INTEGER         done ;
+  unsigned              serial = 0 ;
+
+  if (m_Mailbox == nullptr)
+  {
+    InterlockedExchange (&m_FrameSignalled, 0) ;
+    return (false) ;
+  }
+  if (m_FramesEnded)
+  {
+    // the counters made final; until the back end has closed the mailbox frames may still be finished, and the
+    // closing posts one more message
+    InterlockedExchange (&m_FrameSignalled, 0) ;
+    FrameCounters () ;
+    return (false) ;
+  }
+  QueryPerformanceCounter (&now) ;
+  // (a millisecond early is in time: a timer that fires a little early would otherwise wait a whole step of its own)
+  if (now.QuadPart + CounterFrequency / 1000 < m_NextFrameDue)
+  {
+    WaitForDue (m_NextFrameDue - now.QuadPart) ;
+    return (false) ;
+  }
+  const pov_base::RGBAFloat *frame = m_Mailbox->TakeFrame (&serial) ;
+  if (frame == nullptr)
+  {
+    // nothing new: the next frame finished posts a message. One finished since TakeFrame() looked could not.
+    InterlockedExchange (&m_FrameSignalled, 0) ;
+    if (m_Mailbox->GetFrameCount () != m_LastSerial && InterlockedExchange (&m_FrameSignalled, 1) == 0)
+      SetFrameTimer (0) ;
+    return (false) ;
+  }
+
+  if (serial > m_LastSerial)
+    m_FramesDropped += serial - m_LastSerial - 1 ;
+  else
+    m_FramesDisorder++ ;
+  m_LastSerial = serial ;
+  m_FramesShown++ ;
+
+  // the picture the 8-bit calls would have drawn (the same gamma and dither), in the window's bitmap and the shared
+  // display buffer
+  if (m_Frame != nullptr)
+  {
+    RGBA8 *pixels = &(*m_Frame) [0] ;
+    m_Mailbox->EncodeRGBA8 (frame, reinterpret_cast<unsigned char *> (pixels)) ;
+    QueryPerformanceCounter (&done) ;
+    m_EncodeMicroseconds = (unsigned) ((done.QuadPart - now.QuadPart) * 1000000 / CounterFrequency) ;
+    if (m_BitmapSurface != NULL)
+    {
+      for (unsigned int y = 0 ; y < GetHeight () ; y++)
+        for (unsigned int x = 0 ; x < GetWidth () ; x++)
+          SetPixel (x, y, pixels++) ;
+      if (m_Handle != NULL)
+      {
+        InvalidateRect (m_Handle, NULL, false) ;
+        Taken->Paint = m_Handle ;
+      }
+    }
+    SharedBufferDrawPixelBlock (0, 0, GetWidth () - 1, GetHeight () - 1, &(*m_Frame) [0]) ;
+    Taken->Pixels = m_Frame ;
+    Taken->Width = GetWidth () ;
+    Taken->Height = GetHeight () ;
+  }
+  QueryPerformanceCounter (&done) ;
+  m_ConvertMicroseconds = (unsigned) ((done.QuadPart - now.QuadPart) * 1000000 / CounterFrequency) ;
+
+  // the next frame is due a refresh later: counted from when this one was due, so that late steps even out, or from
+  // now when the window has fallen behind by more than a refresh
+  HMONITOR monitor = MonitorFromWindow (m_Handle != NULL ? m_Handle : main_window, MONITOR_DEFAULTTONEAREST) ;
+  if (monitor != m_FrameMonitor || m_FrameInterval == 0)
+  {
+    m_FrameMonitor = monitor ;
+    m_FrameInterval = RefreshInterval (monitor) ;
+  }
+  if (now.QuadPart - m_NextFrameDue > m_FrameInterval)
+    m_NextFrameDue = now.QuadPart ;
+  m_NextFrameDue += m_FrameInterval ;
+  // a big frame can take longer than a refresh to put into the picture: the next then waits as long again, so that
+  // the UI thread spends no more than half its time on frames and the rest of the program stays responsive
+  LONGLONG took = done.QuadPart - now.QuadPart ;
+  if (took > m_FrameInterval && m_NextFrameDue < done.QuadPart + took)
+    m_NextFrameDue = done.QuadPart + took ;
+  QueryPerformanceCounter (&now) ;
+  WaitForDue (m_NextFrameDue > now.QuadPart ? m_NextFrameDue - now.QuadPart : 0) ;
+  FrameCounters () ;
+  return (true) ;
+}
+
+// Under the frame lock, on the UI thread: the next frame is due in so many performance counter ticks. Till a timer
+// step before then the message flag is set (no messages) and the timer comes back; within that step the timer is set
+// for the due time, and the next frame finished posts a message again, unless input is waiting.
+void WinLegacyDisplay::WaitForDue(LONGLONG Ticks)
+{
+  LONGLONG step = CounterFrequency * USER_TIMER_MINIMUM / 1000 ;
+
+  if (Ticks > step)
+  {
+    InterlockedExchange (&m_FrameSignalled, 1) ;
+    SetFrameTimer (Ticks - step) ;
+    return ;
+  }
+  SetFrameTimer (Ticks) ;
+  if (HIWORD (GetQueueStatus (QS_INPUT)) == 0)
+    InterlockedExchange (&m_FrameSignalled, 0) ;
+}
+
+// For test tools: the frames of the real-time render so far, as window properties of the main window (the frames
+// finished after the last one taken count as dropped)
+void WinLegacyDisplay::FrameCounters(void)
+{
+  unsigned rendered = m_Mailbox->GetFrameCount () ;
+  unsigned dropped = m_FramesDropped + (rendered > m_LastSerial ? rendered - m_LastSerial : 0) ;
+
+  SetProp (main_window, "PovRTR.Rendered", (HANDLE) (UINT_PTR) rendered) ;
+  SetProp (main_window, "PovRTR.Shown", (HANDLE) (UINT_PTR) m_FramesShown) ;
+  SetProp (main_window, "PovRTR.Dropped", (HANDLE) (UINT_PTR) dropped) ;
+  SetProp (main_window, "PovRTR.Disorder", (HANDLE) (UINT_PTR) m_FramesDisorder) ;
+  SetProp (main_window, "PovRTR.ConvertUs", (HANDLE) (UINT_PTR) m_ConvertMicroseconds) ;
+  SetProp (main_window, "PovRTR.EncodeUs", (HANDLE) (UINT_PTR) m_EncodeMicroseconds) ;
+  SetProp (main_window, "PovRTR.IntervalUs", (HANDLE) (UINT_PTR) (CounterFrequency != 0 ? m_FrameInterval * 1000000 / CounterFrequency : 0)) ;
+}
+
+// The UI thread: a status text from vfe, before it is shown. While a real-time render's frames are taken from a
+// mailbox, its frame rate ("Rendered 1234 frames over 5 seconds (246.8 FPS)") is followed by the rate the window shows
+// them at, counted over the same time.
+void WinLegacyDisplay::FrameStatus(char *Text, size_t Size)
+{
+  std::lock_guard<std::mutex> lock (FrameLock) ;
+
+  if (MailboxDisplay == NULL || MailboxDisplay->m_FramesEnded)
+    return ;
+  size_t length = strlen (Text) ;
+  if (length < 5 || strcmp (Text + length - 5, " FPS)") != 0)
+    return ;
+  double seconds = MailboxDisplay->m_Session->GetElapsedTime () / 1000.0 ;
+  if (seconds > 0)
+    _snprintf_s (Text + length - 1, Size - (length - 1), _TRUNCATE, ", %.1f shown)", MailboxDisplay->m_FramesShown / seconds) ;
 }
 
 void WinLegacyDisplay::InvalidatePixelBlock(unsigned int x1, unsigned int y1, unsigned int x2, unsigned int y2)

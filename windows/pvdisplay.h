@@ -38,8 +38,13 @@
 
 #include <windows.h>
 
+#include <vector>
+
 #include "vfe.h"
 #include "pvengine.h"
+
+// posted to the main window when a real-time render (+RTR) has finished a frame for the render window to show
+#define RENDER_FRAME_MESSAGE (WM_USER + 1060)
 
 namespace povwin
 {
@@ -112,12 +117,33 @@ namespace pov_frontend
       BITMAPINFOHEADER& GetBMIH(void) { return m_Bitmap.header; }
       unsigned char *GetBitmapSurface() { return m_BitmapSurface; }
 
+      // Real-time raytracing (+RTR): the frames are taken from a mailbox, the newest when the window is ready for one,
+      // instead of each being drawn by DrawPixelBlock() (see pvdisplay.cpp)
+      bool WantsFrameMailbox();
+      void AttachFrameMailbox(const shared_ptr<pov_base::FrameMailbox>& mailbox);
+      static void FrameMessage (void) ;             // the UI thread: RENDER_FRAME_MESSAGE, or the frame timer
+      static void FramesEnd (bool Detach) ;         // any thread: the render no longer runs (Detach: no more messages)
+      static void FrameStatus (char *Text, size_t Size) ;   // the UI thread: the rate shown added to the status text
+
     protected:
       LRESULT WindowProc (UINT message, WPARAM wParam, LPARAM lParam);
       bool DragWouldSelect (bool shift);
       void InvalidatePixelBlock(unsigned int x1, unsigned int y1, unsigned int x2, unsigned int y2);
       inline void SetPixel (unsigned int x, unsigned int y, uchar colour);
       inline void SetPixel (unsigned int x, unsigned int y, const RGBA8 *colour);
+      // what the UI thread does with a frame taken once it has left the frame lock
+      struct FrameTaken
+      {
+        HWND Paint ;                                // the window to paint now, or NULL
+        shared_ptr<std::vector<RGBA8> > Pixels ;    // for the GUI extensions, or none
+        unsigned Width ;
+        unsigned Height ;
+      } ;
+      static void FramePublished (void *Context) ;
+      bool TakeNewFrame (FrameTaken *Taken) ;
+      void WaitForDue (LONGLONG Ticks) ;
+      void FrameCounters (void) ;
+      void DetachFrameMailbox (void) ;
       unsigned char *m_BitmapSurface ;
       BitmapInfo m_Bitmap ;
       static BitmapInfo m_BitmapTemplate ;
@@ -134,6 +160,22 @@ namespace pov_frontend
       unsigned m_MaxHeight;
       bool m_Rendering;
       bool m_Initialised;
+
+      // the frames of a real-time render (see AttachFrameMailbox() in pvdisplay.cpp); all but m_FrameSignalled are
+      // used under the frame lock there
+      shared_ptr<pov_base::FrameMailbox> m_Mailbox;
+      shared_ptr<std::vector<RGBA8> > m_Frame;     // the frame taken, as the 8-bit pixels the window shows
+      volatile LONG m_FrameSignalled;               // a frame message is on its way, or the UI thread will look again
+      bool m_FramesEnded;                           // the render no longer runs: the picture stays as it is
+      unsigned m_LastSerial;                        // the number of the last frame taken
+      unsigned m_FramesShown;
+      unsigned m_FramesDropped;                     // finished but never taken (the gaps between the numbers)
+      unsigned m_FramesDisorder;                    // taken with a number not above the one before (never expected)
+      unsigned m_ConvertMicroseconds;               // how long the last frame took to put into the picture
+      unsigned m_EncodeMicroseconds;                // ... of which EncodeRGBA8() took this long
+      LONGLONG m_NextFrameDue;                      // performance counter: no frame is shown before this
+      LONGLONG m_FrameInterval;                     // the monitor's refresh interval, in performance counter ticks
+      HMONITOR m_FrameMonitor;                      // the monitor m_FrameInterval belongs to
   };
 
   inline HWND GetRenderwinHandle (void)

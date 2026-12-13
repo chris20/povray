@@ -1587,6 +1587,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
            return (0) ;
          // Ctrl with the selecting drag: a region kept on the command line
          m_RBand = 1 ;
+         m_BandShown = false ;
          if ((wParam & MK_CONTROL) != 0)
            m_RBand++ ;
          if (zoomed)
@@ -1654,7 +1655,8 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          if (m_RBand)
          {
            // with HDR the presenter draws the outline (GDI's drawing would be under its window); without, it is drawn
-           // and taken away again with XOR, as always
+           // and taken away again with XOR, as always. m_BandShown says the outline is on the screen, so that WM_PAINT
+           // can put it back over what it paints: a repaint between two moves used to leave a stale outline behind.
            bool hdr = HdrPresenting (m_Handle) ;
            hdc = hdr ? NULL : GetDC (m_Handle) ;
            hpen = NULL ;
@@ -1710,6 +1712,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
              pts [2] = m_RB2 ;
              pts [3] = m_RB2 ;
              pts [3].x = m_RB1.x ;
+             m_BandShown = true ;
              if (hdc != NULL)
              {
                Polyline (hdc, pts, 5) ;
@@ -1719,7 +1722,6 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
              }
              else
              {
-               m_BandShown = true ;
                InvalidateRect (m_Handle, NULL, false) ;
                UpdateWindow (m_Handle) ;
              }
@@ -1727,6 +1729,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
            else
            {
              ReleaseCapture () ;
+             m_BandShown = false ;
              if (hdc != NULL)
              {
                SetROP2 (hdc, oldMode) ;
@@ -1735,7 +1738,6 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
              }
              else
              {
-               m_BandShown = false ;
                InvalidateRect (m_Handle, NULL, false) ;
                UpdateWindow (m_Handle) ;
              }
@@ -2103,6 +2105,23 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
            DeleteDC (hdcMemory) ;
          }
          SetStretchBltMode (hdc, oldMode) ;
+         if (m_RBand != 0 && m_BandShown)
+         {
+           // a selection is being dragged: its outline goes back over what was just painted (the same XOR drawing as
+           // in WM_MOUSEMOVE, clipped to the painted area), so that the XOR that takes it away finds it there
+           pts [0] = m_RB1 ;
+           pts [1] = m_RB1 ;
+           pts [1].x = m_RB2.x ;
+           pts [2] = m_RB2 ;
+           pts [3] = m_RB2 ;
+           pts [3].x = m_RB1.x ;
+           pts [4] = m_RB1 ;
+           hpen = (HPEN) SelectObject (hdc, CreatePen (PS_DOT, 1, RGB (192, 192, 192))) ;
+           oldMode = SetROP2 (hdc, R2_XORPEN) ;
+           Polyline (hdc, pts, 5) ;
+           SetROP2 (hdc, oldMode) ;
+           DeleteObject (SelectObject (hdc, hpen)) ;
+         }
          EndPaint (m_Handle, &ps) ;
          return (0) ;
 

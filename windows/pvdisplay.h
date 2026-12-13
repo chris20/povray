@@ -195,7 +195,7 @@ namespace pov_frontend
 
       // the picture as floats for HDR, or none (see ClearFloats() in pvdisplay.cpp); set under the picture lock there
       std::shared_ptr<HdrPicture> m_Floats;
-      bool m_BandShown;                             // the selection being dragged is shown (HDR: drawn by the presenter)
+      bool m_BandShown;                             // the selection being dragged is on screen (HDR: the presenter draws it)
   };
 
   inline HWND GetRenderwinHandle (void)

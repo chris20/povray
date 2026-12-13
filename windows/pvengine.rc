@@ -129,6 +129,20 @@ BEGIN
     PUSHBUTTON      "&Help",IDC_CONTEXTHELP,174,69,50,14
 END
 
+IDD_HDRBRIGHT DIALOGEX 0, 0, 324, 110
+STYLE DS_SETFONT | DS_MODALFRAME | DS_SETFOREGROUND | DS_3DLOOK | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU
+CAPTION "POV-Ray - Bright Highlights"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    LTEXT           "Static",IDC_ADVICETEXT,7,7,310,50
+    LTEXT           "&Limit highlights to:",-1,7,62,70,8
+    COMBOBOX        IDC_HDRLIMITLIST,80,60,80,60,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL         "&Don't ask me again",IDC_DONTTELLMEAGAIN,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,77,310,10
+    DEFPUSHBUTTON   "&Keep Full Brightness",IDOK,7,90,90,14
+    PUSHBUTTON      "Li&mit Highlights",IDC_HDRLIMIT,103,90,90,14
+    PUSHBUTTON      "&Help",IDC_CONTEXTHELP,267,90,50,14
+END
+
 IDD_EXTENDEXPIRY DIALOGEX 0, 0, 374, 116
 STYLE DS_SETFONT | DS_MODALFRAME | DS_SETFOREGROUND | DS_3DLOOK | DS_NOFAILCREATE | DS_CENTER | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU
 EXSTYLE WS_EX_TOPMOST
@@ -311,6 +325,16 @@ BEGIN
             MENUITEM "Follow Main &After a Move",   CM_RENDERFOLLOWAFTER
             MENUITEM "Do&n't Follow Main",          CM_RENDERFOLLOWNEVER
         END
+        POPUP "HDR D&isplay"
+        BEGIN
+            MENUITEM "&Automatic (When the Monitor Is in HDR Mode)", CM_RENDERHDRAUTO
+            MENUITEM "&Off",                        CM_RENDERHDROFF
+            MENUITEM SEPARATOR
+            MENUITEM "Highlights up to the Display's &Maximum", CM_RENDERHDRMAX
+            MENUITEM "Highlights up to &8 Times White", CM_RENDERHDR8
+            MENUITEM "Highlights up to &4 Times White", CM_RENDERHDR4
+            MENUITEM "Highlights up to &2 Times White", CM_RENDERHDR2
+        END
     END
     POPUP "Render Window Options"
     BEGIN
@@ -340,6 +364,16 @@ BEGIN
             MENUITEM "Follow Main While &Dragged",  CM_RENDERFOLLOWMOVING
             MENUITEM "Follow Main &After a Move",   CM_RENDERFOLLOWAFTER
             MENUITEM "Do&n't Follow Main",          CM_RENDERFOLLOWNEVER
+        END
+        POPUP "HDR D&isplay"
+        BEGIN
+            MENUITEM "&Automatic (When the Monitor Is in HDR Mode)", CM_RENDERHDRAUTO
+            MENUITEM "&Off",                        CM_RENDERHDROFF
+            MENUITEM SEPARATOR
+            MENUITEM "Highlights up to the Display's &Maximum", CM_RENDERHDRMAX
+            MENUITEM "Highlights up to &8 Times White", CM_RENDERHDR8
+            MENUITEM "Highlights up to &4 Times White", CM_RENDERHDR4
+            MENUITEM "Highlights up to &2 Times White", CM_RENDERHDR2
         END
     END
     POPUP "Transparency"
@@ -503,6 +537,16 @@ BEGIN
                 MENUITEM "Follow Main While &Dragged",  CM_RENDERFOLLOWMOVING
                 MENUITEM "Follow Main &After a Move",   CM_RENDERFOLLOWAFTER
                 MENUITEM "Do&n't Follow Main",          CM_RENDERFOLLOWNEVER
+            END
+            POPUP "HDR D&isplay"
+            BEGIN
+                MENUITEM "&Automatic (When the Monitor Is in HDR Mode)", CM_RENDERHDRAUTO
+                MENUITEM "&Off",                        CM_RENDERHDROFF
+                MENUITEM SEPARATOR
+                MENUITEM "Highlights up to the Display's &Maximum", CM_RENDERHDRMAX
+                MENUITEM "Highlights up to &8 Times White", CM_RENDERHDR8
+                MENUITEM "Highlights up to &4 Times White", CM_RENDERHDR4
+                MENUITEM "Highlights up to &2 Times White", CM_RENDERHDR2
             END
         END
     END
@@ -702,6 +746,12 @@ BEGIN
     CM_RENDERFOLLOWAFTER    "Put the render window back beside the main window when a move or size of the main window ends."
     CM_RENDERFOLLOWNEVER    "Leave the render window where it is when the main window moves."
     CM_RENDERDRAGSELECTS    "If checked, a drag in the render window selects an area to render and Shift with a drag moves the window; if not, the other way round."
+    CM_RENDERHDRAUTO        "Show the render window's picture in HDR when its monitor is in HDR mode: highlights brighter than white are shown brighter."
+    CM_RENDERHDROFF         "Never show the render window's picture in HDR: values above white are shown as white, as on any other monitor."
+    CM_RENDERHDRMAX         "In HDR, show highlights as bright as the monitor can, rolling off smoothly towards its maximum."
+    CM_RENDERHDR8           "In HDR, show highlights at most 8 times as bright as white (or the monitor's maximum, if lower)."
+    CM_RENDERHDR4           "In HDR, show highlights at most 4 times as bright as white (or the monitor's maximum, if lower)."
+    CM_RENDERHDR2           "In HDR, show highlights at most 2 times as bright as white."
     IDS_PANEMENU_GOTO       "Open the file in the editor at this line."
     IDS_PANEMENU_FOLDER     "Open the folder that holds the file, in the file manager Windows uses."
     IDS_PANEMENU_COPYNAME   "Copy the file's name, without its folder, to the clipboard."

@@ -1976,6 +1976,8 @@ void cancel_render (void)
 // display_cleanup(). display_cleanup() can cause the value of the pointer in
 // gDisplay to change, and potentially destroy the old one ...
 // For that reason display_cleanup() is called before StartRender(), not after it.
+static void hdr_render_starts (void) ;
+
 bool start_rendering (bool ignore_source_file)
 {
   int                   threadCount = ThreadCount ;
@@ -2000,6 +2002,7 @@ bool start_rendering (bool ignore_source_file)
   msgmodel_set_max_lines (EditGetMessageMaxLines ()) ;
   msgmodel_render_begin () ;
   RenderPlacementPending () ;
+  hdr_render_starts () ;
 
   if (running_benchmark)
     threadCount = benchmark_mode || benchmark_multithread ? ThreadCount : 1 ;
@@ -2333,6 +2336,146 @@ static void VideoCaptureNote (const std::string& text)
 }
 #endif
 
+////////////////////////////////////////////////////////////////////////////////////////
+//
+// HDR in the render window (pvhdr.cpp): its two settings and its two messages
+//
+////////////////////////////////////////////////////////////////////////////////////////
+
+// The two HDR messages: the first-use message (the first time a picture was shown in HDR) and the offer to limit
+// highlights (at the end of a render that showed them). Each waits while it is due: the first-use message till the
+// end of a render, and both, half a second at a time, while a message box would be in the way (hdr_may_ask ()).
+static bool             hdr_notice_due ;
+static bool             hdr_offer_due ;
+static double           hdr_offer_headroom ;
+static UINT_PTR         hdr_message_timer ;
+
+// Options > Render Window > HDR Display (and the render window's menus): checked and greyed as the settings are
+static void hdr_menus (void)
+{
+  UINT limit = RenderwinHdrLimit == 2 ? CM_RENDERHDR2 : RenderwinHdrLimit == 4 ? CM_RENDERHDR4 :
+               RenderwinHdrLimit == 8 ? CM_RENDERHDR8 : CM_RENDERHDRMAX ;
+
+  PVCheckMenuRadioItem (CM_RENDERHDRAUTO, CM_RENDERHDROFF, RenderwinHdr == HdrAutomatic ? CM_RENDERHDRAUTO : CM_RENDERHDROFF) ;
+  PVCheckMenuRadioItem (CM_RENDERHDRMAX, CM_RENDERHDR2, limit) ;
+  for (int id = CM_RENDERHDRMAX ; id <= CM_RENDERHDR2 ; id++)
+    PVEnableMenuItem (id, RenderwinHdr == HdrAutomatic ? MF_ENABLED : MF_GRAYED) ;
+}
+
+// a setting changed (and saved): the render window shows its picture as it now says
+static void hdr_apply (void)
+{
+  HWND hwnd = GetRenderwinHandle () ;
+
+  hdr_menus () ;
+  HdrSettings (RenderwinHdr, RenderwinHdrLimit) ;
+  // the monitors looked at as the setting now has it (and how often they are looked at again)
+  WinLegacyDisplay::DisplayChanged () ;
+  if (hwnd != NULL)
+    PovInvalidateRect (hwnd, NULL, false) ;
+}
+
+static void hdr_messages (void) ;
+
+static VOID CALLBACK hdr_messages_retry (HWND, UINT, UINT_PTR id, DWORD)
+{
+  KillTimer (NULL, id) ;
+  hdr_message_timer = 0 ;
+  hdr_messages () ;
+}
+
+// Whether a message box may open now: not inside a menu (the menu bar's, a system menu or a popup menu), a move or
+// size loop, nor while the mouse is captured (a drag of the render window onto an HDR monitor shows the first picture
+// in HDR while the button is still held), nor while a modal box of the program's is up (the main window is disabled)
+static bool hdr_may_ask (void)
+{
+  GUITHREADINFO         gui ;
+
+  memset (&gui, 0, sizeof (gui)) ;
+  gui.cbSize = sizeof (gui) ;
+  if (GetGUIThreadInfo (GetCurrentThreadId (), &gui) &&
+      (gui.flags & (GUI_INMENUMODE | GUI_INMOVESIZE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE)) != 0)
+    return (false) ;
+  return (GetCapture () == NULL && IsWindowEnabled (main_window)) ;
+}
+
+// The HDR messages that are due, if they may be shown now; else half a second later. Never during a render (its end
+// shows them) and never in an unattended start.
+static void hdr_messages (void)
+{
+  if (UnattendedStart () || running_demo || demo_mode || benchmark_mode)
+  {
+    hdr_notice_due = hdr_offer_due = false ;
+    return ;
+  }
+  if ((!hdr_notice_due && !hdr_offer_due) || rendering)
+    return ;
+  if (!hdr_may_ask ())
+  {
+    if (hdr_message_timer == 0)
+      hdr_message_timer = SetTimer (NULL, 0, 500, hdr_messages_retry) ;
+    return ;
+  }
+  if (hdr_notice_due)
+  {
+    // what it means and where to switch it off or limit it
+    hdr_notice_due = false ;
+    FeatureNotify ("HdrDisplay",
+                   "POV-Ray - HDR Display",
+                   "This monitor is in HDR mode, so the render window shows pictures in high dynamic range: up to "
+                   "white they look as before, and highlights brighter than white are shown brighter.\n\n"
+                   "To switch this off, or to limit how bright highlights are shown, use HDR Display in "
+                   "Options > Render Window or in the render window's right-click menu.",
+                   "Render Window Menu",
+                   true) ;
+    hdr_messages () ;
+    return ;
+  }
+  // the offer to limit the highlights, unless they are limited by now (once, unless the user asks for it again)
+  hdr_offer_due = false ;
+  if (RenderwinHdr != HdrAutomatic || RenderwinHdrLimit != 0 || GetDontShowAgain ("HdrBrightHighlights"))
+    return ;
+  int limit = HdrBrightPrompt (hdr_offer_headroom) ;
+  if (limit > 0)
+  {
+    RenderwinHdrLimit = limit ;
+    PutHKCU ("RenderWindow", "HDRHighlights", RenderwinHdrLimit) ;
+    hdr_apply () ;
+  }
+}
+
+// A render starts: an offer still waiting was about the picture before; what failed for that picture may work for
+// this one; and whether a monitor is in HDR mode (so whether the picture is kept as floats) is looked at now
+static void hdr_render_starts (void)
+{
+  hdr_offer_due = false ;
+  HdrRenderStarts () ;
+  WinLegacyDisplay::DisplayChanged () ;
+}
+
+// The end of a render: the first-use message if it is due, then, if the render showed highlights above white in HDR
+// while nothing limits them, the offer to limit them
+static void hdr_render_ended (void)
+{
+  double                headroom ;
+  HWND                  hwnd = GetRenderwinHandle () ;
+
+  // The picture's last pixels may be waiting to be painted (WM_PAINT comes only once the queue is empty): the whole
+  // picture is shown now, so that a highlight among them counts as shown.
+  if (hwnd != NULL && HdrPresenting (hwnd))
+  {
+    InvalidateRect (hwnd, NULL, FALSE) ;
+    UpdateWindow (hwnd) ;
+  }
+  if (HdrShownBright (&headroom) && RenderwinHdr == HdrAutomatic && RenderwinHdrLimit == 0 && headroom > 2.0 &&
+      !GetDontShowAgain ("HdrBrightHighlights"))
+  {
+    hdr_offer_due = true ;
+    hdr_offer_headroom = headroom ;
+  }
+  hdr_messages () ;
+}
+
 void render_stopped (void)
 {
   char            *s ;
@@ -2446,6 +2589,9 @@ void render_stopped (void)
                    "Render Window Menu",
                    true) ;
   }
+
+  // HDR: the first time a picture was shown in it, and the first bright picture shown in it
+  hdr_render_ended () ;
 
   if (success == true && ErrorOccurred == false)
   {
@@ -3216,6 +3362,23 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_RENDEROFFSET), main_window, (DLGPROC) PovRenderOffsetDialogProc, (LPARAM) main_window) ;
          break ;
 
+    case CM_RENDERHDRAUTO :
+    case CM_RENDERHDROFF :
+         RenderwinHdr = LOWORD (wParam) == CM_RENDERHDRAUTO ? HdrAutomatic : HdrOff ;
+         PutHKCU ("RenderWindow", "HDRDisplay", RenderwinHdr) ;
+         hdr_apply () ;
+         break ;
+
+    case CM_RENDERHDRMAX :
+    case CM_RENDERHDR8 :
+    case CM_RENDERHDR4 :
+    case CM_RENDERHDR2 :
+         RenderwinHdrLimit = LOWORD (wParam) == CM_RENDERHDR8 ? 8 : LOWORD (wParam) == CM_RENDERHDR4 ? 4 :
+                             LOWORD (wParam) == CM_RENDERHDR2 ? 2 : 0 ;
+         PutHKCU ("RenderWindow", "HDRHighlights", RenderwinHdrLimit) ;
+         hdr_apply () ;
+         break ;
+
     case CM_RENDERPRIORITY_BACKGROUND :
     case CM_RENDERPRIORITY_LOW :
     case CM_RENDERPRIORITY_NORMAL :
@@ -3659,6 +3822,11 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 
   PROCESS_MEMORY_COUNTERS memInfo;
 
+  // a monitor plugged in or out, a new display mode (perhaps HDR switched on or off): the render window's HDR looks at
+  // the monitors at once (before the theme, which may take the settings message)
+  if (message == WM_DISPLAYCHANGE || message == WM_SETTINGCHANGE)
+    WinLegacyDisplay::DisplayChanged () ;
+
   switch (message)
   {
     case WM_DPICHANGED :
@@ -3944,6 +4112,13 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
     case RENDER_FRAME_MESSAGE :
          // a real-time render has finished a frame: the render window shows the newest when it is due (pvdisplay.cpp)
          WinLegacyDisplay::FrameMessage () ;
+         return (0) ;
+
+    case RENDER_HDR_MESSAGE :
+         // the render window has shown a picture in HDR for the first time: said now, or at the end of the render,
+         // or when a message box may open (hdr_messages ())
+         hdr_notice_due = true ;
+         hdr_messages () ;
          return (0) ;
 
     case RENDER_MESSAGE :
@@ -4403,6 +4578,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          }
          // a real-time render's frames are no longer posted to this window
          WinLegacyDisplay::FramesEnd (true) ;
+         HdrShutdown () ;
          ExternalEvent (EventDestroy, 0) ;
          // the state of the program at exit, always (the choices made in menus were saved when they were made)
          SendMessage (toolbar_combobox, CB_GETLBTEXT, SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0), (LPARAM) SecondaryRenderIniFileSection) ;
@@ -5848,6 +6024,13 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   }
   main_dpi = DpiForWindowOrSystem (main_window) ;   // round 3: its monitor's DPI under Per Monitor v2
 
+  // HDR in the render window: its settings. For test tools only: when the environment variable POVWIN_HDR_SELFTEST
+  // names a file, the presenter's self-test is run and its result written there.
+  HdrInitialise (main_window, RENDER_HDR_MESSAGE) ;
+  HdrSettings (RenderwinHdr, RenderwinHdrLimit) ;
+  if (getenv ("POVWIN_HDR_SELFTEST") != NULL)
+    HdrSelfTest (getenv ("POVWIN_HDR_SELFTEST")) ;
+
   EditSetNotifyBase (main_window, CM_FIRSTEDITNOTIFY) ;
 
   if ((StatusWindow = CreateStatusbar (main_window)) == NULL)
@@ -5960,6 +6143,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   PVCheckMenuItem (CM_RENDERDRAGSELECTS, RenderwinDragSelects ? MF_CHECKED : MF_UNCHECKED) ;
   for (int id = CM_RENDERSIDEAUTO ; id <= CM_RENDERFOLLOWNEVER ; id++)
     PVEnableMenuItem (id, RenderwinPlacement == rpWhereLeft ? MF_GRAYED : MF_ENABLED) ;
+  hdr_menus () ;
 
   PVCheckMenuItem (drop_to_editor ? CM_DROPEDITOR : CM_DROPRENDERER, MF_CHECKED) ;
 

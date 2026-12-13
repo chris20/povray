@@ -42,9 +42,12 @@
 
 #include "vfe.h"
 #include "pvengine.h"
+#include "pvhdr.h"
 
 // posted to the main window when a real-time render (+RTR) has finished a frame for the render window to show
 #define RENDER_FRAME_MESSAGE (WM_USER + 1060)
+// posted to the main window the first time the render window has shown a picture in HDR (pvhdr.cpp)
+#define RENDER_HDR_MESSAGE (WM_USER + 1065)
 
 namespace povwin
 {
@@ -56,6 +59,8 @@ namespace povwin
   extern bool RenderwinDragSelects ;                // [RenderWindow] DragSelects: a plain drag selects (as it once did)
   extern bool RenderwinPositionStored ;             // pvengine.ini held a position for the render window at start
   extern bool RenderwinPlacementAdvice ;            // the new default moved the window: say so once the render is over
+  extern int  RenderwinHdr ;                        // [RenderWindow] HDRDisplay: HdrOff, HdrAutomatic (pvhdr.h)
+  extern int  RenderwinHdrLimit ;                   // [RenderWindow] HDRHighlights: 2, 4 or 8 times white, 0 the display's maximum
 
   void RenderPlacementPending (void) ;              // a render starts: the window may go beside the main window
   bool TakeRenderPlacement (void) ;                 // whether to place it now (once per render)
@@ -124,6 +129,14 @@ namespace pov_frontend
       static void FrameMessage (void) ;             // the UI thread: RENDER_FRAME_MESSAGE, or the frame timer
       static void FramesEnd (bool Detach) ;         // any thread: the render no longer runs (Detach: no more messages)
       static void FrameStatus (char *Text, size_t Size) ;   // the UI thread: the rate shown added to the status text
+      static void DisplayChanged (void) ;           // the UI thread: WM_DISPLAYCHANGE, WM_SETTINGCHANGE (HDR)
+
+      // HDR (pvhdr.cpp): the pixels as floats, kept while a monitor is in HDR mode, which the presenter shows when the
+      // window's monitor is in HDR mode
+      bool WantsFloatPixels();
+      void DrawPixelFloat(unsigned int x, unsigned int y, const RGBAFloat& colour);
+      void DrawFilledRectangleFloat(unsigned int x1, unsigned int y1, unsigned int x2, unsigned int y2, const RGBAFloat& colour);
+      void DrawPixelBlockFloat(unsigned int x1, unsigned int y1, unsigned int x2, unsigned int y2, const RGBAFloat *colour);
 
     protected:
       LRESULT WindowProc (UINT message, WPARAM wParam, LPARAM lParam);
@@ -144,6 +157,9 @@ namespace pov_frontend
       void WaitForDue (LONGLONG Ticks) ;
       void FrameCounters (void) ;
       void DetachFrameMailbox (void) ;
+      void ClearFloats (void) ;
+      bool PaintHdr (bool Zoomed) ;
+      void ScrollPicture (int dx, int dy) ;
       unsigned char *m_BitmapSurface ;
       BitmapInfo m_Bitmap ;
       static BitmapInfo m_BitmapTemplate ;
@@ -176,6 +192,10 @@ namespace pov_frontend
       LONGLONG m_NextFrameDue;                      // performance counter: no frame is shown before this
       LONGLONG m_FrameInterval;                     // the monitor's refresh interval, in performance counter ticks
       HMONITOR m_FrameMonitor;                      // the monitor m_FrameInterval belongs to
+
+      // the picture as floats for HDR, or none (see ClearFloats() in pvdisplay.cpp); set under the picture lock there
+      std::shared_ptr<HdrPicture> m_Floats;
+      bool m_BandShown;                             // the selection being dragged is shown (HDR: drawn by the presenter)
   };
 
   inline HWND GetRenderwinHandle (void)

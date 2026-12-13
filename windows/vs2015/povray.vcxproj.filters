@@ -118,6 +118,9 @@
     <ClInclude Include="..\pvdialog.h">
       <Filter>Headers</Filter>
     </ClInclude>
+    <ClInclude Include="..\pvhdr.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
     <ClInclude Include="..\pvdisplay.h">
       <Filter>Headers</Filter>
     </ClInclude>
@@ -164,6 +167,9 @@
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvdialog.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvhdr.cpp">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvdisplay.cpp">

@@ -109,6 +109,8 @@ int                     RenderwinGap ;
 int                     RenderwinShift ;
 int                     RenderwinFollow = rfWhileMoving ;
 bool                    RenderwinDragSelects ;
+int                     RenderwinHdr = HdrAutomatic ;
+int                     RenderwinHdrLimit ;
 
 // A plain drag in the render window moves it (with Drag Selects an Area, Shift with a drag does): the button went down
 // here and the mouse has not gone far enough yet to make it a drag
@@ -341,6 +343,34 @@ static WinLegacyDisplay *MailboxDisplay ;           // the display taking a real
 static UINT_PTR         FrameTimer ;                // the UI thread's one-shot timer for the next frame due, or 0
 static LONGLONG         CounterFrequency ;          // of the performance counter
 
+// A display's float picture for HDR (m_Floats) is set under PictureLock, by the worker thread (ClearFloats(),
+// TakeOver(), Close()) or the UI thread while the worker thread waits for it, and copied under it by the UI thread,
+// which shows it (WM_PAINT) and puts a real-time render's frames into it (TakeNewFrame(), under FrameLock: the frame
+// lock is always taken first). The worker thread reads its own pointer without the lock.
+static std::mutex       PictureLock ;
+// the render window's timer for looking at the monitors again (HDR switched on or off, a new white level or peak):
+// twice a second while its monitor is in HDR mode, every five seconds otherwise (HdrWatchInterval())
+static const UINT_PTR   HdrTimer = 0x4844 ;
+static UINT             HdrTimerInterval ;
+
+// the render window's timer follows the interval the monitors were last found to ask for
+static void FollowWatchInterval (HWND hwnd)
+{
+  if (HdrWatchInterval () != HdrTimerInterval)
+  {
+    HdrTimerInterval = HdrWatchInterval () ;
+    SetTimer (hwnd, HdrTimer, HdrTimerInterval, NULL) ;
+  }
+}
+
+// the monitors looked at again for the render window: true when its picture should be painted again
+static bool WatchMonitors (HWND hwnd)
+{
+  bool changed = HdrWatch (hwnd) ;
+  FollowWatchInterval (hwnd) ;
+  return (changed) ;
+}
+
 shared_ptr<Display> gDisplay;
 
 BitmapInfo WinLegacyDisplay::m_BitmapTemplate;
@@ -371,6 +401,7 @@ WinLegacyDisplay::WinLegacyDisplay(unsigned int w, unsigned int h, vfeSession *s
   m_NextFrameDue = 0;
   m_FrameInterval = 0;
   m_FrameMonitor = NULL;
+  m_BandShown = false;
 }
 
 WinLegacyDisplay::~WinLegacyDisplay()
@@ -409,6 +440,11 @@ bool WinLegacyDisplay::TakeOver(WinDisplay *display)
   m_MaxWidth = p->m_MaxWidth;
   m_MaxHeight = p->m_MaxHeight;
   m_Initialised = true;
+  {
+    std::lock_guard<std::mutex> picture (PictureLock);
+    m_Floats = p->m_Floats;
+    p->m_Floats.reset ();
+  }
 
   SetWindowLongPtr (m_Handle, 0, LONG_PTR (this));
   p->m_Handle = NULL ;
@@ -427,6 +463,9 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   if (m_Handle != NULL)
     DestroyWindow (m_Handle) ;
   m_Handle = NULL ;
+
+  // whether a monitor is in HDR mode now: Clear() below keeps a float picture if one is
+  HdrWatch (NULL) ;
 
   renderwin_xoffset = renderwin_yoffset = 0 ;
   renderwin_flags = 0 ;
@@ -495,10 +534,11 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
 
   Clear () ;
 
+  // (WS_CLIPCHILDREN: the HDR presenter's window, when there is one, covers the client area)
   if ((m_Handle = CreateWindowEx (0,
                                   PovLegacyRenderWinClass,
                                   "POV-Ray",
-                                  flags | renderwin_flags,
+                                  flags | renderwin_flags | WS_CLIPCHILDREN,
                                   renderwin_left,
                                   renderwin_top,
                                   width,
@@ -513,6 +553,10 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
 
   // store a pointer to this instance for the window procedure
   SetWindowLongPtr (m_Handle, 0, LONG_PTR (this));
+
+  // HDR follows the window's monitor: looked at now, and again from time to time (WatchMonitors ())
+  HdrTimerInterval = 0 ;
+  WatchMonitors (m_Handle) ;
 
   // beside the main window, before it is shown, if this render is one that puts it there; else, if it is attached,
   // beside the main window where that is now
@@ -600,6 +644,8 @@ void WinLegacyDisplay::Close()
     DeleteObject (m_ErrorBitmap) ;
     m_ErrorBitmap = NULL ;
   }
+  std::lock_guard<std::mutex> lock (PictureLock) ;
+  m_Floats.reset () ;
 }
 
 void WinLegacyDisplay::Show()
@@ -826,9 +872,157 @@ void WinLegacyDisplay::DrawPixelBlock(unsigned int x1, unsigned int y1, unsigned
     StretchDIBits (hdc, dest_xoffset, dest_yoffset, dest_width, dest_height, 0, 0, m_Bitmap.header.biWidth, m_Bitmap.header.biHeight, m_BitmapSurface, (LPBITMAPINFO) &m_Bitmap, DIB_RGB_COLORS, SRCCOPY);
     SetStretchBltMode (hdc, oldMode) ;
     ReleaseDC (m_Handle, hdc);
+    // the HDR presenter's window, when there is one, covers what was drawn here: it shows the frame when painted
+    if (m_Floats != nullptr)
+      InvalidatePixelBlock (x1, y1, x2, y2) ;
   }
   else
     InvalidatePixelBlock (x1, y1, x2, y2) ;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////
+//
+// HDR: the pixels as floats (see pvhdr.cpp)
+//
+// While HDR is Automatic and a monitor is in HDR mode, every pixel given to the display is also kept as 16-bit floats,
+// so that the picture can be shown in HDR on that monitor, also when the window moves there after the render. The
+// 8-bit calls that follow the float calls fill the bitmap as before: saving, copying, the 8-bit palette display and
+// the GDI path all use it. A picture rendered while no monitor was in HDR mode, or with a gap (HDR switched off
+// during the render), is shown with GDI until the next render.
+//
+////////////////////////////////////////////////////////////////////////////////////////
+
+// The main window: WM_DISPLAYCHANGE or WM_SETTINGCHANGE. Windows documents no message for HDR switched on or off
+// (it may come with WM_DISPLAYCHANGE); a monitor plugged in or out, or a new mode, does send one. The monitors are
+// looked at again at once, besides the render window's timer.
+void WinLegacyDisplay::DisplayChanged(void)
+{
+  HWND hwnd = GetRenderwinHandle () ;
+
+  if (hwnd == NULL)
+  {
+    HdrWatch (NULL) ;
+    return ;
+  }
+  if (WatchMonitors (hwnd))
+    PovInvalidateRect (hwnd, NULL, false) ;
+}
+
+// the worker thread, before each set of pixels
+bool WinLegacyDisplay::WantsFloatPixels()
+{
+  if (m_Floats == nullptr || !m_Floats->Complete ())
+    return (false) ;
+  if (!HdrKeepFloats ())
+  {
+    m_Floats->SetIncomplete () ;
+    return (false) ;
+  }
+  return (true) ;
+}
+
+void WinLegacyDisplay::DrawPixelFloat(unsigned int x, unsigned int y, const RGBAFloat& colour)
+{
+  if (m_Floats != nullptr)
+    m_Floats->Put (x, y, &colour.red, UseAlpha) ;
+}
+
+void WinLegacyDisplay::DrawFilledRectangleFloat(unsigned int x1, unsigned int y1, unsigned int x2, unsigned int y2, const RGBAFloat& colour)
+{
+  if (m_Floats != nullptr)
+    m_Floats->PutRectangle (x1, y1, x2, y2, &colour.red, UseAlpha) ;
+}
+
+void WinLegacyDisplay::DrawPixelBlockFloat(unsigned int x1, unsigned int y1, unsigned int x2, unsigned int y2, const RGBAFloat *colour)
+{
+  if (m_Floats != nullptr)
+    m_Floats->PutBlock (x1, y1, x2, y2, reinterpret_cast<const float *> (colour), UseAlpha) ;
+}
+
+// Clear(): a float picture, cleared, while a monitor is in HDR mode (never with the 8-bit palette display, nor for a
+// picture larger than the presenter can show, or in the 32-bit build than is safe to keep: HdrPicture::Fits()); none
+// otherwise. Without memory for it the picture is shown with GDI. Nothing may be thrown from here: this runs in the
+// window procedure that makes the render window (CreateRenderWindow()) and in the worker thread's display creator.
+void WinLegacyDisplay::ClearFloats(void)
+{
+  std::shared_ptr<HdrPicture> floats = m_Floats ;
+
+  if (HdrKeepFloats () && !m_Depth8Bit && HdrPicture::Fits (GetWidth (), GetHeight ()))
+  {
+    if (floats != nullptr && floats->Width == GetWidth () && floats->Height == GetHeight ())
+      floats->Clear () ;
+    else
+    {
+      try
+      {
+        floats = std::make_shared<HdrPicture> (GetWidth (), GetHeight ()) ;
+      }
+      catch (...)
+      {
+        floats.reset () ;
+      }
+    }
+  }
+  else
+    floats.reset () ;
+  std::lock_guard<std::mutex> lock (PictureLock) ;
+  m_Floats = floats ;
+}
+
+// WM_PAINT: the HDR presenter shows the float picture where the GDI path puts the bitmap (zoomed: as large as fits,
+// in the middle; else at the scroll position), with the selection being dragged. False when GDI is to paint: no
+// float picture, HDR off or not available on the window's monitor, or presenting failed.
+bool WinLegacyDisplay::PaintHdr(bool Zoomed)
+{
+  std::shared_ptr<HdrPicture> floats ;
+  HdrView               view ;
+  RECT                  rect ;
+
+  {
+    std::lock_guard<std::mutex> lock (PictureLock) ;
+    floats = m_Floats ;
+  }
+  GetClientRect (m_Handle, &rect) ;
+  if (Zoomed && rect.right > 0 && rect.bottom > 0 && GetHeight () > 0)
+  {
+    double aspect_ratio = (double) GetWidth() / GetHeight() ;
+    double screen_aspect = (double) rect.right / rect.bottom ;
+    if (aspect_ratio >= screen_aspect)
+    {
+      view.Width = rect.right ;
+      view.Height = (int) ((double) rect.right / aspect_ratio) ;
+    }
+    else
+    {
+      view.Width = (int) ((double) rect.bottom * aspect_ratio) ;
+      view.Height = rect.bottom ;
+    }
+    view.Left = (rect.right - view.Width) / 2 ;
+    view.Top = (rect.bottom - view.Height) / 2 ;
+  }
+  else
+  {
+    view.Left = -renderwin_xoffset ;
+    view.Top = -renderwin_yoffset ;
+    view.Width = GetWidth () ;
+    view.Height = GetHeight () ;
+  }
+  view.Band = m_RBand != 0 && m_BandShown ;
+  SetRect (&view.BandRect, m_RB1.x, m_RB1.y, m_RB2.x, m_RB2.y) ;
+  bool painted = HdrPaint (m_Handle, floats, view) ;
+  // painting looks at the monitors itself when the window turns out to be on another one
+  FollowWatchInterval (m_Handle) ;
+  return (painted) ;
+}
+
+// A line's scroll: ScrollWindow moves the child windows too, and the HDR presenter's must stay over the client area
+// (a flip-model swap chain's window is not to be scrolled): the presenter draws the picture at its new place.
+void WinLegacyDisplay::ScrollPicture(int dx, int dy)
+{
+  if (HdrPresenting (m_Handle))
+    PovInvalidateRect (m_Handle, NULL, false) ;
+  else
+    ScrollWindow (m_Handle, dx, dy, NULL, NULL) ;
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -1075,6 +1269,21 @@ bool WinLegacyDisplay::TakeNewFrame(FrameTaken *Taken)
     Taken->Width = GetWidth () ;
     Taken->Height = GetHeight () ;
   }
+  // the frame as floats, for the HDR presenter, which shows it when the window is painted
+  std::shared_ptr<HdrPicture> floats ;
+  {
+    std::lock_guard<std::mutex> lock (PictureLock) ;
+    floats = m_Floats ;
+  }
+  if (floats != nullptr && floats->Width == m_Mailbox->GetWidth () && floats->Height == m_Mailbox->GetHeight ())
+  {
+    floats->PutFrame (reinterpret_cast<const float *> (frame), UseAlpha) ;
+    if (m_Handle != NULL)
+    {
+      InvalidateRect (m_Handle, NULL, false) ;
+      Taken->Paint = m_Handle ;
+    }
+  }
   QueryPerformanceCounter (&done) ;
   m_ConvertMicroseconds = (unsigned) ((done.QuadPart - now.QuadPart) * 1000000 / CounterFrequency) ;
 
@@ -1200,6 +1409,7 @@ void WinLegacyDisplay::InvalidatePixelBlock(unsigned int x1, unsigned int y1, un
 void WinLegacyDisplay::Clear()
 {
   SharedBufferClear();
+  ClearFloats () ;
   if (m_BitmapSurface == NULL)
     return ;
   if (m_Depth8Bit)
@@ -1443,7 +1653,12 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          m_LastMouseY = y2 ;
          if (m_RBand)
          {
-           hdc = GetDC (m_Handle) ;
+           // with HDR the presenter draws the outline (GDI's drawing would be under its window); without, it is drawn
+           // and taken away again with XOR, as always
+           bool hdr = HdrPresenting (m_Handle) ;
+           hdc = hdr ? NULL : GetDC (m_Handle) ;
+           hpen = NULL ;
+           oldMode = 0 ;
            pts [0] = m_RB1 ;
            pts [1] = m_RB1 ;
            pts [1].x = m_RB2.x ;
@@ -1451,10 +1666,13 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
            pts [3] = m_RB2 ;
            pts [3].x = m_RB1.x ;
            pts [4] = m_RB1 ;
-           hpen = CreatePen (PS_DOT, 1, RGB (192, 192, 192)) ;
-           hpen = (HPEN) SelectObject (hdc, hpen) ;
-           oldMode = SetROP2 (hdc, R2_XORPEN) ;
-           Polyline (hdc, pts, 5) ;
+           if (hdc != NULL)
+           {
+             hpen = CreatePen (PS_DOT, 1, RGB (192, 192, 192)) ;
+             hpen = (HPEN) SelectObject (hdc, hpen) ;
+             oldMode = SetROP2 (hdc, R2_XORPEN) ;
+             Polyline (hdc, pts, 5) ;
+           }
            if (zoomed)
            {
              m_RB2.x = x2 = MAX (MIN (x2, dest_xoffset + dest_width - 1), dest_xoffset) ;
@@ -1492,17 +1710,35 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
              pts [2] = m_RB2 ;
              pts [3] = m_RB2 ;
              pts [3].x = m_RB1.x ;
-             Polyline (hdc, pts, 5) ;
-             SetROP2 (hdc, oldMode) ;
-             DeleteObject (SelectObject (hdc, hpen)) ;
-             ReleaseDC (m_Handle, hdc) ;
+             if (hdc != NULL)
+             {
+               Polyline (hdc, pts, 5) ;
+               SetROP2 (hdc, oldMode) ;
+               DeleteObject (SelectObject (hdc, hpen)) ;
+               ReleaseDC (m_Handle, hdc) ;
+             }
+             else
+             {
+               m_BandShown = true ;
+               InvalidateRect (m_Handle, NULL, false) ;
+               UpdateWindow (m_Handle) ;
+             }
            }
            else
            {
              ReleaseCapture () ;
-             SetROP2 (hdc, oldMode) ;
-             DeleteObject (SelectObject (hdc, hpen)) ;
-             ReleaseDC (m_Handle, hdc) ;
+             if (hdc != NULL)
+             {
+               SetROP2 (hdc, oldMode) ;
+               DeleteObject (SelectObject (hdc, hpen)) ;
+               ReleaseDC (m_Handle, hdc) ;
+             }
+             else
+             {
+               m_BandShown = false ;
+               InvalidateRect (m_Handle, NULL, false) ;
+               UpdateWindow (m_Handle) ;
+             }
              SetWindowText (m_Handle, "Render Window") ;
              // the message boxes below run their own message loop, during which this display can
              // be destroyed (an auto-render starting, a second instance, a GUI extension). So take
@@ -1634,6 +1870,12 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
     case WM_MOVE :
          if (m_Handle == NULL)
            break ;
+         // on another monitor: HDR as that one has it, at once
+         if (HdrWindowMoved (m_Handle))
+         {
+           FollowWatchInterval (m_Handle) ;
+           PovInvalidateRect (m_Handle, NULL, false) ;
+         }
          if (!IsIconic (m_Handle) && !zoomed)
          {
            GetWindowRect (m_Handle, &rect) ;
@@ -1645,6 +1887,8 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
     case WM_SIZE :
          if (m_Handle == NULL)
            break ;
+         // the HDR presenter's window covers the client area
+         HdrWindowSized (m_Handle) ;
          switch (wParam)
          {
            case SIZE_MINIMIZED :
@@ -1708,14 +1952,14 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
                 if (renderwin_yoffset >= GetHeight() - rect.bottom) break ;
                 SetScrollRange (m_Handle, SB_VERT, 0, GetHeight() - rect.bottom, false) ;
                 SetScrollPos (m_Handle, SB_VERT, ++renderwin_yoffset, true) ;
-                ScrollWindow (m_Handle, 0, -1, NULL, NULL) ;
+                ScrollPicture (0, -1) ;
                 break ;
 
            case SB_LINEUP :
                 if (renderwin_yoffset == 0) break ;
                 SetScrollRange (m_Handle, SB_VERT, 0, GetHeight() - rect.bottom, false) ;
                 SetScrollPos (m_Handle, SB_VERT, --renderwin_yoffset, true) ;
-                ScrollWindow (m_Handle, 0, 1, NULL, NULL) ;
+                ScrollPicture (0, 1) ;
                 break ;
 
            case SB_PAGEDOWN :
@@ -1751,14 +1995,14 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
                 if (renderwin_xoffset >= GetWidth() - rect.right) break ;
                 SetScrollRange (m_Handle, SB_HORZ, 0, GetWidth() - rect.right, false) ;
                 SetScrollPos (m_Handle, SB_HORZ, ++renderwin_xoffset, true) ;
-                ScrollWindow (m_Handle, -1, 0, NULL, NULL) ;
+                ScrollPicture (-1, 0) ;
                 break ;
 
              case SB_LINELEFT :
                 if (renderwin_xoffset == 0) break ;
                 SetScrollRange (m_Handle, SB_HORZ, 0, GetWidth() - rect.right, false) ;
                 SetScrollPos (m_Handle, SB_HORZ, --renderwin_xoffset, true) ;
-                ScrollWindow (m_Handle, 1, 0, NULL, NULL) ;
+                ScrollPicture (1, 0) ;
                 break ;
 
            case SB_PAGERIGHT :
@@ -1787,6 +2031,9 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          return (0) ;
 
     case WM_PAINT :
+         // in HDR, when the window's monitor is in HDR mode and the picture was kept as floats (pvhdr.cpp)
+         if (!IsIconic (m_Handle) && PaintHdr (zoomed))
+           return (0) ;
          hdc = BeginPaint (m_Handle, &ps) ;
          if (IsIconic (m_Handle))
          {
@@ -1859,7 +2106,18 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          EndPaint (m_Handle, &ps) ;
          return (0) ;
 
+    case WM_TIMER :
+         if (wParam != HdrTimer)
+           break ;
+         // HDR switched on or off, another monitor, a new white level or peak: the picture is painted again
+         if (WatchMonitors (m_Handle))
+           PovInvalidateRect (m_Handle, NULL, false) ;
+         return (0) ;
+
     case WM_DESTROY :
+         KillTimer (m_Handle, HdrTimer) ;
+         // the HDR presenter goes with the window (its swap chain before its window)
+         HdrWindowGone (m_Handle) ;
          m_Handle = NULL ;
          PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
          PVEnableMenuItem (CM_RENDERCLOSE, MF_GRAYED) ;

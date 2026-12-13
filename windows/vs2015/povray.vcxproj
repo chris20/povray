@@ -558,6 +558,7 @@
     <ClInclude Include="..\pvdialog.h" />
     <ClInclude Include="..\pvdisplay.h" />
     <ClInclude Include="..\pvdpi.h" />
+    <ClInclude Include="..\pvhdr.h" />
     <ClInclude Include="..\cmedit\tabdrag.h" />
     <ClInclude Include="..\cmedit\editcmds.h" />
     <ClInclude Include="..\cmedit\options.h" />
@@ -597,6 +598,10 @@
       <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="..\pvdpi.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="..\pvhdr.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>

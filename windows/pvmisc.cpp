@@ -127,6 +127,8 @@ extern int                                  RenderwinGap ;
 extern int                                  RenderwinShift ;
 extern int                                  RenderwinFollow ;
 extern bool                                 RenderwinDragSelects ;
+extern int                                  RenderwinHdr ;
+extern int                                  RenderwinHdrLimit ;
 extern bool                                 RenderwinPositionStored ;
 extern bool                                 IsW95UserInterface ;
 extern bool                                 use_16bit_editor ;
@@ -530,6 +532,12 @@ void read_INI_settings (void)
   RenderwinFollow = GetHKCU("RenderWindow", "Follow", rfWhileMoving) ;
   if (RenderwinFollow < rfWhileMoving || RenderwinFollow > rfNever)
     RenderwinFollow = rfWhileMoving ;
+  // HDR in the render window (pvhdr.h): 1 Automatic (the default), 0 Off; highlights up to 2, 4 or 8 times white, or
+  // 0 the display's maximum (the default)
+  RenderwinHdr = GetHKCU("RenderWindow", "HDRDisplay", 1) == 0 ? 0 : 1 ;
+  RenderwinHdrLimit = GetHKCU("RenderWindow", "HDRHighlights", 0) ;
+  if (RenderwinHdrLimit != 2 && RenderwinHdrLimit != 4 && RenderwinHdrLimit != 8)
+    RenderwinHdrLimit = 0 ;
   renderwin_flags = GetHKCU("RenderWindow", "Flags", 0) ;
   renderwin_transparency = GetHKCU("RenderWindow", "Transparency", 128) ;
   alert_sound = GetHKCU("Renderer", "AlertSound", MB_ICONASTERISK) ;
@@ -658,6 +666,8 @@ void write_INI_settings (bool noreset)
   PutINISigned("RenderWindow", "PlacementShift", RenderwinShift) ;
   PutHKCU("RenderWindow", "Follow", RenderwinFollow) ;
   PutHKCU("RenderWindow", "DragSelects", RenderwinDragSelects) ;
+  PutHKCU("RenderWindow", "HDRDisplay", RenderwinHdr) ;
+  PutHKCU("RenderWindow", "HDRHighlights", RenderwinHdrLimit) ;
   PutHKCU("RenderWindow", "Transparency",  renderwin_transparency) ;
   PutHKCU("Renderer", "AlertSound", alert_sound) ;
   PutHKCU("Renderer", "Completion", on_completion) ;

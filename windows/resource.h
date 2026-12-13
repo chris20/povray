@@ -116,6 +116,13 @@
 #define CM_RENDERFOLLOWAFTER            2568
 #define CM_RENDERFOLLOWNEVER            2569
 #define CM_RENDERDRAGSELECTS            2575
+// Options > Render Window > HDR Display (in this order in the menu)
+#define CM_RENDERHDRAUTO                2576
+#define CM_RENDERHDROFF                 2577
+#define CM_RENDERHDRMAX                 2578
+#define CM_RENDERHDR8                   2579
+#define CM_RENDERHDR4                   2580
+#define CM_RENDERHDR2                   2581
 #define IDD_RENDEROFFSET                2570
 #define IDC_RENDERGAP                   2571
 #define IDC_RENDERGAPSPIN               2572
@@ -214,6 +221,8 @@
 #define IDC_THREADCOUNT                 4820
 #define IDC_THREADSPIN                  4825
 #define IDC_ALTERNATEFILETEXT           4835
+#define IDC_HDRLIMITLIST                4840
+#define IDC_HDRLIMIT                    4845
 #define IDD_ABOUT                       6000
 #define IDD_COMMANDLINE                 6005
 #define IDD_SHORTCOMMANDLINE            6007
@@ -221,6 +230,7 @@
 #define IDD_VIEW                        6025
 #define IDD_COMMFILE                    6030
 #define IDD_FEATUREADVICE               6035
+#define IDD_HDRBRIGHT                   6037
 #define IDD_SOUNDS                      6040
 #define IDD_THREADS                     6043
 #define IDD_STATUSPANEL                 6045

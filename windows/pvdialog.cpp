@@ -1025,6 +1025,77 @@ INT_PTR CALLBACK RenderAlternativeFileDialogProc (HWND hDlg, UINT message, WPARA
   return (false) ;
 }
 
+// The offer to limit HDR highlights (HdrBrightPrompt): the monitor's headroom, then the limit chosen
+static double           hdrHeadroom ;
+static int              hdrChosen ;
+static const int        hdrLimits [] = { 2, 4, 8 } ;
+static const int        hdrLimitCount = 3 ;
+
+INT_PTR CALLBACK PovHdrBrightDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
+{
+  char                  str [1024] ;
+  HWND                  list ;
+  int                   i ;
+
+  switch (message)
+  {
+    case WM_INITDIALOG :
+         sprintf (str, "The picture just rendered has highlights brighter than white, which this HDR monitor shows up to "
+                       "%.1f times as bright as white.\n\n"
+                       "If that is too bright, POV-Ray can limit how bright highlights are shown. Nothing up to white "
+                       "changes, and the files written keep every value. You can change this later in HDR Display, in "
+                       "Options > Render Window.", hdrHeadroom) ;
+         SetDlgItemText (hDlg, IDC_ADVICETEXT, str) ;
+         // only the limits below what the monitor shows
+         list = GetDlgItem (hDlg, IDC_HDRLIMITLIST) ;
+         for (i = 0 ; i < hdrLimitCount && hdrLimits [i] < hdrHeadroom ; i++)
+         {
+           sprintf (str, "%d times white", hdrLimits [i]) ;
+           SendMessage (list, CB_ADDSTRING, 0, (LPARAM) str) ;
+         }
+         SendMessage (list, CB_SETCURSEL, 0, 0) ;
+         CheckDlgButton (hDlg, IDC_DONTTELLMEAGAIN, BST_CHECKED) ;
+         CenterWindowRelative ((HWND) lParam, hDlg, true, true) ;
+         return (true) ;
+
+    case WM_COMMAND :
+         switch (LOWORD (wParam))
+         {
+           case IDOK :
+           case IDC_HDRLIMIT :
+                i = (int) SendDlgItemMessage (hDlg, IDC_HDRLIMITLIST, CB_GETCURSEL, 0, 0) ;
+                hdrChosen = LOWORD (wParam) == IDC_HDRLIMIT && i >= 0 && i < hdrLimitCount ? hdrLimits [i] : 0 ;
+                if (IsDlgButtonChecked (hDlg, IDC_DONTTELLMEAGAIN) == BST_CHECKED)
+                  PutDontShowAgain ("HdrBrightHighlights", true) ;
+                EndDialog (hDlg, true) ;
+                return (true) ;
+
+           case IDCANCEL :
+                hdrChosen = 0 ;
+                EndDialog (hDlg, false) ;
+                return (true) ;
+
+           case IDC_CONTEXTHELP :
+                hh_aklink.pszKeywords = "Render Window Menu" ;
+                HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+                return (true) ;
+         }
+         break ;
+  }
+  return (false) ;
+}
+
+// The end of the first render that showed highlights above white in HDR, while nothing limits them: an offer to
+// limit them. Returns the limit chosen (2, 4 or 8 times white), or 0 to keep full brightness. "Don't ask me again"
+// (ticked at first) is [DontShowAgain] HdrBrightHighlights; closing the box keeps full brightness and asks again.
+int HdrBrightPrompt (double headroom)
+{
+  hdrHeadroom = headroom ;
+  hdrChosen = 0 ;
+  DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_HDRBRIGHT), main_window, (DLGPROC) PovHdrBrightDialogProc, (LPARAM) main_window) ;
+  return (hdrChosen) ;
+}
+
 void FeatureNotify (const char *labelStr, const char *titleStr, const char *textStr, const char *helpStr, bool checked)
 {
   bool        result = false ;

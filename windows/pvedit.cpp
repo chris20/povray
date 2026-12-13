@@ -473,7 +473,7 @@ void EditSetKeywords (LPCSTR SDLKeywordList, LPCSTR INIKeywordList)
   SetKeywords (SDLKeywordList, INIKeywordList) ;
 }
 
-// round 3 (B7): the main window moved to another DPI (or CM_TESTDPI): the editor redoes its own pixel sizes
+// round 3 (B7): the main window moved to another DPI: the editor redoes its own pixel sizes
 void EditDpiChanged (int Dpi)
 {
   EditorDpiChanged (Dpi) ;

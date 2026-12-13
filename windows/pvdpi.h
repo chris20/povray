@@ -63,10 +63,4 @@ BOOL NonClientMetricsForDpi (NONCLIENTMETRICS *Metrics, int Dpi) ;   // fonts an
 int  SystemMetricForDpi (int Index, int Dpi) ;     // round 4: GetSystemMetricsForDpi, else GetSystemMetrics rescaled
 const char *DpiAwarenessText (void) ;              // "unaware", "system", "per-monitor", "per-monitor v2" (logging)
 
-// Test hook (harness and the prototype's CM_TESTDPI only): while non-zero, DpiForSystem and DpiForWindowOrSystem
-// report this value instead of the real one. It changes our own layout arithmetic only: comctl32 and Scintilla
-// still read the real DPI.
-void DpiTestOverride (int Dpi) ;
-int  DpiTestOverrideValue (void) ;
-
 #endif // PVDPI_H_INCLUDED

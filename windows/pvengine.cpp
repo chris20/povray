@@ -3054,7 +3054,7 @@ void SetStatusPanelItemText (int id, LPCSTR format, ...)
 /*                                  WINDOW PROCEDURES                                 */
 /**************************************************************************************/
 
-// round 3 (B7): the main window's DPI changed (WM_DPICHANGED under Per Monitor v2, or the CM_TESTDPI hook).
+// round 3 (B7): the main window's DPI changed (WM_DPICHANGED under Per Monitor v2).
 // Every pixel size the host and the editor set themselves is redone for the new DPI; the render window is not
 // touched (it is gated on the display-race fix).
 void OnMainDpiChanged (int dpi, const RECT *suggested)
@@ -4201,19 +4201,6 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          break ;
 
     case WM_COMMAND :
-         // PROTO-TEST (round 3, B7): lay the main window and the editor out for the DPI in lParam, as WM_DPICHANGED
-         // would (0 = back to the real DPI). No pointer, so a test script can post it. It checks our own layout
-         // arithmetic only: comctl32 and Scintilla keep drawing at the real DPI. Compiled only with
-         // POVWIN_PROTO_TEST_HOOKS (pvedit.h).
-#ifdef POVWIN_PROTO_TEST_HOOKS
-         if (LOWORD (wParam) == CM_TESTDPI && HIWORD (wParam) == 0)
-         {
-           int dpi = (int) lParam ;
-           DpiTestOverride (dpi >= 72 && dpi <= 480 ? dpi : 0) ;
-           OnMainDpiChanged (DpiForWindowOrSystem (main_window), NULL) ;
-           return (0) ;
-         }
-#endif
          if ((HANDLE) lParam == toolbar_cmdline)
          {
            // need to use EN_CHANGE rather than EN_KILLFOCUS as the command-line dialog

@@ -629,7 +629,6 @@ static HWND             Pages [OptionsPageCount] ;
 static int              CurrentPage = -1 ;
 static bool             Loading ;
 static std::string      PendingOpen ;
-static std::vector<std::vector<BYTE> > ScaledTemplates ;   // in use while the test DPI hook is on
 static COLORREF         CustomColours [16] ;
 
 HWND OptionsDialogWindow (void)
@@ -642,57 +641,6 @@ void OptionsCloseAndOpen (const char *File)
   PendingOpen = File ;
   if (OptionsDlg != NULL)
     EndDialog (OptionsDlg, IDCANCEL) ;
-}
-
-// The real DPI of a window, past the test hook (DpiTestOverride changes only what pvdpi reports)
-static int RealDpi (HWND Window)
-{
-  int saved = DpiTestOverrideValue () ;
-  DpiTestOverride (0) ;
-  int dpi = DpiForWindowOrSystem (Window) ;
-  DpiTestOverride (saved) ;
-  return (dpi) ;
-}
-
-// PROTO-TEST: with the test DPI hook on (CM_TESTDPI), a copy of the template whose font is scaled from the real DPI to
-// the test one, so the dialog is laid out as it would be at that DPI (dialog units follow the font). NULL when the hook
-// is off. DLGTEMPLATEEX: 26 bytes, then menu, class (each 0x0000, 0xFFFF + ordinal, or a string), title, point size.
-static const DLGTEMPLATE *ScaledTemplate (int Id)
-{
-  int test = DpiTestOverrideValue () ;
-  if (test == 0)
-    return (NULL) ;
-  HRSRC res = FindResource (hInstance, MAKEINTRESOURCE (Id), RT_DIALOG) ;
-  HGLOBAL h = res != NULL ? LoadResource (hInstance, res) : NULL ;
-  if (h == NULL)
-    return (NULL) ;
-  const BYTE *p = (const BYTE *) LockResource (h) ;
-  std::vector<BYTE> copy (p, p + SizeofResource (hInstance, res)) ;
-  if (copy.size () < 30 || *(WORD *) &copy [2] != 0xFFFF)
-    return (NULL) ;
-  DWORD style = *(DWORD *) &copy [12] ;
-  size_t at = 26 ;
-  for (int field = 0 ; field < 3 ; field++)
-  {
-    WORD w = *(WORD *) &copy [at] ;
-    if (field < 2 && w == 0x0000)
-      at += 2 ;
-    else if (field < 2 && w == 0xFFFF)
-      at += 4 ;
-    else
-    {
-      while (*(WORD *) &copy [at] != 0)
-        at += 2 ;
-      at += 2 ;
-    }
-  }
-  if ((style & DS_SETFONT) == 0 || at + 2 > copy.size ())
-    return (NULL) ;
-  WORD points = *(WORD *) &copy [at] ;
-  int real = RealDpi (hMainWindow) ;
-  *(WORD *) &copy [at] = (WORD) max (1, MulDiv (points, test, real)) ;
-  ScaledTemplates.push_back (copy) ;
-  return ((const DLGTEMPLATE *) &ScaledTemplates.back () [0]) ;
 }
 
 static void FillChoices (HWND Page, int Page_)
@@ -1306,9 +1254,6 @@ HWND OptionsCreatePage (int Page, HWND Parent)
   if (Page < 0 || Page >= OptionsPageCount)
     return (NULL) ;
   DLGPROC proc = Page == OptionsPageKeys ? KeyPageProc : Page == OptionsPageMessages ? MessagePageProc : PageProc ;
-  const DLGTEMPLATE *t = ScaledTemplate (OptionPageTemplates [Page]) ;
-  if (t != NULL)
-    return (CreateDialogIndirectParam (hInstance, t, Parent, proc, Page)) ;
   return (CreateDialogParam (hInstance, MAKEINTRESOURCE (OptionPageTemplates [Page]), Parent, proc, Page)) ;
 }
 
@@ -1465,13 +1410,7 @@ void ShowOptionsDialog (int Page)
   }
   SyncFromEditor () ;
   PendingOpen.clear () ;
-  ScaledTemplates.clear () ;
-  const DLGTEMPLATE *t = ScaledTemplate (IDD_OPTIONS) ;
-  if (t != NULL)
-    DialogBoxIndirectParam (hInstance, t, hMainWindow, OptionsProc, Page) ;
-  else
-    DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_OPTIONS), hMainWindow, OptionsProc, Page) ;
-  ScaledTemplates.clear () ;
+  DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_OPTIONS), hMainWindow, OptionsProc, Page) ;
   if (!PendingOpen.empty ())
   {
     std::string file = PendingOpen ;

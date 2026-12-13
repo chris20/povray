@@ -55,7 +55,6 @@ static GetThreadDpiAwarenessContextFn         pGetThreadDpiAwarenessContext ;
 static GetAwarenessFromDpiAwarenessContextFn  pGetAwarenessFromDpiAwarenessContext ;
 static AreDpiAwarenessContextsEqualFn         pAreDpiAwarenessContextsEqual ;
 static GetSystemMetricsForDpiFn               pGetSystemMetricsForDpi ;
-static int                                    TestDpi ;
 
 static void LookUp (void)
 {
@@ -74,22 +73,10 @@ static void LookUp (void)
   pGetSystemMetricsForDpi = (GetSystemMetricsForDpiFn) GetProcAddress (user32, "GetSystemMetricsForDpi") ;
 }
 
-void DpiTestOverride (int Dpi)
-{
-  TestDpi = Dpi > 0 ? Dpi : 0 ;
-}
-
-int DpiTestOverrideValue (void)
-{
-  return (TestDpi) ;
-}
-
 int DpiForSystem (void)
 {
   int         dpi = 0 ;
 
-  if (TestDpi != 0)
-    return (TestDpi) ;
   LookUp () ;
   if (pGetDpiForSystem != NULL)
     dpi = (int) pGetDpiForSystem () ;
@@ -106,8 +93,6 @@ int DpiForWindowOrSystem (HWND Window)
 {
   int         dpi = 0 ;
 
-  if (TestDpi != 0)
-    return (TestDpi) ;
   LookUp () ;
   if (Window != NULL && pGetDpiForWindow != NULL)
     dpi = (int) pGetDpiForWindow (Window) ;
@@ -140,10 +125,7 @@ BOOL NonClientMetricsForDpi (NONCLIENTMETRICS *Metrics, int Dpi)
   Metrics->cbSize = sizeof (NONCLIENTMETRICS) ;
   if (!SystemParametersInfo (SPI_GETNONCLIENTMETRICS, sizeof (NONCLIENTMETRICS), Metrics, 0))
     return (FALSE) ;
-  int system = TestDpi ;
-  TestDpi = 0 ;
   int from = DpiForSystem () ;
-  TestDpi = system ;
   if (from != Dpi)
   {
     ScaleLogFont (&Metrics->lfCaptionFont, from, Dpi) ;
@@ -159,12 +141,9 @@ BOOL NonClientMetricsForDpi (NONCLIENTMETRICS *Metrics, int Dpi)
 int SystemMetricForDpi (int Index, int Dpi)
 {
   LookUp () ;
-  if (TestDpi == 0 && pGetSystemMetricsForDpi != NULL && Dpi > 0)
+  if (pGetSystemMetricsForDpi != NULL && Dpi > 0)
     return (pGetSystemMetricsForDpi (Index, (UINT) Dpi)) ;
-  int system = TestDpi ;
-  TestDpi = 0 ;
   int from = DpiForSystem () ;
-  TestDpi = system ;
   return (MulDiv (GetSystemMetrics (Index), Dpi > 0 ? Dpi : from, from)) ;
 }
 

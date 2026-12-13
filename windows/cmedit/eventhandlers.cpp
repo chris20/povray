@@ -678,18 +678,6 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
   if (DisplayCommand (LOWORD (wParam)))             // round 3, coder C: Editor > Display, zoom, fold (display.cpp)
     return (true) ;
 
-#ifdef POVWIN_PROTO_TEST_HOOKS
-  // PROTO-TEST (round 3, coder C): the GUI script's way to show a parse error without a render (with /EXIT a render
-  // ends pvengine). Round 4: checks Editor itself rather than relying on the test above it, and is compiled only with
-  // POVWIN_PROTO_TEST_HOOKS (pvedit.h).
-  if (LOWORD (wParam) == CM_TESTERRORLINE)
-  {
-    if (Editor != NULL)
-      ShowParseError (Editor->m_Tag.LongName, (char *) "Parse Error: Expected 'object or directive', undeclared identifier 'Sphere' found instead", (int) lParam, 3) ;
-    return (true) ;
-  }
-#endif
-
   if (LOWORD (wParam) >= CM_FIRSTINSERTMENUITEM && LOWORD (wParam) <= CM_LASTINSERTMENUITEM)
   {
     InsertMenuClick (LOWORD (wParam) - CM_FIRSTINSERTMENUITEM) ;

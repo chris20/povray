@@ -62,7 +62,6 @@
 #define CM_ZOOMRESET                    4062
 #define CM_FOLDALL                      4063
 #define CM_UNFOLDALL                    4064
-#define CM_TESTERRORLINE                4069    // PROTO-TEST (round 3, C): WM_COMMAND, lParam = 1-based line; a parse error shown on it
 
 // round 4, coder D: tab commands (4090-4099) and controls (1700-1709)
 #define CM_MULTILINETABS                4090

@@ -1268,7 +1268,7 @@ void SetMessageWindow (HWND MsgWindow)
   MoveWindow (hMessageWindow, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
 }
 
-// Round 3 (B7): the window's DPI changed (Per Monitor v2), or CM_TESTDPI asked for a layout at another DPI.
+// Round 3 (B7): the window's DPI changed (Per Monitor v2).
 // Scintilla rescales its own text (it receives WM_DPICHANGED_AFTERPARENT); only our pixel sizes are redone here.
 extern "C" void EditorDpiChanged (int Dpi)
 {

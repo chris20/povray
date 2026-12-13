@@ -136,7 +136,6 @@
 #define CM_LOADTOOLMENU                 2800
 #define CM_FIRSTTOOL                    2805
 #define CM_LASTTOOL                     2855
-#define CM_TESTDPI                      4030    // PROTO-TEST (round 3, B7): WM_COMMAND, lParam = DPI to lay out for
 #define CM_FIRSTEDITNOTIFY              2900
 #define CM_LASTEDITNOTIFY               2925
 #define CM_FIRSTMENUHELP                2930

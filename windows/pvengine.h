@@ -405,8 +405,8 @@ void handle_menu_select (WPARAM wParam, LPARAM lParam) ;
 UINT message_pane_menu_help (UINT id, HMENU menu) ;
 char *clean_str (const char *s) ;
 HWND create_toolbar (HWND hwndParent) ;
-int toolbar_image_scale (int dpi) ;                 // round 3: whole-number enlargement of the toolbar pictures
-void apply_toolbar_dpi (int dpi) ;                  // round 3 (B7): toolbars and status panel for another DPI
+int toolbar_image_scale (int dpi) ;                 // whole-number enlargement of the toolbar pictures
+void apply_toolbar_dpi (int dpi) ;                  // toolbars and status panel for another DPI
 void size_status_panel (int dpi) ;
 void SetupStatusPanel (HWND hDlg) ;
 void OnMainDpiChanged (int dpi, const RECT *suggested) ;

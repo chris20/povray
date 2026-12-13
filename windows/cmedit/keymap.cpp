@@ -3,7 +3,7 @@
 /// @file windows/cmedit/keymap.cpp
 ///
 /// The editor's command table, key strings, the run-time key map and the key
-/// bindings file pvedit-keys.ini. PROTOTYPE, round 3 (23 Nov 2026).
+/// bindings file pvedit-keys.ini.
 ///
 /// @copyright
 /// @parblock
@@ -54,11 +54,11 @@ extern HWND             hMainWindow ;
 static void BuildAccelerators (void) ;
 
 //------------------------------------------------------------------------------------------------------------------------
-// The command table. The first 87 default keys are the round-2 static keymap (help 1.2.7.6.2 "Default Key Mappings",
+// The command table. The first 87 default keys are the former static keymap (help 1.2.7.6.2 "Default Key Mappings",
 // CodeMax's default table and cmedit's own host keys), now written as text. The rows after them have no default key:
 // Scintilla's other recordable keyboard commands (Editor::NotifyMacroRecord, Editor.cxx:2997) and host commands that
 // only had a menu item. The table is also the macro whitelist: a macro step can only name a row of it.
-// Round 3, coder C added 9 default keys (zoom on Ctrl + keypad plus / minus / divide, rectangular selection on
+// 9 default keys were added (zoom on Ctrl + keypad plus / minus / divide, rectangular selection on
 // Alt+Shift+arrows / Home / End: Scintilla's own defaults). Zoom also has the keys of the main keyboard (Ctrl+=, Ctrl+-,
 // and Ctrl+0 or Ctrl+Num0 to reset), first so that the menu shows a key a laptop has. With the main window's commands
 // (the rows at the end of the table, 13 keys) the defaults are 121 keys.
@@ -153,7 +153,7 @@ const EditCommand EditCommands [] =
   // not in CodeMax's table because CodeMax handled them inside the control; Scintilla needs them bound
   { "NewLine",                  "New line",                                    ccEdit,      0, 0,                                    0, SCI_NEWLINE,              "Enter, Shift+Enter" },
   { "Cancel",                   "Cancel (closes the keyword list)",            ccEdit,      0, 0,                                    0, SCI_CANCEL,               "Escape" },
-  // round 3, coder C: zoom on the numeric keypad (Scintilla's own default keys, D14); one zoom for every file
+  // zoom on the numeric keypad (Scintilla's own default keys); one zoom for every file
   { "ZoomIn",                   "Zoom in (all files)",                         ccView,      0, CM_ZOOMIN,                            CM_ZOOMIN,            0, "Ctrl+=, Ctrl+NumPlus" },
   { "ZoomOut",                  "Zoom out (all files)",                        ccView,      0, CM_ZOOMOUT,                           CM_ZOOMOUT,           0, "Ctrl+-, Ctrl+NumMinus" },
   { "ZoomReset",                "Reset the zoom",                              ccView,      0, CM_ZOOMRESET,                         CM_ZOOMRESET,         0, "Ctrl+0, Ctrl+Num0, Ctrl+NumDivide" },
@@ -169,7 +169,7 @@ const EditCommand EditCommands [] =
   { "CloseAllFiles",            "Close all files",                             ccFile,      0, CM_CLOSEALLFILES,                     CM_CLOSEALLFILES,     0, "" },
   { "CloseAllButThis",          "Close all other files",                       ccFile,      0, CM_CLOSEALLBUTTHIS,                   CM_CLOSEALLBUTTHIS,   0, "" },
   { "PageSetup",                "Page setup ...",                              ccFile,      0, CM_PAGESETUP,                         CM_PAGESETUP,         0, "" },
-  // round 4 (coder D): were ShiftTabLeft / ShiftTabRight with no key (the old names are still read, FindCommandByName);
+  // were ShiftTabLeft / ShiftTabRight with no key (the old names are still read, FindCommandByName);
   // Ctrl+Shift+PageUp / PageDown were free in this table and in help 1.2.7.6.2, and move tabs in several other editors
   { "MoveTabLeft",              "Move the tab left",                           ccWindow,    0, CM_SHIFTLEFT,                         CM_SHIFTLEFT,         0, "Ctrl+Shift+PageUp" },
   { "MoveTabRight",             "Move the tab right",                          ccWindow,    0, CM_SHIFTRIGHT,                        CM_SHIFTRIGHT,        0, "Ctrl+Shift+PageDown" },
@@ -245,7 +245,7 @@ const EditCommand EditCommands [] =
   { "LineEndRectExtend",        "Rectangular selection: line end",             ccSelect,    0, 0, 0, SCI_LINEENDRECTEXTEND,        "Alt+Shift+End" },
   { "PageUpRectExtend",         "Rectangular selection: page up",              ccSelect,    0, 0, 0, SCI_PAGEUPRECTEXTEND,         "" },
   { "PageDownRectExtend",       "Rectangular selection: page down",            ccSelect,    0, 0, 0, SCI_PAGEDOWNRECTEXTEND,       "" },
-  // round 3, coder C: Editor > Display toggles and Text > Fold All / Unfold All (no default keys, D14)
+  // Editor > Display toggles and Text > Fold All / Unfold All (no default keys)
   { "ToggleBraceHighlight",     "Display: brace highlight",                    ccView,      0, CM_BRACEHIGHLIGHT,                    CM_BRACEHIGHLIGHT,    0, "" },
   { "ToggleErrorText",          "Display: error text beside the error line",   ccView,      0, CM_SHOWERRORTEXT,                     CM_SHOWERRORTEXT,     0, "" },
   { "ToggleLineNumbers",        "Display: line numbers",                       ccView,      0, CM_LINENUMBERS,                       CM_LINENUMBERS,       0, "" },
@@ -259,7 +259,7 @@ const EditCommand EditCommands [] =
   { "ToggleDeclaredNames",      "Declared names in the keyword list",          ccEdit,      0, CM_COMPLETEIDENTIFIERS,               CM_COMPLETEIDENTIFIERS, 0, "" },
   { "FoldAll",                  "Fold all blocks",                             ccView,      0, CM_FOLDALL,                           CM_FOLDALL,           0, "" },
   { "UnfoldAll",                "Unfold all blocks",                           ccView,      0, CM_UNFOLDALL,                         CM_UNFOLDALL,         0, "" },
-  // round 4, coder E: the new Edit, Search, Text and Editor menu commands (editcmds.cpp). Default keys: Ctrl+D, Ctrl+J,
+  // the Edit, Search, Text and Editor menu commands (editcmds.cpp). Default keys: Ctrl+D, Ctrl+J,
   // Ctrl+Q and Ctrl+Shift+Q as Notepad++ has them, Ctrl+Shift+Up / Down (above, on the Scintilla rows) as several editors;
   // all were free in this table, in the main window's accelerators and in help 1.2.7.6.2
   { "JoinLines",                "Join lines",                                  ccEdit,      1, CM_LINEJOIN,                          CM_LINEJOIN,          0, "Ctrl+J" },
@@ -318,7 +318,7 @@ const int EditCommandCount = sizeof (EditCommands) / sizeof (EditCommands [0]) ;
 #define S_                HOTKEYF_SHIFT
 #define A_                HOTKEYF_ALT
 
-// Round 4 (coder D): keys Windows itself needs. A binding would take them from DefWindowProc (TranslateKey consumes a
+// Keys Windows itself needs. A binding would take them from DefWindowProc (TranslateKey consumes a
 // bound WM_SYSKEYDOWN and its WM_SYSCHAR), so they are refused in the dialog and in pvedit-keys.ini. Alt+Tab, Alt+Esc and
 // Ctrl+Esc never reach a program, so a binding would never run.
 const ReservedKey SystemKeys [] =
@@ -658,7 +658,7 @@ int KeyValidity (BYTE Mods, UINT Vk)
 
 // The key code Scintilla's key map is indexed by (SCI_ASSIGNCMDKEY). ScintillaDoc.html, "Keyboard commands": a key is
 // either one of the SCK_* codes below or a character. Our own table, written from that list: the Windows key for each
-// SCK_* code. Round 4 (coder D) replaced round 3's copy of KeyTranslate (ScintillaWin.cxx) with it.
+// SCK_* code, in place of a copy of KeyTranslate (ScintillaWin.cxx).
 typedef struct { int Sci ; UINT Vk ; } SciKeyCode ;
 
 static const SciKeyCode SciKeyCodes [] =
@@ -700,7 +700,7 @@ bool SciKeyDirect (UINT Vk)
 
 int FindCommandByName (const char *Name)
 {
-  // round 4 (coder D): names a command had before, still read in pvedit-keys.ini and pvedit-macros.ini
+  // names a command had before, still read in pvedit-keys.ini and pvedit-macros.ini
   static const char * const OldNames [] = { "ShiftTabLeft", "MoveTabLeft", "ShiftTabRight", "MoveTabRight", "Properties", "Options", NULL } ;
 
   for (int i = 0 ; i < EditCommandCount ; i++)
@@ -1127,7 +1127,7 @@ void KeymapParse (const char *Section, KeyMapVector &Map, std::vector<std::strin
       b.Command = command ;
       fl.Keys.push_back (b) ;
     }
-    // Round 4 (coder D): a line with keys, none of which could be used, is a typo, not a wish for "no key": the command
+    // A line with keys, none of which could be used, is a typo, not a wish for "no key": the command
     // keeps its default keys (an empty value still means "no key")
     if (!keys.empty () && fl.Keys.empty ())
     {
@@ -1226,7 +1226,7 @@ void KeymapLoad (void)
     KeymapProblems.push_back ("pvedit-keys.ini: " + problems [i]) ;
   if (!KeymapProblems.empty ())
   {
-    // round 4 (coder D): at start-up this runs before the rest of start-up writes its own status text, so the notice is
+    // at start-up this runs before the rest of start-up writes its own status text, so the notice is
     // kept and shown again until the first key press, and the problems themselves go to the message window
     std::string status = "pvedit-keys.ini: " + std::to_string (KeymapProblems.size ()) + " problem(s) (see Editor > Key Bindings)" ;
     EditNotice (status.c_str (), KeymapProblems) ;
@@ -1282,8 +1282,8 @@ bool KeymapSave (const KeyMapVector &Map)
   for (int i = 0 ; i < EditCommandCount ; i++)
   {
     const char *name = EditCommands [i].Name ;
-    // a probe default that no value can have tells a missing line from an empty one (round 4: read in full, however
-    // long a hand-edited line is)
+    // a probe default that no value can have tells a missing line from an empty one (read in full, however long a
+    // hand-edited line is)
     current = ProfileString (file.c_str (), "Keys", name, "\x01") ;
     bool present = current != "\x01" ;
     if (SameKeys (Map, DefaultKeys, i))
@@ -1336,7 +1336,7 @@ void EditConfigFileSaved (const char *Path)
   }
   else if (EditIniIsSettingsFile (Path))
   {
-    // round 3, coder B: pvedit.ini, the editor's settings
+    // pvedit.ini, the editor's settings
     ReloadEditorSettings () ;
     PutStatusMessage ("File saved; editor settings reloaded") ;
   }

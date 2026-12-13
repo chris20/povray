@@ -95,7 +95,7 @@ namespace povwin
   void CaptureFrameBarrier(void);
 
 #ifdef VIDCAP_HARNESS
-  // lets the test harness make the images busy
+  // lets a test make the images busy
   std::mutex& CaptureMutexForTesting(void);
 #endif
 }

@@ -234,8 +234,8 @@ void PutStatusMessage (const char *Message)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// Round 4 (coder D): notices without a message box. Problems found in the editor's own files at start-up used to go to
-// the status bar only, where the rest of start-up overwrote them before anyone saw them (round-3 review 5.3).
+// Notices without a message box. Problems found in the editor's own files at start-up used to go to the status bar
+// only, where the rest of start-up overwrote them before anyone saw them.
 
 static std::string              NoticeStatus ;      // shown again while the status text is empty, until a key press
 static std::vector<std::string> NoticeLines ;       // for the message window, sent on the first timer tick
@@ -1008,7 +1008,7 @@ void TabIndexChanged (void)
   SetStatusLine () ;
   SetMenuState () ;
   SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + NotifyTabChange, GetFlags ()) ;
-  // round 4: the host has now put up the menu bar for this tab; while an editor is current, its letters are the
+  // the host has now put up the menu bar for this tab; while an editor is current, its letters are the
   // Alt + letter keys the Key Bindings dialog warns about
   HMENU bar = hMainWindow != NULL ? GetMenu (hMainWindow) : NULL ;
   if (Editor != NULL && bar != NULL)
@@ -1102,7 +1102,7 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
   AppendMenu(hTabMenu, MF_STRING, cmShiftTabLeft, "Move Tab &Left");
   AppendMenu(hTabMenu, MF_STRING, cmShiftTabRight, "Move Tab &Right");
 
-  // round 3: before the first editor is created (its constructor installs the key map), after the menus are loaded
+  // before the first editor is created (its constructor installs the key map), after the menus are loaded
   // (both set menu text)
   KeymapStartup () ;                                // the key set; on a first start, perhaps the old editor's keys
   MacrosLoad () ;
@@ -1268,7 +1268,7 @@ void SetMessageWindow (HWND MsgWindow)
   MoveWindow (hMessageWindow, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
 }
 
-// Round 3 (B7): the window's DPI changed (Per Monitor v2).
+// The window's DPI changed (Per Monitor v2).
 // Scintilla rescales its own text (it receives WM_DPICHANGED_AFTERPARENT); only our pixel sizes are redone here.
 extern "C" void EditorDpiChanged (int Dpi)
 {
@@ -1304,14 +1304,14 @@ extern "C" void ForwardToEditors (UINT message, WPARAM wParam, LPARAM lParam)
     SendMessage (Editors [i]->m_hWnd, message, wParam, lParam) ;
 }
 
-// Round 3 (B3, B4): the editor's settings live in pvedit.ini beside pvengine.ini. The registry key POV-Edit is only
-// read, once, when the file does not exist yet (MigrateEditorSettings), so earlier versions keep their own settings.
+// The editor's settings live in pvedit.ini beside pvengine.ini. The registry key POV-Edit is only read, once, when
+// the file does not exist yet (MigrateEditorSettings), so earlier versions keep their own settings.
 void RestoreState (int RestoreFiles)
 {
   debug ("RestoreState: %d\n", RestoreFiles) ;
 
   CStdString file = EditIniFile (EDIT_INI_NAME) ;
-  EditNoRestore = RestoreFiles == 0 ;               // B2: such a run leaves [Open Files] alone at exit
+  EditNoRestore = RestoreFiles == 0 ;               // a run that restores no files leaves [Open Files] alone at exit
   if (GetFileAttributes (file) == INVALID_FILE_ATTRIBUTES)
   {
     CreateDirectory ((LPCSTR) EditIniDir, NULL) ;
@@ -1326,7 +1326,7 @@ void RestoreState (int RestoreFiles)
   MakeOlderMenus () ;
   SetMenuShortcuts () ;
   SetStatusLine () ;
-  EditCheckSettingsFilesWritable () ;              // round 4: say so now if a settings file cannot be written
+  EditCheckSettingsFilesWritable () ;              // say so now if a settings file cannot be written
 }
 
 void SaveState (void)
@@ -1487,7 +1487,7 @@ bool ShowParseError (char *FileName, char *Message, int Line, int Col)
   }
   Editor->SetLineNo (Line) ;
   Editor->SetColNo (Col) ;
-  Editor->SetErrorLine (Line, Message) ;            // C2: the message beside the line as well
+  Editor->SetErrorLine (Line, Message) ;            // the message beside the line as well
   PutStatusMessage (Message) ;
   ShowMessages (false) ;
   return (true) ;
@@ -1722,8 +1722,8 @@ void ShiftTab(bool left, int index)
   MoveEditorTab (index, left ? index - 1 : index + 1) ;
 }
 
-// Round 4 (coder D): the one place that reorders the file tabs (dragging, Move Tab Left / Right, the tab menu). Every
-// list keyed by tab position moves together:
+// The one place that reorders the file tabs (dragging, Move Tab Left / Right, the tab menu). Every list keyed by tab
+// position moves together:
 //   - Editors [] and each editor's m_Index (tab i + 1 shows Editors [i]);
 //   - the tab items' text (TCIF_TEXT, the file's short name; the tab control has no images or item data here);
 //   - the current tab (TabIndex and the control's selection follow the current editor; the editor shown, its
@@ -1764,8 +1764,8 @@ bool MoveEditorTab (int FromTab, int ToTab)
   return (true) ;
 }
 
-// round 4 (coder D): the file tabs in as many rows as they need (TCS_MULTILINE, as before), or in one row that scrolls
-// with the control's arrows. Window > Multi-line Tabs; [Editor] MultiLineTabs in pvedit.ini.
+// the file tabs in as many rows as they need (TCS_MULTILINE, as before), or in one row that scrolls with the
+// control's arrows. Window > Multi-line Tabs; [Editor] MultiLineTabs in pvedit.ini.
 static bool MultiLineTabs = true ;
 
 bool GetMultiLineTabs (void)
@@ -2684,7 +2684,7 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
   switch (message)
   {
     case WM_TIMER :
-         EditNoticeTimer () ;                       // round 4: a kept notice, and lines for the message window
+         EditNoticeTimer () ;                       // a kept notice, and lines for the message window
          if (count++ % 4 != 3)
            break ;
          if (AutoSaveDelay != 0)
@@ -2768,7 +2768,7 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
                           break;
 
                         case cmShiftTabRight:
-                          if (tab < EditorCount)    // round 4: was EditorCount - 1, so the next-to-last tab could not move right
+                          if (tab < EditorCount)    // was EditorCount - 1, so the next-to-last tab could not move right
                             ShiftTab(false, tab);
                           break;
                       }
@@ -2928,8 +2928,8 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
     return (0) ;
   }
 
-  // round 4 (coder D): a file tab can be dragged to a new place (tabdrag.cpp). A press that turns out to be a plain click
-  // is handed to the control afterwards, so it selects the tab as before; the Messages tab (tab 0) neither moves nor
+  // a file tab can be dragged to a new place (tabdrag.cpp). A press that turns out to be a plain click is handed to
+  // the control afterwards, so it selects the tab as before; the Messages tab (tab 0) neither moves nor
   // takes a dropped tab, and a press on it goes to the control at once.
   if (message == WM_LBUTTONDOWN && !TabDragActive ())
   {
@@ -3014,8 +3014,7 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
                return (true) ;
 
           case SCN_UPDATEUI :
-               // round 3, coder C: brace highlight, occurrences and the line-number width see every update, the
-               // scroll-only ones too (occurrences are found in the visible lines only), so this is before the return
+               // brace highlight, occurrences and the line-number width see every update, the scroll-only ones too (occurrences are found in the visible lines only), so this is before the return
                Editor->UpdateUI (scn->updated) ;
                // was CODEMAX_NOTIFY_OVERTYPECHANGE and CODEMAX_NOTIFY_SELCHANGE
                SendMessage (hStatusWindow, SB_SETTEXT, StatusIns, (LPARAM) (Editor->IsOvertypeMode () ? "\tOvr" : "\tIns")) ;
@@ -3044,7 +3043,7 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
                return (true) ;
 
           case SCN_ZOOM :
-               // C3: Ctrl + keypad plus / minus / divide, or Ctrl + mouse wheel: one zoom for every file
+               // Ctrl + keypad plus / minus / divide, or Ctrl + mouse wheel: one zoom for every file
                DisplayZoomChanged () ;
                return (true) ;
         }

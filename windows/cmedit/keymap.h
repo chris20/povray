@@ -3,7 +3,7 @@
 /// @file windows/cmedit/keymap.h
 ///
 /// Editor commands, key bindings (pvedit-keys.ini), the Key Bindings dialog and
-/// keystroke macros (pvedit-macros.ini). PROTOTYPE, round 3 (23 Nov 2026).
+/// keystroke macros (pvedit-macros.ini).
 ///
 /// @copyright
 /// @parblock
@@ -129,12 +129,12 @@ bool SameKeys (const KeyMapVector &a, const KeyMapVector &b, int Command) ;
 enum { kvOk, kvPrintable, kvAltGr, kvSystem } ;
 int KeyValidity (BYTE Mods, UINT Vk) ;
 
-// round 4 (coder D): keys Windows needs (Alt+F4, Alt+Space, F10 ...) are refused outright
+// keys Windows needs (Alt+F4, Alt+Space, F10 ...) are refused outright
 extern const ReservedKey        SystemKeys [] ;
 extern const int                SystemKeyCount ;
 int FindSystemKey (BYTE Mods, UINT Vk) ;                               // index into SystemKeys, -1 if not one
 
-// round 4 (coder D): Alt + a letter that opens a menu of the menu bar shown while an editor is current. Such a key may
+// Alt + a letter that opens a menu of the menu bar shown while an editor is current. Such a key may
 // be bound, but only after a warning. KeymapMenuBar holds the letters and the menu names ("F&File\nE&Edit\n..."); it is
 // taken from the real menu bar each time an editor becomes current (TabIndexChanged).
 std::string MenuBarMnemonics (HMENU Bar) ;                             // "FFile\nEEdit\n": letter, then the name without '&'
@@ -198,7 +198,7 @@ void EditConfigFileSaved (const char *Path) ;
 std::string KeysFileName (void) ;
 std::string MacrosFileName (void) ;
 
-// Key Bindings dialog (keydialog.cpp); the logic works on a copy of ActiveKeys and is reachable from the harness
+// Key Bindings dialog (keydialog.cpp); the logic works on a copy of ActiveKeys and is reachable from tests
 typedef struct
 {
   BYTE        Mods ;
@@ -214,8 +214,8 @@ enum { kaAdded, kaNeedsMove, kaRefusedPrintable, kaAlready, kaNothing, kaRefused
 int KeyDialogAssign (KeyMapVector &Map, int Command, BYTE Mods, UINT Vk, bool Move, bool TakeMenuKey = false) ;
 void KeyDialogRemove (KeyMapVector &Map, int Command, BYTE Mods, UINT Vk) ;
 void KeyDialogResetCommand (KeyMapVector &Map, int Command) ;
-void ShowKeyBindingsDialog (void) ;                                  // round 4: the Options dialog's Keyboard page
-// round 4 (coder E): the Key Bindings logic as the Keyboard page of the Options dialog (keydialog.cpp)
+void ShowKeyBindingsDialog (void) ;                                  // the Options dialog's Keyboard page
+// the Key Bindings logic as the Keyboard page of the Options dialog (keydialog.cpp)
 INT_PTR CALLBACK KeyPageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
 void KeyPageRestoreDefaults (void) ;                                  // every key back to its default, saved and applied
 void KeyPageSelectCommand (int Command) ;                             // the page shows Command, ready for a new key
@@ -225,7 +225,7 @@ void KeyPageSelectCommand (int Command) ;                             // the pag
 
 #define MACRO_SLOTS           10
 #define MACRO_LAST            10          // index of the last recording in Macros []
-#define MACRO_NAME_MAX        60          // round 4: the longest macro name, typed or read from pvedit-macros.ini
+#define MACRO_NAME_MAX        60          // the longest macro name, typed or read from pvedit-macros.ini
 
 enum { msSci, msText, msCmd, msFind, msReplace } ;
 enum { mfCase = 1, mfWord = 2, mfRegExp = 4, mfUp = 8, mfAll = 16 } ;

@@ -3,7 +3,6 @@
 /// @file windows/cmedit/keydialog.cpp
 ///
 /// The Key Bindings dialog (Editor > Key Bindings) and its key-capture field.
-/// PROTOTYPE, round 3 (23 Nov 2026).
 ///
 /// @copyright
 /// @parblock
@@ -84,7 +83,7 @@ LRESULT CaptureKeyMessage (CaptureState *s, UINT Message, WPARAM wParam, LPARAM 
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// the dialog's logic, on a copy of the key map (reachable from the harness)
+// the dialog's logic, on a copy of the key map (reachable from tests)
 
 static std::string Lower (std::string s)
 {
@@ -224,13 +223,13 @@ void KeyDialogResetCommand (KeyMapVector &Map, int Command)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// the dialog: since round 4 (coder E) the Keyboard page of the Options dialog (options.cpp). A change is saved in
+// the dialog: now the Keyboard page of the Options dialog (options.cpp). A change is saved in
 // pvedit-keys.ini and applied to every editor at once; there is no OK or Cancel any more.
 //
-// The capture field (round 3 swallowed every key, Tab and Escape included, so a keyboard user could not leave it): it
-// takes keys only while armed, by the Press New Key button or F2 in the command list. It takes one key; it lets go of
-// the keyboard when that key is released (so the key's own character does not reach the dialog) and the focus moves to
-// Assign. Clicking elsewhere disarms it too.
+// The capture field (an earlier version swallowed every key, Tab and Escape included, so a keyboard user could not
+// leave it): it takes keys only while armed, by the Press New Key button or F2 in the command list. It takes one key;
+// it lets go of the keyboard when that key is released (so the key's own character does not reach the dialog) and the
+// focus moves to Assign. Clicking elsewhere disarms it too.
 
 typedef struct
 {
@@ -406,7 +405,7 @@ static void Arm (bool On)
   SetStatus () ;
 }
 
-// Round 4 review fix: the dialog manager (IsDialogMessage) translates a key before this window gets it, so the key's
+// The dialog manager (IsDialogMessage) translates a key before this window gets it, so the key's
 // WM_CHAR or WM_SYSCHAR is already waiting in the queue, and IsDialogMessage acts on a WM_SYSCHAR as one of the
 // dialog's mnemonics whatever WM_GETDLGCODE says (seen in the GUI: Alt+L pressed C&lear, Alt+N Press &New Key, Alt+E
 // &Edit File, which closed the dialog). A key the field takes leaves nothing behind.
@@ -487,7 +486,7 @@ static void Assign (void)
   int result = KeyDialogAssign (Dlg->Keys, Dlg->Command, Dlg->Capture.Mods, Dlg->Capture.Vk, false) ;
   if (result == kaNeedsMenuKeyConfirm)
   {
-    // round 4 (coder D): Alt + a menu-bar letter may be bound, but the user is told what it takes over first
+    // Alt + a menu-bar letter may be bound, but the user is told what it takes over first
     std::string key = KeyToString (Dlg->Capture.Mods, Dlg->Capture.Vk) ;
     std::string menu = MenuForMnemonic (Dlg->Capture.Mods, Dlg->Capture.Vk) ;
     std::string q = key + " opens the " + menu + " menu.\n\nIf you bind it, " + key + " runs '" + EditCommands [Dlg->Command].Label +

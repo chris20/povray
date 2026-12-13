@@ -43,9 +43,9 @@
 
 class CScintilla ;
 
-// Round 4 (coder E): the edit commands of the Edit, Search, Text and Editor menus added in round 4 (CM_LINEDUPLICATE ..
-// CM_BOOKMARKMARGIN, cscintilla_res.h). Each is a row of the command table (keymap.cpp), so it can have a key and be
-// recorded in a macro. The functions below work on one editor and are what the harness tests.
+// The edit commands added to the Edit, Search, Text and Editor menus (CM_LINEDUPLICATE .. CM_BOOKMARKMARGIN,
+// cscintilla_res.h). Each is a row of the command table (keymap.cpp), so it can have a key and be recorded in a
+// macro. The functions below work on one editor, so that tests can call them.
 
 bool EditCmdHandle (WORD Id) ;                         // HandleCommand: one of ours (or a menu item of a Scintilla row)
 bool EditCmdRun (CScintilla *e, WORD Id) ;             // run one command on e; false: refused (read-only, nothing to do)
@@ -54,7 +54,7 @@ void EditCmdUpdateMenu (void) ;                        // SetMenuState: greying,
 void EditCmdMenuShortcuts (void) ;                     // SetMenuShortcuts: the keys shown beside the new items
 int  EditCmdMenuRow (WORD Id) ;                        // the command-table row whose menu item Id is (MenuCmd), or -1
 
-// the pieces, for the harness
+// the pieces, for tests
 std::string EditCommentToken (CScintilla *e) ;         // "//" for POV-Ray and C-like files, ";" for INI, "" otherwise
 std::string EditTitleCase (const std::string &Text, int CodePage) ;
 std::string EditInvertCase (const std::string &Text, int CodePage) ;

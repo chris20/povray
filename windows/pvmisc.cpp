@@ -218,7 +218,7 @@ toggle_struct toggles [] =
 } ;
 
 // GetHKCU and PutHKCU read and write pvengine.ini (the registry variant behind MAP_INI_TO_REGISTRY was dead code
-// and was removed in round 3; the names stay to keep the change small). A value that cannot be written (the file
+// and has been removed; the names stay to keep the change small). A value that cannot be written (the file
 // read-only, its folder gone) is said once per run in the message pane, as the editor does for its own files
 // (EditReportWriteFailure); the program goes on with the value in memory.
 
@@ -402,7 +402,7 @@ void clear_dir_restrictions (void)
   memset (WriteDirSpecs, 0, sizeof (WriteDirSpecs)) ;
 }
 
-// round 3 (B6): window positions can be negative (a monitor left of or above the primary one). GetPrivateProfileInt
+// window positions can be negative (a monitor left of or above the primary one). GetPrivateProfileInt
 // returns 0 for a negative value, and PutHKCU writes unsigned, so these two read and write signed values; a value
 // written by the old code as unsigned (4294967288) reads back as -8.
 static int GetINISigned (const char *section, const char *name, int defval)
@@ -423,7 +423,7 @@ static void PutINISigned (const char *section, const char *name, int value)
   PutHKCU(section, name, str) ;
 }
 
-// round 3 (B6): the DPI the saved window geometry was measured at. DPICheck holds a copy of NormalPositionRight, so a
+// the DPI the saved window geometry was measured at. DPICheck holds a copy of NormalPositionRight, so a
 // file rewritten since by an older (DPI-unaware) version, which does not know these keys, is recognised: its
 // values are then taken as 96-DPI values.
 int saved_geometry_dpi (void)
@@ -436,7 +436,7 @@ int saved_geometry_dpi (void)
   return (dpi) ;
 }
 
-// DPI-NOTE (round 4, coder D; review 5.5, not changed, needs a second monitor): under Per Monitor v2 the saved values are
+// DPI-NOTE (not changed: testing it needs a second monitor): under Per Monitor v2 the saved values are
 // physical desktop coordinates, and `DPI` is the DPI of the monitor the window was on (main_dpi), but they are rescaled
 // here by the system DPI over that DPI. Right for a beta-2 file on one monitor (what this was written for). Wrong when
 // POV-Ray was closed on a monitor whose scale differs from the primary's, for example a 100% external screen beside a
@@ -652,8 +652,8 @@ void write_INI_settings (bool noreset)
   PutINISigned("MainWindow", "NormalPositionTop", mainwin_placement.rcNormalPosition.top) ;
   PutINISigned("MainWindow", "NormalPositionRight", mainwin_placement.rcNormalPosition.right) ;
   PutINISigned("MainWindow", "NormalPositionBottom", mainwin_placement.rcNormalPosition.bottom) ;
-  // round 3 (B6): the DPI these pixels belong to, and the check value that tells a later reader they are ours
-  // (DPI-NOTE, round 4: on a mixed-DPI desk this is the window's monitor's DPI, not the system DPI that
+  // the DPI these pixels belong to, and the check value that tells a later reader they are ours
+  // (DPI-NOTE: on a mixed-DPI desk this is the window's monitor's DPI, not the system DPI that
   // read_INI_settings divides by; see the note above rescale_geometry)
   PutINISigned("MainWindow", "DPI", main_dpi) ;
   PutINISigned("MainWindow", "DPICheck", mainwin_placement.rcNormalPosition.right) ;

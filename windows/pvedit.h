@@ -111,7 +111,7 @@ enum
   NotifyModifiedChange,
   NotifyExitRequest,
   NotifyFocusSaveModified,
-  NotifyEditorMessage,                    // round 4: lParam = const char *, one line for the message window
+  NotifyEditorMessage,                    // lParam = const char *, one line for the message window
   NotifyKeysChanged                       // the key map changed: the main window's menus show the new keys
 } ;
 

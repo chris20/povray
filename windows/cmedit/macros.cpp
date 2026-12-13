@@ -3,8 +3,7 @@
 /// @file windows/cmedit/macros.cpp
 ///
 /// Keystroke macros: recording through SCN_MACRORECORD, playback, ten named
-/// slots and the last recording in pvedit-macros.ini. PROTOTYPE, round 3
-/// (23 Nov 2026).
+/// slots and the last recording in pvedit-macros.ini.
 ///
 /// @copyright
 /// @parblock
@@ -50,7 +49,7 @@
 #include <string>
 #include <vector>
 
-// How a recording is built (the double-recording rule, survey-priorart.md section 2 items 1-2):
+// How a recording is built (the double-recording rule):
 //   Scintilla reports every recordable message while recording, including the ones cmedit itself sends. Every host
 //   action therefore runs inside HostAction (HostActionDepth > 0), and SCN_MACRORECORD is ignored while it does. A host
 //   action on the whitelist (EditCommands [].Macro) is recorded once, by name, as a Cmd step; a search as one Find or
@@ -255,7 +254,7 @@ MacroCommandScope::MacroCommandScope (WORD Id)
       MacroRecordCommand (FindCommandByPost (Id)) ;
     else
     {
-      // round 4 (coder E): the menu item of a row that Scintilla or a local action runs (Edit > Line Operations >
+      // the menu item of a row that Scintilla or a local action runs (Edit > Line Operations >
       // Duplicate, Search > Find Previous ...): recorded as the row itself, as its key would be
       int row = EditCmdMenuRow (Id) ;
       if (row >= 0 && EditCommands [row].Post == 0 && EditCommands [row].Sci != 0)
@@ -601,7 +600,7 @@ void MacrosLoad (void)
   {
     Macros [slot].clear () ;
     MacroNames [slot] = "" ;
-    // round 4: the name comes from SectionName's result; round 3 printed the buffer, which [Last] never fills
+    // the name comes from SectionName's result, not from the buffer, which [Last] never fills
     std::string sectionName = SectionName (slot, section) ;
     DWORD n = GetPrivateProfileSection (sectionName.c_str (), &buf [0], (DWORD) buf.size (), file.c_str ()) ;
     int line = 0 ;
@@ -613,7 +612,7 @@ void MacrosLoad (void)
       std::string name (p, eq - p) ;
       if (_stricmp (name.c_str (), "Name") == 0)
       {
-        // round 4 (coder D): a hand-edited name is cut to the length the Save Macro dialog allows
+        // a hand-edited name is cut to the length the Save Macro dialog allows
         MacroNames [slot] = eq + 1 ;
         if (MacroNames [slot].size () > MACRO_NAME_MAX)
         {
@@ -678,7 +677,7 @@ bool MacrosSave (int Slot)
   // one call replaces the whole section, so steps of a longer old macro do not linger
   if (SettingsWriteSection (SectionName (Slot, section), lines.c_str (), file.c_str ()) != 0)
     return (true) ;
-  EditReportWriteFailure (file.c_str ()) ;          // round 4: said once per run (status bar and message window)
+  EditReportWriteFailure (file.c_str ()) ;          // said once per run (status bar and message window)
   return (false) ;
 }
 
@@ -749,7 +748,7 @@ static INT_PTR CALLBACK SaveMacroDlgProc (HWND hDlg, UINT message, WPARAM wParam
          p = (SaveMacroParams *) lParam ;
          for (int i = 0 ; i < MACRO_SLOTS ; i++)
          {
-           // round 4 (coder D): was sprintf into char [128] with a name of any length from the file (review 5.4)
+           // a std::string, not sprintf into char [128]: a name from the file can be of any length
            str = std::to_string (i + 1) + ": " + (Macros [i].empty () ? "(empty)" : MacroNames [i] == "" ? "(no name)" : MacroNames [i].substr (0, MACRO_NAME_MAX)) ;
            SendDlgItemMessage (hDlg, IDC_SAVEMACRO_SLOT, CB_ADDSTRING, 0, (LPARAM) str.c_str ()) ;
          }

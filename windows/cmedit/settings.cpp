@@ -408,7 +408,7 @@ std::string ProfileString (LPCSTR File, LPCSTR Section, LPCSTR Name, LPCSTR Defa
   }
 }
 
-// round 4 (coder D): the 4 KB buffers here cut a long value (a long find history) short; the buffer now grows
+// a fixed 4 KB buffer would cut a long value (a long find history) short, so the buffer grows
 CStdString CEditIni::ReadString (LPCSTR Name, LPCSTR defval)
 {
   std::string value = ProfileString (m_File, m_Section, Name, Absent) ;
@@ -462,7 +462,7 @@ bool CEditIni::WriteString (LPCSTR Name, LPCSTR data)
   return (true) ;
 }
 
-// round 4 (coder D): a write that fails (a read-only pvedit.ini, say) is reported once per run, not silently dropped
+// a write that fails (a read-only pvedit.ini, say) is reported once per run, not silently dropped
 bool CEditIni::Failed (void)
 {
   m_Failures++ ;
@@ -641,8 +641,8 @@ const char *FontStyleName (int Index)
   return (Index >= 0 && Index < FontStyleCount () ? FontStyleNames [Index] : "") ;
 }
 
-// DPI-NOTE (round 4, coder D; review 5.6, not changed, needs a measurement): this assumes beta 2 always saw 96 DPI, as
-// it does where Windows virtualises DPI for an unaware program (Chris's 175% screen: -11 px gave 8.25 pt, as expected).
+// DPI-NOTE (not verified, needs a measurement): this assumes beta 2 always saw 96 DPI, as it does where Windows
+// virtualises DPI for an unaware program (at 175% scaling -11 px gave 8.25 pt, as expected).
 // At 125%, older Windows used "XP-style" scaling by default, under which an unaware program sees 120 DPI and would have
 // stored a height 25% larger, so the font would migrate 25% too large. To decide: on a Windows 10 / 11 machine set to
 // 125% (sign out and in), run beta 2, note its LOGFONT height in HKCU\Software\POV-Ray\v3.8-beta\POV-Edit\Font and the
@@ -844,7 +844,7 @@ void SetDefaultSettings (EditConfigStruct *ec)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// [Display] (round 3, coder C). Off by default except the brace highlight and the error text (design D10).
+// [Display]. Off by default except the brace highlight and the error text.
 
 void SetDefaultDisplay (EditDisplay *d)
 {
@@ -957,7 +957,7 @@ void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles)
   bool showParseMessages = t->ReadBool ("ShowParseMessages", true) ;
   bool autoLoadErrorFile = t->ReadBool ("AutoLoadErrorFile", true) ;
   AutoSaveDelay = t->ReadInt ("AutoSaveTime", 0) * 60 ;
-  SetMultiLineTabs (t->ReadBool ("MultiLineTabs", true)) ;   // round 4 (coder D): Window > Multi-line Tabs
+  SetMultiLineTabs (t->ReadBool ("MultiLineTabs", true)) ;   // Window > Multi-line Tabs
 
   // the font is kept in points: the same physical size at every DPI, and no LOGFONT pixels to misread
   t->SetSection ("Font") ;
@@ -1050,7 +1050,7 @@ static void WriteFileList (CEditIni *t, LPCSTR Section, int Max, CStdStringList 
   t->WriteSection (lines) ;
 }
 
-// Round 4 (coder E): the settings sections, [Editor] to [Display], without the file lists. The Options dialog writes
+// The settings sections, [Editor] to [Display], without the file lists. The Options dialog writes
 // these after every change; PutSettings (at exit) writes them and the file lists. A menu command writes only the keys
 // it changed (SettingsChange, below), through this function with CEditIni::m_Only.
 void PutOptionSettings (CEditIni *t, EditConfigStruct *ec)
@@ -1122,11 +1122,11 @@ void PutSettings (CEditIni *t, EditConfigStruct *ec)
 
   PutOptionSettings (t, ec) ;
 
-  // B2: a /NORESTORE run (a batch render, say) did not open the user's files, so it must not replace the list
+  // a /NORESTORE run (a batch render, say) did not open the user's files, so it must not replace the list
   // the next normal start restores
   if (!EditNoRestore)
   {
-    // Round 4 (coder D): the files are written in tab order, so a reordered tab strip comes back in the same order.
+    // The files are written in tab order, so a reordered tab strip comes back in the same order.
     // CurrentTab counts the tabs as they will be restored: an untitled tab is not written, so it is not counted
     // (before, a tab after an untitled one came back one place off).
     std::vector<std::string> lines ;
@@ -1219,7 +1219,7 @@ void SettingsChange::Write (void)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// B4: one-time migration from the registry key POV-Edit (read-only; the registry is never written)
+// One-time migration from the registry key POV-Edit (read-only; the registry is never written)
 
 extern "C" void SetInheritVersions (const char * const *Versions)
 {

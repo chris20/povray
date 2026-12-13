@@ -45,7 +45,7 @@
 #include "msgpane.h"
 
 // Plain functions with C++ linkage, like msgpane.h, that use nothing of the editor but the profile API, so that the
-// host can include this and the pane's harness can link it. The keys of [Messages]:
+// host can include this and a test of the pane can link it. The keys of [Messages]:
 //
 //   Font, FontSize        the pane's font and its size in points (decimals allowed); absent: the editor's
 //   Wrap                  1: long lines wrap at the window's width

@@ -348,8 +348,8 @@ unsigned                screen_depth ;
 unsigned                seconds = 0 ;
 unsigned                toolheight = 0 ;
 unsigned                statusheight = 0 ;
-int                     system_dpi = 96 ;       // round 3 (B6): the system DPI (96 while the process is DPI-unaware)
-int                     main_dpi = 96 ;         // the DPI the main window's own pixel sizes are scaled for (B7)
+int                     system_dpi = 96 ;       // the system DPI (96 while the process is DPI-unaware)
+int                     main_dpi = 96 ;         // the DPI the main window's own pixel sizes are scaled for
 unsigned                on_completion = CM_COMPLETION_NOTHING ;
 unsigned                window_count = 0 ;
 unsigned                ThreadCount = 2 ;
@@ -3030,7 +3030,7 @@ void SetupStatusPanel (HWND hDlg)
       // there's at least six rows available, so we show the progress bar
       item.size.cy = height - ypos - 1;
       MoveWindow (item.hwnd, 2, ypos + 1, width - 2, item.size.cy, false) ;
-      ShowWindow (item.hwnd, SW_SHOW) ;     // round 3 (B7): it may have been hidden at another DPI
+      ShowWindow (item.hwnd, SW_SHOW) ;     // it may have been hidden at another DPI
   }
   else
   {
@@ -3054,9 +3054,9 @@ void SetStatusPanelItemText (int id, LPCSTR format, ...)
 /*                                  WINDOW PROCEDURES                                 */
 /**************************************************************************************/
 
-// round 3 (B7): the main window's DPI changed (WM_DPICHANGED under Per Monitor v2).
+// the main window's DPI changed (WM_DPICHANGED under Per Monitor v2).
 // Every pixel size the host and the editor set themselves is redone for the new DPI; the render window is not
-// touched (it is gated on the display-race fix).
+// touched.
 void OnMainDpiChanged (int dpi, const RECT *suggested)
 {
   RECT        rect ;
@@ -3208,7 +3208,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            break ;
 
       case NotifyEditorMessage :
-           // round 4: a notice from the editor (problems in its settings files, a file it could not write)
+           // a notice from the editor (problems in its settings files, a file it could not write)
            if (lParam != 0)
            {
              buffer_message (mIDE, (const char *) lParam) ;
@@ -3830,13 +3830,13 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
   switch (message)
   {
     case WM_DPICHANGED :
-         // round 3 (B7), Per Monitor v2: new DPI in HIWORD (wParam), the suggested window rectangle in lParam
+         // Per Monitor v2: new DPI in HIWORD (wParam), the suggested window rectangle in lParam
          OnMainDpiChanged (HIWORD (wParam), (const RECT *) lParam) ;
          return (0) ;
 
     case WM_SETTINGCHANGE :
     case WM_SYSCOLORCHANGE :
-         // round 3 (B6): Scintilla needs these from its container (ScintillaDoc.html, "Notifications")
+         // Scintilla needs these from its container (ScintillaDoc.html, "Notifications")
          EditForwardMessage (message, wParam, lParam) ;
          MessagePaneForward (message, wParam, lParam) ;
          break ;
@@ -6009,7 +6009,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     cleanup_all () ;
     return (1) ;
   }
-  main_dpi = DpiForWindowOrSystem (main_window) ;   // round 3: its monitor's DPI under Per Monitor v2
+  main_dpi = DpiForWindowOrSystem (main_window) ;   // its monitor's DPI under Per Monitor v2
 
   // HDR in the render window: its settings. For test tools only: when the environment variable POVWIN_HDR_SELFTEST
   // names a file, the presenter's self-test is run and its result written there.

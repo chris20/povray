@@ -1,10 +1,9 @@
 //******************************************************************************
 ///
-/// @file windows/cmedit/cscintilla.cpp  (PROTOTYPE, 18 Nov 2026; "PROTO-STUB:" marks placeholders)
+/// @file windows/cmedit/cscintilla.cpp  ("Not implemented:" marks placeholders)
 ///
-/// CScintilla: the CCodeMax replacement. This file is assembled by
-/// imap\assemble.py from this new code plus the editor-agnostic member
-/// functions of ccodemax.cpp, copied verbatim (they are listed at the end).
+/// CScintilla: the CCodeMax replacement. New code, plus the editor-agnostic
+/// member functions of ccodemax.cpp, copied verbatim (they are listed at the end).
 ///
 //******************************************************************************
 
@@ -101,16 +100,16 @@ void CScintilla::SetKeywordLists (LPCSTR SDLKeywordList, LPCSTR INIKeywordList)
   KeywordsCompletion = "" ;
   for (size_t i = 0 ; i < words.size () ; i++)
     KeywordsCompletion += (i ? " " : "") + words [i] ;
-  // PROTO-STUB: INIKeywordList is not used: Lexilla's "props" lexer has no keyword list (LexProps.cxx emptyWordListDesc),
+  // INIKeywordList is not used: Lexilla's "props" lexer has no keyword list (LexProps.cxx emptyWordListDesc),
   // so INI option names are no longer coloured as keywords
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// key map: the run-time map ActiveKeys (keymap.cpp) replaces round 2's static KeyMap []. It drives the keys and the
-// shortcut text in the menus (GetHotKeysForCmd -> menusupport.cpp). Scintilla's default keymap is cleared first
+// key map: the run-time map ActiveKeys (keymap.cpp), in place of an earlier static KeyMap []. It drives the keys and
+// the shortcut text in the menus (GetHotKeysForCmd -> menusupport.cpp). Scintilla's default keymap is cleared first
 // (SCI_CLEARALLCMDKEYS), so a key not in the map does nothing (Ctrl+L, Ctrl+T, Ctrl+D and the other Scintilla-only
-// bindings are gone unless the user binds them; coder C gave the Alt+Shift+arrow rectangular selection and the
-// Ctrl + keypad zoom keys back as defaults).
+// bindings are gone unless the user binds them; the Alt+Shift+arrow rectangular selection and the Ctrl + keypad zoom
+// keys are back as defaults).
 //   Post != 0 : the subclass consumes the key (TranslateKey): a WM_COMMAND id posted to hMainWindow, or an ID_* action
 //               (keymap.h) that runs here
 //   Sci != 0  : the key is given to Scintilla with SCI_ASSIGNCMDKEY (InstallKeyMap) and Scintilla runs that SCI_ command;
@@ -199,11 +198,11 @@ bool CScintilla::TranslateKey (CScintilla *e, UINT vk)
     mods |= HOTKEYF_ALT ;
   int at = FindKey (ActiveKeys, mods, vk) ;
   if (at < 0 || FindSystemKey (mods, vk) >= 0)
-    return (false) ;                                // round 4: Alt+F4, F10 ... always reach Windows
+    return (false) ;                                // Alt+F4, F10 ... always reach Windows
   int command = ActiveKeys [at].Command ;
   const EditCommand &c = EditCommands [command] ;
   if (c.Post == 0 && !e->m_ColumnSel && IsRectangularCommand (c.Sci))
-    return (true) ;                                 // C10: "column selection" off: the Alt+Shift+arrow keys do nothing
+    return (true) ;                                 // "column selection" off: the Alt+Shift+arrow keys do nothing
   if (c.Post == 0)
   {
     if (c.Sci == SCI_UNDO || c.Sci == SCI_REDO)
@@ -396,7 +395,7 @@ CScintilla::CScintilla (HWND parent)
   Call (SCI_AUTOCSETIGNORECASE, 0) ;                // POV-Ray keywords are case-sensitive
   m_OldWndProc = (WNDPROC) SetWindowLongPtrW (m_hWnd, GWLP_WNDPROC, (LONG_PTR) StaticWndProc) ;
   m_Dpi = DpiForWindowOrSystem (m_hWnd) ;           // the host's pixel constants follow it (SetMarginDpi)
-  InitDisplay () ;                                  // round 3, coder C: margins, markers, indicator (display.cpp)
+  InitDisplay () ;                                  // margins, markers, indicator (display.cpp)
 }
 
 CScintilla::~CScintilla ()
@@ -413,7 +412,7 @@ LRESULT CScintilla::WndProc (UINT message, WPARAM wParam, LPARAM lParam)
 
   if (message == WM_KEYDOWN || message == WM_SYSKEYDOWN)
   {
-    EditNoticeKeyPressed () ;                       // round 4: a kept start-up notice has been seen by now
+    EditNoticeKeyPressed () ;                       // a kept start-up notice has been seen by now
     m_SwallowChar = false ;
     if (message == WM_KEYDOWN && wParam == VK_TAB && EditConfig.TabKeywordExpansion && Call (SCI_AUTOCACTIVE) == 0 &&
         GetKeyState (VK_CONTROL) >= 0 && GetKeyState (VK_MENU) >= 0 && TabExpansion (GetKeyState (VK_SHIFT) < 0))
@@ -566,7 +565,7 @@ LRESULT CScintilla::SetSel (const CodemaxRange *pRange, BOOL bMakeVisible)
   Sci_Position caret = PosFromLineCol (pRange->End.Line, pRange->End.Col, &caretVirtual) ;
 
   if (bMakeVisible)
-    ShowLines (anchor, caret) ;                     // C4: a folded block opens (the parse-error jump comes here)
+    ShowLines (anchor, caret) ;                     // a folded block opens (the parse-error jump comes here)
   Call (SCI_SETSELECTION, caret, anchor) ;
   if (anchorVirtual != 0 || caretVirtual != 0)
   {
@@ -605,7 +604,7 @@ void CScintilla::UpdateVirtualSpace (void)
 {
   // CodeMax: "Constrain Caret" (SelBounds) off and "Click Beyond EOL" on = caret may sit past the end of a line
   bool beyond = !m_SelBounds && IsMenuItemChecked (CM_CURSORBEYONDEOL) ;
-  // C10: a rectangular selection may reach past the line ends while "column selection" is on
+  // a rectangular selection may reach past the line ends while "column selection" is on
   Call (SCI_SETVIRTUALSPACEOPTIONS, (beyond ? SCVS_USERACCESSIBLE : SCVS_NONE) | (m_ColumnSel ? SCVS_RECTANGULARSELECTION : 0)) ;
 }
 
@@ -658,7 +657,7 @@ void CScintilla::ShowCompletion (void)
 
   if (m_Display.CompleteIdentifiers && m_Language == tlPOVRay)
   {
-    // C15: the identifiers this file declares, merged into the keyword list (the Tab expansion stays keywords only)
+    // the identifiers this file declares, merged into the keyword list (the Tab expansion stays keywords only)
     std::string list = DeclaredIdentifiers () ;
     if (list != "")
     {
@@ -670,7 +669,7 @@ void CScintilla::ShowCompletion (void)
     Call (SCI_AUTOCSHOW, typed, (sptr_t) KeywordsCompletion.c_str ()) ;
 }
 
-// C15: the names this file declares (#declare, #local, #macro; the '#' must be a directive to the lexer, so commented
+// the names this file declares (#declare, #local, #macro; the '#' must be a directive to the lexer, so commented
 // out declarations do not count), merged with the keyword list; sorted and space-separated, as SCI_AUTOCSHOW wants it
 std::string CScintilla::DeclaredIdentifiers (void)
 {
@@ -779,7 +778,7 @@ static int GuessEolMode (const std::string &Text)
 //     system it stays at code page 0 and the styles get the character set of the system code page. (Scintilla
 //     converts input through the default style's character set, and DEFAULT_CHARSET or ANSI_CHARSET mean 1252 to it
 //     on every locale: ScintillaWin.cxx:1635-1641.)
-// GetSystemCodePage is GetACP; the harness replaces it to test the other locales on a 1252 machine.
+// GetSystemCodePage is GetACP; a test can replace it to try the other locales on a 1252 system.
 
 UINT (WINAPI *CScintilla::GetSystemCodePage) (void) = GetACP ;
 
@@ -848,7 +847,7 @@ LRESULT CScintilla::OpenFile (LPCTSTR File)
     return (0) ;
   sptr_t readOnly = Call (SCI_GETREADONLY) ;
   Call (SCI_SETREADONLY, 0) ;
-  Call (SCI_SETCHANGEHISTORY, SC_CHANGE_HISTORY_DISABLED) ;   // C9: history restarts with the file (load and reload)
+  Call (SCI_SETCHANGEHISTORY, SC_CHANGE_HISTORY_DISABLED) ;   // history restarts with the file (load and reload)
   Call (SCI_SETUNDOCOLLECTION, 0) ;
   Call (SCI_CLEARALL) ;
   Call (SCI_SETCODEPAGE, DocumentCodePage (&text)) ;
@@ -857,7 +856,7 @@ LRESULT CScintilla::OpenFile (LPCTSTR File)
   Call (SCI_SETUNDOCOLLECTION, 1) ;
   Call (SCI_EMPTYUNDOBUFFER) ;
   Call (SCI_SETSAVEPOINT) ;
-  ApplyChangeHistory () ;                           // C9: possible only now, with an empty undo buffer
+  ApplyChangeHistory () ;                           // possible only now, with an empty undo buffer
   Call (SCI_SETEOLMODE, GuessEolMode (text)) ;
   Call (SCI_SETREADONLY, readOnly) ;
   Call (SCI_GOTOPOS, 0) ;
@@ -967,14 +966,14 @@ void CScintilla::SetLanguage (TLanguage Language)
       default :                            break ;
     }
   }
-  // PROTO-STUB: only the pov, props and null lexers are linked (windows/cmedit/pvlexilla.cxx). C/C++, Java, Basic,
+  // only the pov, props and null lexers are linked (windows/cmedit/pvlexilla.cxx). C/C++, Java, Basic,
   // Pascal, SQL, HTML and XML files fall back to "null" (no colouring); adding a lexer = one .cxx in lexilla.vcxproj
   // plus one line in pvlexilla.cxx
   Scintilla::ILexer5 *lexer = CreateLexer (name) ;   // NULL if the lexer is not linked in
   if (lexer == NULL)
     lexer = CreateLexer ("null") ;
   Call (SCI_SETILEXER, 0, (sptr_t) lexer) ;
-  ApplyFoldProperties () ;                          // C4: a new lexer starts without properties
+  ApplyFoldProperties () ;                          // a new lexer starts without properties
   Call (SCI_CLEARDOCUMENTSTYLE) ;                   // a new lexer (or "null") must not inherit the old styling
   if (lexer != NULL && Language == tlPOVRay && m_ColourSyntax)
   {
@@ -1004,8 +1003,8 @@ void CScintilla::ApplyStyles (void)
   COLORREF            back = Pick (c.WindowBackground, GetSysColor (COLOR_WINDOW)) ;
   COLORREF            text = Pick (c.TextForeground, GetSysColor (COLOR_WINDOWTEXT)) ;
 
-  // round 3: the size is in points (hundredths) and goes to Scintilla as it is; Scintilla scales it to the window's
-  // DPI. Round 2 converted a pixel LOGFONT here with the window DC's LOGPIXELSY, which under DPI awareness would have
+  // the size is in points (hundredths) and goes to Scintilla as it is; Scintilla scales it to the window's DPI. An
+  // earlier version converted a pixel LOGFONT here with the window DC's LOGPIXELSY, which under DPI awareness would have
   // shrunk a beta-2 font (11 px read at 168 DPI is 4.7 pt).
   if (!m_FontFace.IsEmpty () && m_FontSizeCenti > 0)
   {
@@ -1032,7 +1031,7 @@ void CScintilla::ApplyStyles (void)
   EnableLeftMargin (m_LeftMargin) ;                 // margin width depends on the font
   UpdateCaretStyle () ;
   ResetScrollWidth () ;                             // the lines are as wide as the font makes them now
-  ApplyDisplayStyles () ;                           // round 3, coder C: brace, error text, fold, occurrence colours
+  ApplyDisplayStyles () ;                           // brace, error text, fold, occurrence colours
   if (!m_ColourSyntax)
     return ;
   switch (m_Language)
@@ -1097,13 +1096,13 @@ void CScintilla::SetMarginDpi (int Dpi)
 {
   m_Dpi = Dpi > 0 ? Dpi : 96 ;
   EnableLeftMargin (m_LeftMargin) ;
-  SetDisplay (m_Display) ;                          // C3, C4: the fold margin width and the line-number margin
+  SetDisplay (m_Display) ;                          // the fold margin width and the line-number margin
 }
 
 void CScintilla::EnableLeftMargin (bool State)
 {
   m_LeftMargin = State ;
-  // 16 px at 100%; C9: the change-history markers live in this margin, so it shows while they are on
+  // 16 px at 100%; the change-history markers live in this margin, so it shows while they are on
   Call (SCI_SETMARGINWIDTHN, 1, State || m_Display.ChangeHistory ? ScaleForDpi (16, m_Dpi) : 0) ;
 }
 
@@ -1137,7 +1136,7 @@ void CScintilla::SetErrorLine (int LineNo, const char *Message)
   Call (SCI_MARKERADD, LineNo - 1, MarkerErrorLine) ;
   if (!m_Display.ShowErrorText || Message == NULL || *Message == '\0')
     return ;
-  // C2: the message beside the line, in a box. One line: line breaks and tabs become spaces. The parser's text is in
+  // the message beside the line, in a box. One line: line breaks and tabs become spaces. The parser's text is in
   // the system code page; a UTF-8 document needs it in UTF-8, like everything else put into it
   std::string text (Message) ;
   for (size_t i = 0 ; i < text.size () ; i++)
@@ -1260,7 +1259,7 @@ void CScintilla::GotoBookmark (bool Next, bool Wrap, bool Extreme)
     line = Next ? Call (SCI_MARKERNEXT, 0, 1 << MarkerBookmark) : Call (SCI_MARKERPREVIOUS, lines - 1, 1 << MarkerBookmark) ;
   if (line >= 0)
   {
-    Call (SCI_ENSUREVISIBLE, line) ;                // C4: a bookmark inside a folded block
+    Call (SCI_ENSUREVISIBLE, line) ;                // a bookmark inside a folded block
     Call (SCI_GOTOLINE, line) ;
   }
   else
@@ -1372,11 +1371,11 @@ void CScintilla::GoToLine (int Line)
 
 //------------------------------------------------------------------------------------------------------------------------
 // find and replace: one small modal dialog (IDD_SCIFIND in cscintilla.rc), as CodeMax's were modal
-// PROTO-STUB: no "search up" direction, no "mark all", no "preserve case" replace, no "in selection" scope
+// Not implemented: a "search up" direction, "mark all", a "preserve case" replace, an "in selection" scope
 
 int CScintilla::SearchFlags (void)
 {
-  // C12: RegexSyntax=ecmascript uses the C++ <regex> library (SCFIND_POSIX has no effect there)
+  // RegexSyntax=ecmascript uses the C++ <regex> library (SCFIND_POSIX has no effect there)
   int regexp = m_Display.RegexSyntax == rsECMAScript ? SCFIND_REGEXP | SCFIND_CXX11REGEX : SCFIND_REGEXP | SCFIND_POSIX ;
   return ((m_CaseSensitive ? SCFIND_MATCHCASE : 0) | (m_WholeWord ? SCFIND_WHOLEWORD : 0) | (m_RegExp ? regexp : 0)) ;
 }
@@ -1428,13 +1427,13 @@ bool CScintilla::SearchNext (bool Reverse)
     Call (SCI_SETTARGETRANGE, from, Reverse ? 0 : length) ;
     if (Call (SCI_SEARCHINTARGET, what.length (), (sptr_t) what.c_str ()) >= 0)
     {
-      ShowLines (Call (SCI_GETTARGETSTART), Call (SCI_GETTARGETEND)) ;   // C4: a match inside a folded block
+      ShowLines (Call (SCI_GETTARGETSTART), Call (SCI_GETTARGETEND)) ;   // a match inside a folded block
       Call (SCI_SETSEL, Call (SCI_GETTARGETSTART), Call (SCI_GETTARGETEND)) ;
       return (true) ;
     }
     from = Reverse ? length : 0 ;
   }
-  // C12: say why when the expression itself is bad. The C++ <regex> mode reports it in SCI_GETSTATUS; Scintilla's
+  // say why when the expression itself is bad. The C++ <regex> mode reports it in SCI_GETSTATUS; Scintilla's
   // basic mode reports nothing, so its main compile errors are checked here (BasicRegexProblem, display.cpp)
   if (m_RegExp)
   {
@@ -1777,7 +1776,7 @@ void CScintilla::GetConfigFromCommonSettings (EditConfigStruct *ec)
 
 //------------------------------------------------------------------------------------------------------------------------
 // properties: minimum replacement for CodeMax's four-page property sheet = the font
-// PROTO-STUB: colours, font styles, tab and indent options, keyboard page: no dialog (menus still set the toggles)
+// colours, font styles, tab and indent options, keyboard page: not here (menus still set the toggles)
 
 void CScintilla::ShowProperties (void)
 {
@@ -1924,7 +1923,7 @@ LRESULT CScintilla::Print (CodemaxPrintEx *cmpex)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// carried over verbatim from ccodemax.cpp follows (assembled by imap\assemble.py)
+// carried over verbatim from ccodemax.cpp follows
 
 // ---- ccodemax.cpp:374-408 (GetLineNo/SetLineNo/GetColNo/SetColNo), verbatim ----
 int CCodeMax::GetLineNo (void)
@@ -2149,7 +2148,7 @@ void CCodeMax::SetupEditor (const EditConfigStruct *ec, bool PropsChange, bool I
 
   SetColors (&ec->Colours) ;
   SetFontStyles (&ec->FontStyles) ;
-  SetDisplay (ec->Display) ;                        // round 3, coder C: [Display]
+  SetDisplay (ec->Display) ;                        // [Display]
   if (InitCM)
   {
     RegisterCommand (CMD_NEXT_KEYWORD, "ExpandNextKeyword", "Expands the next keyword in the keyword list") ;

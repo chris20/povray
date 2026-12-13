@@ -3,7 +3,6 @@
 /// @file windows/pvdpi.cpp
 ///
 /// DPI helpers for POV-Ray for Windows and its editor (see pvdpi.h).
-/// PROTOTYPE, round 3 (24 Nov 2026).
 ///
 /// @copyright
 /// @parblock
@@ -137,7 +136,7 @@ BOOL NonClientMetricsForDpi (NONCLIENTMETRICS *Metrics, int Dpi)
   return (TRUE) ;
 }
 
-// round 4 (coder D): a system metric (SM_CXDRAG, ...) for a window at Dpi. GetSystemMetrics gives it at the system DPI.
+// a system metric (SM_CXDRAG, ...) for a window at Dpi. GetSystemMetrics gives it at the system DPI.
 int SystemMetricForDpi (int Index, int Dpi)
 {
   LookUp () ;

@@ -1371,7 +1371,7 @@ char *preparse_instance_commandline (char *s)
 
 INT_PTR CALLBACK PovStatusPanelDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam);
 
-// ---- round 3 (B6, B7): DPI scaling of the toolbars and the status panel --------------------------------------------
+// ---- DPI scaling of the toolbars and the status panel --------------------------------------------------------------
 
 // the toolbar bitmaps are 8-bit pictures with a magenta key: they are enlarged by a whole number only, so every
 // source pixel becomes a k x k block and the magenta mask stays exact (175% -> 2, 150% -> 2, 125% -> 1)
@@ -1432,7 +1432,7 @@ static HIMAGELIST set_toolbar_images (HWND toolbar, toolbarStruct *tools, int wi
   return (list) ;
 }
 
-// B7: a toolbar for another image scale. Found by trial on Windows 11 (comctl32 6): deleting and re-adding the
+// a toolbar for another image scale. Found by trial on Windows 11 (comctl32 6): deleting and re-adding the
 // buttons, or setting the button size to the picture size, loses the button text for good once the pictures have
 // grown; setting only the bitmap size keeps the text and gets the height right, but never narrows the buttons.
 // So the bitmap size goes first; then, for a toolbar with the text under the pictures (the main one), the button
@@ -1501,7 +1501,7 @@ void size_status_panel (int dpi)
   SetupStatusPanel (statuspanel) ;
 }
 
-// B7: everything create_toolbar sized in pixels, again for another DPI (it may run any number of times)
+// everything create_toolbar sized in pixels, again for another DPI (it may run any number of times)
 void apply_toolbar_dpi (int dpi)
 {
   RECT        rect ;
@@ -1577,7 +1577,7 @@ HWND create_toolbar (HWND hwndParent)
     return (NULL) ;
   SendMessage (hwnd, TB_BUTTONSTRUCTSIZE, sizeof (TBBUTTON), 0) ;
 
-  // round 3 (B6): the 38 x 21 pictures enlarged by a whole number for the DPI (2 at 175%)
+  // the 38 x 21 pictures enlarged by a whole number for the DPI (2 at 175%)
   if ((ToolImages1 = set_toolbar_images (hwnd, maintools, 38, 21, 16, toolbar_image_scale (main_dpi), true)) == NULL)
     return (NULL) ;
   for (dt = main_tbb, st = maintools ; st->text != NULL ; st++, dt++)
@@ -1811,7 +1811,7 @@ void ResizeStatusBar (HWND hwnd)
   static const int      widths [] = {0, 65, 50, 50, 50, 50, 95, 135} ;    // at 96 DPI
   int                   all = 0 ;
 
-  // round 3 (B6): the part widths are 96-DPI sizes, scaled for the main window's DPI
+  // the part widths are 96-DPI sizes, scaled for the main window's DPI
   for (i = 0 ; i < sizeof (parts) / sizeof (int) ; i++)
     all += ScaleForDpi (widths [i], main_dpi) ;
   GetClientRect (hwnd, &rect) ;

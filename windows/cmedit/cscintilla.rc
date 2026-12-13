@@ -1,4 +1,4 @@
-// CScintilla find/replace dialog (proposal). Appended to cmedit.rc with #include.
+// CScintilla find/replace dialog. Appended to cmedit.rc with #include.
 #include "cscintilla_res.h"
 
 IDD_SCIFIND DIALOGEX 0, 0, 276, 92
@@ -19,8 +19,8 @@ BEGIN
     PUSHBUTTON      "Cancel",IDCANCEL,210,71,59,14
 END
 
-// round 3, coder A: Save Macro dialog (macros.cpp). Round 4 (coder E): the Key Bindings dialog is now the Options
-// dialog's Keyboard page (IDD_OPTPAGE_KEYS below), so its own template is gone.
+// Save Macro dialog (macros.cpp). The key bindings are on the Options dialog's Keyboard page (IDD_OPTPAGE_KEYS
+// below), so they have no dialog template of their own.
 IDD_SAVEMACRO DIALOGEX 0, 0, 200, 86
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Save Macro"
@@ -35,7 +35,7 @@ BEGIN
     PUSHBUTTON      "&Discard",IDCANCEL,143,65,50,14
 END
 
-// round 4, coder E: the Preferences dialog (options.cpp). The parent holds the page list and Close; each page is a child
+// the Preferences dialog (options.cpp). The parent holds the page list and Close; each page is a child
 // dialog (DS_CONTROL) created the first time it is shown, placed over IDC_OPT_FRAME. Everything is in dialog units.
 IDD_OPTIONS DIALOGEX 0, 0, 476, 290
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU

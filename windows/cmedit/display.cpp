@@ -7,7 +7,7 @@
 /// line, indentation guides, word wrap, occurrences of the selected word,
 /// change history, line endings, the regular expression syntax and the
 /// drawing technology; the [Display] section of pvedit.ini and the
-/// Editor > Display menu. PROTOTYPE, round 3, coder C (24 Nov 2026).
+/// Editor > Display menu.
 ///
 /// @copyright
 /// @parblock
@@ -100,10 +100,10 @@ void CScintilla::InitDisplay (void)
     { SC_MARKNUM_FOLDERMIDTAIL, SC_MARK_TCORNER },
   } ;
 
-  // margin 1 also carries the change-history markers (C9); keeping them in a margin's mask stops them being drawn
+  // margin 1 also carries the change-history markers; keeping them in a margin's mask stops them being drawn
   // in the text when the margin is hidden
   Call (SCI_SETMARGINMASKN, MarginSymbols, (1 << MarkerBookmark) | SC_MASK_HISTORY) ;
-  // margin 2: folding (C4); width 0 until FoldMargin is on. SC_AUTOMATICFOLD_CLICK handles the clicks itself
+  // margin 2: folding; width 0 until FoldMargin is on. SC_AUTOMATICFOLD_CLICK handles the clicks itself
   Call (SCI_SETMARGINTYPEN, MarginFold, SC_MARGIN_SYMBOL) ;
   Call (SCI_SETMARGINMASKN, MarginFold, SC_MASK_FOLDERS) ;
   Call (SCI_SETMARGINWIDTHN, MarginFold, 0) ;
@@ -111,17 +111,17 @@ void CScintilla::InitDisplay (void)
   for (int i = 0 ; i < 7 ; i++)
     Call (SCI_MARKERDEFINE, folders [i] [0], folders [i] [1]) ;
   Call (SCI_SETAUTOMATICFOLD, SC_AUTOMATICFOLD_SHOW | SC_AUTOMATICFOLD_CLICK | SC_AUTOMATICFOLD_CHANGE) ;
-  // occurrences of the selected word (C8): a translucent box under the text
+  // occurrences of the selected word: a translucent box under the text
   Call (SCI_INDICSETSTYLE, IndicatorOccurrence, INDIC_ROUNDBOX) ;
   Call (SCI_INDICSETUNDER, IndicatorOccurrence, 1) ;
   Call (SCI_INDICSETALPHA, IndicatorOccurrence, 60) ;
   Call (SCI_INDICSETOUTLINEALPHA, IndicatorOccurrence, 150) ;
-  // the error text (C2) gets a style of its own above every lexer's styles, reached through the style offset; it is
+  // the error text gets a style of its own above every lexer's styles, reached through the style offset; it is
   // touched once here so that it exists when SCI_STYLECLEARALL copies STYLE_DEFAULT (face and size) into it
   m_ErrorTextStyle = (int) Call (SCI_ALLOCATEEXTENDEDSTYLES, 1) ;
   Call (SCI_EOLANNOTATIONSETSTYLEOFFSET, m_ErrorTextStyle) ;
   Call (SCI_STYLESETITALIC, m_ErrorTextStyle, 1) ;
-  Call (SCI_SETWRAPVISUALFLAGS, SC_WRAPVISUALFLAG_END) ;   // C7, used when wrapping is on
+  Call (SCI_SETWRAPVISUALFLAGS, SC_WRAPVISUALFLAG_END) ;   // the wrap mark, used when wrapping is on
   Call (SCI_SETWRAPINDENTMODE, SC_WRAPINDENT_INDENT) ;
   // The horizontal scroll bar's range is the widest line painted so far (Scintilla assumes 2,000 pixels unless told):
   // it grows as wider lines come into view and is reset when what it has seen no longer counts (ResetScrollWidth)
@@ -144,17 +144,18 @@ void CScintilla::ApplyDisplayStyles (void)
   COLORREF            text = PickColour (c.TextForeground, GetSysColor (COLOR_WINDOWTEXT)) ;
   bool                dark = IsDark (back) ;
 
-  // C1: the matched pair keeps round 2's colour (scope keyword, bold) on a light tint of it; an unmatched brace is red
+  // brace highlight: the matched pair keeps its earlier colour (scope keyword, bold) on a light tint of it; an
+  // unmatched brace is red
   COLORREF scope = PickColour (c.ScopeKeywordForeground, text) ;
   Call (SCI_STYLESETBACK, STYLE_BRACELIGHT, Blend (back, scope, 20)) ;
   Call (SCI_STYLESETFORE, STYLE_BRACEBAD, dark ? RGB (255, 96, 96) : RGB (255, 0, 0)) ;
   Call (SCI_STYLESETBACK, STYLE_BRACEBAD, Blend (back, RGB (255, 0, 0), dark ? 35 : 20)) ;
   Call (SCI_STYLESETBOLD, STYLE_BRACEBAD, 1) ;
-  // C2: the error text in the error line's colour, so it reads as part of the marker
+  // the error text in the error line's colour, so it reads as part of the marker
   Call (SCI_STYLESETFORE, m_ErrorTextStyle, text) ;
   Call (SCI_STYLESETBACK, m_ErrorTextStyle, PickColour (c.HighlightedLine, RGB (255, 255, 0))) ;
   Call (SCI_STYLESETITALIC, m_ErrorTextStyle, 1) ;
-  // C4: fold margin and markers
+  // fold margin and markers
   COLORREF margin = Blend (back, text, 6) ;
   Call (SCI_SETFOLDMARGINCOLOUR, 1, margin) ;
   Call (SCI_SETFOLDMARGINHICOLOUR, 1, margin) ;
@@ -172,12 +173,12 @@ void CScintilla::ApplyDisplayStyles (void)
   }
   else
     Call (SCI_RESETELEMENTCOLOUR, SC_ELEMENT_CARET_LINE_BACK) ;
-  // C6: SCI_STYLECLEARALL made the guides the text colour
+  // indentation guides: SCI_STYLECLEARALL made the guides the text colour
   Call (SCI_STYLESETFORE, STYLE_INDENTGUIDE, Blend (back, text, 40)) ;
   Call (SCI_STYLESETBACK, STYLE_INDENTGUIDE, back) ;
-  // C8
+  // occurrences of the selected word
   Call (SCI_INDICSETFORE, IndicatorOccurrence, PickColour (c.KeywordForeground, text)) ;
-  // C16: on a dark background Scintilla's own light-grey selection and white-space dots do not fit; derive them.
+  // on a dark background Scintilla's own light-grey selection and white-space dots do not fit; derive them.
   // On a light background Scintilla's defaults stay, so the beta-2 look is unchanged
   static const int elements [] =
   {
@@ -198,7 +199,7 @@ void CScintilla::ApplyDisplayStyles (void)
       Call (SCI_RESETELEMENTCOLOUR, elements [i]) ;
 }
 
-// C4: after every SCI_SETILEXER (a new lexer instance has no properties). LexPOV folds { } blocks, /* */ comments and
+// After every SCI_SETILEXER (a new lexer instance has no properties). LexPOV folds { } blocks, /* */ comments and
 // the //{ //} comment pairs; "fold.directive" is read but does nothing in Lexilla 5.5.5, so #if ... #end is not folded
 void CScintilla::ApplyFoldProperties (void)
 {
@@ -207,7 +208,7 @@ void CScintilla::ApplyFoldProperties (void)
   Call (SCI_SETPROPERTY, (uptr_t) "fold.compact", (sptr_t) "0") ;
 }
 
-// C9: Scintilla starts the history only while nothing can be undone (CellBuffer::ChangeHistorySet): after a load
+// Scintilla starts the change history only while nothing can be undone (CellBuffer::ChangeHistorySet): after a load
 // (OpenFile calls this), for a new file, or when every change has been undone. SCI_GETCHANGEHISTORY returns the
 // option as set, not whether the history really started; a later load starts it
 void CScintilla::ApplyChangeHistory (void)
@@ -221,15 +222,15 @@ void CScintilla::SetDisplay (const EditDisplay &d)
   bool historyWas = m_Display.ChangeHistory ;
 
   m_Display = d ;
-  // C1
+  // brace highlight
   if (!d.BraceHighlight)
     UpdateBraces () ;                               // clears
-  // C2: the marker stays, only the text goes
+  // error text: the marker stays, only the text goes
   if (!d.ShowErrorText)
     Call (SCI_EOLANNOTATIONCLEARALL) ;
-  // C3
+  // line numbers
   UpdateLineNumberWidth (true) ;
-  // C4: unfold everything before folding is switched off, or the hidden lines would stay hidden
+  // folding: unfold everything before folding is switched off, or the hidden lines would stay hidden
   if (foldWas && !d.FoldMargin)
     Call (SCI_FOLDALL, SC_FOLDACTION_EXPAND) ;
   Call (SCI_SETMARGINWIDTHN, MarginFold, d.FoldMargin ? ScaleForDpi (14, m_Dpi) : 0) ;
@@ -239,30 +240,30 @@ void CScintilla::SetDisplay (const EditDisplay &d)
     if (d.FoldMargin)
       Call (SCI_COLOURISE, 0, -1) ;                 // the fold levels, now (a property change restyles lazily)
   }
-  // C5, C16 and the colours of the rest
+  // the current line, the dark-background colours and the colours of the rest
   ApplyDisplayStyles () ;
-  // C6
+  // indentation guides
   Call (SCI_SETINDENTATIONGUIDES, d.IndentGuides ? SC_IV_LOOKBOTH : SC_IV_NONE) ;
   if (!d.IndentGuides)
     Call (SCI_SETHIGHLIGHTGUIDE, 0) ;
-  // C7
+  // word wrap
   if ((Call (SCI_GETWRAPMODE) != SC_WRAP_NONE) != d.WordWrap)
   {
     Call (SCI_SETWRAPMODE, d.WordWrap ? SC_WRAP_WORD : SC_WRAP_NONE) ;
     ResetScrollWidth () ;
   }
-  // C8
+  // occurrences of the selected word
   UpdateOccurrences () ;
-  // C9
+  // change history
   if (historyWas != d.ChangeHistory)
     ApplyChangeHistory () ;
   EnableLeftMargin (m_LeftMargin) ;
-  // C11
+  // line endings
   Call (SCI_SETVIEWEOL, d.ShowLineEnds) ;
-  // C3: one zoom for every file
+  // zoom: one zoom for every file
   if (Call (SCI_GETZOOM) != d.Zoom)
     Call (SCI_SETZOOM, d.Zoom) ;
-  // C13: DirectWrite only when asked for in the file; Scintilla stays on GDI if DirectWrite cannot start
+  // drawing technology: DirectWrite only when asked for in the file; Scintilla stays on GDI if DirectWrite cannot start
   int technology = d.Technology == 1 ? SC_TECHNOLOGY_DIRECTWRITE : SC_TECHNOLOGY_DEFAULT ;
   if (Call (SCI_GETTECHNOLOGY) != technology)
     Call (SCI_SETTECHNOLOGY, technology) ;
@@ -281,7 +282,7 @@ void CScintilla::UpdateUI (int Updated)
     UpdateLineNumberWidth (false) ;                 // the line count may have passed a power of ten
 }
 
-// C1: the brace before the caret (just typed) first, then the one after it. ( ) [ ] { } without a partner are
+// The brace before the caret (just typed) first, then the one after it. ( ) [ ] { } without a partner are
 // bad-lit; < and > are POV-Ray's vector brackets but also "less" and "greater", so they light up only when a partner
 // is found on the same line, and are never bad-lit. In a POV-Ray file only operators count: a brace in a comment or a
 // string is text
@@ -335,7 +336,7 @@ void CScintilla::UpdateBraces (void)
     m_BraceB = b ;
     m_BraceBad = bad ;
   }
-  // C6: the guide of the lit pair
+  // the indentation guide of the lit pair
   if (m_Display.IndentGuides)
   {
     int column = 0 ;
@@ -345,7 +346,7 @@ void CScintilla::UpdateBraces (void)
   }
 }
 
-// C8: the other copies of a selected whole word, in the visible lines only, with SCI_FINDTEXTFULL. Not
+// The other copies of a selected whole word, in the visible lines only, with SCI_FINDTEXTFULL. Not
 // SCI_SEARCHINTARGET: the find and replace commands keep their state in the target
 void CScintilla::UpdateOccurrences (void)
 {
@@ -387,7 +388,7 @@ void CScintilla::UpdateOccurrences (void)
   }
 }
 
-// C3: room for at least five digits ("_99999", the underscore is the gap), measured in the margin's own style, so it
+// Room for at least five digits ("_99999", the underscore is the gap), measured in the margin's own style, so it
 // follows the font and the zoom
 int CScintilla::LineNumberWidth (void)
 {
@@ -431,7 +432,7 @@ void CScintilla::FoldAll (bool Expand)
   Call (SCI_FOLDALL, Expand ? SC_FOLDACTION_EXPAND : SC_FOLDACTION_CONTRACT) ;
 }
 
-// C4: what the caret or a selection is about to be put on must not be inside a folded block
+// What the caret or a selection is about to be put on must not be inside a folded block
 void CScintilla::ShowLines (Sci_Position From, Sci_Position To)
 {
   Sci_Position first = Call (SCI_LINEFROMPOSITION, min (From, To)) ;
@@ -448,7 +449,7 @@ void CScintilla::ShowLines (Sci_Position From, Sci_Position To)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// C12: Scintilla's basic regular expressions, POSIX mode (bare ( ) are groups). Mirrors the main refusals of
+// Scintilla's basic regular expressions, POSIX mode (bare ( ) are groups). Mirrors the main refusals of
 // RESearch::Compile (scintilla/src/RESearch.cxx); the code is ours
 
 const char *BasicRegexProblem (const std::string &Pattern)

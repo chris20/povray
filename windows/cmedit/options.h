@@ -39,7 +39,7 @@
 #include <string>
 #define __OPTIONS_H__
 
-// Round 4 (coder E): the editor's Options dialog. A list of pages on the left, the selected page on the right, one
+// The editor's Options dialog. A list of pages on the left, the selected page on the right, one
 // Close button; a change applies to every open editor at once and is written to pvedit.ini (keys: pvedit-keys.ini,
 // macros: pvedit-macros.ini) at once through the existing code.
 
@@ -84,8 +84,8 @@ void OptionsSetStyle (int Index, int Style) ;              // Index into the 12 
 void OptionsSetScheme (bool WhiteOnBlack) ;                // the two colour presets
 int  OptionsStyleForColour (int ColourIndex) ;             // the style item a colour belongs to, or -1
 std::string OptionsColourLabel (int ColourIndex) ;        // "Keyword foreground"
-HWND OptionsCreatePage (int Page, HWND Parent) ;           // a page as a hidden child dialog (the dialog and the harness)
-HWND OptionsDialogWindow (void) ;                          // the dialog while it is open, else NULL (harness)
+HWND OptionsCreatePage (int Page, HWND Parent) ;           // a page as a hidden child dialog (the dialog and tests)
+HWND OptionsDialogWindow (void) ;                          // the dialog while it is open, else NULL (for tests)
 void OptionsCloseAndOpen (const char *File) ;              // close the dialog, then open File in the editor
 
 // the Messages page (msgoptions.cpp): the message pane's settings, kept in [Messages]

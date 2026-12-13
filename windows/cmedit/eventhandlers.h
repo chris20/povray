@@ -39,7 +39,7 @@
 #define __EVENTHANDLERS_H__
 
 bool HandleCommand (WPARAM wParam, LPARAM lParam) ;
-void PageSetupClick (HWND Owner = NULL) ;            // round 4: Owner, so the Options dialog can own it
+void PageSetupClick (HWND Owner = NULL) ;            // Owner, so the Options dialog can own it
 
 #endif
 

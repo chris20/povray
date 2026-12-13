@@ -3,7 +3,6 @@
 /// @file windows/cmedit/tabdrag.cpp
 ///
 /// Dragging an editor tab to a new place in the standard tab control.
-/// PROTOTYPE, round 4 (24 Nov 2026).
 ///
 /// @copyright
 /// @parblock

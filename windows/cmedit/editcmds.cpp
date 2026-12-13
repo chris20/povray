@@ -35,7 +35,7 @@
 ///
 //******************************************************************************
 
-// Round 4 (coder E): the edit commands added to the Edit, Search, Text and Editor menus. Learned from (no code taken):
+// The edit commands added to the Edit, Search, Text and Editor menus. Learned from (no code taken):
 // the grouping of Notepad++'s Edit menu (Line Operations, Convert Case, Comment/Uncomment, EOL Conversion, Insert) and
 // View menu (Fold Level), seen by running Notepad++ 8 and reading its menus; VS Code's habit of putting "// " at the
 // smallest indentation of the lines. The behaviour chosen where editors differ is written beside each command.

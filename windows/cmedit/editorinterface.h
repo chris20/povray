@@ -122,36 +122,36 @@ void InsertTab (LPCSTR title) ;
 void DeleteTab (int index) ;
 void SetWindowPosition (void) ;
 
-// round 3: the folder of the editor's own configuration files, and a file in it
+// the folder of the editor's own configuration files, and a file in it
 extern CStdString EditIniDir ;
 CStdString EditIniFile (const char *Name) ;
 void ReloadEditorSettings (void) ;                 // pvedit.ini saved from the editor: read and apply it again
 bool EditIniIsSettingsFile (const char *Path) ;    // Path names pvedit.ini
 
-// round 4 (coder D): notices the user should see without a message box. The status text is shown at once and, if the
-// status bar's message part is later found empty, shown again (on the 250 ms timer) until the first key press in an
+// notices the user should see without a message box. The status text is shown at once and, if the status bar's
+// message part is later found empty, shown again (on the 250 ms timer) until the first key press in an
 // editor; the detail lines go to the message window (through NotifyEditorMessage) on the first timer tick, so they
 // come after pvengine's start-up banner.
 void EditNotice (const char *Status, const std::vector<std::string> &Details) ;
 void EditNoticeKeyPressed (void) ;
 void EditNoticeTimer (void) ;                         // PassOnMessage (WM_TIMER)
 void EditMessageLine (const char *Text) ;             // one line to the message window, now
-void EditKeysChanged (void) ;
-void EditMessageLineLater (const char *Text) ;       // a line for the message window, when it can take one                         // the key map changed (the host's menus show its keys)
+void EditKeysChanged (void) ;                         // the key map changed (the host's menus show its keys)
+void EditMessageLineLater (const char *Text) ;       // a line for the message window, when it can take one
 // A settings file of the editor could not be written: said once per file per run (status bar and message window).
 // Returns true if this call reported it.
 bool EditReportWriteFailure (const char *File) ;
 bool EditFileWritable (const char *File) ;            // false: it exists and cannot be opened for writing
 void EditCheckSettingsFilesWritable (void) ;          // at start-up: pvedit.ini, pvedit-keys.ini, pvedit-macros.ini
-void EditResetWriteFailures (void) ;                  // harness: forget which files were reported
+void EditResetWriteFailures (void) ;                  // for tests: forget which files were reported
 void EditQuietOpenErrors (bool Quiet) ;               // an unattended start's files: an open error is a notice, no box
 
-// round 4 (coder D): the editor tabs. Tab 0 is the Messages tab; file tab i + 1 shows Editors [i].
+// the editor tabs. Tab 0 is the Messages tab; file tab i + 1 shows Editors [i].
 bool MoveEditorTab (int FromTab, int ToTab) ;         // tab indices; false if not a move between file tabs
 void SetMultiLineTabs (bool MultiLine) ;
 bool GetMultiLineTabs (void) ;
 
-// round 3 (B6, B7): the DPI the editor's own pixel constants (pane limits, divider, margin) are scaled for
+// the DPI the editor's own pixel constants (pane limits, divider, margin) are scaled for
 int EditCurrentDpi (void) ;
 extern "C" void EditorDpiChanged (int Dpi) ;      // new DPI: tab font, margins, divider, pane height, layout
 extern "C" void ForwardToEditors (UINT message, WPARAM wParam, LPARAM lParam) ;   // WM_SETTINGCHANGE, WM_SYSCOLORCHANGE

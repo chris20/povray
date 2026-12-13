@@ -35,12 +35,12 @@
 ///
 //******************************************************************************
 
-// Round 4 (coder E): the editor's Options dialog. Learned from (no code taken): the layout of Notepad++'s Preferences
-// (Chris's screenshot, and Notepad++ 8 run on this machine: a list of categories on the left, one page at a time on the
-// right, one Close button, every change in force at once, no OK or Cancel); Windows' own property sheets for the page
-// order in the Tab sequence. Each page is a plain child dialog in cscintilla.rc, created the first time it is shown.
+// The editor's Options dialog. Learned from (no code taken): the layout of Notepad++'s Preferences (Notepad++ 8: a
+// list of categories on the left, one page at a time on the right, one Close button, every change in force at once,
+// no OK or Cancel); Windows' own property sheets for the page order in the Tab sequence. Each page is a plain child
+// dialog in cscintilla.rc, created the first time it is shown.
 //
-// One table (OptionDefs) ties every key of pvedit.ini's settings sections to the one control that sets it; the harness
+// One table (OptionDefs) ties every key of pvedit.ini's settings sections to the one control that sets it; a test
 // checks the file against it, so the dialog cannot drift from the file. A change goes through OptionApply: the value
 // is set where the editor keeps it, applied to every open editor, and written through CEditIni (PutOptionSettings).
 
@@ -266,7 +266,7 @@ int OptionValue (int Index)
   return (0) ;
 }
 
-// the values GetSettings uses for a key that is missing (settings.cpp; the harness checks the two agree)
+// the values GetSettings uses for a key that is missing (settings.cpp; a test checks the two agree)
 int OptionDefault (int Index)
 {
   EditConfigStruct d ;

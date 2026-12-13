@@ -3,8 +3,8 @@
 /// @file windows/cmedit/cscintilla.h
 ///
 /// Drop-in replacement for ccodemax.h: class CScintilla wraps one Scintilla 5.6.9
-/// window (Lexilla 5.5.5 lexers), statically linked. PROTOTYPE, 18 Nov 2026.
-/// Everything marked "PROTO-STUB:" is a placeholder, not an implementation.
+/// window (Lexilla 5.5.5 lexers), statically linked.
+/// Everything marked "Not implemented:" is a placeholder, not an implementation.
 ///
 /// Design rule: every CCodeMax member that cmedit calls today keeps its name,
 /// signature and 1-based line/column convention, so eventhandlers.cpp,
@@ -159,25 +159,25 @@ typedef struct
   RECT    Margin;           // thousandths of an inch
 } CodemaxPrintEx;
 
-// round 3 (coder C): the [Display] section of pvedit.ini, held in EditConfigStruct and applied by SetDisplay.
+// the [Display] section of pvedit.ini, held in EditConfigStruct and applied by SetDisplay.
 // The defaults (SetDefaultSettings) leave only the brace highlight and the error text on, so a first start looks
 // like beta 2.
 typedef struct
 {
-  bool  BraceHighlight ;                // C1: matched braces lit, unmatched ( ) [ ] { } bad-lit
-  bool  ShowErrorText ;                 // C2: the parse error's text at the end of the error line
-  bool  LineNumbers ;                   // C3: margin 0
-  bool  FoldMargin ;                    // C4: margin 2, braces and block comments
-  bool  HighlightCurrentLine ;          // C5: translucent band under the caret line
-  bool  IndentGuides ;                  // C6
-  bool  WordWrap ;                      // C7
-  bool  HighlightOccurrences ;          // C8: other visible copies of the selected word
-  bool  ChangeHistory ;                 // C9: markers for changed lines in margin 1
-  bool  ShowLineEnds ;                  // C11
-  bool  CompleteIdentifiers ;           // C15: #declare / #local / #macro names in the Ctrl+Space list
-  int   Zoom ;                          // C3: SCI_SETZOOM points, one value for every file
-  int   Technology ;                    // C13: 0 GDI, 1 DirectWrite (file only)
-  int   RegexSyntax ;                   // C12: 0 basic (Scintilla's own), 1 ECMAScript (C++ <regex>) (file only)
+  bool  BraceHighlight ;                // matched braces lit, unmatched ( ) [ ] { } bad-lit
+  bool  ShowErrorText ;                 // the parse error's text at the end of the error line
+  bool  LineNumbers ;                   // margin 0
+  bool  FoldMargin ;                    // margin 2, braces and block comments
+  bool  HighlightCurrentLine ;          // translucent band under the caret line
+  bool  IndentGuides ;
+  bool  WordWrap ;
+  bool  HighlightOccurrences ;          // other visible copies of the selected word
+  bool  ChangeHistory ;                 // markers for changed lines in margin 1
+  bool  ShowLineEnds ;
+  bool  CompleteIdentifiers ;           // #declare / #local / #macro names in the Ctrl+Space list
+  int   Zoom ;                          // SCI_SETZOOM points, one value for every file
+  int   Technology ;                    // 0 GDI, 1 DirectWrite (file only)
+  int   RegexSyntax ;                   // 0 basic (Scintilla's own), 1 ECMAScript (C++ <regex>) (file only)
 } EditDisplay ;
 
 enum { rsBasic, rsECMAScript } ;
@@ -276,14 +276,14 @@ public:
   bool CanPaste (void) { return Call (SCI_CANPASTE) != 0; }
   DWORD ExecuteCommand (WORD Command, int Param);     // CODEMAX_CMD_* above -> Scintilla / host code
   void GoToLine (int Line);                           // Line <= 0: ask with ShowEnterValueDialog
-  void Find (void);                                   // new find dialog (see integration map)
+  void Find (void);                                   // new find dialog
   void FindNext (void);
   void Replace (void);
-  void ShowProperties (void);                         // PROTO-STUB: font chooser only; CodeMax's 4-page property sheet (colours, font styles, tabs, keyboard) has no replacement
+  void ShowProperties (void);                         // font chooser only, in place of CodeMax's 4-page property sheet (colours, font styles, tabs, keyboard)
   LRESULT Print (CodemaxPrintEx *cmpex);              // SCI_FORMATRANGEFULL page loop (written, never run: needs a printer test)
 
   // ---- parse-error line ------------------------------------------------------
-  // 1-based; marker with SC_MARK_BACKGROUND, and (C2) the message as an end-of-line annotation on that line
+  // 1-based; marker with SC_MARK_BACKGROUND, and the message as an end-of-line annotation on that line
   void SetErrorLine (int LineNo, const char *Message = NULL);
   void ClearErrorLine (void);                         // marker and annotation; called on the first edit (save point left)
 
@@ -305,7 +305,7 @@ public:
   bool IsOvertypeCaretEnabled (void) { return m_OvertypeCaret; }
   void EnableDragDrop (bool State) { Call (SCI_SETDRAGDROPENABLED, State); }
   bool IsDragDropEnabled (void) { return Call (SCI_GETDRAGDROPENABLED) != 0; }
-  // C10: gates the Alt+Shift+arrow keys (TranslateKey) and SCVS_RECTANGULARSELECTION; Alt+drag with the mouse is
+  // gates the Alt+Shift+arrow keys (TranslateKey) and SCVS_RECTANGULARSELECTION; Alt+drag with the mouse is
   // Scintilla's own and always on
   void EnableColumnSel (bool State) { m_ColumnSel = State; UpdateVirtualSpace (); }
   bool IsColumnSelEnabled (void) { return m_ColumnSel; }
@@ -313,7 +313,7 @@ public:
   bool IsSelBoundsEnabled (void) { return m_SelBounds; }
   TScrollStyle GetScrollBars (void);
   void SetScrollBars (TScrollStyle style);
-  LRESULT SetColors (const CodemaxColors *pColors);   // style table, see integration map
+  LRESULT SetColors (const CodemaxColors *pColors);   // style table
   LRESULT GetColors (CodemaxColors *pColors) { *pColors = m_Colours; return CODEMAX_SUCCESS; }
   LRESULT SetFontStyles (const CodemaxFontStyles *pFontStyles);
   LRESULT GetFontStyles (CodemaxFontStyles *pFontStyles) { *pFontStyles = m_FontStyles; return CODEMAX_SUCCESS; }
@@ -322,7 +322,7 @@ public:
   void GetFontSpec (CStdString &Face, int &SizeCenti, int &Weight, bool &Italic) const
     { Face = m_FontFace; SizeCenti = m_FontSizeCenti; Weight = m_FontWeight; Italic = m_FontItalic; }
   void SetFont (HFONT font);                          // a LOGFONT in pixels of this window's DPI -> points
-  void SetMarginDpi (int Dpi);                        // pixel sizes this class sets itself (margin 1), B6/B7
+  void SetMarginDpi (int Dpi);                        // pixel sizes this class sets itself (margin 1)
   LRESULT SetFontOwnership (BOOL) { return CODEMAX_SUCCESS; }   // Scintilla never owns an HFONT
 
   // search options: state only, read and written by the find dialog
@@ -336,7 +336,7 @@ public:
   bool IsRegExpEnabled (void) { return m_RegExp; }
 
   // ---- dropped for 3.8: inert, setting kept so the registry round-trips ---------
-  // PROTO-STUB: smooth scrolling, line tooltips, undo limit and split views (H/V splitters) are not implemented
+  // Not implemented: smooth scrolling, line tooltips, undo limit and split views (H/V splitters) are not implemented
   void EnableSmoothScrolling (bool State) { m_SmoothScrolling = State; }
   bool IsSmoothScrollingEnabled (void) { return m_SmoothScrolling; }
   void EnableLineToolTips (bool State) { m_LineToolTips = State; }
@@ -355,15 +355,15 @@ public:
 
   // ---- statics: keymap, MRU, macros, start-up ----------------------------------
   static void Initialise (HINSTANCE hInst);           // replaces CMRegisterControl()
-  // round 3: the key map is ActiveKeys (keymap.cpp, pvedit-keys.ini) and macros are in macros.cpp (pvedit-macros.ini);
-  // the CodeMax "KeyBindings" and "Macro*" registry blobs are still read and written back untouched (coder B removes them)
+  // the key map is ActiveKeys (keymap.cpp, pvedit-keys.ini) and macros are in macros.cpp (pvedit-macros.ini);
+  // the CodeMax "KeyBindings" and "Macro*" registry blobs are still read and written back untouched
   static LRESULT RegisterCommand (WORD, LPCTSTR, LPCTSTR) { return CODEMAX_SUCCESS; }   // commands are in EditCommands
   static int GetHotKeysForCmd (WORD Command, CodemaxHotkey *HotKeys);   // from ActiveKeys, by EditCommand.MenuCmd
   static CStdString GetHotKeyString (CodemaxHotkey &cmHotKey);          // kept verbatim
   static bool TranslateKey (CScintilla *e, UINT vk);  // ActiveKeys -> WM_COMMAND / local action
-  static int KeyMapRows (int *Posted, int *Local, int *Assigned);   // counts, for the harness
+  static int KeyMapRows (int *Posted, int *Local, int *Assigned);   // counts, for tests
   // encoding (cscintilla.cpp, before OpenFile)
-  static UINT (WINAPI *GetSystemCodePage) (void);     // GetACP; replaced only by the test harness
+  static UINT (WINAPI *GetSystemCodePage) (void);     // GetACP; replaced only by tests
   static int DocumentCodePage (const std::string *Text);   // SC_CP_UTF8 for a UTF-8 BOM, else the system code page model
   static int SystemCharacterSet (void);               // GDI character set of the system code page
   static LRESULT SetHotKeys (char *) { return CODEMAX_SUCCESS; }        // old blob ignored, left in registry
@@ -379,7 +379,7 @@ public:
   // notification entry point, called from TabWndProc for WM_NOTIFY from m_hWnd
   bool HandleNotify (const SCNotification *scn, LRESULT *result);
 
-  // ---- round 3: key map and macros (keymap.cpp, macros.cpp) --------------------
+  // ---- key map and macros (keymap.cpp, macros.cpp) -----------------------------
   sptr_t Send (unsigned int msg, uptr_t w = 0, sptr_t l = 0) const { return m_Fn (m_Ptr, msg, w, l); }
   void InstallKeyMap (void);                          // SCI_CLEARALLCMDKEYS, then SCI_ASSIGNCMDKEY per ActiveKeys entry
   void LocalKeyAction (WORD Action);                  // ID_* commands (keymap.h) that are not one Scintilla message
@@ -389,16 +389,16 @@ public:
 
   enum { MarkerBookmark = 1, MarkerErrorLine = 2 };
 
-  // ---- round 3, coder C: display features (display.cpp) ------------------------
+  // ---- display features (display.cpp) ------------------------------------------
   enum { MarginNumbers = 0, MarginSymbols = 1, MarginFold = 2, IndicatorOccurrence = INDICATOR_CONTAINER };
   void SetDisplay (const EditDisplay &d);             // applies every [Display] setting to this editor
   const EditDisplay &GetDisplay (void) const { return m_Display; }
   void UpdateUI (int Updated);                        // SCN_UPDATEUI, every one (scroll-only included)
   void OnZoom (void);                                 // SCN_ZOOM, or the zoom set from another editor
   void FoldAll (bool Expand);
-  void ShowLines (Sci_Position From, Sci_Position To);   // unfold so the lines of From..To are visible (C4)
+  void ShowLines (Sci_Position From, Sci_Position To);   // unfold so the lines of From..To are visible
   int LineNumberWidth (void);                         // margin 0 width the current settings ask for (0 when off)
-  // the last brace pair UpdateUI sent (harness): positions, -1 when nothing is lit; Bad = SCI_BRACEBADLIGHT
+  // the last brace pair UpdateUI sent (for tests): positions, -1 when nothing is lit; Bad = SCI_BRACEBADLIGHT
   void LastBrace (Sci_Position &a, Sci_Position &b, bool &Bad) const { a = m_BraceA; b = m_BraceB; Bad = m_BraceBad; }
   int OccurrenceCount (void) const { return m_Occurrences; }
   bool LastSearchInvalid (void) const { return m_SearchInvalid; }
@@ -430,25 +430,25 @@ private:
   bool                  m_VSplitter;
   bool                  m_SwallowChar;                // eat the WM_CHAR of a key the subclass consumed
   bool                  m_ReplaceMode;                // find dialog shows the replace controls
-  // round 3, coder C (display.cpp)
+  // display features (display.cpp)
   EditDisplay           m_Display;
-  int                   m_ErrorTextStyle;             // extended style of the error-text annotation (C2)
-  int                   m_LineDigits;                 // digits margin 0 was sized for (C3)
+  int                   m_ErrorTextStyle;             // extended style of the error-text annotation
+  int                   m_LineDigits;                 // digits margin 0 was sized for
   Sci_Position          m_BraceA;
   Sci_Position          m_BraceB;
   bool                  m_BraceBad;
   int                   m_Occurrences;
-  bool                  m_SearchInvalid;              // the last search failed on an invalid regular expression (C12)
+  bool                  m_SearchInvalid;              // the last search failed on an invalid regular expression
 
   void InitDisplay (void);                            // constructor: margins 0 and 2, fold markers, indicator, styles
   void ResetScrollWidth (void);                       // the scroll bar's range back to the lines in view
-  void ApplyDisplayStyles (void);                     // colours of the C features, from the scheme (ApplyStyles)
-  void ApplyFoldProperties (void);                    // after every SCI_SETILEXER (C4)
-  void ApplyChangeHistory (void);                     // C9: only possible with an empty undo buffer
-  void UpdateBraces (void);                           // C1
-  void UpdateOccurrences (void);                      // C8
-  void UpdateLineNumberWidth (bool Force);            // C3
-  std::string DeclaredIdentifiers (void);             // C15, sorted, space-separated
+  void ApplyDisplayStyles (void);                     // colours of the display features, from the scheme (ApplyStyles)
+  void ApplyFoldProperties (void);                    // after every SCI_SETILEXER
+  void ApplyChangeHistory (void);                     // only possible with an empty undo buffer
+  void UpdateBraces (void);
+  void UpdateOccurrences (void);
+  void UpdateLineNumberWidth (bool Force);
+  std::string DeclaredIdentifiers (void);             // sorted, space-separated
 
   sptr_t Call (unsigned int msg, uptr_t w = 0, sptr_t l = 0) const { return m_Fn (m_Ptr, msg, w, l); }
   Sci_Position PosFromLineCol (int Line0, int Col0, Sci_Position *Virtual = NULL) const;
@@ -479,7 +479,7 @@ private:
 
 typedef CScintilla CCodeMax;    // callers keep "CCodeMax *" declarations
 
-// round 3, coder C (display.cpp): the Editor > Display toggles, Text > Zoom and the fold commands
+// display.cpp: the Editor > Display toggles, Text > Zoom and the fold commands
 bool DisplayCommand (WORD Id);                        // HandleCommand: CM_* 4040-4069; false if not one of them
 void DisplayUpdateMenu (void);                        // SetMenuState: the ticks of Editor > Display
 void DisplayMenuShortcuts (void);                     // SetMenuShortcuts: the keys shown beside the new items

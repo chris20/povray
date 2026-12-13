@@ -604,17 +604,17 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
          CloseAll (Editor) ;
          return (true) ;
 
-    case CM_SHIFTLEFT:                              // Move Tab Left (round 4: MoveTabLeft, Ctrl+Shift+PageUp)
+    case CM_SHIFTLEFT:                              // Move Tab Left (MoveTabLeft, Ctrl+Shift+PageUp)
          if (Editor != NULL && Editor->m_Index > 0)
            MoveEditorTab (Editor->m_Index + 1, Editor->m_Index) ;
          return (true) ;
 
-    case CM_SHIFTRIGHT:                             // Move Tab Right (round 4: MoveTabRight, Ctrl+Shift+PageDown)
+    case CM_SHIFTRIGHT:                             // Move Tab Right (MoveTabRight, Ctrl+Shift+PageDown)
          if (Editor != NULL && Editor->m_Index < EditorCount - 1)
            MoveEditorTab (Editor->m_Index + 1, Editor->m_Index + 2) ;
          return (true) ;
 
-    case CM_MULTILINETABS:                          // round 4: tabs in rows, or one row that scrolls
+    case CM_MULTILINETABS:                          // tabs in rows, or one row that scrolls
          SetMultiLineTabs (!GetMultiLineTabs ()) ;
          SetMenuState () ;
          return (true) ;
@@ -628,10 +628,10 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_KEYBINDINGS:
-         ShowKeyBindingsDialog () ;                 // round 4: the Options dialog, on its Keyboard page
+         ShowKeyBindingsDialog () ;                 // the Options dialog, on its Keyboard page
          return (true) ;
 
-    case CM_PROPERTIES:                             // round 4 (coder E): Editor > Options, on the page last shown
+    case CM_PROPERTIES:                             // Editor > Options, on the page last shown
     case CM_PREFERENCESDIALOG:                      // Edit > Preferences: the same dialog, the same page
          ShowOptionsDialog (-1) ;
          return (true) ;
@@ -669,13 +669,13 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
          return (true) ;
   }
 
-  if (EditCmdHandle (LOWORD (wParam)))             // round 4, coder E: the new edit commands (editcmds.cpp)
+  if (EditCmdHandle (LOWORD (wParam)))             // the newer edit commands (editcmds.cpp)
     return (true) ;
 
   if (Editor == NULL)
     return (false) ;
 
-  if (DisplayCommand (LOWORD (wParam)))             // round 3, coder C: Editor > Display, zoom, fold (display.cpp)
+  if (DisplayCommand (LOWORD (wParam)))             // Editor > Display, zoom, fold (display.cpp)
     return (true) ;
 
   if (LOWORD (wParam) >= CM_FIRSTINSERTMENUITEM && LOWORD (wParam) <= CM_LASTINSERTMENUITEM)
@@ -692,7 +692,7 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_CURSORBEYONDEOL :
-         // round 4 (coder E): the editors read the tick in UpdateVirtualSpace; before, the change waited for the next
+         // the editors read the tick in UpdateVirtualSpace: each is told now, so the change does not wait for the next
          // file opened or setting applied
          ToggleMenuItem (LOWORD (wParam)) ;
          for (int i = 0 ; i < EditorCount ; i++)

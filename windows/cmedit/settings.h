@@ -126,14 +126,14 @@
 
 #define EDIT_INI_NAME             "pvedit.ini"
 
-// round 4 (coder D): a profile-API value read in full, however long (the buffer grows; GetPrivateProfileString itself
-// would cut it at the buffer's size)
+// a profile-API value read in full, however long (the buffer grows; GetPrivateProfileString itself would cut it at
+// the buffer's size)
 std::string ProfileString (LPCSTR File, LPCSTR Section, LPCSTR Name, LPCSTR Default) ;
 #define EDIT_INI_VERSION          1
 #define DEF_FONTFACE              "Lucida Console"
 #define DEF_FONTSIZECENTI         825       // 8.25 pt: the 11 pixels beta 2 drew at 100% (its LOGFONT height was -11)
 
-// The editor's settings file, pvedit.ini (round 3; it replaces the registry key POV-Edit, which is read once to
+// The editor's settings file, pvedit.ini (it replaces the registry key POV-Edit, which is read once to
 // migrate and never written). A thin layer over the profile API: one file, one current section. Every Write* first
 // reads the value and does nothing when it is unchanged, so an untouched setting never rewrites the file, and
 // comments and the order of keys put in by hand are left alone.
@@ -142,8 +142,8 @@ class CEditIni
 public:
   CStdString m_File ;
   CStdString m_Section ;
-  int        m_Writes ;                     // writes actually made (the harness checks that a second save makes none)
-  int        m_Failures ;                   // round 4: writes that failed (each also reported, once per file per run)
+  int        m_Writes ;                     // writes actually made (a test checks that a second save makes none)
+  int        m_Failures ;                   // writes that failed (each also reported, once per file per run)
   // not NULL: only these keys are written, "Section/Key" or "Section/*" for every key of a section (SettingsWriteKeys)
   const std::vector<std::string> *m_Only ;
   // not NULL: each value that would be written is noted here under "Section/Key" instead, and the file is left alone
@@ -165,7 +165,7 @@ public:
   std::vector<std::string> ReadSection (void) ;                 // "key=value" lines, comments left out
   bool WriteSection (const std::vector<std::string> &Lines) ;  // replaces the section; skipped when equal
   bool CreateWithHeader (void) ;                               // writes the comment header if the file is absent
-  bool Failed (void) ;                                         // round 4: count and report a failed write; returns false
+  bool Failed (void) ;                                         // count and report a failed write; returns false
 } ;
 
 typedef struct _EditConfigStruct
@@ -193,7 +193,7 @@ typedef struct _EditConfigStruct
   bool                  FontItalic ;              // [Font] Italic
   CStdString            FindMRUList ;
   CStdString            ReplaceMRUList ;
-  EditDisplay           Display ;                 // [Display] (round 3, coder C)
+  EditDisplay           Display ;                 // [Display]
 } EditConfigStruct ;
 
 CStdString GetNextField (CStdString& str) ;
@@ -202,7 +202,7 @@ CStdString EncodeFilename(CStdString str);
 CStdString DecodeFilename(CStdString str);
 void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles) ;
 void PutSettings (CEditIni *t, EditConfigStruct *ec) ;
-void PutOptionSettings (CEditIni *t, EditConfigStruct *ec) ;   // round 4: [Editor] to [Display] only (the Options dialog)
+void PutOptionSettings (CEditIni *t, EditConfigStruct *ec) ;   // [Editor] to [Display] only (the Options dialog)
 bool SettingsWriteKeys (const std::vector<std::string> &Keys) ; // PutOptionSettings for these keys only ("Section/Key")
 
 // A setting changed from a menu, a key or a dialog the menu opens: the values of the keys the command can change are
@@ -220,10 +220,10 @@ private:
 
 void SetDefaultSettings (EditConfigStruct *ec) ;               // the values GetSettings uses for missing keys
 
-// B2: set by RestoreState from the /NORESTORE switch; PutSettings then leaves [Open Files] as it is
+// set by RestoreState from the /NORESTORE switch; PutSettings then leaves [Open Files] as it is
 extern bool EditNoRestore ;
 
-// ---- pure converters (no registry, no file; the harness tests them) --------------------------------------------
+// ---- pure converters (no registry, no file, so tests can call them) --------------------------------------------
 int LogFontHeightToCentiPoints (LONG Height) ;                  // a LOGFONT height from a DPI-unaware writer: |h| * 7200 / 96
 CStdString CentiPointsToText (int Centi) ;                     // 825 -> "8.25", 1200 -> "12", 850 -> "8.5"
 int CentiPointsFromText (const char *Text, int defval) ;       // "8.25" -> 825; defval if unreadable or out of range
@@ -237,7 +237,7 @@ int ColourCount (void) ;                                        // 31
 const char *ColourName (int Index) ;                           // the CodemaxColors member names, in order
 int FontStyleCount (void) ;                                     // 12
 const char *FontStyleName (int Index) ;                        // the CodemaxFontStyles member names, in order
-void SetDefaultDisplay (EditDisplay *d) ;                                     // [Display] defaults (coder C)
+void SetDefaultDisplay (EditDisplay *d) ;                                     // [Display] defaults
 void DisplayToIni (const EditDisplay *d, CEditIni *ini) ;                     // [Display]
 void DisplayFromIni (CEditIni *ini, EditDisplay *d) ;                         // missing or bad values: the defaults
 void ColoursToIni (const CodemaxColors *Colours, CEditIni *ini) ;              // [Colours]
@@ -245,7 +245,7 @@ void ColoursFromIni (CEditIni *ini, CodemaxColors *Colours, const CodemaxColors 
 void StylesToIni (const CodemaxFontStyles *Styles, CEditIni *ini) ;           // [Styles]
 void StylesFromIni (CEditIni *ini, CodemaxFontStyles *Styles, const CodemaxFontStyles *Defaults) ;
 
-// ---- B4: one-time migration from the registry -------------------------------------------------------------------
+// ---- one-time migration from the registry -----------------------------------------------------------------------
 // The registry values of one POV-Edit key and its Open, Recent and Older subkeys, as read (read-only) by
 // ReadLegacyEditKey. Names compare without regard to case, as the registry's do.
 struct LegacyValue { DWORD Type ; std::string Data ; } ;
@@ -253,7 +253,7 @@ struct LessNoCase { bool operator() (const std::string &a, const std::string &b)
 typedef std::map<std::string, LegacyValue, LessNoCase> LegacyValues ;
 struct LegacyEditSettings { LegacyValues Main, Open, Recent, Older ; } ;
 
-extern CStdString EditRegistryBase ;           // "Software\POV-Ray"; the harness points it at a key that does not exist
+extern CStdString EditRegistryBase ;           // "Software\POV-Ray"; a test can point it at a key that does not exist
 bool ReadLegacyEditKey (const char *Version, LegacyEditSettings *Out) ;      // KEY_READ only
 // the old editor's KeyBindings value: the first of this version and the versions inherited from that has one, of any
 // registry type (Type); KEY_READ only

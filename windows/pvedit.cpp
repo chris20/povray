@@ -473,13 +473,13 @@ void EditSetKeywords (LPCSTR SDLKeywordList, LPCSTR INIKeywordList)
   SetKeywords (SDLKeywordList, INIKeywordList) ;
 }
 
-// round 3 (B7): the main window moved to another DPI: the editor redoes its own pixel sizes
+// the main window moved to another DPI: the editor redoes its own pixel sizes
 void EditDpiChanged (int Dpi)
 {
   EditorDpiChanged (Dpi) ;
 }
 
-// round 3 (B6): WM_SETTINGCHANGE and WM_SYSCOLORCHANGE, which Scintilla wants from its container
+// WM_SETTINGCHANGE and WM_SYSCOLORCHANGE, which Scintilla wants from its container
 void EditForwardMessage (UINT message, WPARAM wParam, LPARAM lParam)
 {
   ForwardToEditors (message, wParam, lParam) ;

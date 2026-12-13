@@ -325,7 +325,7 @@ CStdString HotKeyString (WORD Command)
     return (str) ;
   hotkeys = new CodemaxHotkey [count] ;
   CCodeMax::GetHotKeysForCmd (Command, hotkeys) ;
-  // round 3: the menu shows the command's first key, so the user chooses it (key dialog, pvedit-keys.ini). CodeMax
+  // the menu shows the command's first key, so the user chooses it (key dialog, pvedit-keys.ini). CodeMax
   // preferred the lowest letter key; with the default keys both rules give the same text for every menu item
   key = hotkeys [0] ;
   str = CCodeMax::GetHotKeyString (key) ;
@@ -348,9 +348,9 @@ void SetMenuShortcut (DWORD idItem, WORD Command)
   SetMenuItemText (idItem, text) ;
 }
 
-// the menu items of the commands of round 2 and earlier and the command whose keys each shows (a CODEMAX_CMD_* id
-// for the editor commands, the CM_* id itself for the host ones); round 4 (coder E) made the list a table, so the
-// harness can check every menu item against the command table
+// the menu items of the older commands (display.cpp and editcmds.cpp set their own) and the command whose keys each
+// shows (a CODEMAX_CMD_* id for the editor commands, the CM_* id itself for the host ones); a table, so that a test
+// can check every menu item against the command table
 const MenuShortcutPair MenuShortcuts [] =
 {
   { CM_UNDO,                     CODEMAX_CMD_UNDO },
@@ -417,8 +417,8 @@ void SetMenuShortcuts (void)
 {
   for (int i = 0 ; i < MenuShortcutCount ; i++)
     SetMenuShortcut (MenuShortcuts [i].Item, MenuShortcuts [i].Command) ;
-  DisplayMenuShortcuts () ;                         // round 3, coder C: zoom, fold, the Display toggles
-  EditCmdMenuShortcuts () ;                         // round 4, coder E: the new edit commands
+  DisplayMenuShortcuts () ;                         // zoom, fold, the Display toggles (display.cpp)
+  EditCmdMenuShortcuts () ;                         // the newer edit commands (editcmds.cpp)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -467,9 +467,9 @@ void SetMenuState (void)
   CheckMenuItem (CM_SHOWWHITESPACE, Editor != NULL && Editor->IsWhitespaceDisplayEnabled ()) ;
   CheckMenuItem (CM_UNDOAFTERSAVE, UndoAfterSave) ;
   CheckMenuItem (CM_CREATEBACKUPS, CreateBackups) ;
-  CheckMenuItem (CM_MULTILINETABS, GetMultiLineTabs ()) ;  // round 4
-  DisplayUpdateMenu () ;                            // round 3, coder C: Editor > Display ticks
-  EditCmdUpdateMenu () ;                            // round 4, coder E: greying of the new edit commands, their ticks
+  CheckMenuItem (CM_MULTILINETABS, GetMultiLineTabs ()) ;
+  DisplayUpdateMenu () ;                            // Editor > Display ticks (display.cpp)
+  EditCmdUpdateMenu () ;                            // greying of the newer edit commands, their ticks (editcmds.cpp)
 
   SetMenuItemText (CM_SHOWMESSAGES, MessagePaneVisible ? "Hide Message &Window" : "Show Message &Window") ;
   SetMenuShortcut (CM_SHOWMESSAGES, CM_SHOWMESSAGES) ;

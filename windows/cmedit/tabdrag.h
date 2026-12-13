@@ -3,7 +3,7 @@
 /// @file windows/cmedit/tabdrag.h
 ///
 /// The editor's tab order: the pure reorder model, and dragging a file tab to
-/// a new place with the mouse. PROTOTYPE, round 4 (24 Nov 2026).
+/// a new place with the mouse.
 ///
 /// @copyright
 /// @parblock
@@ -74,7 +74,7 @@ void TabDragCaptureChanged (HWND NewCapture) ;                        // TabWndP
 int  TabDropTargetAt (HWND Tab, POINT Client, int Fixed) ;            // tab index under (or nearest in the row), -1 if none
 bool TabScrollBy (HWND Tab, int Direction) ;                          // one-row (single-line) control: scroll one tab
 
-// the last drag, for the harness and the GUI script's log
+// the last drag, for tests and their logs
 typedef struct
 {
   int         From ;

@@ -4,7 +4,7 @@
 ///
 /// DPI helpers for POV-Ray for Windows and its editor: the window's DPI, pixel
 /// scaling and the non-client metrics at a given DPI. Pure Win32, no pvengine
-/// globals, so the editor test harness links it too. PROTOTYPE, round 3 (24 Nov 2026).
+/// globals, so that a test of the editor can link it too.
 ///
 /// @copyright
 /// @parblock
@@ -60,7 +60,7 @@ int  DpiForWindowOrSystem (HWND Window) ;          // GetDpiForWindow, else the 
 int  ScaleForDpi (int Pixels, int Dpi) ;           // a size in 96-DPI pixels -> pixels at Dpi (MulDiv, rounded)
 int  UnscaleForDpi (int Pixels, int Dpi) ;         // pixels at Dpi -> 96-DPI pixels
 BOOL NonClientMetricsForDpi (NONCLIENTMETRICS *Metrics, int Dpi) ;   // fonts and sizes at Dpi
-int  SystemMetricForDpi (int Index, int Dpi) ;     // round 4: GetSystemMetricsForDpi, else GetSystemMetrics rescaled
+int  SystemMetricForDpi (int Index, int Dpi) ;     // GetSystemMetricsForDpi, else GetSystemMetrics rescaled
 const char *DpiAwarenessText (void) ;              // "unaware", "system", "per-monitor", "per-monitor v2" (logging)
 
 #endif // PVDPI_H_INCLUDED

@@ -1,4 +1,4 @@
-// resource ids for the CScintilla find/replace dialog (proposal); free in cmedit/resource.h (_APS_NEXT_CONTROL_VALUE 1050)
+// resource ids for the CScintilla find/replace dialog; free in cmedit/resource.h (_APS_NEXT_CONTROL_VALUE 1050)
 #define IDD_SCIFIND                     1600
 #define IDC_SCIFIND_WHAT                1601
 #define IDC_SCIFIND_WITHLABEL           1602
@@ -9,7 +9,7 @@
 #define IDC_SCIFIND_REPLACE             1607
 #define IDC_SCIFIND_REPLACEALL          1608
 
-// round 3, coder A: key bindings and macros (commands 4000-4029, dialogs and controls 1620-1649)
+// key bindings and macros (commands 4000-4029, dialogs and controls 1620-1649)
 #define CM_KEYBINDINGS                  4000
 #define CM_PLAYLASTMACRO                4001
 
@@ -43,7 +43,7 @@
 #define IDC_SAVEMACRO_NAME              1642
 #define IDC_SAVEMACRO_STEPS             1643
 
-// round 3, coder C: display toggles, zoom and folding (commands 4040-4089; dialog ids 1670-1699 unused)
+// display toggles, zoom and folding (commands 4040-4089; dialog ids 1670-1699 unused)
 #define CM_BRACEHIGHLIGHT               4040
 #define CM_SHOWERRORTEXT                4041
 #define CM_LINENUMBERS                  4042
@@ -63,11 +63,11 @@
 #define CM_FOLDALL                      4063
 #define CM_UNFOLDALL                    4064
 
-// round 4, coder D: tab commands (4090-4099) and controls (1700-1709)
+// tab commands (4090-4099) and controls (1700-1709)
 #define CM_MULTILINETABS                4090
 #define IDC_KEYS_WINDOWSKEYS            1700
 
-// round 4, coder E: edit commands (4100-4189, editcmds.cpp) and the Options dialog (dialogs and controls 1710-1899,
+// edit commands (4100-4189, editcmds.cpp) and the Options dialog (dialogs and controls 1710-1899,
 // options.cpp). Every new menu command is a row of the command table (keymap.cpp).
 #define CM_LINEDUPLICATE                4100
 #define CM_LINEDELETE                   4101
@@ -182,7 +182,7 @@
 #define IDC_OPT_BLACKONWHITE            1787
 #define IDC_OPT_WHITEONBLACK            1788
 #define IDC_OPT_COLOURTEXT              1789
-// Keyboard (the Key Bindings logic; the round-3 controls IDC_KEYS_* are reused on the page)
+// Keyboard (the Key Bindings logic; the controls IDC_KEYS_* above are reused on the page)
 #define IDC_KEYS_SETKEY                 1790
 // Macros
 #define IDC_OPT_MACROLIST               1800

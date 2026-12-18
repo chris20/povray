@@ -155,8 +155,16 @@ unsigned short HdrPicture::ToHalf (float v)
 
   memcpy (&f, &v, sizeof (f)) ;
   if (f < 0x38800000u)
-    // below the smallest normal 16-bit float, 2^-14: a multiple of 2^-24
-    return ((unsigned short) (v * 16777216.0f + 0.5f)) ;
+  {
+    // below the smallest normal 16-bit float, 2^-14: a multiple of 2^-24. The product and the difference are exact,
+    // so a tie is seen as one and goes to the even code, as in the normal range below.
+    float x = v * 16777216.0f ;
+    unsigned int h = (unsigned int) x ;
+    float rest = x - (float) h ;
+    if (rest > 0.5f || (rest == 0.5f && (h & 1) != 0))
+      h++ ;
+    return ((unsigned short) h) ;
+  }
   // the exponent's bias 127 becomes 15 (0x38000000 is 112 << 23), and the mantissa loses 13 bits
   unsigned int h = (f - 0x38000000u) >> 13 ;
   unsigned int rest = f & 0x1fffu ;

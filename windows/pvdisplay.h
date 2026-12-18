@@ -115,6 +115,7 @@ namespace pov_frontend
       void DrawFilledRectangle(unsigned int x1, unsigned int y1, unsigned int x2, unsigned int y2, const RGBA8& colour);
       void DrawPixelBlock(unsigned int x1, unsigned int y1, unsigned int x2, unsigned int y2, const RGBA8 *colour);
       void Clear();
+      void SharedBufferUnmapping();                 // vfe's worker thread: the shared display buffer (+SM) is going
       void SetRenderState(bool IsRendering);
       bool CreateRenderWindow (void);
       static LRESULT CALLBACK StaticWindowProc (HWND handle, UINT message, WPARAM wParam, LPARAM lParam);
@@ -157,6 +158,7 @@ namespace pov_frontend
       void WaitForDue (LONGLONG Ticks) ;
       void FrameCounters (void) ;
       void DetachFrameMailbox (void) ;
+      void EndFrames (void) ;
       void ClearFloats (void) ;
       bool PaintHdr (bool Zoomed) ;
       void ScrollPicture (int dx, int dy) ;
@@ -183,6 +185,7 @@ namespace pov_frontend
       shared_ptr<std::vector<RGBA8> > m_Frame;     // the frame taken, as the 8-bit pixels the window shows
       volatile LONG m_FrameSignalled;               // a frame message is on its way, or the UI thread will look again
       bool m_FramesEnded;                           // the render no longer runs: the picture stays as it is
+      bool m_SharedBufferGoing;                     // vfe has said that it unmaps the shared display buffer (+SM)
       unsigned m_LastSerial;                        // the number of the last frame taken
       unsigned m_FramesShown;
       unsigned m_FramesDropped;                     // finished but never taken (the gaps between the numbers)

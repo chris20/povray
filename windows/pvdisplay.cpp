@@ -333,10 +333,12 @@ namespace pov_frontend
 using namespace povwin;
 
 // The frames of a real-time render (+RTR) come through a mailbox (see AttachFrameMailbox() below). FrameLock is held
-// by the UI thread while it takes a frame and puts it into the picture and the shared display buffer (+SM), and by the
-// worker thread when it hands the window to the next render's display (TakeOver()), when the render no longer runs
-// (FramesEnd(), before vfe unmaps the shared display buffer) and when a display goes (DetachFrameMailbox()). It is
-// never held while a message is sent to another thread or while the program waits for one. (It is defined before
+// by the UI thread while it takes a frame and puts it into the picture and the shared display buffer (+SM), while it
+// ends the frames (FramesEnd()), adds to a status text (FrameStatus()) or clears the shared display buffer (Clear());
+// and by the worker thread when a display gets its mailbox (AttachFrameMailbox()), when it hands the window to the
+// next render's display (TakeOver()), when vfe is about to unmap the shared display buffer (SharedBufferUnmapping())
+// and when a display goes (DetachFrameMailbox()). It is never held while a message is sent to another thread or while
+// the program waits for one. (It is defined before
 // gDisplay, so that it outlives a display that gDisplay still holds when the program ends.)
 static std::mutex       FrameLock ;
 static WinLegacyDisplay *MailboxDisplay ;           // the display taking a real-time render's frames (under FrameLock)
@@ -392,6 +394,7 @@ WinLegacyDisplay::WinLegacyDisplay(unsigned int w, unsigned int h, vfeSession *s
   m_Initialised = false;
   m_FrameSignalled = 0;
   m_FramesEnded = false;
+  m_SharedBufferGoing = false;
   m_LastSerial = 0;
   m_FramesShown = 0;
   m_FramesDropped = 0;
@@ -1148,10 +1151,36 @@ void WinLegacyDisplay::FramePublished(void *Context)
       InterlockedExchange (&p->m_FrameSignalled, 0) ;
 }
 
-// The render no longer runs: the worker thread calls this when the render's state changes from rendering and when it
-// fails (pvfrontend.cpp), before vfe unmaps the shared display buffer, so no frame is written to it afterwards. The
-// picture stays as it was last shown; the UI thread is asked to make the counters final. Detach (the UI thread, when
-// the main window goes): no more messages, and the counters go.
+// Under the frame lock: this display takes no more frames. The picture stays as it was last shown; if a real-time
+// render's frames were coming to it, the UI thread is asked to make the counters final.
+void WinLegacyDisplay::EndFrames(void)
+{
+  if (m_FramesEnded)
+    return ;
+  m_FramesEnded = true ;
+  if (MailboxDisplay == this && InterlockedExchange (&m_FrameSignalled, 1) == 0)
+    if (!PostMessage (main_window, RENDER_FRAME_MESSAGE, 0, 0))
+      InterlockedExchange (&m_FrameSignalled, 0) ;
+}
+
+// vfe is about to unmap this display's shared display buffer (+SM): the render, or a frame of an animation, has
+// ended in whatever way, or the session is going. It calls this on its worker thread, once for each mapping, and
+// unmaps when this returns. The UI thread writes to that buffer in two places, both under the frame lock: a real-time
+// render's frames (TakeNewFrame()), never once m_FramesEnded is set, and Clear(), never once m_SharedBufferGoing is
+// set. So taking the lock here lets a write that is going on finish, and setting the flags under it means that none
+// follows. Nothing here waits for the UI thread. (A display that is destroyed with the buffer still mapped does not
+// come here: its destructor's DetachFrameMailbox() stops the frames, and nothing clears a display that is going.)
+void WinLegacyDisplay::SharedBufferUnmapping()
+{
+  std::lock_guard<std::mutex> lock (FrameLock) ;
+  m_SharedBufferGoing = true ;
+  EndFrames () ;
+}
+
+// The render no longer runs: the UI thread calls this when Stop is chosen, so that the picture stops changing at
+// once. (However else a render ends, its frames end when the display finds its mailbox closed, in TakeNewFrame(), or
+// when vfe unmaps the shared display buffer.) Detach (when the main window goes): no more messages, and the counters
+// go.
 void WinLegacyDisplay::FramesEnd(bool Detach)
 {
   static const char *names [] = { "PovRTR.Rendered", "PovRTR.Shown", "PovRTR.Dropped", "PovRTR.Disorder",
@@ -1171,12 +1200,8 @@ void WinLegacyDisplay::FramesEnd(bool Detach)
       RemoveProp (main_window, names [i]) ;
     return ;
   }
-  if (p == NULL || p->m_FramesEnded)
-    return ;
-  p->m_FramesEnded = true ;
-  if (InterlockedExchange (&p->m_FrameSignalled, 1) == 0)
-    if (!PostMessage (main_window, RENDER_FRAME_MESSAGE, 0, 0))
-      InterlockedExchange (&p->m_FrameSignalled, 0) ;
+  if (p != NULL)
+    p->EndFrames () ;
 }
 
 // The UI thread: a frame message, or the timer for the next frame due.
@@ -1229,7 +1254,18 @@ bool WinLegacyDisplay::TakeNewFrame(FrameTaken *Taken)
     WaitForDue (m_NextFrameDue - now.QuadPart) ;
     return (false) ;
   }
+  // (asked before the frame is taken: a mailbox that was closed then gets no frame after the one taken now)
+  bool closed = m_Mailbox->IsClosed () ;
   const pov_base::RGBAFloat *frame = m_Mailbox->TakeFrame (&serial) ;
+  if (frame == nullptr && closed)
+  {
+    // the back end has finished with the mailbox and its last frame has been shown: this render's frames have ended,
+    // however the render ended. (The closing of the mailbox posts a message, which is what brings the UI thread here.)
+    InterlockedExchange (&m_FrameSignalled, 0) ;
+    m_FramesEnded = true ;
+    FrameCounters () ;
+    return (false) ;
+  }
   if (frame == nullptr)
   {
     // nothing new: the next frame finished posts a message. One finished since TakeFrame() looked could not.
@@ -1409,7 +1445,14 @@ void WinLegacyDisplay::InvalidatePixelBlock(unsigned int x1, unsigned int y1, un
 
 void WinLegacyDisplay::Clear()
 {
-  SharedBufferClear();
+  {
+    // the UI thread clears the previous render's display before the next render starts (display_cleanup()), which
+    // can be while vfe's worker thread unmaps that display's shared display buffer: so under the lock that
+    // SharedBufferUnmapping() takes, and not once it has been called
+    std::lock_guard<std::mutex> lock (FrameLock) ;
+    if (!m_SharedBufferGoing)
+      SharedBufferClear();
+  }
   ClearFloats () ;
   if (m_BitmapSurface == NULL)
     return ;

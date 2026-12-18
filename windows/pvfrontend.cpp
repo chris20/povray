@@ -79,50 +79,6 @@ using namespace vfePlatform;
 static vfeWinSession    *gSession;
 
 //////////////////////////////////////////////////////////////////////////////
-// PovwinSession
-//
-// The session POVWIN uses: vfeWinSession, which also tells the render window
-// that a real-time render's frames end. The UI thread takes those frames from
-// a mailbox and writes them into the shared display buffer (+SM), which vfe
-// unmaps on its worker thread when the render has stopped or failed; both
-// calls below come on that thread before it does so (see FramesEnd() in
-// pvdisplay.cpp).
-//////////////////////////////////////////////////////////////////////////////
-class PovwinSession : public vfeWinSession
-{
-  protected:
-    virtual void StateChanged (pov_frontend::State NewState)
-    {
-      // only the states after a render: the next render's start (kStarting
-      // comes from the UI thread too, and may come after the worker thread
-      // has made the new display) must not end the new render's frames
-      switch (NewState)
-      {
-        case kPostFrameShellout:
-        case kPostSceneShellout:
-        case kPostShelloutPause:
-        case kStopping:
-        case kStopped:
-        case kFailed:
-        case kDone:
-        case kReady:
-          WinLegacyDisplay::FramesEnd (false);
-          break;
-
-        default:
-          break;
-      }
-      vfeWinSession::StateChanged (NewState);
-    }
-
-    virtual void SetFailed ()
-    {
-      WinLegacyDisplay::FramesEnd (false);
-      vfeWinSession::SetFailed ();
-    }
-};
-
-//////////////////////////////////////////////////////////////////////////////
 // WinDisplayCreator
 //
 // This function is set as the session DisplayCreator by CreateFrontend below.
@@ -173,7 +129,7 @@ void CreateFrontend (void)
     throw POV_EXCEPTION_STRING ("Session already open");
   try
   {
-    gSession = new PovwinSession();
+    gSession = new vfeWinSession();
   }
   catch(vfeException& e)
   {

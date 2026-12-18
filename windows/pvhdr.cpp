@@ -733,6 +733,8 @@ const char ShaderSource [] =
   "    return float4(v * Tone.x, 1);\n"
   "}\n" ;
 
+}
+
 // the highlights roll-off as the shader does it, for the self-test: m is the brightest channel, in times white
 double RollOff (double m, double limit)
 {
@@ -743,6 +745,9 @@ double RollOff (double m, double limit)
     return (1) ;
   return (1 + room * tanh (std::min ((m - 1) / room, 10.0))) ;
 }
+
+namespace
+{
 
 bool CompileShaders (void)
 {

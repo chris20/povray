@@ -144,6 +144,9 @@ bool HdrShownBright (double *Headroom) ;
 // Path
 bool HdrSelfTest (const char *Path) ;
 
+// the shader's highlight roll-off: m (the brightest channel, in times white) above white rolled off towards limit
+double RollOff (double m, double limit) ;
+
 }
 
 #endif

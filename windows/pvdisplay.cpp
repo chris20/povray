@@ -431,6 +431,7 @@ bool WinLegacyDisplay::TakeOver(WinDisplay *display)
   m_BitmapSurface = p->m_BitmapSurface;
   m_Handle = p->m_Handle;
   m_RBand = p->m_RBand;
+  m_BandShown = p->m_BandShown;
   m_RB1 = p->m_RB1;
   m_RB2 = p->m_RB2;
   m_LastMouseX = p->m_LastMouseX;
@@ -1728,6 +1729,10 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
            }
            else
            {
+             // the selection ends here: its kind is taken out of m_RBand first, so that WM_CAPTURECHANGED, which
+             // ReleaseCapture() sends, does not take this for a drag that was cut short
+             int kind = m_RBand ;
+             m_RBand = 0 ;
              ReleaseCapture () ;
              m_BandShown = false ;
              if (hdc != NULL)
@@ -1750,9 +1755,8 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
              if ((x2 - x1 > 2) && (y2 - y1 > 2))
              {
                sprintf (str, "Selection is %d,%d to %d,%d\n\n", x1, y1, x2, y2) ;
-               if (m_RBand == 1)
+               if (kind == 1)
                {
-                 m_RBand = 0 ;
                  strcat (str, "Press OK to render this region now.\n") ;
                  strcat (str, RenderwinDragSelects ? "(You may Ctrl-drag to set a permanent region next time)." :
                                                      "(You may Ctrl+Shift-drag to set a permanent region next time).") ;
@@ -1782,7 +1786,6 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
                }
                else
                {
-                 m_RBand = 0 ;
                  strcat (str, "Press OK to append this region to the command-line.\n") ;
                  if (MessageBox (main_window, str, "Render region", MB_OKCANCEL) == IDOK)
                  {
@@ -1804,8 +1807,6 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
                  }
                }
              }
-             else
-               m_RBand = 0 ;
            }
          }
          else
@@ -1831,6 +1832,23 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
            }
          }
          return (0) ;
+
+    case WM_CAPTURECHANGED :
+         // the mouse capture went while a drag was going on (another window came to the front or took the capture, so
+         // no WM_LBUTTONUP will come): a selection is given up and its outline taken away, by painting without it,
+         // and a drag that had not yet begun to move the window is forgotten
+         if ((HWND) lParam != m_Handle)
+         {
+           DragPending = false ;
+           if (m_RBand != 0)
+           {
+             m_RBand = 0 ;
+             m_BandShown = false ;
+             SetWindowText (m_Handle, "Render Window") ;
+             InvalidateRect (m_Handle, NULL, false) ;
+           }
+         }
+         break ;
 
     case WM_RBUTTONDOWN :
          if (hPopupMenus != NULL)

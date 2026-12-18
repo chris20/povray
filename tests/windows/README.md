@@ -29,6 +29,8 @@
 
 A group that throws, makes no checks or shares its name with another counts as a failed check.
 
+An expected value is what the product's documented rule says, never what the product returns today. Where the product breaks its own rule and is not corrected yet, put `KNOWN_DEFECT ("what is wrong") ;` before the check: it is printed as `KNOWN`, counted apart, and does not fail the run. Once the product is corrected the marked check passes, and that fails the run until the mark is taken out.
+
 ## Limits
 
 The tests create no windows and run no message loop. They write no registry key and read none except under a key name that does not exist (set `EditRegistryBase` to one first). They do not touch the clipboard. Files are written only in a temporary folder the test creates and removes. Tests that need Scintilla or a dialog belong to a later stage, which also needs the editor's resources (`cmedit.rc`) compiled into the program.

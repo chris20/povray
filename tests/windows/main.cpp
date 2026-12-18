@@ -63,8 +63,10 @@ static void RunGroup (const Group& g)
 {
   long checks = Count ().Checks ;
   long failures = Count ().Failures ;
+  long known = Count ().Known ;
 
   ContextText ().clear () ;
+  KnownText ().clear () ;
   try
   {
     g.Function () ;
@@ -84,9 +86,19 @@ static void RunGroup (const Group& g)
     printf ("FAIL %s: group %s made no checks\n", g.File, g.Name) ;
     FailRun () ;
   }
+  if (!KnownText ().empty ())
+  {
+    printf ("FAIL %s: group %s ends with a KNOWN_DEFECT mark that no check follows: %s\n", g.File, g.Name, KnownText ().c_str ()) ;
+    KnownText ().clear () ;
+    FailRun () ;
+  }
   checks = Count ().Checks - checks ;
   failures = Count ().Failures - failures ;
-  printf ("%-6s %-28s %ld checks, %ld failed\n", failures == 0 ? "ok" : "FAILED", g.Name, checks, failures) ;
+  known = Count ().Known - known ;
+  printf ("%-6s %-28s %ld checks, %ld failed", failures == 0 ? "ok" : "FAILED", g.Name, checks, failures) ;
+  if (known != 0)
+    printf (", %ld known defects", known) ;
+  printf ("\n") ;
   fflush (stdout) ;
 }
 
@@ -149,6 +161,9 @@ int main (int argc, char *argv [])
     }
   }
 
+  // checks that failed under a KNOWN_DEFECT mark are listed above as KNOWN and do not fail the run
+  if (Count ().Known != 0)
+    printf ("KNOWN %ld checks fail as known defects of the product\n", Count ().Known) ;
   printf ("RESULT %ld of %ld checks failed\n", Count ().Failures, Count ().Checks) ;
   fflush (stdout) ;
   return (Count ().Failures == 0 ? 0 : 1) ;

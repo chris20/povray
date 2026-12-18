@@ -90,6 +90,7 @@ struct Counts
 {
   long          Checks ;
   long          Failures ;
+  long          Known ;       // checks that failed under a KNOWN_DEFECT mark: counted in Checks, not in Failures
 } ;
 
 inline Counts& Count (void)
@@ -102,6 +103,18 @@ inline std::string& ContextText (void)
 {
   static std::string text ;
   return (text) ;
+}
+
+// the KNOWN_DEFECT mark waiting for the next check; empty when there is none
+inline std::string& KnownText (void)
+{
+  static std::string text ;
+  return (text) ;
+}
+
+inline void MarkKnown (const char *Defect)
+{
+  KnownText () = Defect != NULL && *Defect != '\0' ? Defect : "(no description)" ;
 }
 
 struct Registrar
@@ -251,47 +264,66 @@ inline bool Equal (wchar_t *a, wchar_t *b)                 { return (EqualText (
 inline bool Equal (const wchar_t *a, wchar_t *b)           { return (EqualText (a, b)) ; }
 inline bool Equal (wchar_t *a, const wchar_t *b)           { return (EqualText (a, b)) ; }
 
-inline void PrintFailure (const char *File, int Line, const char *What)
+inline void PrintFailure (const char *Kind, const char *File, int Line, const char *Macro, const char *TextA, const char *TextB)
 {
-  printf ("FAIL %s(%d): %s\n", File, Line, What) ;
+  printf ("%s %s(%d): %s (%s%s%s)\n", Kind, File, Line, Macro, TextA, TextB != NULL ? ", " : "", TextB != NULL ? TextB : "") ;
   if (!ContextText ().empty ())
     printf ("     context: %s\n", ContextText ().c_str ()) ;
 }
 
-inline bool Check (bool Passed, const char *File, int Line, const char *Expression)
+// Counts one check and prints its heading unless it passed unmarked. Returns true if the check failed (as a failure or
+// as a known defect), so that the caller prints the values.
+//
+// A KNOWN_DEFECT mark before the check changes what its result means. The check fails as the mark says: it is printed
+// as KNOWN and counted apart, and does not fail the run. The check passes: the mark is out of date, and that DOES fail
+// the run, so that a defect cannot be fixed, or a rule changed, without the mark being taken out.
+inline bool Conclude (bool Passed, const char *File, int Line, const char *Macro, const char *TextA, const char *TextB)
 {
   Count ().Checks++ ;
-  if (Passed)
+  if (KnownText ().empty ())
+  {
+    if (Passed)
+      return (false) ;
+    Count ().Failures++ ;
+    PrintFailure ("FAIL", File, Line, Macro, TextA, TextB) ;
     return (true) ;
-  Count ().Failures++ ;
-  std::string what = std::string ("CHECK (") + Expression + ")" ;
-  PrintFailure (File, Line, what.c_str ()) ;
-  return (false) ;
+  }
+  std::string known ;
+  known.swap (KnownText ()) ;         // the mark covers this one check
+  if (Passed)
+  {
+    Count ().Failures++ ;
+    PrintFailure ("FAIL", File, Line, Macro, TextA, TextB) ;
+    printf ("     passes, but is marked as a known defect (take the KNOWN_DEFECT mark out): %s\n", known.c_str ()) ;
+    return (false) ;
+  }
+  Count ().Known++ ;
+  PrintFailure ("KNOWN", File, Line, Macro, TextA, TextB) ;
+  printf ("     known defect: %s\n", known.c_str ()) ;
+  return (true) ;
+}
+
+inline bool Check (bool Passed, const char *File, int Line, const char *Expression)
+{
+  Conclude (Passed, File, Line, "CHECK", Expression, NULL) ;
+  return (Passed) ;
 }
 
 template <class A, class B> bool CheckEqual (const A& a, const B& b, const char *File, int Line, const char *TextA, const char *TextB)
 {
-  Count ().Checks++ ;
-  if (Equal (a, b))
-    return (true) ;
-  Count ().Failures++ ;
-  std::string what = std::string ("CHECK_EQ (") + TextA + ", " + TextB + ")" ;
-  PrintFailure (File, Line, what.c_str ()) ;
-  printf ("     left:  %s\n     right: %s\n", Show (a).c_str (), Show (b).c_str ()) ;
-  return (false) ;
+  bool passed = Equal (a, b) ;
+  if (Conclude (passed, File, Line, "CHECK_EQ", TextA, TextB))
+    printf ("     left:  %s\n     right: %s\n", Show (a).c_str (), Show (b).c_str ()) ;
+  return (passed) ;
 }
 
 inline bool CheckNear (double a, double b, double Tolerance, const char *File, int Line, const char *TextA, const char *TextB)
 {
-  Count ().Checks++ ;
   // NaN on either side fails: no comparison with NaN is true
-  if (std::fabs (a - b) <= Tolerance)
-    return (true) ;
-  Count ().Failures++ ;
-  std::string what = std::string ("CHECK_NEAR (") + TextA + ", " + TextB + ")" ;
-  PrintFailure (File, Line, what.c_str ()) ;
-  printf ("     left:  %.17g\n     right: %.17g\n     difference %.3g, tolerance %.3g\n", a, b, std::fabs (a - b), Tolerance) ;
-  return (false) ;
+  bool passed = std::fabs (a - b) <= Tolerance ;
+  if (Conclude (passed, File, Line, "CHECK_NEAR", TextA, TextB))
+    printf ("     left:  %.17g\n     right: %.17g\n     difference %.3g, tolerance %.3g\n", a, b, std::fabs (a - b), Tolerance) ;
+  return (passed) ;
 }
 
 } // namespace povwintest
@@ -300,6 +332,11 @@ inline bool CheckNear (double a, double b, double Tolerance, const char *File, i
 #define CHECK_EQ(a, b)               (::povwintest::CheckEqual ((a), (b), __FILE__, __LINE__, #a, #b))
 #define CHECK_NEAR(a, b, tolerance)  (::povwintest::CheckNear ((double) (a), (double) (b), (double) (tolerance), __FILE__, __LINE__, #a, #b))
 #define CHECK_CONTEXT(...)           (::povwintest::SetContext (__VA_ARGS__))
+
+// KNOWN_DEFECT ("what is wrong") before a check says that the check fails today because the product breaks its own
+// documented rule and has not been corrected yet. The expectation stays what the rule says. The mark covers the next
+// check only; in a loop, set it for the cases that fail and for no others. See Conclude () above for how it counts.
+#define KNOWN_DEFECT(text)           (::povwintest::MarkKnown (text))
 
 // TEST_GROUP (Name) { body } defines a group and registers it before main () runs. The function and the registrar
 // have internal linkage, so two files may use the same helper names; main () reports two groups of the same name.

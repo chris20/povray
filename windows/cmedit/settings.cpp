@@ -650,9 +650,10 @@ const char *FontStyleName (int Index)
 int LogFontHeightToCentiPoints (LONG Height)
 {
   // every writer of the registry value was DPI-unaware, so its pixels are 96-DPI pixels: -11 -> 8.25 pt
-  if (Height < 0)
-    Height = -Height ;
-  return ((int) ((Height * 7200 + 48) / 96)) ;
+  // (in 64 bits: a height from a damaged registry value can be anything, and the product must not wrap)
+  long long h = Height < 0 ? -(long long) Height : (long long) Height ;
+  long long centi = (h * 7200 + 48) / 96 ;
+  return (centi > 0x7fffffff ? 0x7fffffff : (int) centi) ;
 }
 
 CStdString CentiPointsToText (int Centi)
@@ -700,6 +701,10 @@ COLORREF ColourFromText (const char *Text, COLORREF defval)
     return (CLR_INVALID) ;
   if (*Text != '#' || strlen (Text) < 7)
     return (defval) ;
+  // six hexadecimal digits and nothing else: strtoul alone would also take a sign, blanks and a 0x prefix
+  for (int i = 1 ; i <= 6 ; i++)
+    if (!((Text [i] >= '0' && Text [i] <= '9') || (Text [i] >= 'a' && Text [i] <= 'f') || (Text [i] >= 'A' && Text [i] <= 'F')))
+      return (defval) ;
   unsigned long v = strtoul (Text + 1, &end, 16) ;
   if (end != Text + 7)
     return (defval) ;

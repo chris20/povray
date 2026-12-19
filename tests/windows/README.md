@@ -34,3 +34,5 @@ An expected value is what the product's documented rule says, never what the pro
 ## Limits
 
 The tests create no windows and run no message loop. They write no registry key and read none except under a key name that does not exist (set `EditRegistryBase` to one first). They do not touch the clipboard. Files are written only in a temporary folder the test creates and removes. Tests that need Scintilla or a dialog belong to a later stage, which also needs the editor's resources (`cmedit.rc`) compiled into the program.
+
+The `Backdrop...` groups are the one exception to "no windows": each creates a Scintilla window with `WS_POPUP` that is never shown, sends it messages directly (no message loop), paints it into a memory bitmap with `WM_PRINTCLIENT`, and destroys it. The Scintilla window class is registered once for the process if the program has not registered it, and stays registered until the process ends. Behavior that only shows on a visible window (invalidation, `WM_PAINT`, Direct2D drawing to the window's own render target) cannot be checked this way.

@@ -95,6 +95,11 @@ public:
 	DrawTabArrowFn customDrawTabArrow;
 	DrawWrapMarkerFn customDrawWrapMarker;
 
+	/** Application function that supplies an image of each line rectangle while the text area
+	 * is painted, drawn over the line's background and under its text. */
+	BackdropFunction backdropFunction = nullptr;
+	intptr_t backdropData = 0;
+
 	EditView();
 	// Deleted so EditView objects can not be copied.
 	EditView(const EditView &) = delete;
@@ -139,7 +144,12 @@ public:
 	Sci::Position StartEndDisplayLine(Surface *surface, const EditModel &model, Sci::Position pos, bool start, const ViewStyle &vs);
 
 private:
+	// While painting the window with a backdrop function: window y of the line surface's origin
+	std::optional<int> backdropOffset;
+	std::vector<unsigned char> backdropPixels;
+
 	void UpdateMaxWidth(XYPOSITION width) noexcept;
+	void DrawBackdrop(Surface *surface, PRectangle rc, int offset);
 	void DrawEOL(Surface *surface, const EditModel &model, const ViewStyle &vsDraw, const LineLayout *ll,
 		Sci::Line line, int xStart, PRectangle rcLine, int subLine, Sci::Position lineEnd, XYPOSITION subLineStart, ColourOptional background);
 	void DrawFoldDisplayText(Surface *surface, const EditModel &model, const ViewStyle &vsDraw, const LineLayout *ll,

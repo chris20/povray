@@ -988,7 +988,9 @@ void Editor::ScrollTo(Sci::Line line, bool moveThumb) {
 		// Try to optimise small scrolls
 #ifndef UNDER_CE
 		const Sci::Line linesToMove = topLine - topLineNew;
-		const bool performBlit = (std::abs(linesToMove) <= 10) && (paintState == PaintState::notPainting);
+		// A backdrop belongs to the window, not the text, so must not move with it
+		const bool performBlit = (std::abs(linesToMove) <= 10) && (paintState == PaintState::notPainting) &&
+			!view.backdropFunction;
 		willRedrawAll = !performBlit;
 #endif
 		SetTopLine(topLineNew);
@@ -7112,6 +7114,12 @@ sptr_t Editor::WndProc(Message iMessage, uptr_t wParam, sptr_t lParam) {
 			InvalidateStyleRedraw();
 		break;
 #endif
+
+	case Message::SetBackdropFunction:
+		view.backdropFunction = reinterpret_cast<BackdropFunction>(wParam);
+		view.backdropData = lParam;
+		Redraw();
+		break;
 
 	case Message::GetPhasesDraw:
 		return static_cast<sptr_t>(view.phasesDraw);

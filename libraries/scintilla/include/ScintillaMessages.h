@@ -833,6 +833,7 @@ enum class Message {
 	SetILexer = 4033,
 	SetScaleTechnique = 2820,
 	GetScaleTechnique = 2821,
+	SetBackdropFunction = 2822,
 	GetBidirectional = 2708,
 	SetBidirectional = 2709,
 };

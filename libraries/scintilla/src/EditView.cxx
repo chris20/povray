@@ -1420,8 +1420,16 @@ void EditView::DrawAnnotation(Surface *surface, const EditModel &model, const Vi
 				Fill(vsDraw.styles[stAnnotation.StyleAt(start) + vsDraw.annotationStyleOffset].back));
 			rcText.left += vsDraw.spaceWidth;
 		}
+		DrawPhase phaseText = phase;
+		if (backdropOffset && FlagSet(phase, DrawPhase::back)) {
+			// Draw the text's background, then the backdrop, then the text
+			DrawStyledText(surface, vsDraw, vsDraw.annotationStyleOffset, rcText,
+				stAnnotation, start, lengthAnnotation, DrawPhase::back);
+			DrawBackdrop(surface, rcLine, *backdropOffset);
+			phaseText = static_cast<DrawPhase>(static_cast<int>(phase) & ~static_cast<int>(DrawPhase::back));
+		}
 		DrawStyledText(surface, vsDraw, vsDraw.annotationStyleOffset, rcText,
-			stAnnotation, start, lengthAnnotation, phase);
+			stAnnotation, start, lengthAnnotation, phaseText);
 		if ((FlagSet(phase, DrawPhase::back)) && (vsDraw.annotationVisible == AnnotationVisible::Boxed)) {
 			const ColourRGBA colourBorder = vsDraw.styles[vsDraw.annotationStyleOffset].fore;
 			const PRectangle rcBorder = PixelAlignOutside(rcSegment, surface->PixelDivisions());
@@ -2405,6 +2413,23 @@ void EditView::DrawIndentGuidesOverEmpty(Surface *surface, const EditModel &mode
 	}
 }
 
+// Ask the application for an image of rc, which is offset pixels above its place in the window,
+// and draw it over the background.
+void EditView::DrawBackdrop(Surface *surface, PRectangle rc, int offset) {
+	const Scintilla::Rectangle rcWindow = { static_cast<int>(rc.left), static_cast<int>(rc.top) + offset,
+		static_cast<int>(rc.right), static_cast<int>(rc.bottom) + offset };
+	const int width = rcWindow.right - rcWindow.left;
+	const int height = rcWindow.bottom - rcWindow.top;
+	if (width <= 0 || height <= 0)
+		return;
+	backdropPixels.assign(static_cast<size_t>(width) * height * 4, 0);
+	if (backdropFunction(backdropData, &rcWindow, backdropPixels.data())) {
+		const PRectangle rcImage = PRectangle::FromInts(rcWindow.left, rcWindow.top - offset,
+			rcWindow.right, rcWindow.bottom - offset);
+		surface->DrawRGBAImage(rcImage, width, height, backdropPixels.data());
+	}
+}
+
 void EditView::DrawLine(Surface *surface, const EditModel &model, const ViewStyle &vsDraw, const LineLayout *ll,
 	Sci::Line line, Sci::Line lineVisible, int xOrigin, PRectangle rcLine, int subLine, DrawPhase phase) {
 
@@ -2447,6 +2472,8 @@ void EditView::DrawLine(Surface *surface, const EditModel &model, const ViewStyl
 				line, xStart, rcLine, subLine, lineRange.Last(), subLineStart, background);
 			if (vsDraw.IsLineFrameOpaque(model.caret.active, ll->containsCaret))
 				DrawCaretLineFramed(surface, vsDraw, ll, rcLine, subLine);
+			if (backdropOffset)
+				DrawBackdrop(surface, rcLine, *backdropOffset);
 		}
 
 		if (FlagSet(phase, DrawPhase::indicatorsBack)) {
@@ -2561,6 +2588,8 @@ void EditView::PaintText(Surface *surfaceWindow, const EditModel &model, const V
 		if ((phasesDraw == PhasesDraw::Multiple) && !bufferedDraw) {
 			phase = DrawPhase::back;
 		}
+		// The backdrop needs the background drawn separately from the text
+		const bool backdrop = backdropFunction && (phasesDraw != PhasesDraw::One);
 		for (;;) {
 			int yposScreen = screenLinePaintFirst * vsDraw.lineHeight;
 			int ypos = bufferedDraw ? 0 : yposScreen;
@@ -2613,6 +2642,8 @@ void EditView::PaintText(Surface *surfaceWindow, const EditModel &model, const V
 						surface->FillRectangleAligned(rcSpacer, Fill(vsDraw.styles[StyleDefault].back));
 					}
 
+					if (backdrop)
+						backdropOffset = yposScreen - ypos;
 					DrawLine(surface, model, vsDraw, ll.get(), lineDoc, lineVisible, xOrigin, rcLine, subLine, phase);
 #if defined(TIME_PAINTING)
 					durPaint += ep.Duration(true);
@@ -2657,6 +2688,7 @@ void EditView::PaintText(Surface *surfaceWindow, const EditModel &model, const V
 			phase = static_cast<DrawPhase>(static_cast<int>(phase) * 2);
 		}
 		ll.reset();
+		backdropOffset.reset();
 #if defined(TIME_PAINTING)
 		if (durPaint < 0.00000001)
 			durPaint = 0.00000001;
@@ -2668,6 +2700,13 @@ void EditView::PaintText(Surface *surfaceWindow, const EditModel &model, const V
 		rcBeyondEOF.top = static_cast<XYPOSITION>((model.pcs->LinesDisplayed() - model.TopLineOfMain()) * vsDraw.lineHeight);
 		if (rcBeyondEOF.top < rcBeyondEOF.bottom) {
 			surfaceWindow->FillRectangleAligned(rcBeyondEOF, Fill(vsDraw.styles[StyleDefault].back));
+			if (backdrop) {
+				// Only the part being painted
+				PRectangle rcBackdrop = rcBeyondEOF;
+				rcBackdrop.top = std::max(rcBackdrop.top, rcArea.top);
+				rcBackdrop.bottom = std::min(rcBackdrop.bottom, rcArea.bottom);
+				DrawBackdrop(surfaceWindow, rcBackdrop, 0);
+			}
 			if (vsDraw.edgeState == EdgeVisualStyle::Line) {
 				const int edgeX = static_cast<int>(vsDraw.theEdge.column * vsDraw.spaceWidth);
 				rcBeyondEOF.left = static_cast<XYPOSITION>(edgeX + xOrigin);

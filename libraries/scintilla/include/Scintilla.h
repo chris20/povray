@@ -1339,6 +1339,7 @@ typedef sptr_t (*SciFnDirectStatus)(sptr_t ptr, unsigned int iMessage, uptr_t wP
 #define SCALE_TECHNIQUE_PIXEL_ALIGNED 1
 #define SCI_SETSCALETECHNIQUE 2820
 #define SCI_GETSCALETECHNIQUE 2821
+#define SCI_SETBACKDROPFUNCTION 2822
 #define SC_BIDIRECTIONAL_DISABLED 0
 #define SC_BIDIRECTIONAL_L2R 1
 #define SC_BIDIRECTIONAL_R2L 2
@@ -1393,6 +1394,15 @@ struct Sci_Rectangle {
 	int right;
 	int bottom;
 };
+
+/* The function an application sets with SCI_SETBACKDROPFUNCTION. While painting the text area Scintilla calls it
+ * once for the rectangle of each line and once for the area below the last line. rc is in pixels relative to
+ * the client area of the Scintilla window. pixels has room for (rc->right - rc->left) * (rc->bottom - rc->top)
+ * pixels of 4 bytes each, rows from the top, each pixel red, green, blue, alpha, not premultiplied (the format
+ * of SCI_MARKERDEFINERGBAIMAGE), and is all zero on entry. A non-zero result draws the image over the background
+ * colours of that rectangle and under its text; zero draws nothing. It is not called when printing, nor with
+ * SC_PHASES_ONE, where text and background are drawn together. The function must not call Scintilla. */
+typedef int (*SciFnBackdrop)(sptr_t ptr, const struct Sci_Rectangle *rc, unsigned char *pixels);
 
 /* This structure is used in printing and requires some of the graphics types
  * from Platform.h.  Not needed by most client code. */

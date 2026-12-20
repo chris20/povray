@@ -126,8 +126,11 @@ namespace vfePlatform
       // adds to them from every thread that opens a file and from the worker
       // thread, under m_FilesMutex. GetReadFiles and GetWriteFiles return the
       // sets themselves and are only safe to use once the render has stopped.
+      // CopyReadFiles takes a copy of the read set under the lock, at any time
+      // and from any thread.
       const FilenameSet& GetReadFiles(void) const { return m_ReadFiles; }
       const FilenameSet& GetWriteFiles(void) const { return m_WriteFiles; }
+      FilenameSet CopyReadFiles(void) const;
 
     protected:
       virtual void GetFileAliases(const std::string& name, std::vector<std::string>& aliases) const;

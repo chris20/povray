@@ -103,6 +103,12 @@ namespace vfePlatform
     vfeSession::Clear(Notify);
   }
 
+  vfeWinSession::FilenameSet vfeWinSession::CopyReadFiles(void) const
+  {
+    boost::mutex::scoped_lock lock(m_FilesMutex);
+    return m_ReadFiles;
+  }
+
   //////////////////////////////////////////////////////////////
   // User-interface functions
   //////////////////////////////////////////////////////////////
@@ -522,7 +528,7 @@ namespace vfePlatform
       // we store the filename before doing anything else, since this may be used elsewhere
       // note that we convert it to lower case first
       _strlwr(longbuf);
-      // more than one thread can be here at once (see m_FilesMutex)
+      // more than one thread can be here at once, and the UI thread may be taking a copy (CopyReadFiles)
       boost::mutex::scoped_lock lock(m_FilesMutex);
       if (isWrite)
         m_WriteFiles.insert(longbuf);

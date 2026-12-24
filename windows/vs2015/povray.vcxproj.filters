@@ -23,9 +23,6 @@
     <None Include="..\icons\renderwindow-xp.ico">
       <Filter>Resources</Filter>
     </None>
-    <None Include="..\bitmaps\about.bmp">
-      <Filter>Resources\Bitmaps</Filter>
-    </None>
     <None Include="..\bitmaps\toolbar\cmdline.bmp">
       <Filter>Resources\Bitmaps</Filter>
     </None>
@@ -121,6 +118,9 @@
     <ClInclude Include="..\pvhdr.h">
       <Filter>Headers</Filter>
     </ClInclude>
+    <ClInclude Include="..\pvabout.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
     <ClInclude Include="..\pvdisplay.h">
       <Filter>Headers</Filter>
     </ClInclude>
@@ -170,6 +170,9 @@
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvhdr.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvabout.cpp">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvdisplay.cpp">

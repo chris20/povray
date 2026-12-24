@@ -268,7 +268,6 @@
 #define BMP_TOOLSYSTRAY                 7317
 #define BMP_TOOLHELPPOVCD               7318
 #define BMP_TOOLFILECLOSE               7319
-#define BMP_ABOUT                       7370
 #define ID_CHANGES                      7380
 #define ID_REBAR                        8000
 #define ID_STATUS                       8100

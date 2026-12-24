@@ -607,7 +607,6 @@ BMP_TOOLHELPPOVCD       BITMAP                  "bitmaps\\toolbar\\helppovcd.bmp
 BMP_TOOLHELPIRTCCD      BITMAP                  "bitmaps\\toolbar\\helpirtccd.bmp"
 BMP_TOOLGOPOVRAY        BITMAP                  "bitmaps\\toolbar\\gopovray.bmp"
 BMP_TOOLGOIRTC          BITMAP                  "bitmaps\\toolbar\\goirtc.bmp"
-BMP_ABOUT               BITMAP                  "bitmaps\\about.bmp"
 
 /////////////////////////////////////////////////////////////////////////////
 //

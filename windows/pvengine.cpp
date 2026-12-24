@@ -85,6 +85,7 @@
 #include "pvguiext.h"
 #include "pvedit.h"
 #include "pvdpi.h"
+#include "pvabout.h"
 #include "cmedit\msgpane.h"
 #include "pvmsgmodel.h"
 #include "backend/control/benchmark.h"
@@ -280,7 +281,6 @@ bool                    noexec ;
 bool                    ExtensionsEnabled = true ;
 bool                    use_taskbar = true ;
 bool                    main_window_hidden ;
-bool                    about_showing ;
 bool                    NoRestore ;
 bool                    IsComCtl5 = false ;
 bool                    IsComCtl6 = false ;
@@ -315,14 +315,12 @@ HWND                    toolbar_cmdline ;
 HWND                    tab_window ;
 HICON                   ourIcon ;
 HICON                   renderIcon ;
-HFONT                   about_font ;
 HANDLE                  hMainThread ;
 string                  InputFileName ;
 time_t                  SecondCountStart ;
 time_t                  quit ;
 HBITMAP                 hBmpRendering ;
 HBITMAP                 hBmpIcon ;
-HBITMAP                 hBmpAbout ;
 __int64                 PerformanceFrequency ;
 __int64                 PerformanceCounter1 ;
 __int64                 PerformanceCounter2 ;
@@ -382,39 +380,9 @@ HWND                    main_window ;
 HWND                    message_window ;
 WINDOWPLACEMENT         mainwin_placement ;
 
-char                    PovAboutWinClass [] = CLASSNAMEPREFIX "AboutWinClass" ;
-HWND                    about_window ;
-HWND                    about_buttons [3] ;
-WNDPROC                 about_button_wndproc ;
-unsigned                about_width ;
-unsigned                about_height ;
-HPALETTE                about_palette ;
-
 HWND                    statuspanel ;
 
 char                    PovMessageWinClass [] = CLASSNAMEPREFIX "MessageWinClass" ;
-
-#define NUM_ABOUT_LINKS 7
-RECT                    AboutLinks[NUM_ABOUT_LINKS] =
-                        {
-                          {  23,  14, 188,  87 },
-                          { 104, 397, 184, 409 },
-                          { 185, 397, 262, 409 },
-                          { 263, 397, 370, 409 },
-                          { 371, 397, 480, 409 },
-                          { 481, 397, 560, 409 },
-                          {  32, 411, 154, 423 }
-                        };
-char                    *AboutURLs[NUM_ABOUT_LINKS] =
-                        {
-                          "http://www.povray.org/",
-                          "http://www.digicert.com/",
-                          "http://ntplx.net/",
-                          "http://opensourcelaw.biz/",
-                          "http://www.perforce.com/",
-                          "http://softwarefreedom.org/",
-                          "http://softwarefreedom.org/"
-                        };
 
 const char              *CanInheritFromVersions[] =
                         {
@@ -430,6 +398,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam) ;
 static void update_pane_edit_menu (void) ;
 void SetStatusPanelItemText (int id, LPCSTR format, ...) ;
 void ShowAboutBox (void);
+static void ShowLicense (HWND owner) ;
 
 extern int              listbox_xchar ;
 extern int              listbox_ychar ;
@@ -994,29 +963,6 @@ void set_render_priority (unsigned priority)
          SetPriorityClass (GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS) ;
          break ;
   }
-}
-
-// we can't allow LoadBitmap to load our bitmaps 'cause if we're running a 256-colour
-// mode, it will map the incoming resource to 16 colours ...
-HBITMAP NonBogusLoadBitmapAndPalette (HINSTANCE hInst, LPSTR lpszBitmap)
-{
-  void        *p ;
-  HRSRC       hres ;
-  HGLOBAL     hg ;
-  HBITMAP     hBitmap ;
-
-  if ((hres = FindResource (hInst, lpszBitmap, RT_BITMAP)) == NULL)
-    return (NULL) ;
-  if ((hg = LoadResource (hInst, hres)) == NULL)
-    return (NULL) ;
-  if ((p = LockResource (hg)) == NULL)
-  {
-    FreeResource (hg) ;
-    return (NULL) ;
-  }
-  hBitmap = lpDIBToBitmapAndPalette (p) ;
-  FreeResource (hg) ;
-  return (hBitmap) ;
 }
 
 // finds fist separator character in a path
@@ -2920,26 +2866,6 @@ void clear_system_palette (void)
   ReleaseDC (NULL, ScreenDC) ;
 }
 
-void create_about_font (void)
-{
-  LOGFONT     lf ;
-
-  HDC hdc = GetDC (NULL) ;
-  memset (&lf, 0, sizeof (LOGFONT)) ;
-  lf.lfHeight = -12 ;
-  lf.lfWeight = FW_REGULAR ;
-  lf.lfPitchAndFamily = VARIABLE_PITCH ;
-  lf.lfCharSet = DEFAULT_CHARSET ;
-  lf.lfQuality = PROOF_QUALITY ;
-  strcpy (lf.lfFaceName, "Trebuchet MS") ;
-  if ((about_font = CreateFontIndirect (&lf)) == NULL)
-  {
-    strcpy (lf.lfFaceName, "Arial") ;
-    about_font = CreateFontIndirect (&lf) ;
-  }
-  ReleaseDC (NULL, hdc) ;
-}
-
 void CalculateClientWindows (bool redraw)
 {
   RECT        rect ;
@@ -3101,7 +3027,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
   int         n ;
   char        *s ;
   RECT        rect ;
-  struct stat st ;
   static char str [8192] ;
   vfeWinSession& Session(GetSession());
 
@@ -3786,13 +3711,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_POVLEGAL :
-         if (stat (engineHelpPath, &st) == 0)
-         {
-           hh_aklink.pszKeywords = "POV-Ray License" ;
-           if (HtmlHelp (main_window, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink))
-             return (true) ;
-         }
-         DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_VIEW), main_window, (DLGPROC) PovLegalDialogProc, (LPARAM) main_window) ;
+         ShowLicense (main_window) ;
          return (true) ;
 
     case CM_CHECKUPDATENOW:
@@ -4764,279 +4683,159 @@ INT_PTR CALLBACK PovStatusPanelDialogProc (HWND hDlg, UINT message, WPARAM wPara
   return (false) ;
 }
 
-LRESULT CALLBACK PovAboutWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
+// Who built this program, as the About box says it and, in brief, as its details do.
+#if POV_RAY_IS_OFFICIAL
+static const char       AboutBuild [] = DISTRIBUTION_MESSAGE_1 ;
+static const char       AboutBuildBrief [] = DISTRIBUTION_MESSAGE_1 ;
+#elif POV_RAY_IS_SEMI_OFFICIAL
+static const char       AboutBuild [] = "Development build by " BUILT_BY ". The POV-Ray Team does not officially support this version." ;
+static const char       AboutBuildBrief [] = "Development build by " BUILT_BY ;
+#else
+// the words of the old box's picture for a build that is not the POV-Ray Team's own, with the builder's name added
+static const char       AboutBuild [] = "Third-party build by " BUILT_BY ". This version was built by a party other than "
+                                        "Persistence of Vision Raytracer Pty. Ltd. and may differ from official versions. "
+                                        "Please refer to the distributing party for support." ;
+static const char       AboutBuildBrief [] = "Third-party build by " BUILT_BY ;
+#endif
+
+// The legal notices the license asks an interactive program to show: no warranty, and the license it comes under. In
+// the words of the old box's picture; where the license can be read is said after it, by the form the box takes.
+static const char       AboutLegal [] = "This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; "
+                                        "without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. "
+                                        "It is licensed under the terms of the GNU Affero General Public License, version 3 (AGPL3)." ;
+
+// The license: the help file's topic or, where the help file is missing or does not open, the text built into the
+// program, in a viewer that belongs to `owner`.
+static void ShowLicense (HWND owner)
 {
-  int                   button;
-  int                   offset = 0;
-  int                   i;
-  HDC                   hdc ;
-  HDC                   hdcMemory ;
-  bool                  f ;
-  DWORD                 threadId = 0 ;
-  DWORD                 threadParam = 0 ;
-  POINT                 pt;
-  HBITMAP               oldBmp ;
-  HPALETTE              oldPalette ;
-  PAINTSTRUCT           ps ;
   struct stat           st ;
-  LPDRAWITEMSTRUCT      lpdis ;
-  static char           *url = NULL;
 
-  switch (message)
+  if (stat (engineHelpPath, &st) == 0)
   {
-    case WM_CREATE :
-         about_showing = true ;
-         url = NULL;
-         break ;
-
-    case WM_DESTROY :
-         about_showing = false ;
-         EnableWindow (main_window, TRUE) ;
-         DeleteObject (hBmpAbout) ;
-         if (about_palette)
-         {
-           DeleteObject (about_palette) ;
-           about_palette = NULL ;
-         }
-         hBmpAbout = NULL ;
-         break ;
-
-    case WM_MOUSEMOVE:
-         pt.x = LOWORD (lParam);
-         pt.y = HIWORD (lParam);
-         for (i = 0; i < NUM_ABOUT_LINKS; i++)
-         {
-           if (PtInRect(AboutLinks + i, pt))
-           {
-             SetCursor(LoadCursor(NULL, IDC_HAND));
-             url = AboutURLs[i];
-             return 0;
-           }
-         }
-         SetCursor(LoadCursor(NULL, IDC_ARROW));
-         url = NULL;
-         return 0;
-
-    case WM_SETCURSOR:
-         return 1;
-
-    case WM_LBUTTONUP:
-         if (url != NULL)
-         {
-           SetCursor(LoadCursor(NULL, IDC_WAIT)); // will get changed on next mouse move
-           ShellExecute (NULL, NULL, url, NULL, NULL, SW_SHOWNORMAL) ;
-         }
-         return (0) ;
-
-    case WM_COMMAND :
-         if (HIWORD (wParam) != BN_CLICKED)
-           return (false) ;
-         for (button = 0 ; button < 3 ; button++)
-           if (about_buttons [button] == (HWND) lParam)
-             break ;
-         if (button == 3)
-           break ;
-         switch (button)
-         {
-           case 0 :
-                // if help file is missing or something, default to internal viewer
-                if (stat (engineHelpPath, &st) == 0)
-                {
-                  hh_aklink.pszKeywords = "POV-Ray License" ;
-                  if (HtmlHelp (main_window, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink))
-                    return (0) ;
-                }
-                DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_VIEW), main_window, (DLGPROC) PovLegalDialogProc, (LPARAM) main_window) ;
-                break ;
-
-           case 1 :
-                save_povlegal () ;
-                break ;
-
-           case 2 :
-                about_showing = false ;
-                EnableWindow (main_window, TRUE) ;
-                SetFocus (main_window) ;
-                DestroyWindow (hwnd) ;
-                break ;
-         }
-         return (0) ;
-
-    case WM_DRAWITEM :
-         lpdis = (LPDRAWITEMSTRUCT) lParam ;
-         for (button = 0 ; button < 3 ; button++)
-           if (about_buttons [button] == lpdis->hwndItem)
-             break ;
-         if (button == 3)
-           return (0) ;
-         if ((lpdis->itemState & ODS_SELECTED) != 0)
-           offset = 400;
-         else if (GetWindowLongPtr(lpdis->hwndItem, GWLP_USERDATA) != 0)
-           offset = 200;
-         hdc = lpdis->hDC ;
-         if (about_palette)
-           SelectPalette (hdc, about_palette, true) ;
-         hdcMemory = CreateCompatibleDC (hdc) ;
-         oldBmp = (HBITMAP) SelectObject (hdcMemory, hBmpAbout) ;
-         BitBlt (hdc, 0, 0, 165, 30, hdcMemory, offset, button * 30 + about_height, SRCCOPY) ;
-         SelectObject (hdcMemory, oldBmp) ;
-         DeleteDC (hdcMemory) ;
-         return (1) ;
-
-    case WM_KEYDOWN :
-         if (wParam == VK_RETURN || wParam == VK_ESCAPE || wParam == VK_SPACE)
-         {
-           EnableWindow (main_window, TRUE) ;
-           SetFocus (main_window) ;
-           DestroyWindow (hwnd) ;
-           return (0) ;
-         }
-         return (0) ;
-
-    case WM_PAINT :
-         hdc = BeginPaint (hwnd, &ps) ;
-         if (about_palette)
-         {
-           SelectPalette (hdc, about_palette, false) ;
-           RealizePalette (hdc) ;
-         }
-         hdcMemory = CreateCompatibleDC (hdc) ;
-         oldBmp = (HBITMAP) SelectObject (hdcMemory, hBmpAbout) ;
-         BitBlt (hdc, 0, 0, about_width, about_height, hdcMemory, 0, 0, SRCCOPY) ;
-         SelectObject (hdcMemory, oldBmp) ;
-         DeleteDC (hdcMemory) ;
-         EndPaint (hwnd, &ps) ;
-         return (0) ;
-
-    case WM_PALETTECHANGED :
-         // make sure it wasn't us who changed the palette, otherwise we can get into an infinite loop.
-         if ((HWND) wParam == hwnd)
-           return (0) ;
-         // FALL THROUGH to WM_QUERYNEWPALETTE
-
-    case WM_QUERYNEWPALETTE :
-         if (about_palette)
-         {
-           hdc = GetDC (hwnd) ;
-           oldPalette = SelectPalette (hdc, about_palette, false) ;
-           f = (RealizePalette (hdc) != 0);
-           SelectPalette (hdc, oldPalette, false) ;
-           ReleaseDC (hwnd, hdc) ;
-           if (f)
-             PovInvalidateRect (hwnd, NULL, true) ;
-         }
-         return (0) ;
+    hh_aklink.pszKeywords = "POV-Ray License" ;
+    if (HtmlHelp (main_window, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink))
+      return ;
   }
-  return (DefWindowProc (hwnd, message, wParam, lParam)) ;
+  DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_VIEW), owner, (DLGPROC) PovLegalDialogProc, (LPARAM) owner) ;
 }
 
-LRESULT CALLBACK PovAboutButtonWndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
+// What "Copy details" in the About box puts on the clipboard: the lines a problem report should begin with.
+static std::string AboutDetails (void)
 {
-  TRACKMOUSEEVENT       tme;
+  char                  str [512] ;
+  char                  cpu [128] = "" ;
+  HKEY                  key ;
+  DWORD                 len ;
+  SYSTEM_INFO           sysinfo ;
+  MEMORYSTATUSEX        mem ;
+  std::string           s ;
 
-  switch (message)
+  s = "POV-Ray for Windows " POV_RAY_VERSION_INFO "\r\n" ;
+  s += AboutBuildBrief ;
+  s += "\r\n" ;
+
+  GetNativeSystemInfo (&sysinfo) ;
+  sprintf (str, "Windows %u.%u, build %u (%s)\r\n", (unsigned) version_info.dwMajorVersion, (unsigned) version_info.dwMinorVersion,
+           (unsigned) version_info.dwBuildNumber,
+           sysinfo.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64 ? "x64" :
+           sysinfo.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_ARM64 ? "ARM64" :
+           sysinfo.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_INTEL ? "x86" : "other") ;
+  s += str ;
+
+  if (RegOpenKeyEx (HKEY_LOCAL_MACHINE, "HARDWARE\\Description\\System\\CentralProcessor\\0", 0, KEY_READ, &key) == ERROR_SUCCESS)
   {
-    case WM_MOUSEMOVE:
-         if (GetWindowLongPtr(hwnd, GWLP_USERDATA) != 0)
-           break;
-         tme.cbSize = sizeof(tme);
-         tme.dwFlags = TME_LEAVE;
-         tme.dwHoverTime = 0;
-         tme.hwndTrack = hwnd;
-         TrackMouseEvent(&tme);
-         InvalidateRect (hwnd, NULL, false);
-         SetWindowLongPtr(hwnd, GWLP_USERDATA, 1);
-         break;
-
-    case WM_MOUSELEAVE:
-         InvalidateRect (hwnd, NULL, false);
-         SetWindowLongPtr(hwnd, GWLP_USERDATA, 0);
-         break;
-
-    case WM_KEYDOWN:
-         if (wParam != VK_ESCAPE)
-           break;
-         EnableWindow (main_window, TRUE) ;
-         SetFocus (main_window) ;
-         DestroyWindow (about_window) ;
-         return (0) ;
+    len = sizeof (cpu) - 1 ;
+    if (RegQueryValueEx (key, "ProcessorNameString", 0, NULL, (BYTE *) cpu, &len) != ERROR_SUCCESS)
+      cpu [0] = '\0' ;
+    cpu [sizeof (cpu) - 1] = '\0' ;
+    RegCloseKey (key) ;
   }
-  return (CallWindowProc (about_button_wndproc, hwnd, message, wParam, lParam)) ;
+  // the name comes padded with blanks
+  for (size_t n = strlen (cpu) ; n > 0 && cpu [n - 1] == ' ' ; n--)
+    cpu [n - 1] = '\0' ;
+  sprintf (str, "Processor: %s, %u logical processors (%s)\r\n", cpu [0] != '\0' ? cpu : "unknown",
+           (unsigned) sysinfo.dwNumberOfProcessors, CPUInfo::GetFeatures ().c_str ()) ;
+  s += str ;
+
+  mem.dwLength = sizeof (MEMORYSTATUSEX) ;
+  if (GlobalMemoryStatusEx (&mem))
+  {
+    sprintf (str, "Memory: %u GB\r\n", (unsigned) ((mem.ullTotalPhys + (1 << 29)) >> 30)) ;
+    s += str ;
+  }
+
+  sprintf (str, "Display scaling: %d%% (%d dpi)\r\n", MulDiv (main_dpi, 100, 96), main_dpi) ;
+  s += str ;
+
+#ifdef TRY_OPTIMIZED_NOISE
+  s += "Noise functions: " + selectedNoiseFunc + "\r\n" ;
+#endif
+  return (s) ;
+}
+
+// The About box asks for this while it is open; `box` owns whatever opens.
+static bool AboutChosen (HWND box, AboutBoxChoice choice)
+{
+  switch (choice)
+  {
+    case abLicense :
+         ShowLicense (box) ;
+         break ;
+
+    case abCredits :
+         // by its place in the help file: the index has no entry for "Contributors to POV-Ray"
+         HtmlHelp (NULL, (std::string (engineHelpPath) + "::/t2_5.html#t2_5_6").c_str (), HH_DISPLAY_TOPIC, 0) ;
+         break ;
+
+    case abLibraries :
+         hh_aklink.pszKeywords = "Support Library Licenses" ;
+         HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+         break ;
+
+    case abWebSite :
+         ShellExecute (NULL, NULL, "https://www.povray.org/", NULL, NULL, SW_SHOWNORMAL) ;
+         break ;
+
+    case abReportProblem :
+         hh_aklink.pszKeywords = "Bug Reports" ;
+         HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+         break ;
+
+    case abCopyDetails :
+         return (copy_text_to_clipboard (AboutDetails ().c_str ())) ;
+  }
+  return (true) ;
 }
 
 void ShowAboutBox (void)
 {
-  int         oldMode ;
-  MSG         msg ;
-  HDC         hdcMemory ;
-  const char  *s = POV_RAY_VERSION ;
-  SIZE        size ;
-  RECT        rect ;
-  HFONT       oldFont ;
-  BITMAP      bm ;
-  HBITMAP     oldBmp ;
-  COLORREF    oldColour ;
+  static bool           showing = false ;
+  struct stat           st ;
+  AboutBoxInfo          info ;
 
-  if ((hBmpAbout = NonBogusLoadBitmapAndPalette (hInstance, MAKEINTRESOURCE (BMP_ABOUT))) != NULL)
-  {
-    GetObject (hBmpAbout, sizeof (BITMAP), (LPSTR) &bm) ;
-    about_width = bm.bmWidth ;
-    about_height = bm.bmHeight - 180 ;
-    about_palette = hPalBitmap ;
+  if (showing)
+    return ;
+  info.Owner = main_window ;
+  info.Instance = hInstance ;
+  info.Icon = IsWXP ? IDI_PVENGINE_XP : IDI_PVENGINE ;
+  info.IconSize = SystemMetricForDpi (SM_CXICON, main_dpi) ;
+  info.Name = "POV-Ray for Windows" ;
+  info.Version = "Version " POV_RAY_VERSION ;
+  info.Build = AboutBuild ;
+  info.Copyright = POV_RAY_COPYRIGHT ;
+  info.Legal = AboutLegal ;
+  info.LicenseElsewhere = "You may view a copy of the license with POV-Ray License in the Help menu." ;
+  info.HelpLinks = stat (engineHelpPath, &st) == 0 ;
+  info.UpdateCheck = POV_RAY_HAS_UPDATE_CHECK != 0 ;
+  info.Chosen = AboutChosen ;
 
-    if (about_font == NULL)
-      create_about_font () ;
+  showing = true ;
+  bool check = ShowAboutDialog (info) ;
+  showing = false ;
 
-    hdcMemory = CreateCompatibleDC (NULL) ;
-    oldFont = (HFONT) SelectObject (hdcMemory, about_font) ;
-    oldMode = SetBkMode (hdcMemory, TRANSPARENT) ;
-    oldColour = SetTextColor (hdcMemory, RGB (0x96, 0xD3, 0xFF)) ;
-    oldBmp = (HBITMAP) SelectObject (hdcMemory, hBmpAbout) ;
-    GetTextExtentPoint (hdcMemory, s, (int) strlen (s), &size) ;
-#ifdef POV_RAY_BUILD_ID
-    // with the commit in it, the full version is too long for the picture. then leave out what the picture says itself
-    // (that this is not an official build), and the compiler and platform, which the message pane shows.
-    if (387 + size.cx > about_width)
-      s = POV_RAY_FULL_VERSION "+" POV_RAY_BUILD_ID ;
-#endif
-    SetRect (&rect, 387, 14, about_width, about_height) ;
-    DrawText (hdcMemory, s, -1, &rect, DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS) ;
-    SetTextColor (hdcMemory, oldColour) ;
-    SetBkMode (hdcMemory, oldMode) ;
-    SelectObject (hdcMemory, oldFont) ;
-    SelectObject (hdcMemory, oldBmp) ;
-    DeleteDC (hdcMemory) ;
-
-    about_window = CreateWindowEx (0,//WS_EX_TOOLWINDOW,
-                                   PovAboutWinClass,
-                                   "POV-Ray",
-                                   WS_POPUP,
-                                   (screen_width - about_width) / 2,
-                                   (screen_height - about_height) / 2,
-                                   about_width,
-                                   about_height,
-                                   main_window,
-                                   NULL,
-                                   hInstance,
-                                   NULL) ;
-    for (int i = 0; i < 3; i++)
-    {
-      about_buttons[i] = CreateWindow ("BUTTON", "", WS_VISIBLE | WS_CHILD | BS_OWNERDRAW, i * 184 + 27, 451, 165, 30, about_window, NULL, hInstance, NULL) ;
-      about_button_wndproc = (WNDPROC) (ULONG_PTR) SetWindowLongPtr (about_buttons[i], GWLP_WNDPROC, (ULONG_PTR) PovAboutButtonWndProc) ;
-    }
-    CenterWindowRelative (main_window, about_window, false, true) ;
-    ShowWindow (about_window, SW_SHOWNORMAL) ;
-    SetFocus (about_window) ;
-    EnableWindow (main_window, FALSE) ;
-    while (about_showing && GetMessage (&msg, NULL, 0, 0) != 0 && quit == 0)
-    {
-      if (!TranslateAccelerator (main_window, EditGetAccelerators (), &msg))
-      {
-        TranslateMessage (&msg) ;
-        DispatchMessage (&msg) ;
-      }
-    }
-  }
+  // as the Help menu's own command does it, now that the box is out of the way
+  if (check)
+    handle_main_command (CM_CHECKUPDATENOW, 0) ;
 }
 
 /**************************************************************************************/
@@ -5072,15 +4871,6 @@ int register_classes (void)
   wc.hIcon         = NULL ;
   wc.hCursor       = LoadCursor (NULL, IDC_ARROW) ;
   wc.lpszClassName = PovMessageWinClass ;
-  if (RegisterClassEx (&wc) == false)
-    return (false) ;
-
-  // Register the about window class.
-  wc.style         = CS_BYTEALIGNCLIENT ;
-  wc.lpfnWndProc   = PovAboutWndProc ;
-  wc.hIcon         = ourIcon ;
-  wc.hCursor       = LoadCursor (NULL, IDC_ARROW) ;
-  wc.lpszClassName = PovAboutWinClass ;
   if (RegisterClassEx (&wc) == false)
     return (false) ;
 
@@ -5121,8 +4911,6 @@ void cleanup_all (void)
     DestroyMenu (hPopupMenus) ;
   if (hPalApp)
     DeleteObject (hPalApp) ;
-  if (about_font)
-    DeleteObject (about_font) ;
   if (tab_font)
     DeleteObject (tab_font) ;
   if (ourIcon)
@@ -5886,8 +5674,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     use_taskbar = false ;
   }
 
-  create_about_font () ;
-
   GetHKCU("General", "CommandLine", "", old_command_line, sizeof (old_command_line)) ;
   strcpy (command_line, old_command_line) ;
 
@@ -6350,7 +6136,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   if (firstStart)
     msgmodel_show_startup () ;                      // the start-up text, with the notices of the libraries, is shown open once
   ::EditQuietOpenErrors (false) ;
-
 
   // the editor's key set, if it has not been chosen yet: asked once, at an ordinary start only (a render from the command
   // line, /EXIT, the demo and the benchmark leave the question for the next one)

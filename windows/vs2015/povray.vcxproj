@@ -512,7 +512,6 @@
   <ItemGroup>
     <None Include="..\icons\pvengine-xp.ico" />
     <None Include="..\icons\renderwindow-xp.ico" />
-    <None Include="..\bitmaps\about.bmp" />
     <None Include="..\bitmaps\toolbar\cmdline.bmp" />
     <None Include="..\bitmaps\toolbar\fileclose.bmp" />
     <None Include="..\bitmaps\toolbar\filenew.bmp" />
@@ -559,6 +558,7 @@
     <ClInclude Include="..\pvdisplay.h" />
     <ClInclude Include="..\pvdpi.h" />
     <ClInclude Include="..\pvhdr.h" />
+    <ClInclude Include="..\pvabout.h" />
     <ClInclude Include="..\cmedit\tabdrag.h" />
     <ClInclude Include="..\cmedit\editcmds.h" />
     <ClInclude Include="..\cmedit\options.h" />
@@ -602,6 +602,10 @@
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\pvhdr.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="..\pvabout.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>

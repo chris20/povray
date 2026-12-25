@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="14.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <!-- Console tests of the Windows GUI's logic (tests\windows). The program compiles the product source files it
-       tests itself, with the settings povray.vcxproj gives them: all of the editor (windows\cmedit), pvdpi.cpp and
-       pvhdr.cpp. It links the scintilla and lexilla static libraries as the GUI does, and none of the GUI's own
+       tests itself, with the settings povray.vcxproj gives them: all of the editor (windows\cmedit), pvdpi.cpp,
+       pvhdr.cpp and pvplaces.cpp. It links the scintilla and lexilla static libraries as the GUI does, and none of the GUI's own
        objects; the few host functions the editor calls come from tests\windows\hoststubs.cpp. No window is created.
        Nothing depends on it. Run bin64\povwintests64.exe (or bin32\povwintests32.exe); it prints one line per test
        group and "RESULT n of m checks failed", and returns 1 if any check failed. -->
@@ -137,7 +137,7 @@
     <ClInclude Include="..\..\tests\windows\check.h" />
   </ItemGroup>
   <!-- Product sources, each with the per-file settings povray.vcxproj gives it. A file under windows\ that the GUI
-       compiles without its precompiled header (pvdpi.cpp, pvhdr.cpp) needs no metadata here. A file under
+       compiles without its precompiled header (pvdpi.cpp, pvhdr.cpp, pvplaces.cpp) needs no metadata here. A file under
        windows\cmedit gets the block povray.vcxproj gives the cmedit files:
          <ClCompile Include="..\cmedit\settings.cpp">
            <UndefinePreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX</UndefinePreprocessorDefinitions>
@@ -251,6 +251,7 @@
     <ClCompile Include="..\pvpicture.cpp" />
     <ClCompile Include="..\pvmsgparts.cpp" />
     <ClCompile Include="..\pvrenderview.cpp" />
+    <ClCompile Include="..\pvplaces.cpp" />
   </ItemGroup>
   <!-- The tests: main.cpp, the host stubs, then one entry per test file, each added at the end of this group. A test
        file that includes cmedit headers carries the cmedit block above, so that it sees those headers as the cmedit
@@ -314,6 +315,7 @@
       <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;$(ScintillaRoot)lexilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
+    <ClCompile Include="..\..\tests\windows\test_places.cpp" />
   </ItemGroup>
   <!-- The editor's Scintilla and Lexilla, as static libraries, the way povray.vcxproj links them -->
   <ItemGroup>

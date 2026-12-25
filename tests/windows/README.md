@@ -1,6 +1,6 @@
 # Tests of the Windows GUI's logic
 
-`povwintests` is a console program that checks the parts of POV-Ray for Windows' GUI that need no window: DPI arithmetic, the tab model, render window placement, the editor's settings, keys and macros, colour and HDR arithmetic. Its project, `windows\vs2015\povwintests.vcxproj`, compiles the product sources it tests itself, with the settings `povray.vcxproj` gives them: all of the editor (`windows\cmedit\*.cpp`), `pvdpi.cpp` and `pvhdr.cpp`. It links the `scintilla` and `lexilla` static libraries as the GUI does (they are built first if missing) and none of the GUI's own objects. The few host functions the editor calls come from `hoststubs.cpp`. The project is in `povray.sln`; nothing depends on it.
+`povwintests` is a console program that checks the parts of POV-Ray for Windows' GUI that need no window: DPI arithmetic, the tab model, render window placement, the editor's settings, keys and macros, colour and HDR arithmetic, the choice of home, documents and settings folder. Its project, `windows\vs2015\povwintests.vcxproj`, compiles the product sources it tests itself, with the settings `povray.vcxproj` gives them: all of the editor (`windows\cmedit\*.cpp`), `pvdpi.cpp`, `pvhdr.cpp` and `pvplaces.cpp`. It links the `scintilla` and `lexilla` static libraries as the GUI does (they are built first if missing) and none of the GUI's own objects. The few host functions the editor calls come from `hoststubs.cpp`. The project is in `povray.sln`; nothing depends on it.
 
 ## Build and run
 

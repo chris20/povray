@@ -45,6 +45,7 @@
 #include "editorinterface.h"
 #include "..\pvedit.h"
 #include "..\pvdpi.h"
+#include "..\pvunderlaygui.h"
 #include "cscintilla_res.h"
 
 #include <string>
@@ -173,6 +174,8 @@ void CScintilla::ApplyDisplayStyles (void)
   }
   else
     Call (SCI_RESETELEMENTCOLOUR, SC_ELEMENT_CARET_LINE_BACK) ;
+  // the render under the text, when it is shown, is limited by the contrast of these two
+  povwin::UnderlayPaneStyled (m_hWnd, text, back) ;
   // indentation guides: SCI_STYLECLEARALL made the guides the text colour
   Call (SCI_STYLESETFORE, STYLE_INDENTGUIDE, Blend (back, text, 40)) ;
   Call (SCI_STYLESETBACK, STYLE_INDENTGUIDE, back) ;
@@ -267,7 +270,197 @@ void CScintilla::SetDisplay (const EditDisplay &d)
   int technology = d.Technology == 1 ? SC_TECHNOLOGY_DIRECTWRITE : SC_TECHNOLOGY_DEFAULT ;
   if (Call (SCI_GETTECHNOLOGY) != technology)
     Call (SCI_SETTECHNOLOGY, technology) ;
+  // word wrap, the zoom and the error text decide where the text ends (the render shown under it)
+  UnderlayTextMoved () ;
 }
+
+//------------------------------------------------------------------------------------------------------------------------
+// Where the file's text ends, for the render shown under the text (windows\pvunderlay.h, Fit Right): the right end of
+// the widest line of the whole document, in pixels from the text area's left edge as it is with the view not scrolled
+// sideways, plus 18 pixels at 96 dpi. It belongs to the file, not to the lines in view. The lines with the most columns
+// are found by a scan of the text that lays nothing out (UnderlayWidestLines); only those are laid out and measured.
+// False (in doubt) with word wrap on, with annotations shown (below the lines, or the error text beside its line),
+// for a document longer than UnderlayScanLimit bytes, or when the text cannot be read.
+
+static const Sci_Position UnderlayScanLimit = 16 * 1024 * 1024 ;
+static const size_t       UnderlayCandidates = 8 ;   // the lines measured: columns and pixels differ in a
+                                                      // proportional font, or with bold or wide characters
+
+bool CScintilla::UnderlayTextEdge (int *Edge)
+{
+  if (Edge == NULL || Call (SCI_GETWRAPMODE) != SC_WRAP_NONE || Call (SCI_ANNOTATIONGETVISIBLE) != ANNOTATION_HIDDEN)
+    return (false) ;
+  if (Call (SCI_EOLANNOTATIONGETVISIBLE) != EOLANNOTATION_HIDDEN)
+  {
+    // the editor puts text beside a line only on the error line (SetErrorLine)
+    for (Sci_Position line = Call (SCI_MARKERNEXT, 0, 1 << MarkerErrorLine) ; line >= 0 ;
+         line = Call (SCI_MARKERNEXT, (uptr_t) (line + 1), 1 << MarkerErrorLine))
+      if (Call (SCI_EOLANNOTATIONGETTEXT, (uptr_t) line, 0) > 0)
+        return (false) ;
+  }
+  Sci_Position length = Call (SCI_GETLENGTH) ;
+  if (length < 0 || length > UnderlayScanLimit)
+    return (false) ;
+  const char *text = (const char *) Call (SCI_GETCHARACTERPOINTER) ;
+  if (text == NULL && length > 0)
+    return (false) ;
+  std::vector<povwin::UnderlayLineColumns> lines ;
+  povwin::UnderlayWidestLines (text, (size_t) length, (int) Call (SCI_GETTABWIDTH), Call (SCI_GETCODEPAGE) == SC_CP_UTF8,
+                               UnderlayCandidates, &lines) ;
+  // x of a position is in client pixels: the margins, then the text area's own left margin, less the sideways scroll
+  sptr_t left = Call (SCI_GETMARGINLEFT) ;
+  int margins = (int) Call (SCI_GETMARGINS) ;
+  for (int m = 0 ; m < margins ; m++)
+    left += Call (SCI_GETMARGINWIDTHN, m) ;
+  sptr_t offset = Call (SCI_GETXOFFSET) ;
+  sptr_t widest = 0 ;
+  for (size_t i = 0 ; i < lines.size () ; i++)
+  {
+    sptr_t end = Call (SCI_GETLINEENDPOSITION, (uptr_t) lines [i].Line) ;
+    sptr_t x = Call (SCI_POINTXFROMPOSITION, 0, end) + offset - left ;
+    if (x > widest)
+      widest = x ;
+  }
+  *Edge = (int) widest + ScaleForDpi (18, m_Dpi) ;
+  return (true) ;
+}
+
+namespace povwin
+{
+
+bool EditUnderlayTextEdge (HWND Window, int *Edge)
+{
+  for (int i = 0 ; i < EditorCount ; i++)
+    if (Editors [i] != NULL && Editors [i]->m_hWnd == Window)
+      return (Editors [i]->UnderlayTextEdge (Edge)) ;
+  return (false) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// The rows on which the render shown under the text is held back (windows\pvunderlay.h, UnderlayRows): every row of the
+// caret's line (with CaretLine; all its rows when it is wrapped, the caret's own row when Scintilla highlights only
+// that, SCI_GETCARETLINEHIGHLIGHTSUBLINE) and every row that holds a part of a selection, main or additional, stream or
+// rectangular (Scintilla keeps a rectangle as one selection a line). A selection that holds nothing counts through its
+// line, as the caret's line does, with CaretLine (the editor's carets), and not at all without it (the message pane);
+// one that ends at the start of a line holds nothing of that line. Ranges are in the window's pixel rows, measured
+// with the direct function (no message is sent for each call). Only what can be seen counts: a selection that lies
+// wholly more than FadeLines + 1 rows above or below the view is passed over, and one that reaches that far is cut
+// there (its fade cannot reach the view from there); nothing is laid out for it. TextHeight: the height of a row.
+// False when the window is no Scintilla window.
+
+namespace
+{
+
+struct Direct
+{
+  SciFnDirect   Function ;
+  sptr_t        Pointer ;
+
+  sptr_t operator () (unsigned int message, uptr_t wParam = 0, sptr_t lParam = 0) const
+  {
+    return (Function (Pointer, message, wParam, lParam)) ;
+  }
+} ;
+
+}
+
+bool UnderlayMeasureRows (HWND Window, bool CaretLine, int FadeLines, UnderlayRows *Rows, int *TextHeight)
+{
+  Direct                sci ;
+
+  if (Rows == NULL || TextHeight == NULL || Window == NULL || !IsWindow (Window))
+    return (false) ;
+  sci.Function = (SciFnDirect) SendMessage (Window, SCI_GETDIRECTFUNCTION, 0, 0) ;
+  sci.Pointer = (sptr_t) SendMessage (Window, SCI_GETDIRECTPOINTER, 0, 0) ;
+  if (sci.Function == NULL || sci.Pointer == 0)
+    return (false) ;
+  int h = (int) sci (SCI_TEXTHEIGHT, 0) ;
+  if (h <= 0)
+    return (false) ;
+  UnderlayRows rows ;
+  *TextHeight = h ;
+
+  // the document lines that can be seen or can fade into view: from the one at the display line FadeLines + 1 above
+  // the first in view to the one FadeLines + 1 below the last
+  Sci_Position reach = (FadeLines > 0 ? FadeLines : 0) + 1 ;
+  Sci_Position top = sci (SCI_GETFIRSTVISIBLELINE) ;
+  Sci_Position lines = sci (SCI_GETLINECOUNT) ;
+  Sci_Position firstDoc = sci (SCI_DOCLINEFROMVISIBLE, (uptr_t) (top > reach ? top - reach : 0)) ;
+  Sci_Position lastDoc = sci (SCI_DOCLINEFROMVISIBLE, (uptr_t) (top + sci (SCI_LINESONSCREEN) + reach)) ;
+  if (lastDoc > lines - 1)
+    lastDoc = lines - 1 ;
+  if (firstDoc > lastDoc)
+    firstDoc = lastDoc ;
+  // where something reaching beyond those lines is cut: the top of the first, the bottom of the last
+  int topLimit = (int) sci (SCI_POINTYFROMPOSITION, 0, sci (SCI_POSITIONFROMLINE, (uptr_t) firstDoc)) ;
+  int bottomLimit = (int) sci (SCI_POINTYFROMPOSITION, 0, sci (SCI_POSITIONFROMLINE, (uptr_t) lastDoc)) +
+                    (int) sci (SCI_WRAPCOUNT, (uptr_t) lastDoc) * h ;
+  bool subLine = sci (SCI_GETCARETLINEHIGHLIGHTSUBLINE) != 0 ;
+
+  // a line as the caret's line counts: all its rows, or the row of Position alone
+  auto addLine = [&] (Sci_Position position)
+  {
+    Sci_Position line = sci (SCI_LINEFROMPOSITION, (uptr_t) position) ;
+    if (line < firstDoc || line > lastDoc)
+      return ;
+    if (subLine)
+    {
+      int y = (int) sci (SCI_POINTYFROMPOSITION, 0, position) ;
+      UnderlayRowsAdd (&rows, y, y + h) ;
+      return ;
+    }
+    int y = (int) sci (SCI_POINTYFROMPOSITION, 0, sci (SCI_POSITIONFROMLINE, (uptr_t) line)) ;
+    UnderlayRowsAdd (&rows, y, y + (int) sci (SCI_WRAPCOUNT, (uptr_t) line) * h) ;
+  } ;
+
+  // (the main selection's caret, as Scintilla's own highlight takes it: SCI_GETCURRENTPOS is another position while
+  // the selection is rectangular)
+  if (CaretLine)
+    addLine (sci (SCI_GETSELECTIONNCARET, (uptr_t) sci (SCI_GETMAINSELECTION))) ;
+  Sci_Position count = sci (SCI_GETSELECTIONS) ;
+  for (Sci_Position i = 0 ; i < count ; i++)
+  {
+    Sci_Position caret = sci (SCI_GETSELECTIONNCARET, (uptr_t) i) ;
+    Sci_Position anchor = sci (SCI_GETSELECTIONNANCHOR, (uptr_t) i) ;
+    Sci_Position s = caret < anchor ? caret : anchor ;
+    Sci_Position e = caret < anchor ? anchor : caret ;
+    if (s == e)
+    {
+      // nothing selected, unless in virtual space (a rectangle's empty line)
+      if (sci (SCI_GETSELECTIONNCARETVIRTUALSPACE, (uptr_t) i) == sci (SCI_GETSELECTIONNANCHORVIRTUALSPACE, (uptr_t) i))
+      {
+        if (CaretLine)
+          addLine (s) ;
+        continue ;
+      }
+      Sci_Position line = sci (SCI_LINEFROMPOSITION, (uptr_t) s) ;
+      if (line >= firstDoc && line <= lastDoc)
+      {
+        int y = (int) sci (SCI_POINTYFROMPOSITION, 0, s) ;
+        UnderlayRowsAdd (&rows, y, y + h) ;
+      }
+      continue ;
+    }
+    Sci_Position ls = sci (SCI_LINEFROMPOSITION, (uptr_t) s) ;
+    Sci_Position le = sci (SCI_LINEFROMPOSITION, (uptr_t) e) ;
+    // a selection that ends at the start of a line holds nothing of it
+    if (le > ls && e == sci (SCI_POSITIONFROMLINE, (uptr_t) le))
+    {
+      le-- ;
+      e = sci (SCI_GETLINEENDPOSITION, (uptr_t) le) ;
+    }
+    if (le < firstDoc || ls > lastDoc)
+      continue ;
+    int t = ls < firstDoc ? topLimit : (int) sci (SCI_POINTYFROMPOSITION, 0, s) ;
+    int b = le > lastDoc ? bottomLimit : (int) sci (SCI_POINTYFROMPOSITION, 0, e) + h ;
+    UnderlayRowsAdd (&rows, t, b) ;
+  }
+  *Rows = rows ;
+  return (true) ;
+}
+
+}
+// end of namespace povwin
 
 //------------------------------------------------------------------------------------------------------------------------
 // SCN_UPDATEUI (TabWndProc calls this for every one, before it drops the scroll-only ones)
@@ -279,7 +472,10 @@ void CScintilla::UpdateUI (int Updated)
   if ((Updated & (SC_UPDATE_SELECTION | SC_UPDATE_CONTENT | SC_UPDATE_V_SCROLL)) != 0)
     UpdateOccurrences () ;
   if ((Updated & SC_UPDATE_CONTENT) != 0)
+  {
     UpdateLineNumberWidth (false) ;                 // the line count may have passed a power of ten
+    UnderlayTextMoved () ;                          // a line may be longer or shorter now
+  }
 }
 
 // The brace before the caret (just typed) first, then the one after it. ( ) [ ] { } without a partner are
@@ -417,6 +613,7 @@ void CScintilla::OnZoom (void)
   m_Display.Zoom = (int) Call (SCI_GETZOOM) ;
   UpdateLineNumberWidth (true) ;
   ResetScrollWidth () ;                             // the lines are wider or narrower now
+  UnderlayTextMoved () ;
 }
 
 void CScintilla::FoldAll (bool Expand)

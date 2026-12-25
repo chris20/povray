@@ -207,6 +207,37 @@ BEGIN
     PUSHBUTTON      "&Cancel",IDCANCEL,118,74,50,14
 END
 
+IDD_UNDERLAY DIALOGEX 0, 0, 300, 298
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU
+CAPTION "Render Underlay"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    LTEXT           "The picture stays in place as the text scrolls. Open the render window to inspect it.",IDC_STATIC,10,8,280,18
+    LTEXT           "Show &behind:",IDC_STATIC,10,32,112,10
+    COMBOBOX        IDC_UNDERLAYPANES,126,30,100,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&Placement:",IDC_STATIC,10,50,112,10
+    COMBOBOX        IDC_UNDERLAYPLACEMENT,126,48,100,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Fit shows the whole picture. Fit Right puts the picture at the right and shows it stronger beside the text. Fill crops it. Actual Size uses one screen pixel for each pixel of the picture.",IDC_STATIC,126,64,164,44,SS_NOPREFIX
+    LTEXT           "Image &strength (%):",IDC_STATIC,10,114,112,10
+    EDITTEXT        IDC_UNDERLAYSTRENGTH,126,112,36,12,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER | WS_GROUP
+    CONTROL         "",IDC_UNDERLAYSTRENGTHSPIN,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,162,111,11,14
+    LTEXT           "",IDC_UNDERLAYEFFECT,126,128,164,18,SS_NOPREFIX
+    LTEXT           "Current &line opacity (%):",IDC_STATIC,10,152,112,10
+    EDITTEXT        IDC_UNDERLAYLINE,126,150,36,12,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER | WS_GROUP
+    CONTROL         "",IDC_UNDERLAYLINESPIN,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,162,149,11,14
+    LTEXT           "How far the picture is held back on the current line and on selected lines.",IDC_STATIC,126,166,164,18,SS_NOPREFIX
+    LTEXT           "&Fade above and below (lines):",IDC_STATIC,10,190,112,10
+    EDITTEXT        IDC_UNDERLAYFADE,126,188,36,12,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER | WS_GROUP
+    CONTROL         "",IDC_UNDERLAYFADESPIN,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,162,187,11,14
+    LTEXT           "0 gives the current line a hard edge.",IDC_STATIC,126,204,164,10,SS_NOPREFIX
+    CONTROL         "Protect text &contrast",IDC_UNDERLAYCONTRAST,"Button",BS_AUTOCHECKBOX | BS_TOP | BS_MULTILINE | WS_GROUP | WS_TABSTOP,10,218,280,10
+    LTEXT           "Limits the picture's strength for these colors.",IDC_STATIC,22,229,268,10,SS_NOPREFIX
+    CONTROL         "&Keep render window hidden",IDC_UNDERLAYHIDE,"Button",BS_AUTOCHECKBOX | BS_TOP | BS_MULTILINE | WS_GROUP | WS_TABSTOP,10,245,280,10
+    LTEXT           "Renders start with only the picture behind the text. Show Render Window opens the window at any time.",IDC_STATIC,22,256,268,18,SS_NOPREFIX
+    PUSHBUTTON      "Restore &Defaults ...",IDC_UNDERLAYDEFAULTS,10,278,84,14,WS_GROUP
+    DEFPUSHBUTTON   "Cl&ose",IDCANCEL,240,278,50,14
+END
+
 IDD_STATUSPANEL DIALOGEX 0, 0, 200, 63
 STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD | WS_VISIBLE
 FONT 8, "MS Shell Dlg", 400, 0, 0x0
@@ -335,6 +366,16 @@ BEGIN
             MENUITEM "Highlights up to &4 Times White", CM_RENDERHDR4
             MENUITEM "Highlights up to &2 Times White", CM_RENDERHDR2
         END
+        POPUP "Render &Underlay"
+        BEGIN
+            MENUITEM "&Off",                        CM_UNDERLAYOFF
+            MENUITEM "&Editor",                     CM_UNDERLAYEDITOR
+            MENUITEM "&Messages",                   CM_UNDERLAYMESSAGES
+            MENUITEM "&Both",                       CM_UNDERLAYBOTH
+            MENUITEM SEPARATOR
+            MENUITEM "&Keep Render Window Hidden",  CM_UNDERLAYHIDEWINDOW
+            MENUITEM "Underlay &Settings ...",      CM_UNDERLAYSETTINGS
+        END
     END
     POPUP "Render Window Options"
     BEGIN
@@ -374,6 +415,16 @@ BEGIN
             MENUITEM "Highlights up to &8 Times White", CM_RENDERHDR8
             MENUITEM "Highlights up to &4 Times White", CM_RENDERHDR4
             MENUITEM "Highlights up to &2 Times White", CM_RENDERHDR2
+        END
+        POPUP "Render &Underlay"
+        BEGIN
+            MENUITEM "&Off",                        CM_UNDERLAYOFF
+            MENUITEM "&Editor",                     CM_UNDERLAYEDITOR
+            MENUITEM "&Messages",                   CM_UNDERLAYMESSAGES
+            MENUITEM "&Both",                       CM_UNDERLAYBOTH
+            MENUITEM SEPARATOR
+            MENUITEM "&Keep Render Window Hidden",  CM_UNDERLAYHIDEWINDOW
+            MENUITEM "Underlay &Settings ...",      CM_UNDERLAYSETTINGS
         END
     END
     POPUP "Transparency"
@@ -425,6 +476,7 @@ BEGIN
         MENUITEM "Edit Settings/&Render",       CM_COMMANDLINE
         MENUITEM "&Select File and Render\tAlt+S", CM_SOURCEFILE
         MENUITEM "Start Rendering (Go!)\tAlt+G", CM_FILERENDER
+        MENUITEM "Pee&k at Render\tF9",       CM_RENDERPEEK
         MENUITEM SEPARATOR
         MENUITEM "Run &Demo",                   CM_DEMO
         MENUITEM "Run &Benchmark (All CPU's)",  CM_BENCHMARK
@@ -547,6 +599,16 @@ BEGIN
                 MENUITEM "Highlights up to &8 Times White", CM_RENDERHDR8
                 MENUITEM "Highlights up to &4 Times White", CM_RENDERHDR4
                 MENUITEM "Highlights up to &2 Times White", CM_RENDERHDR2
+            END
+            POPUP "Render &Underlay"
+            BEGIN
+                MENUITEM "&Off",                        CM_UNDERLAYOFF
+                MENUITEM "&Editor",                     CM_UNDERLAYEDITOR
+                MENUITEM "&Messages",                   CM_UNDERLAYMESSAGES
+                MENUITEM "&Both",                       CM_UNDERLAYBOTH
+                MENUITEM SEPARATOR
+                MENUITEM "&Keep Render Window Hidden",  CM_UNDERLAYHIDEWINDOW
+                MENUITEM "Underlay &Settings ...",      CM_UNDERLAYSETTINGS
             END
         END
     END
@@ -751,6 +813,13 @@ BEGIN
     CM_RENDERHDR8           "In HDR, show highlights at most 8 times as bright as white (or the monitor's maximum, if lower)."
     CM_RENDERHDR4           "In HDR, show highlights at most 4 times as bright as white (or the monitor's maximum, if lower)."
     CM_RENDERHDR2           "In HDR, show highlights at most 2 times as bright as white."
+    CM_UNDERLAYOFF          "Remove the picture behind the text. The render window stays available."
+    CM_UNDERLAYEDITOR       "Show the render behind the scene text."
+    CM_UNDERLAYMESSAGES     "Show the render behind the messages."
+    CM_UNDERLAYBOTH         "Show the render behind both panes."
+    CM_UNDERLAYHIDEWINDOW   "Do not open the render window by itself while the picture shows behind the text."
+    CM_UNDERLAYSETTINGS     "Change the picture's placement, strength and the current line's opacity."
+    CM_RENDERPEEK           "Show the whole picture in place of the text for a moment. Hold the command's key to look, release to return."
     IDS_PANEMENU_GOTO       "Open the file in the editor at this line."
     IDS_PANEMENU_FOLDER     "Open the folder that holds the file, in the file manager Windows uses."
     IDS_PANEMENU_COPYNAME   "Copy the file's name, without its folder, to the clipboard."

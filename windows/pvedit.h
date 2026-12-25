@@ -79,6 +79,7 @@
 #define HOST_CM_PREVWINDOW        2395
 #define HOST_CM_NEXTWINDOW        2400
 #define HOST_CM_SHOWMAINWINDOW    2440
+#define HOST_CM_RENDERPEEK        2588
 
 // NOTE: REGKEY and REGVERKEY are also used to construct the default path to the
 // documents directory if it is not found in the registry, hence must be valid

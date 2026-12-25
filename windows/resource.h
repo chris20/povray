@@ -123,6 +123,28 @@
 #define CM_RENDERHDR8                   2579
 #define CM_RENDERHDR4                   2580
 #define CM_RENDERHDR2                   2581
+// Options > Render Window > Render Underlay (in this order in the menu), and its dialog (pvunderlaydlg.cpp)
+#define CM_UNDERLAYOFF                  2582
+#define CM_UNDERLAYEDITOR               2583
+#define CM_UNDERLAYMESSAGES             2584
+#define CM_UNDERLAYBOTH                 2585
+#define CM_UNDERLAYHIDEWINDOW           2586
+#define CM_UNDERLAYSETTINGS             2587
+// Render > Peek at Render: the whole picture in place of the text while its key is held (pvunderlaygui.cpp)
+#define CM_RENDERPEEK                   2588
+#define IDC_UNDERLAYDEFAULTS            2589
+#define IDD_UNDERLAY                    2590
+#define IDC_UNDERLAYPANES               2591
+#define IDC_UNDERLAYPLACEMENT           2592
+#define IDC_UNDERLAYSTRENGTH            2593
+#define IDC_UNDERLAYSTRENGTHSPIN        2594
+#define IDC_UNDERLAYEFFECT              2595
+#define IDC_UNDERLAYLINE                2596
+#define IDC_UNDERLAYLINESPIN            2597
+#define IDC_UNDERLAYCONTRAST            2598
+#define IDC_UNDERLAYHIDE                2599
+#define IDC_UNDERLAYFADE                2550
+#define IDC_UNDERLAYFADESPIN            2551
 #define IDD_RENDEROFFSET                2570
 #define IDC_RENDERGAP                   2571
 #define IDC_RENDERGAPSPIN               2572

@@ -60,6 +60,7 @@
 #include <climits>
 #include "resource.h"
 #include "renderpos.h"
+#include "pvunderlaygui.h"
 #include "pvguiext.h"
 #include "base/version_build.h"
 #include "backend/povray.h"
@@ -498,6 +499,40 @@ void RemoveBuiltinPresets (void)
   BuiltinPresetsFileName [0] = '\0' ;
 }
 
+// [RenderWindow] keys of the render shown under the text of a pane, in the order of UnderlaySettings' members
+static const char *UnderlayKeys [] =
+{
+  "Underlay", "UnderlayStrength", "UnderlayPlacement", "UnderlayLine", "UnderlayMinContrast", "UnderlayHideRenderWindow",
+  "UnderlayLineFade"
+} ;
+static const int UnderlayKeyCount = sizeof (UnderlayKeys) / sizeof (UnderlayKeys [0]) ;
+
+static int *UnderlayValue (UnderlaySettings &s, int i)
+{
+  int *values [] = { &s.Panes, &s.Strength, &s.Placement, &s.Line, &s.MinContrast, &s.HideRenderWindow, &s.LineFade } ;
+  return (values [i]) ;
+}
+
+UnderlaySettings ReadUnderlaySettings (void)
+{
+  UnderlaySettings s = UnderlayDefaults () ;
+
+  for (int i = 0 ; i < UnderlayKeyCount ; i++)
+    *UnderlayValue (s, i) = GetINISigned ("RenderWindow", UnderlayKeys [i], *UnderlayValue (s, i)) ;
+  return (UnderlayChecked (s)) ;
+}
+
+// only the values that changed: a setting never changed stays out of the file
+void WriteUnderlaySettings (const UnderlaySettings &Old, const UnderlaySettings &New)
+{
+  UnderlaySettings o = Old ;
+  UnderlaySettings n = New ;
+
+  for (int i = 0 ; i < UnderlayKeyCount ; i++)
+    if (*UnderlayValue (o, i) != *UnderlayValue (n, i))
+      PutINISigned ("RenderWindow", UnderlayKeys [i], *UnderlayValue (n, i)) ;
+}
+
 void read_INI_settings (void)
 {
   char        str [_MAX_PATH] ;
@@ -538,6 +573,8 @@ void read_INI_settings (void)
   RenderwinHdrLimit = GetHKCU("RenderWindow", "HDRHighlights", 0) ;
   if (RenderwinHdrLimit != 2 && RenderwinHdrLimit != 4 && RenderwinHdrLimit != 8)
     RenderwinHdrLimit = 0 ;
+  // the render shown under the text of the editor or the message pane (pvunderlaygui.cpp): off unless set
+  UnderlayLoad (ReadUnderlaySettings ()) ;
   renderwin_flags = GetHKCU("RenderWindow", "Flags", 0) ;
   renderwin_transparency = GetHKCU("RenderWindow", "Transparency", 128) ;
   alert_sound = GetHKCU("Renderer", "AlertSound", MB_ICONASTERISK) ;

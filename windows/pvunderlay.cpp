@@ -1,0 +1,747 @@
+//******************************************************************************
+///
+/// @file windows/pvunderlay.cpp
+///
+/// The render shown under the text of a pane: the parts that need no window.
+///
+/// @copyright
+/// @parblock
+///
+/// Persistence of Vision Ray Tracer ('POV-Ray') version 3.8.
+/// Copyright 1991-2017 Persistence of Vision Raytracer Pty. Ltd.
+///
+/// POV-Ray is free software: you can redistribute it and/or modify
+/// it under the terms of the GNU Affero General Public License as
+/// published by the Free Software Foundation, either version 3 of the
+/// License, or (at your option) any later version.
+///
+/// POV-Ray is distributed in the hope that it will be useful,
+/// but WITHOUT ANY WARRANTY; without even the implied warranty of
+/// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+/// GNU Affero General Public License for more details.
+///
+/// You should have received a copy of the GNU Affero General Public License
+/// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+///
+/// ----------------------------------------------------------------------------
+///
+/// POV-Ray is based on the popular DKB raytracer version 2.12.
+/// DKBTrace was originally written by David K. Buck.
+/// DKBTrace Ver 2.0-2.12 were written by David K. Buck & Aaron A. Collins.
+///
+/// @endparblock
+///
+//******************************************************************************
+
+#include "pvunderlay.h"
+
+#include <math.h>
+#include <string.h>
+
+#include <algorithm>
+#include <new>
+
+namespace povwin
+{
+
+namespace
+{
+
+typedef unsigned long long  Wide ;
+
+// the contrast ratio of two colors (relative luminance, as WCAG 2 defines it)
+double Contrast (COLORREF a, COLORREF b)
+{
+  double      l [2] ;
+  COLORREF    c [2] = { a, b } ;
+
+  for (int i = 0 ; i < 2 ; i++)
+  {
+    double ch [3] = { GetRValue (c [i]) / 255.0, GetGValue (c [i]) / 255.0, GetBValue (c [i]) / 255.0 } ;
+    for (int j = 0 ; j < 3 ; j++)
+      ch [j] = ch [j] <= 0.03928 ? ch [j] / 12.92 : pow ((ch [j] + 0.055) / 1.055, 2.4) ;
+    l [i] = 0.2126 * ch [0] + 0.7152 * ch [1] + 0.0722 * ch [2] ;
+  }
+  double hi = l [0] > l [1] ? l [0] : l [1] ;
+  double lo = l [0] > l [1] ? l [1] : l [0] ;
+  return ((hi + 0.05) / (lo + 0.05)) ;
+}
+
+// n / d rounded (the nearest, halves up), for n >= 0 and d > 0
+int Rounded (Wide n, Wide d)
+{
+  return ((int) ((2 * n + d) / (2 * d))) ;
+}
+
+UnderlayRect Rect (int left, int top, int right, int bottom)
+{
+  UnderlayRect r = { left, top, right, bottom } ;
+  return (r) ;
+}
+
+// One direction of the scaler: for each output pixel k, the source pixels that make it, Taps [First [k]] up to
+// Taps [First [k + 1]], with whole-number weights whose sum is Denominator for every k.
+struct Tap
+{
+  int         Index ;
+  unsigned    Weight ;
+} ;
+
+struct Axis
+{
+  std::vector<size_t> First ;
+  std::vector<Tap>    Taps ;
+  unsigned            Denominator ;
+} ;
+
+void AddTap (Axis *a, int index, unsigned weight)
+{
+  if (weight == 0)
+    return ;
+  Tap t = { index, weight } ;
+  a->Taps.push_back (t) ;
+}
+
+// S source pixels to N output pixels (both at least 1), as the header's rules say
+void MakeAxis (int S, int N, Axis *a)
+{
+  a->First.assign ((size_t) N + 1, 0) ;
+  a->Taps.clear () ;
+  a->Taps.reserve (S > N ? (size_t) S + N : (size_t) N * 2) ;
+  if (N == S)
+  {
+    a->Denominator = 1 ;
+    for (int k = 0 ; k < N ; k++)
+    {
+      a->First [k] = a->Taps.size () ;
+      AddTap (a, k, 1) ;
+    }
+  }
+  else if (N < S)
+  {
+    // in units of 1 / N of a source pixel: source pixel i covers i * N to (i + 1) * N, output pixel k covers k * S to
+    // (k + 1) * S; a weight is the length of the overlap, and they add up to S
+    a->Denominator = (unsigned) S ;
+    for (int k = 0 ; k < N ; k++)
+    {
+      a->First [k] = a->Taps.size () ;
+      Wide from = (Wide) k * S ;
+      Wide to = from + S ;
+      for (Wide i = from / N ; i < (Wide) S && i * N < to ; i++)
+      {
+        Wide lo = i * N > from ? i * N : from ;
+        Wide hi = (i + 1) * N < to ? (i + 1) * N : to ;
+        AddTap (a, (int) i, (unsigned) (hi - lo)) ;
+      }
+    }
+  }
+  else
+  {
+    // t = ((2k + 1) S - N) / 2N: in units of 1 / 2N of a source pixel
+    Wide unit = (Wide) 2 * N ;
+    a->Denominator = (unsigned) unit ;
+    for (int k = 0 ; k < N ; k++)
+    {
+      a->First [k] = a->Taps.size () ;
+      long long t = (long long) (2 * k + 1) * S - N ;
+      if (t <= 0)
+        AddTap (a, 0, (unsigned) unit) ;
+      else
+      {
+        Wide i = (Wide) t / unit ;
+        Wide f = (Wide) t % unit ;
+        if (i >= (Wide) S - 1)
+          AddTap (a, S - 1, (unsigned) unit) ;
+        else
+        {
+          AddTap (a, (int) i, (unsigned) (unit - f)) ;
+          AddTap (a, (int) i + 1, (unsigned) f) ;
+        }
+      }
+    }
+  }
+  a->First [N] = a->Taps.size () ;
+}
+
+// the background under a picture pixel P at strength s: Back + (P - Back) * s / 100 per channel, rounded
+int Mixed (int back, int p, int s)
+{
+  // back * (100 - s) + p * s is never negative: the rounding of that sum over 100 is the rounding of the mix
+  return (Rounded ((Wide) back * (100 - s) + (Wide) p * s, 100)) ;
+}
+
+COLORREF MixedColor (COLORREF back, int p, int s)
+{
+  return (RGB (Mixed (GetRValue (back), p, s), Mixed (GetGValue (back), p, s), Mixed (GetBValue (back), p, s))) ;
+}
+
+}
+// end of the anonymous namespace
+
+void UnderlayPlace (UnderlayPlacement How, int PictureWidth, int PictureHeight, int AreaWidth, int AreaHeight,
+                    UnderlayRect *Destination, UnderlayRect *Source)
+{
+  UnderlayRect          d = Rect (0, 0, 0, 0) ;
+  UnderlayRect          s = Rect (0, 0, 0, 0) ;
+  Wide                  pw = (Wide) PictureWidth ;
+  Wide                  ph = (Wide) PictureHeight ;
+  Wide                  aw = (Wide) AreaWidth ;
+  Wide                  ah = (Wide) AreaHeight ;
+
+  if (PictureWidth > 0 && PictureHeight > 0 && AreaWidth > 0 && AreaHeight > 0)
+  {
+    switch (How)
+    {
+      case UnderlayPlacement::Fill :
+           {
+             int sw = PictureWidth ;
+             int sh = PictureHeight ;
+             if (ah * pw >= aw * ph)
+               sw = Rounded (aw * ph, ah) ;
+             else
+               sh = Rounded (ah * pw, aw) ;
+             sw = sw < 1 ? 1 : sw > PictureWidth ? PictureWidth : sw ;
+             sh = sh < 1 ? 1 : sh > PictureHeight ? PictureHeight : sh ;
+             d = Rect (0, 0, AreaWidth, AreaHeight) ;
+             s.Left = (PictureWidth - sw) / 2 ;
+             s.Top = (PictureHeight - sh) / 2 ;
+             s.Right = s.Left + sw ;
+             s.Bottom = s.Top + sh ;
+           }
+           break ;
+
+      case UnderlayPlacement::Actual :
+           {
+             int w = PictureWidth < AreaWidth ? PictureWidth : AreaWidth ;
+             int h = PictureHeight < AreaHeight ? PictureHeight : AreaHeight ;
+             d.Left = (AreaWidth - w) / 2 ;
+             d.Top = (AreaHeight - h) / 2 ;
+             d.Right = d.Left + w ;
+             d.Bottom = d.Top + h ;
+             s.Left = (PictureWidth - w) / 2 ;
+             s.Top = (PictureHeight - h) / 2 ;
+             s.Right = s.Left + w ;
+             s.Bottom = s.Top + h ;
+           }
+           break ;
+
+      default :
+           {
+             int dw = AreaWidth ;
+             int dh = AreaHeight ;
+             if (ah * pw <= aw * ph)
+               dw = Rounded (pw * ah, ph) ;
+             else
+               dh = Rounded (ph * aw, pw) ;
+             dw = dw < 1 ? 1 : dw > AreaWidth ? AreaWidth : dw ;
+             dh = dh < 1 ? 1 : dh > AreaHeight ? AreaHeight : dh ;
+             // Fit Right: the same size against the right edge
+             d.Left = How == UnderlayPlacement::FitRight ? AreaWidth - dw : (AreaWidth - dw) / 2 ;
+             d.Top = (AreaHeight - dh) / 2 ;
+             d.Right = d.Left + dw ;
+             d.Bottom = d.Top + dh ;
+             s = Rect (0, 0, PictureWidth, PictureHeight) ;
+           }
+           break ;
+    }
+  }
+  if (Destination != NULL)
+    *Destination = d ;
+  if (Source != NULL)
+    *Source = s ;
+}
+
+void UnderlayScale (const unsigned char *Bits, int PictureWidth, int PictureHeight, const UnderlayRect &Source,
+                    unsigned char *Out, int Width, int Height, size_t Stride, unsigned char Alpha)
+{
+  Axis                  ax ;
+  Axis                  ay ;
+  size_t                rowBytes = UnderlayRowBytes (PictureWidth) ;
+
+  if (Bits == NULL || Out == NULL || Width <= 0 || Height <= 0 || UnderlayEmpty (Source))
+    return ;
+  if (Source.Left < 0 || Source.Top < 0 || Source.Right > PictureWidth || Source.Bottom > PictureHeight)
+    return ;
+  MakeAxis (Source.Right - Source.Left, Width, &ax) ;
+  MakeAxis (Source.Bottom - Source.Top, Height, &ay) ;
+
+  Wide                  denominator = (Wide) ax.Denominator * ay.Denominator ;
+  std::vector<unsigned> across ((size_t) Width * 3) ;   // one source row, in the output's columns (weights of x only)
+  std::vector<Wide>     sums ((size_t) Width * 3) ;     // one output row, before the division
+
+  for (int k = 0 ; k < Height ; k++)
+  {
+    std::fill (sums.begin (), sums.end (), 0) ;
+    for (size_t t = ay.First [k] ; t < ay.First [k + 1] ; t++)
+    {
+      int y = Source.Top + ay.Taps [t].Index ;
+      const unsigned char *row = Bits + (size_t) (PictureHeight - 1 - y) * rowBytes ;
+      for (int j = 0 ; j < Width ; j++)
+      {
+        unsigned b = 0 ;
+        unsigned g = 0 ;
+        unsigned r = 0 ;
+        for (size_t u = ax.First [j] ; u < ax.First [j + 1] ; u++)
+        {
+          const unsigned char *p = row + (size_t) (Source.Left + ax.Taps [u].Index) * 3 ;
+          unsigned w = ax.Taps [u].Weight ;
+          b += w * p [0] ;
+          g += w * p [1] ;
+          r += w * p [2] ;
+        }
+        across [j * 3] = r ;
+        across [j * 3 + 1] = g ;
+        across [j * 3 + 2] = b ;
+      }
+      Wide w = ay.Taps [t].Weight ;
+      for (size_t i = 0 ; i < sums.size () ; i++)
+        sums [i] += w * across [i] ;
+    }
+    unsigned char *out = Out + (size_t) k * Stride ;
+    for (int j = 0 ; j < Width ; j++)
+    {
+      out [j * 4] = (unsigned char) Rounded (sums [j * 3], denominator) ;
+      out [j * 4 + 1] = (unsigned char) Rounded (sums [j * 3 + 1], denominator) ;
+      out [j * 4 + 2] = (unsigned char) Rounded (sums [j * 3 + 2], denominator) ;
+      out [j * 4 + 3] = Alpha ;
+    }
+  }
+}
+
+bool UnderlayPrepare (UnderlayImage *Image, int ClientWidth, int ClientHeight, const UnderlayRect &Area,
+                      const unsigned char *Bits, int PictureWidth, int PictureHeight, UnderlayPlacement How,
+                      unsigned char Alpha)
+{
+  UnderlayRect          area = Area ;
+  UnderlayRect          d ;
+  UnderlayRect          s ;
+
+  if (Image == NULL)
+    return (false) ;
+  if (area.Left < 0)
+    area.Left = 0 ;
+  if (area.Top < 0)
+    area.Top = 0 ;
+  if (area.Right > ClientWidth)
+    area.Right = ClientWidth ;
+  if (area.Bottom > ClientHeight)
+    area.Bottom = ClientHeight ;
+  Image->ClientWidth = ClientWidth ;
+  Image->ClientHeight = ClientHeight ;
+  Image->Area = Area ;
+  Image->Picture = Rect (0, 0, 0, 0) ;
+  Image->Pixels.clear () ;
+  if (Bits == NULL || UnderlayEmpty (area))
+    return (false) ;
+  UnderlayPlace (How, PictureWidth, PictureHeight, area.Right - area.Left, area.Bottom - area.Top, &d, &s) ;
+  if (UnderlayEmpty (d) || UnderlayEmpty (s))
+    return (false) ;
+  int w = d.Right - d.Left ;
+  int h = d.Bottom - d.Top ;
+  try
+  {
+    Image->Pixels.resize ((size_t) w * h * 4) ;
+  }
+  catch (std::bad_alloc&)
+  {
+    std::vector<unsigned char> ().swap (Image->Pixels) ;
+    return (false) ;
+  }
+  UnderlayScale (Bits, PictureWidth, PictureHeight, s, &Image->Pixels [0], w, h, (size_t) w * 4, Alpha) ;
+  Image->Picture = Rect (area.Left + d.Left, area.Top + d.Top, area.Left + d.Right, area.Top + d.Bottom) ;
+  return (true) ;
+}
+
+void UnderlayRowsAdd (UnderlayRows *Rows, int Top, int Bottom)
+{
+  if (Rows == NULL || Bottom <= Top)
+    return ;
+  if (Rows->Count < 0 || Rows->Count > UnderlayRowCapacity)
+    Rows->Count = 0 ;
+  // The new range takes in every range it overlaps or touches. One pass is enough: the ranges neither overlap nor
+  // touch one another, so taking one in cannot make the new range reach another it did not reach before.
+  UnderlayRowRange      kept [UnderlayRowCapacity + 1] = {} ;
+  int                   n = 0 ;
+  for (int i = 0 ; i < Rows->Count ; i++)
+  {
+    const UnderlayRowRange &r = Rows->Ranges [i] ;
+    if (Top <= r.Bottom && r.Top <= Bottom)
+    {
+      if (r.Top < Top)
+        Top = r.Top ;
+      if (r.Bottom > Bottom)
+        Bottom = r.Bottom ;
+    }
+    else
+      kept [n++] = r ;
+  }
+  // the new range in its place among the others, by its top
+  int at = n ;
+  while (at > 0 && kept [at - 1].Top > Top)
+    at-- ;
+  for (int i = n ; i > at ; i--)
+    kept [i] = kept [i - 1] ;
+  kept [at].Top = Top ;
+  kept [at].Bottom = Bottom ;
+  n++ ;
+  if (n > UnderlayRowCapacity)
+  {
+    // the two neighbors with the smallest gap become one (the uppermost pair among equals)
+    int best = 0 ;
+    for (int i = 1 ; i + 1 < n ; i++)
+      if (kept [i + 1].Top - kept [i].Bottom < kept [best + 1].Top - kept [best].Bottom)
+        best = i ;
+    kept [best].Bottom = kept [best + 1].Bottom ;
+    for (int i = best + 1 ; i + 1 < n ; i++)
+      kept [i] = kept [i + 1] ;
+    n-- ;
+  }
+  for (int i = 0 ; i < n ; i++)
+    Rows->Ranges [i] = kept [i] ;
+  Rows->Count = n ;
+}
+
+bool UnderlaySameRows (const UnderlayRows &a, const UnderlayRows &b)
+{
+  if (a.Count != b.Count)
+    return (false) ;
+  for (int i = 0 ; i < a.Count ; i++)
+    if (a.Ranges [i].Top != b.Ranges [i].Top || a.Ranges [i].Bottom != b.Ranges [i].Bottom)
+      return (false) ;
+  return (true) ;
+}
+
+bool UnderlayRowFactor (const UnderlayRows *Rows, int Fade, int Line, int Y, unsigned long long *Numerator,
+                        unsigned long long *Denominator)
+{
+  if (Rows == NULL || Rows->Count <= 0 || Line <= 0)
+    return (false) ;
+  if (Fade < 0)
+    Fade = 0 ;
+  Wide line = (Wide) (Line > 100 ? 100 : Line) ;
+  // the distance from the nearest range; beyond the fade it does not matter how far
+  long long d = (long long) Fade + 1 ;
+  int count = Rows->Count > UnderlayRowCapacity ? UnderlayRowCapacity : Rows->Count ;
+  for (int i = 0 ; i < count && d > 0 ; i++)
+  {
+    const UnderlayRowRange &r = Rows->Ranges [i] ;
+    long long here = Y < r.Top ? (long long) r.Top - Y : Y >= r.Bottom ? (long long) Y - r.Bottom + 1 : 0 ;
+    if (here < d)
+      d = here ;
+  }
+  if (d > Fade)
+    return (false) ;
+  Wide n = (Wide) Fade + 1 ;
+  Wide cube = n * n * n ;
+  Wide dd = (Wide) d ;
+  // n^3 - d^2 (3 n - 2 d) is never negative for d <= n: it is n^3 (1 - s) with s from 0 to 1
+  Wide rest = cube - dd * dd * (3 * n - 2 * dd) ;
+  Wide m = 100 * cube ;
+  Wide num = m - line * rest ;
+  if (num == m)
+    return (false) ;
+  if (Numerator != NULL)
+    *Numerator = num ;
+  if (Denominator != NULL)
+    *Denominator = m ;
+  return (true) ;
+}
+
+bool UnderlayCopyRows (const UnderlayImage &Image, const UnderlayRect &Window, unsigned char *Out,
+                       const UnderlayRows *Rows, int Fade, int Line)
+{
+  const UnderlayRect    &p = Image.Picture ;
+
+  if (Out == NULL || UnderlayEmpty (Window) || UnderlayEmpty (p) || Image.Pixels.empty ())
+    return (false) ;
+  UnderlayRect i = Rect (Window.Left > p.Left ? Window.Left : p.Left, Window.Top > p.Top ? Window.Top : p.Top,
+                         Window.Right < p.Right ? Window.Right : p.Right, Window.Bottom < p.Bottom ? Window.Bottom : p.Bottom) ;
+  if (UnderlayEmpty (i))
+    return (false) ;
+  size_t pictureWidth = (size_t) (p.Right - p.Left) ;
+  size_t windowWidth = (size_t) (Window.Right - Window.Left) ;
+  size_t bytes = (size_t) (i.Right - i.Left) * 4 ;
+  bool held = Rows != NULL && Rows->Count > 0 && Line > 0 ;
+  Wide tableN = 0 ;
+  Wide tableM = 0 ;
+  unsigned char table [256] ;
+  for (int y = i.Top ; y < i.Bottom ; y++)
+  {
+    unsigned char *to = Out + ((size_t) (y - Window.Top) * windowWidth + (i.Left - Window.Left)) * 4 ;
+    const unsigned char *from = &Image.Pixels [((size_t) (y - p.Top) * pictureWidth + (i.Left - p.Left)) * 4] ;
+    Wide num ;
+    Wide den ;
+    if (!held || !UnderlayRowFactor (Rows, Fade, Line, y, &num, &den))
+    {
+      memcpy (to, from, bytes) ;
+      continue ;
+    }
+    // every alpha of the row through one table (the image's alpha differs from pixel to pixel with Fit Right)
+    if (num != tableN || den != tableM)
+    {
+      for (int a = 0 ; a < 256 ; a++)
+        table [a] = (unsigned char) Rounded ((Wide) a * num, den) ;
+      tableN = num ;
+      tableM = den ;
+    }
+    memcpy (to, from, bytes) ;
+    for (size_t k = 3 ; k < bytes ; k += 4)
+      to [k] = table [from [k]] ;
+  }
+  return (true) ;
+}
+
+int UnderlayAlpha (int Strength)
+{
+  if (Strength < 0)
+    Strength = 0 ;
+  if (Strength > 100)
+    Strength = 100 ;
+  return (Rounded ((Wide) 255 * Strength, 100)) ;
+}
+
+void UnderlayColumnAlphas (int Strength, int Width, int Edge, bool Strong, unsigned char *Alphas)
+{
+  Wide                  p [5] ;                     // the points: positions in thousandths of a column ...
+  Wide                  s [5] ;                     // ... and strengths in hundredths of a percent
+  int                   n ;
+
+  if (Alphas == NULL || Width < 1)
+    return ;
+  Wide a = (Wide) (Strength < 0 ? 0 : Strength > 100 ? 100 : Strength) ;
+  Wide w = (Wide) Width ;
+  Wide e = Edge <= 0 ? 0 : (Wide) Edge * 1000 ;
+  if (e < 160 * w)
+    e = 160 * w ;
+  if (e > 1000 * w)
+    e = 1000 * w ;
+  p [0] = 0 ;
+  s [0] = 14 * a ;
+  p [1] = 160 * w ;
+  s [1] = 100 * a ;
+  p [2] = e ;
+  s [2] = 100 * a ;
+  if (Strong && e < 970 * w)
+  {
+    p [3] = e + 250 * w < 999 * w ? e + 250 * w : 999 * w ;
+    s [3] = 290 * a < 10000 ? 290 * a : 10000 ;
+    p [4] = 1000 * w ;
+    s [4] = 330 * a < 10000 ? 330 * a : 10000 ;
+    n = 5 ;
+  }
+  else
+  {
+    p [3] = 1000 * w ;
+    s [3] = 100 * a ;
+    n = 4 ;
+  }
+  for (int j = 0 ; j < Width ; j++)
+  {
+    Wide at = (Wide) j * 1000 ;
+    int k = 1 ;
+    while (k < n - 1 && (p [k] <= p [k - 1] || at > p [k]))
+      k++ ;
+    Wide span = p [k] - p [k - 1] ;
+    // the strengths never fall from one point to the next, so the sum is never negative
+    Alphas [j] = (unsigned char) Rounded (255 * (s [k - 1] * span + (s [k] - s [k - 1]) * (at - p [k - 1])), 10000 * span) ;
+  }
+}
+
+void UnderlayFadeColumns (UnderlayImage *Image, int Strength, int Edge, bool Strong)
+{
+  if (Image == NULL || UnderlayEmpty (Image->Picture) || Image->Pixels.empty ())
+    return ;
+  int w = Image->Picture.Right - Image->Picture.Left ;
+  int h = Image->Picture.Bottom - Image->Picture.Top ;
+  if (Image->Pixels.size () < (size_t) w * h * 4)
+    return ;
+  std::vector<unsigned char> alphas ((size_t) w) ;
+  UnderlayColumnAlphas (Strength, w, Edge - Image->Picture.Left, Strong, &alphas [0]) ;
+  for (int y = 0 ; y < h ; y++)
+  {
+    unsigned char *row = &Image->Pixels [(size_t) y * w * 4] ;
+    for (int x = 0 ; x < w ; x++)
+      row [x * 4 + 3] = alphas [x] ;
+  }
+}
+
+void UnderlayWidestLines (const char *Text, size_t Length, int TabWidth, bool Utf8, size_t Count,
+                          std::vector<UnderlayLineColumns> *Lines)
+{
+  if (Lines == NULL)
+    return ;
+  Lines->clear () ;
+  if (Count == 0)
+    return ;
+  size_t tab = TabWidth < 1 ? 1 : (size_t) TabWidth ;
+  size_t line = 0 ;
+  size_t columns = 0 ;
+  // once Count lines are kept, a line comes in only with more columns than the last of them
+  for (size_t i = 0 ; ; i++)
+  {
+    bool end = i >= Length || Text == NULL ;
+    unsigned char c = end ? 0 : (unsigned char) Text [i] ;
+    if (end || c == '\r' || c == '\n')
+    {
+      if (Lines->size () < Count || columns > Lines->back ().Columns)
+      {
+        UnderlayLineColumns l = { line, columns } ;
+        // after the last one with at least as many columns (an earlier line stays before an equal later one)
+        size_t at = Lines->size () ;
+        while (at > 0 && (*Lines) [at - 1].Columns < columns)
+          at-- ;
+        Lines->insert (Lines->begin () + at, l) ;
+        if (Lines->size () > Count)
+          Lines->pop_back () ;
+      }
+      if (end)
+        break ;
+      if (c == '\r' && i + 1 < Length && Text [i + 1] == '\n')
+        i++ ;
+      line++ ;
+      columns = 0 ;
+      continue ;
+    }
+    if (c == '\t')
+      columns = (columns / tab + 1) * tab ;
+    else if (!Utf8 || c < 0x80 || c > 0xBF)
+      columns++ ;
+  }
+}
+
+int UnderlayMaxStrength (COLORREF Text, COLORREF Back, double MinContrast)
+{
+  if (MinContrast <= 1.0)
+    return (100) ;
+  int worst = Contrast (Text, RGB (0, 0, 0)) > Contrast (Back, RGB (0, 0, 0)) ? 255 : 0 ;
+  for (int s = 0 ; s <= 100 ; s++)
+    if (Contrast (Text, MixedColor (Back, worst, s)) < MinContrast)
+      return (s > 0 ? s - 1 : 0) ;
+  return (100) ;
+}
+
+UnderlaySettings UnderlayDefaults (void)
+{
+  UnderlaySettings s = { upOff, 25, (int) UnderlayPlacement::Fit, 75, 30, 0, 2 } ;
+  return (s) ;
+}
+
+UnderlaySettings UnderlayChecked (const UnderlaySettings &s)
+{
+  UnderlaySettings d = UnderlayDefaults () ;
+  UnderlaySettings r = s ;
+
+  if (r.Panes < upOff || r.Panes > upBoth)
+    r.Panes = d.Panes ;
+  if (r.Strength < 0 || r.Strength > 100)
+    r.Strength = d.Strength ;
+  if (r.Placement < (int) UnderlayPlacement::Fit || r.Placement > (int) UnderlayPlacement::FitRight)
+    r.Placement = d.Placement ;
+  if (r.Line < 0 || r.Line > 100)
+    r.Line = d.Line ;
+  if (r.MinContrast < 10 || r.MinContrast > 210)
+    r.MinContrast = d.MinContrast ;
+  if (r.HideRenderWindow != 0 && r.HideRenderWindow != 1)
+    r.HideRenderWindow = d.HideRenderWindow ;
+  if (r.LineFade < 0 || r.LineFade > 10)
+    r.LineFade = d.LineFade ;
+  return (r) ;
+}
+
+std::string UnderlayKeyText (const char *LongName)
+{
+  if (LongName == NULL)
+    return (std::string ()) ;
+  std::vector<char> text (LongName, LongName + strlen (LongName) + 1) ;
+  _strlwr (&text [0]) ;
+  return (std::string (&text [0])) ;
+}
+
+std::string UnderlayFileKey (const char *Name)
+{
+  char                  full [_MAX_PATH] ;
+  char                  longName [_MAX_PATH] ;
+  char                  *filePart = NULL ;
+
+  if (Name == NULL || *Name == '\0')
+    return (std::string ()) ;
+  DWORD n = GetFullPathNameA (Name, sizeof (full), full, &filePart) ;
+  if (n == 0 || n > sizeof (full) || filePart == NULL || filePart == full)
+    return (std::string ()) ;
+  n = GetLongPathNameA (full, longName, sizeof (longName)) ;
+  if (n == 0 || n >= sizeof (longName))
+    return (std::string ()) ;
+  return (UnderlayKeyText (longName)) ;
+}
+
+bool UnderlayJobHas (const UnderlayJob &Job, const std::set<std::string> &ReadFiles, const std::string &Key)
+{
+  if (Job.Id == 0 || Key.empty ())
+    return (false) ;
+  return (Key == Job.Main || ReadFiles.count (Key) != 0) ;
+}
+
+bool UnderlayOwnerHas (const UnderlayOwner &Owner, const std::string &Key)
+{
+  if (!Owner.Valid || Key.empty ())
+    return (false) ;
+  return (Key == Owner.Main || (Owner.ReadKnown && Owner.Read.count (Key) != 0)) ;
+}
+
+bool UnderlayOwnerEarlier (const UnderlayOwner &Owner)
+{
+  for (std::set<std::string>::const_iterator i = Owner.Changed.begin () ; i != Owner.Changed.end () ; ++i)
+    if (UnderlayOwnerHas (Owner, *i))
+      return (true) ;
+  return (false) ;
+}
+
+bool UnderlayOwnerWantsReadFiles (const UnderlayOwner &Owner, unsigned Generation, const UnderlayJob &Job)
+{
+  if (Job.Id == 0)
+    return (false) ;
+  if (!Owner.Valid || Generation != Owner.Generation)
+    return (true) ;
+  return (Owner.Job == Job.Id && Job.Running) ;
+}
+
+bool UnderlayOwnerFollow (UnderlayOwner *Owner, unsigned Generation, const UnderlayJob &Job,
+                          const std::set<std::string> *ReadFiles)
+{
+  if (Owner == NULL)
+    return (false) ;
+  if (!Owner->Valid || Generation != Owner->Generation)
+  {
+    Owner->Valid = true ;
+    Owner->Generation = Generation ;
+    Owner->Job = Job.Id ;
+    Owner->Main = Job.Main ;
+    Owner->Changed = Job.Changed ;
+    Owner->ReadKnown = Job.Id != 0 && ReadFiles != NULL ;
+    if (Owner->ReadKnown)
+      Owner->Read = *ReadFiles ;
+    else
+      Owner->Read.clear () ;
+    return (true) ;
+  }
+  if (Job.Id == 0 || Owner->Job != Job.Id || !Job.Running || ReadFiles == NULL)
+    return (false) ;
+  if (Owner->ReadKnown && Owner->Read == *ReadFiles)
+    return (false) ;
+  Owner->Read = *ReadFiles ;
+  Owner->ReadKnown = true ;
+  return (true) ;
+}
+
+void UnderlayTextChanged (UnderlayJob *Job, UnderlayOwner *Owner, const std::string &Key)
+{
+  if (Key.empty ())
+    return ;
+  if (Job != NULL && Job->Id != 0)
+    Job->Changed.insert (Key) ;
+  if (Owner != NULL && Owner->Valid)
+    Owner->Changed.insert (Key) ;
+}
+
+}
+// end of namespace povwin

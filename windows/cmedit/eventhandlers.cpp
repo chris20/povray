@@ -180,6 +180,7 @@ void SaveAsClick (WPARAM wParam, LPARAM lParam)
   if (Editor->SaveFile (tag.LongName, !UndoAfterSave) == CODEMAX_SUCCESS)
   {
     Editor->m_Tag = tag ;
+    Editor->UnderlayFileNamed () ;
     Editor->UpdateFileTime () ;
     // a built-in file that has been saved is an ordinary one from now on
     if (IsBuiltinName (oldName))

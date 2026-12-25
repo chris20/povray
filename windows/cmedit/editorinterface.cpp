@@ -877,6 +877,7 @@ CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool 
   }
   else
     strcpy (c->m_Tag.ShortName, "Untitled") ;
+  c->UnderlayFileNamed () ;
   c->SetLanguageBasedOnFileType () ;
   c->m_Index = EditorCount++ ;
   Editors [c->m_Index] = c ;
@@ -1428,7 +1429,10 @@ void CheckReload (void)
       {
         e = Editors [i] ;
         if (!e->IsCodeUpToDate (false))
+        {
           e->OpenFile (e->m_Tag.LongName) ;
+          e->UnderlayTextChanged () ;
+        }
       }
     }
     else
@@ -1445,6 +1449,7 @@ void CheckReload (void)
             {
               case IDRELOAD :
                    e->OpenFile (e->m_Tag.LongName) ;
+                   e->UnderlayTextChanged () ;
                    break ;
 
               case IDDISCARD :
@@ -2959,6 +2964,15 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
         PlaySound ("SystemExclamation", NULL, SND_ASYNC | SND_ALIAS | SND_NOWAIT) ;
       return result;
     }
+  }
+
+  // A file's text leaving its saved state (typing, paste, undo, redo, replace; in the current file or another): the
+  // render shown under the text marks a picture whose render read the file as earlier (windows\pvunderlaygui.cpp)
+  if (message == WM_NOTIFY && ((NMHDR *) lParam)->code == SCN_SAVEPOINTLEFT)
+  {
+    for (int i = 0 ; i < EditorCount ; i++)
+      if (Editors [i]->m_hWnd == ((NMHDR *) lParam)->hwndFrom)
+        Editors [i]->UnderlayTextChanged () ;
   }
 
   if (message == WM_NOTIFY)

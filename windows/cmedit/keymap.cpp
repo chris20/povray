@@ -61,7 +61,7 @@ static void BuildAccelerators (void) ;
 // 9 default keys were added (zoom on Ctrl + keypad plus / minus / divide, rectangular selection on
 // Alt+Shift+arrows / Home / End: Scintilla's own defaults). Zoom also has the keys of the main keyboard (Ctrl+=, Ctrl+-,
 // and Ctrl+0 or Ctrl+Num0 to reset), first so that the menu shows a key a laptop has. With the main window's commands
-// (the rows at the end of the table, 13 keys) the defaults are 121 keys.
+// (the rows at the end of the table, 14 keys) the defaults are 122 keys.
 
 const char *EditCategoryNames [] =
 {
@@ -310,6 +310,9 @@ const EditCommand EditCommands [] =
   { "PreviousWindow",           "Previous window",                             ccMainWindow, 0, 0,                                   HOST_CM_PREVWINDOW,   0, "Ctrl+Shift+Tab, Alt+Left" },
   { "NextTab",                  "Next tab",                                    ccMainWindow, 0, 0,                                   HOST_CM_NEXTWINDOW,   0, "" },
   { "PreviousTab",              "Previous tab",                                ccMainWindow, 0, 0,                                   HOST_CM_PREVWINDOW,   0, "" },
+  // the whole render in place of the text while the key is held (pvunderlaygui.cpp sees the key go up: an accelerator
+  // knows only that it went down). F9 was free in every key set.
+  { "PeekAtRender",             "Peek at the render (hold the key to look)",   ccMainWindow, 0, 0,                                   HOST_CM_RENDERPEEK,   0, "F9" },
 } ;
 
 const int EditCommandCount = sizeof (EditCommands) / sizeof (EditCommands [0]) ;

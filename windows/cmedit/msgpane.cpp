@@ -49,6 +49,7 @@
 #include "Scintilla.h"
 #include "msgpane.h"
 #include "..\pvdpi.h"
+#include "..\pvunderlaygui.h"
 
 // the editor's small-pane state (editorinterface.cpp): Esc in the pane closes the small pane as Esc in an editor does
 extern bool             MessagePaneVisible ;
@@ -1117,6 +1118,8 @@ LRESULT CALLBACK SciWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
     case WM_PAINT :
     case WM_PRINTCLIENT :
     {
+      // the render shown under the text measures the rows it holds back (the selections) before Scintilla paints
+      povwin::UnderlayPanePaint (hWnd) ;
       // the dividers' rules over what Scintilla painted: on the window, or into the DC it was asked to print to
       LRESULT result = CallWindowProcW (OldSciProc, hWnd, message, wParam, lParam) ;
       if (hWnd == Sci)
@@ -1262,6 +1265,7 @@ bool MessagePaneCreate (HWND container)
   Call (SCI_SETMARGINWIDTHN, MarginFold, ScaleForDpi (FoldMarginWidth, Dpi)) ;
   Call (SCI_SETREADONLY, 1) ;
   OldSciProc = (WNDPROC) SetWindowLongPtrW (Sci, GWLP_WNDPROC, (LONG_PTR) SciWndProc) ;
+  povwin::UnderlayPaneOpened (Sci, povwin::upkMessages) ;   // the render under the text, when it is chosen
 
   // anything said before the window existed
   OpenChanged = OpenActive ;
@@ -1271,6 +1275,7 @@ bool MessagePaneCreate (HWND container)
 
 void MessagePaneDestroyed (void)
 {
+  povwin::UnderlayPaneClosing (Sci) ;
   KillFlushTimer () ;
   KillSettleTimer () ;
   Sci = NULL ;
@@ -1326,6 +1331,7 @@ void MessagePaneSetStyle (const MessagePaneStyle *style)
   Call (SCI_STYLESETFORE, STYLE_DEFAULT, text) ;
   Call (SCI_STYLESETBACK, STYLE_DEFAULT, back) ;
   Call (SCI_STYLECLEARALL) ;
+  povwin::UnderlayPaneStyled (Sci, text, back) ;  // the render under the text is limited by their contrast
   for (int k = 0 ; k < mpkCount ; k++)
   {
     int weight = ValidWeight (style->Weights [k]) != 0 ? style->Weights [k] : style->FontWeight ;

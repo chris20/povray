@@ -559,6 +559,8 @@
     <ClInclude Include="..\pvdpi.h" />
     <ClInclude Include="..\pvhdr.h" />
     <ClInclude Include="..\pvabout.h" />
+    <ClInclude Include="..\pvunderlay.h" />
+    <ClInclude Include="..\pvunderlaygui.h" />
     <ClInclude Include="..\cmedit\tabdrag.h" />
     <ClInclude Include="..\cmedit\editcmds.h" />
     <ClInclude Include="..\cmedit\options.h" />
@@ -578,6 +580,7 @@
   <ItemGroup>
     <ClCompile Include="..\pvbitmap.cpp" />
     <ClCompile Include="..\pvdialog.cpp" />
+    <ClCompile Include="..\pvunderlaydlg.cpp" />
     <ClCompile Include="..\pvdisplay.cpp" />
     <ClCompile Include="..\pvedit.cpp" />
     <ClCompile Include="..\pvengine.cpp" />
@@ -604,6 +607,15 @@
     <ClCompile Include="..\pvhdr.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="..\pvunderlay.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="..\pvunderlaygui.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="..\pvabout.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>

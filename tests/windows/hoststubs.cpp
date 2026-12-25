@@ -39,5 +39,28 @@
 
 #include <windows.h>
 
+// The declarations come from the host's own header, so a stub whose signature drifts from the host's fails to compile.
+#include "pvunderlaygui.h"
+
 // editorinterface.cpp calls PlaySound; the host gets winmm the same way (pvengine.cpp).
 #pragma comment(lib, "winmm")
+
+// The render shown under the text of a pane (pvunderlaygui.cpp): off, so no window gets a function.
+
+namespace povwin
+{
+// pvunderlaygui.cpp: a pane's Scintilla window was made. Does nothing.
+void UnderlayPaneOpened (HWND, int) {}
+// pvunderlaygui.cpp: a pane's Scintilla window goes. Does nothing.
+void UnderlayPaneClosing (HWND) {}
+// pvunderlaygui.cpp: a pane's colors were set. Does nothing.
+void UnderlayPaneStyled (HWND, COLORREF, COLORREF) {}
+// pvunderlaygui.cpp: a pane is about to paint. Does nothing.
+void UnderlayPanePaint (HWND) {}
+// pvunderlaygui.cpp: an editor window's file was named. Does nothing.
+void UnderlayPaneFile (HWND, const char *) {}
+// pvunderlaygui.cpp: an editor window's text changed. Does nothing.
+void UnderlayPaneTextChanged (HWND) {}
+// pvunderlaygui.cpp: the end of an editor window's text may have moved. Does nothing.
+void UnderlayPaneTextMoved (HWND) {}
+}

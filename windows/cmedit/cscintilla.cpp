@@ -16,6 +16,7 @@
 #include "dialogs.h"
 #include "..\pvedit.h"
 #include "..\pvdpi.h"
+#include "..\pvunderlaygui.h"
 #include "ILexer.h"           // Scintilla::ILexer5, needed before Lexilla.h
 #include "Lexilla.h"
 #include "cscintilla_res.h"
@@ -396,11 +397,32 @@ CScintilla::CScintilla (HWND parent)
   m_OldWndProc = (WNDPROC) SetWindowLongPtrW (m_hWnd, GWLP_WNDPROC, (LONG_PTR) StaticWndProc) ;
   m_Dpi = DpiForWindowOrSystem (m_hWnd) ;           // the host's pixel constants follow it (SetMarginDpi)
   InitDisplay () ;                                  // margins, markers, indicator (display.cpp)
+  povwin::UnderlayPaneOpened (m_hWnd, povwin::upkEditor) ;   // the render under the text, when it is chosen
+}
+
+// the render shown under the text (windows\pvunderlaygui.cpp) is shown only under the files of the render that made
+// it: it is told which file this window holds, and when that file's text changes
+void CScintilla::UnderlayFileNamed (void)
+{
+  povwin::UnderlayPaneFile (m_hWnd, m_Tag.LongName) ;
+}
+
+void CScintilla::UnderlayTextChanged (void)
+{
+  povwin::UnderlayPaneTextChanged (m_hWnd) ;
+}
+
+// Fit Right shows the picture stronger right of the file's text: where the text ends is measured again a while after
+// anything that can move it (UnderlayTextEdge, display.cpp)
+void CScintilla::UnderlayTextMoved (void)
+{
+  povwin::UnderlayPaneTextMoved (m_hWnd) ;
 }
 
 CScintilla::~CScintilla ()
 {
   MacroEditorClosing (this) ;
+  povwin::UnderlayPaneClosing (m_hWnd) ;
   if (m_hWnd)
     DestroyWindow (m_hWnd) ;
 }
@@ -460,6 +482,12 @@ LRESULT CScintilla::WndProc (UINT message, WPARAM wParam, LPARAM lParam)
     MessagePaneVisible = false ;
     ShowMessagePane () ;
     return (0) ;
+  }
+  if (message == WM_PAINT || message == WM_PRINTCLIENT)
+  {
+    // the render shown under the text measures the rows it holds back (the caret's line, the selections) before
+    // Scintilla paints, and adds the rows that changed to what is painted (windows\pvunderlaygui.cpp)
+    povwin::UnderlayPanePaint (m_hWnd) ;
   }
   if (message == WM_CHAR && wParam < 0x20)
   {
@@ -1031,6 +1059,7 @@ void CScintilla::ApplyStyles (void)
   EnableLeftMargin (m_LeftMargin) ;                 // margin width depends on the font
   UpdateCaretStyle () ;
   ResetScrollWidth () ;                             // the lines are as wide as the font makes them now
+  UnderlayTextMoved () ;                            // ... and so is where the text ends
   ApplyDisplayStyles () ;                           // brace, error text, fold, occurrence colours
   if (!m_ColourSyntax)
     return ;
@@ -1148,12 +1177,14 @@ void CScintilla::SetErrorLine (int LineNo, const char *Message)
   Call (SCI_EOLANNOTATIONSETTEXT, LineNo - 1, (sptr_t) text.c_str ()) ;
   Call (SCI_EOLANNOTATIONSETSTYLE, LineNo - 1, 0) ;   // style m_ErrorTextStyle, through the style offset
   Call (SCI_EOLANNOTATIONSETVISIBLE, EOLANNOTATION_BOXED) ;
+  UnderlayTextMoved () ;                            // the text beside the line reaches further than the line
 }
 
 void CScintilla::ClearErrorLine (void)
 {
   Call (SCI_MARKERDELETEALL, MarkerErrorLine) ;
   Call (SCI_EOLANNOTATIONCLEARALL) ;
+  UnderlayTextMoved () ;
 }
 
 void CScintilla::SelectedLines (Sci_Position &First, Sci_Position &Last)
@@ -2333,6 +2364,7 @@ TSaveType CCodeMax::SaveEditorFile (void)
     if (strcmp (tag.LongName, oldName) != 0)
     {
       m_Tag = tag ;
+      UnderlayFileNamed () ;
       item.mask = TCIF_TEXT ;
       item.dwState = item.dwStateMask = 0 ;
       item.pszText = tag.ShortName ;

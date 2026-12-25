@@ -163,6 +163,7 @@ void set_menu_keys (void)
     { CM_HELPABOUT,       "About" },
     { CM_FILEEXIT,        "Exit" },
     { CM_HELPPOVWIN,      "Help" },
+    { CM_RENDERPEEK,      "PeekAtRender" },
   } ;
 
   for (size_t i = 0 ; i < sizeof (items) / sizeof (items [0]) ; i++)

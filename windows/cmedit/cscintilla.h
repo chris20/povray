@@ -291,7 +291,7 @@ public:
   void SetAutoIndent (TAutoIndent AutoIndent) { m_AutoIndent = AutoIndent; }   // applied on SCN_CHARADDED
   TAutoIndent GetAutoIndent (void) { return m_AutoIndent; }
   int GetTabSize (void) { return (int) Call (SCI_GETTABWIDTH); }
-  void SetTabSize (int TabSize) { Call (SCI_SETTABWIDTH, TabSize); Call (SCI_SETINDENT, TabSize); }
+  void SetTabSize (int TabSize) { Call (SCI_SETTABWIDTH, TabSize); Call (SCI_SETINDENT, TabSize); UnderlayTextMoved (); }
   bool IsTabExpandEnabled (void) { return Call (SCI_GETUSETABS) == 0; }
   void EnableTabExpand (bool State) { Call (SCI_SETUSETABS, !State); }
   void EnableColorSyntax (bool State);                // lexer on/off (SCI_SETILEXER)
@@ -323,6 +323,12 @@ public:
     { Face = m_FontFace; SizeCenti = m_FontSizeCenti; Weight = m_FontWeight; Italic = m_FontItalic; }
   void SetFont (HFONT font);                          // a LOGFONT in pixels of this window's DPI -> points
   void SetMarginDpi (int Dpi);                        // pixel sizes this class sets itself (margin 1)
+  void UnderlayFileNamed (void);                      // m_Tag names the file now (open, Save As, new): the render under
+                                                      // the text shows only under a file of its own render
+  void UnderlayTextChanged (void);                    // the file's text changed: a picture of it is earlier from now
+  void UnderlayTextMoved (void);                      // the end of the text may have moved (text, zoom, font, styles,
+                                                      // tab width, word wrap, error text): measured again later
+  bool UnderlayTextEdge (int *Edge);                  // where the text ends, for the render under it (display.cpp)
   LRESULT SetFontOwnership (BOOL) { return CODEMAX_SUCCESS; }   // Scintilla never owns an HFONT
 
   // search options: state only, read and written by the find dialog

@@ -48,6 +48,9 @@
 #define RENDER_FRAME_MESSAGE (WM_USER + 1060)
 // posted to the main window the first time the render window has shown a picture in HDR (pvhdr.cpp)
 #define RENDER_HDR_MESSAGE (WM_USER + 1065)
+// posted to the main window when a render asks for its window to be shown while the picture may be shown under the
+// text of a pane instead ([RenderWindow] UnderlayHideRenderWindow): the UI thread decides (pvunderlaygui.h)
+#define UNDERLAY_SHOW_MESSAGE (WM_USER + 1070)
 
 namespace povwin
 {
@@ -132,6 +135,18 @@ namespace pov_frontend
       static void FrameStatus (char *Text, size_t Size) ;   // the UI thread: the rate shown added to the status text
       static void DisplayChanged (void) ;           // the UI thread: WM_DISPLAYCHANGE, WM_SETTINGCHANGE (HDR)
 
+      // The render shown under the text of a pane (pvunderlaygui.cpp): the UI thread copies the picture of the render
+      // window (gDisplay) under the frame lock, as 24 bits a pixel (blue, green, red; rows from the bottom; each row
+      // padded to four bytes; the 8-bit palette display's indices looked up in its palette); false when there is none.
+      // The count changes whenever any display's picture may have changed.
+      // A bitmap that holds no pixels a render drew (cleared, and nothing drawn since) is no picture: false. Generation
+      // receives the picture's generation read under the same lock. With Bits NULL nothing is copied: the answer, the
+      // size and the generation only.
+      static bool CopyPicture (std::vector<unsigned char> *Bits, int *Width, int *Height, unsigned *Generation) ;
+      static unsigned PictureChangeCount (void) ;
+      // the picture's generation: moves when the render window comes to hold pixels a render's display drew
+      static unsigned PictureGenerationCount (void) ;
+
       // HDR (pvhdr.cpp): the pixels as floats, kept while a monitor is in HDR mode, which the presenter shows when the
       // window's monitor is in HDR mode
       bool WantsFloatPixels();
@@ -199,6 +214,17 @@ namespace pov_frontend
       // the picture as floats for HDR, or none (see ClearFloats() in pvdisplay.cpp); set under the picture lock there
       std::shared_ptr<HdrPicture> m_Floats;
       bool m_BandShown;                             // the selection being dragged is on screen (HDR: the presenter draws it)
+
+      // For the render shown under the text of a pane (pvunderlaygui.cpp). m_Drawn: the bitmap holds pixels a render
+      // drew; false for a new bitmap and after Clear(), true from the first pixel, block, rectangle or real-time frame
+      // drawn, carried over by TakeOver(). m_Counted: the picture's generation has moved for this display (it moves
+      // once, when the display is the render window's and m_Drawn is true). Both are set under the frame lock, where
+      // CopyPicture() reads them.
+      bool m_Drawn;
+      bool m_Counted;
+      void DrawnLocked(void);                       // the first pixels drawn (the frame lock held)
+      void Drawn(void);                             // the same, taking the frame lock when they are the first
+      void BecomeRenderWindow(void);                // gDisplay becomes this display's (Show(), DrawPixelBlock())
   };
 
   inline HWND GetRenderwinHandle (void)

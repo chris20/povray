@@ -49,6 +49,7 @@
 #include "pvguiext.h"
 #include "pvdialog.h"
 #include "renderpos.h"
+#include "pvunderlaygui.h"
 
 #ifdef RTR_SUPPORT
   #include "rtrsupport.h"
@@ -350,6 +351,24 @@ static LONGLONG         CounterFrequency ;          // of the performance counte
 // which shows it (WM_PAINT) and puts a real-time render's frames into it (TakeNewFrame(), under FrameLock: the frame
 // lock is always taken first). The worker thread reads its own pointer without the lock.
 static std::mutex       PictureLock ;
+// Counts the changes to a display's picture, for the render shown under the text of a pane (CopyPicture() below).
+// Whichever thread draws adds to it without a lock: two threads adding at once may lose one step, and the number
+// still changes, which is all that is asked of it.
+static volatile unsigned PictureChanges ;
+// The picture's generation, for whose the picture is (pvunderlaygui.cpp): it moves when, and only when, the render
+// window goes from holding the previous render's picture (or none) to holding pixels this render's display drew: when
+// the display that is gDisplay draws its first pixels into a cleared bitmap, or when gDisplay becomes a display whose
+// bitmap already holds drawn pixels (an animation's frame that keeps the previous frame's: no clear). It moves under
+// the frame lock (DrawnLocked(), BecomeRenderWindow()), where CopyPicture() reads it with the pixels, so that a copy
+// of the picture and its generation always go together.
+static volatile LONG    PictureGeneration ;
+
+// the render window has come to hold a render's own pixels: a new generation of the picture
+static void TookPicture (void)
+{
+  InterlockedIncrement (&PictureGeneration) ;
+  PictureChanges++ ;
+}
 // the render window's timer for looking at the monitors again (HDR switched on or off, a new white level or peak):
 // twice a second while its monitor is in HDR mode, every five seconds otherwise (HdrWatchInterval())
 static const UINT_PTR   HdrTimer = 0x4844 ;
@@ -405,6 +424,45 @@ WinLegacyDisplay::WinLegacyDisplay(unsigned int w, unsigned int h, vfeSession *s
   m_FrameInterval = 0;
   m_FrameMonitor = NULL;
   m_BandShown = false;
+  m_Drawn = false;
+  m_Counted = false;
+}
+
+void WinLegacyDisplay::DrawnLocked(void)
+{
+  if (m_Drawn)
+    return;
+  m_Drawn = true;
+  if (gDisplay.get() == this && !m_Counted)
+  {
+    m_Counted = true;
+    TookPicture ();
+  }
+}
+
+void WinLegacyDisplay::Drawn(void)
+{
+  // (only this display's drawing thread sets it; once true, nothing here needs the lock again)
+  if (m_Drawn)
+    return;
+  std::lock_guard<std::mutex> lock (FrameLock);
+  DrawnLocked ();
+}
+
+void WinLegacyDisplay::BecomeRenderWindow(void)
+{
+  // the display gDisplay held is kept alive until after the lock: its going may take the lock (Close())
+  shared_ptr<Display> before = gDisplay;
+  shared_ptr<Display> mine = m_Session->GetDisplay();
+  {
+    std::lock_guard<std::mutex> lock (FrameLock);
+    gDisplay = mine;
+    if (gDisplay.get() == this && m_Drawn && !m_Counted)
+    {
+      m_Counted = true;
+      TookPicture ();
+    }
+  }
 }
 
 WinLegacyDisplay::~WinLegacyDisplay()
@@ -444,6 +502,10 @@ bool WinLegacyDisplay::TakeOver(WinDisplay *display)
   m_MaxWidth = p->m_MaxWidth;
   m_MaxHeight = p->m_MaxHeight;
   m_Initialised = true;
+  // the pixels drawn come with the bitmap (the creator clears them, unless an animation keeps the frame before)
+  m_Drawn = p->m_Drawn;
+  m_Counted = false;
+  p->m_Drawn = false;
   {
     std::lock_guard<std::mutex> picture (PictureLock);
     m_Floats = p->m_Floats;
@@ -453,6 +515,7 @@ bool WinLegacyDisplay::TakeOver(WinDisplay *display)
   SetWindowLongPtr (m_Handle, 0, LONG_PTR (this));
   p->m_Handle = NULL ;
   p->m_BitmapSurface = NULL;
+  PictureChanges++ ;
 
   return (true) ;
 }
@@ -639,8 +702,13 @@ void WinLegacyDisplay::Close()
   }
   if (m_BitmapSurface != NULL)
   {
-    delete[] m_BitmapSurface ;
-    m_BitmapSurface = NULL ;
+    {
+      // the UI thread may be copying the picture (CopyPicture())
+      std::lock_guard<std::mutex> lock (FrameLock) ;
+      delete[] m_BitmapSurface ;
+      m_BitmapSurface = NULL ;
+      PictureChanges++ ;
+    }
     PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
   }
   if (m_ErrorBitmap != NULL)
@@ -655,12 +723,29 @@ void WinLegacyDisplay::Close()
 void WinLegacyDisplay::Show()
 {
   if (gDisplay.get() != this)
-    gDisplay = m_Session->GetDisplay();
+    BecomeRenderWindow () ;
+  // A render that starts asks for its window from the worker thread (Initialise(), and vfe once parsing has ended);
+  // every request of the user's (Show Render Window, the main window restored) comes on the UI thread. While the
+  // picture may be shown under the text of a pane instead ([RenderWindow] UnderlayHideRenderWindow), the render's own
+  // request is not carried out here: it is handed to the UI thread (UNDERLAY_SHOW_MESSAGE), which keeps the window as
+  // it is when the picture is on show there, and else shows it as this function does on the UI thread. Meanwhile the
+  // window stays as it is, and Show Render Window is offered when it is hidden.
+  if (m_Handle != NULL && UnderlayHidesRenderWindow () && GetWindowThreadProcessId (main_window, NULL) != GetCurrentThreadId ())
+  {
+    if (!IsWindowVisible (m_Handle))
+    {
+      PVEnableMenuItem (CM_RENDERSHOW, MF_ENABLED) ;
+      PVEnableMenuItem (CM_RENDERCLOSE, MF_GRAYED) ;
+    }
+    PostMessage (main_window, UNDERLAY_SHOW_MESSAGE, 0, 0) ;
+    return ;
+  }
   if (m_Handle != NULL)
   {
     ShowWindow (m_Handle, SW_SHOW) ;
     PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
     PVEnableMenuItem (CM_RENDERCLOSE, MF_ENABLED) ;
+    UnderlayRenderWindowShownOrHidden () ;
   }
 }
 
@@ -668,6 +753,7 @@ void WinLegacyDisplay::Hide()
 {
   if (m_Handle != NULL)
   {
+    UnderlayRenderWindowShownOrHidden () ;
     ShowWindow (m_Handle, SW_HIDE) ;
     PVEnableMenuItem (CM_RENDERSHOW, MF_ENABLED) ;
     PVEnableMenuItem (CM_RENDERCLOSE, MF_GRAYED) ;
@@ -743,6 +829,7 @@ void WinLegacyDisplay::DrawPixel(unsigned int x, unsigned int y, const RGBA8& co
   InvalidatePixelBlock (0, m_LastY, GetWidth(), m_LastY) ;
   m_LastY = y ;
   SetPixel (x, y, &colour) ;
+  Drawn () ;
 }
 
 void WinLegacyDisplay::DrawRectangleFrame(unsigned int x1, unsigned int y1, unsigned int x2, unsigned int y2, const RGBA8& colour)
@@ -760,6 +847,7 @@ void WinLegacyDisplay::DrawRectangleFrame(unsigned int x1, unsigned int y1, unsi
     SetPixel(x1, y, &colour);
     SetPixel(x2, y, &colour);
   }
+  Drawn () ;
   InvalidatePixelBlock (x1, y1, x2, y1) ;
   InvalidatePixelBlock (x1, y1, x1, y2) ;
   InvalidatePixelBlock (x1, y2, x2, y2) ;
@@ -794,6 +882,7 @@ void WinLegacyDisplay::DrawFilledRectangle(unsigned int x1, unsigned int y1, uns
   for (unsigned int y = y1 ; y <= y2; y++)
     for (unsigned int x = x1; x <= x2; x++)
       SetPixel (x, y, &colour) ;
+  Drawn () ;
   InvalidatePixelBlock (x1, y1, x2, y2) ;
 }
 
@@ -812,10 +901,12 @@ void WinLegacyDisplay::DrawPixelBlock(unsigned int x1, unsigned int y1, unsigned
     return ;
   ExternalDisplayPlotBlock (x1, y1, x2, y2, colour) ;
   if (gDisplay.get() != this)
-    gDisplay = m_Session->GetDisplay();
+    BecomeRenderWindow () ;
   for (unsigned int y = y1 ; y <= y2; y++)
     for (unsigned int x = x1; x <= x2; x++)
       SetPixel (x, y, colour++) ;
+  Drawn () ;
+  PictureChanges++ ;
   if (m_Session->GetRealTimeRaytracing() == true)
   {
     // TODO: move painting code into common routine shared with message handler
@@ -1295,6 +1386,8 @@ bool WinLegacyDisplay::TakeNewFrame(FrameTaken *Taken)
       for (unsigned int y = 0 ; y < GetHeight () ; y++)
         for (unsigned int x = 0 ; x < GetWidth () ; x++)
           SetPixel (x, y, pixels++) ;
+      DrawnLocked () ;                              // (FrameMessage() holds the frame lock)
+      PictureChanges++ ;
       if (m_Handle != NULL)
       {
         InvalidateRect (m_Handle, NULL, false) ;
@@ -1399,6 +1492,7 @@ void WinLegacyDisplay::FrameStatus(char *Text, size_t Size)
 
 void WinLegacyDisplay::InvalidatePixelBlock(unsigned int x1, unsigned int y1, unsigned int x2, unsigned int y2)
 {
+  PictureChanges++ ;
   if (m_Handle != NULL && !IsIconic (m_Handle))
   {
     RECT        rect ;
@@ -1452,6 +1546,9 @@ void WinLegacyDisplay::Clear()
     std::lock_guard<std::mutex> lock (FrameLock) ;
     if (!m_SharedBufferGoing)
       SharedBufferClear();
+    // no render's pixels from here on: no picture, until the first are drawn (and then a new generation)
+    m_Drawn = false ;
+    m_Counted = false ;
   }
   ClearFloats () ;
   if (m_BitmapSurface == NULL)
@@ -1488,8 +1585,75 @@ void WinLegacyDisplay::Clear()
       }
     }
   }
+  PictureChanges++ ;
   if (m_Handle != NULL)
     InvalidateRect (m_Handle, NULL, false) ;
+}
+
+bool WinLegacyDisplay::CopyPicture (std::vector<unsigned char> *Bits, int *Width, int *Height, unsigned *Generation)
+{
+  std::lock_guard<std::mutex> lock (FrameLock) ;
+  WinLegacyDisplay *p = dynamic_cast<WinLegacyDisplay *> (GetRenderWindow ()) ;
+
+  if (Generation != NULL)
+    *Generation = (unsigned) PictureGeneration ;
+  // a cleared bitmap that no render has drawn into since is no picture
+  if (p == NULL || p->m_BitmapSurface == NULL || !p->m_Drawn)
+    return (false) ;
+  int w = p->m_Bitmap.header.biWidth ;
+  int h = p->m_Bitmap.header.biHeight ;
+  if (w <= 0 || h <= 0)
+    return (false) ;
+  // only asked whether there is one (Peek's menu item): nothing is copied
+  if (Bits == NULL)
+  {
+    if (Width != NULL)
+      *Width = w ;
+    if (Height != NULL)
+      *Height = h ;
+    return (true) ;
+  }
+  size_t row = UnderlayRowBytes (w) ;
+  try
+  {
+    Bits->resize (row * h) ;
+  }
+  catch (std::bad_alloc&)
+  {
+    return (false) ;
+  }
+  if (!p->m_Depth8Bit)
+    memcpy (&(*Bits) [0], p->m_BitmapSurface, row * h) ;     // the same layout (m_BytesPerLine is row)
+  else
+  {
+    for (int y = 0 ; y < h ; y++)
+    {
+      const unsigned char *in = p->m_BitmapSurface + (size_t) y * p->m_BytesPerLine ;
+      unsigned char *out = &(*Bits) [(size_t) y * row] ;
+      for (int x = 0 ; x < w ; x++, out += 3)
+      {
+        const RGBQUAD &c = p->m_Bitmap.colors [in [x]] ;
+        out [0] = c.rgbBlue ;
+        out [1] = c.rgbGreen ;
+        out [2] = c.rgbRed ;
+      }
+    }
+  }
+  if (Width != NULL)
+    *Width = w ;
+  if (Height != NULL)
+    *Height = h ;
+  return (true) ;
+}
+
+unsigned WinLegacyDisplay::PictureChangeCount (void)
+{
+  return (PictureChanges) ;
+}
+
+unsigned WinLegacyDisplay::PictureGenerationCount (void)
+{
+  return ((unsigned) PictureGeneration) ;
 }
 
 void WinLegacyDisplay::SetRenderState(bool IsRendering)
@@ -2274,6 +2438,27 @@ HPALETTE WinLegacyDisplay::CreatePalette (RGBQUAD *rgb, int entries, bool use8bp
     return (::CreatePalette ((LOGPALETTE *) &Palette)) ;
   }
   return (NULL) ;
+}
+
+}
+
+namespace povwin
+{
+
+// the render shown under the text of a pane (pvunderlaygui.h): the render window's picture
+bool UnderlayCopyPicture (std::vector<unsigned char> *Bits, int *Width, int *Height, unsigned *Generation)
+{
+  return (pov_frontend::WinLegacyDisplay::CopyPicture (Bits, Width, Height, Generation)) ;
+}
+
+unsigned UnderlayPictureChanges (void)
+{
+  return (pov_frontend::WinLegacyDisplay::PictureChangeCount ()) ;
+}
+
+unsigned UnderlayPictureGeneration (void)
+{
+  return (pov_frontend::WinLegacyDisplay::PictureGenerationCount ()) ;
 }
 
 }

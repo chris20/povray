@@ -91,6 +91,7 @@
 #include "backend/control/benchmark.h"
 #include "pvdisplay.h"
 #include "renderpos.h"
+#include "pvunderlaygui.h"
 #include "pvstartupfiles.h"
 #include "base/builtinfiles.h"
 #include "base/version_build.h"
@@ -420,7 +421,8 @@ static_assert (HOST_CM_TOOLBARCMDLINE == CM_TOOLBARCMDLINE && HOST_CM_FILEQUEUE 
                HOST_CM_FILERENDER == CM_FILERENDER && HOST_CM_STOPRENDER == CM_STOPRENDER && HOST_CM_STARTRENDER == CM_STARTRENDER &&
                HOST_CM_HELPABOUT == CM_HELPABOUT && HOST_CM_HELPLOOKUP == CM_HELPLOOKUP &&
                HOST_CM_SOURCEFILE == CM_SOURCEFILE && HOST_CM_PREVWINDOW == CM_PREVWINDOW &&
-               HOST_CM_NEXTWINDOW == CM_NEXTWINDOW && HOST_CM_SHOWMAINWINDOW == CM_SHOWMAINWINDOW,
+               HOST_CM_NEXTWINDOW == CM_NEXTWINDOW && HOST_CM_SHOWMAINWINDOW == CM_SHOWMAINWINDOW &&
+               HOST_CM_RENDERPEEK == CM_RENDERPEEK,
                "pvedit.h's HOST_CM_* ids must be resource.h's") ;
 
 #define MAX_INSERT_MENU_SECTIONS  8192
@@ -2258,6 +2260,8 @@ bool start_rendering (bool ignore_source_file)
 
   // FIXME - ought to wait for the render to start here
   rendering = true ;
+  // the render shown under the text of a pane follows the picture while it renders; this render is the job in hand
+  UnderlayRenderStarted (InputFileName.c_str ()) ;
   // StartProfile () ;
 
   return (true) ;
@@ -2422,6 +2426,47 @@ static void hdr_render_ended (void)
   hdr_messages () ;
 }
 
+// The render shown under the text of a pane (pvunderlaygui.h): the files the render session has read, copied under
+// the session's lock (the render may be adding to them), and the status line's message part.
+void UnderlayReadFiles (std::set<std::string> *Files)
+{
+  if (Files == NULL)
+    return ;
+  vfeWinSession::FilenameSet files (GetSession ().CopyReadFiles ()) ;
+  Files->clear () ;
+  for (vfeWinSession::FilenameSet::const_iterator it = files.begin () ; it != files.end () ; ++it)
+    Files->insert (std::string (it->c_str ())) ;
+}
+
+void UnderlayShowRenderWindow (void)
+{
+  if (GetRenderWindow () != NULL && !IsWindowVisible (GetRenderwinHandle ()))
+  {
+    GetRenderWindow ()->Show () ;
+    PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
+    PVEnableMenuItem (CM_RENDERCLOSE, MF_ENABLED) ;
+  }
+}
+
+std::string UnderlayStatusText (void)
+{
+  char        str [512] ;
+
+  if (StatusWindow == NULL)
+    return (std::string ()) ;
+  if (LOWORD (SendMessage (StatusWindow, SB_GETTEXTLENGTH, StatusMessage, 0)) >= sizeof (str))
+    return (std::string ("?")) ;
+  str [0] = '\0' ;
+  SendMessage (StatusWindow, SB_GETTEXT, StatusMessage, (LPARAM) str) ;
+  return (std::string (str)) ;
+}
+
+void UnderlaySetStatusText (const char *Text)
+{
+  if (StatusWindow != NULL)
+    say_status_message (StatusMessage, Text != NULL ? Text : "") ;
+}
+
 void render_stopped (void)
 {
   char            *s ;
@@ -2430,6 +2475,8 @@ void render_stopped (void)
 
   run_renderer = false ;
   rendering = false ;
+  // the render shown under the text of a pane: the finished picture, and no more following
+  UnderlayRenderStopped () ;
   status_buffer[0] = '\0' ;
   delay_next_status = 0 ;
   SetStatusPanelItemText (IDC_STATUS_DATA_FRAME, "N/A") ;
@@ -3100,6 +3147,8 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
              PVEnableMenuItem (CM_FILECLOSE, MF_GRAYED) ;
              SetCaption (rendersleep ? "POV-Ray for Windows (paused)" : "POV-Ray for Windows") ;
            }
+           // the render shown under the text: the file now shown is measured for Fit Right
+           UnderlayTabChanged () ;
            break ;
 
       case NotifyModifiedChange :
@@ -3286,6 +3335,21 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_RENDERPLACEOFFSET :
          DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_RENDEROFFSET), main_window, (DLGPROC) PovRenderOffsetDialogProc, (LPARAM) main_window) ;
          break ;
+
+    case CM_UNDERLAYOFF :
+    case CM_UNDERLAYEDITOR :
+    case CM_UNDERLAYMESSAGES :
+    case CM_UNDERLAYBOTH :
+    case CM_UNDERLAYHIDEWINDOW :
+    case CM_UNDERLAYSETTINGS :
+         // Options > Render Window > Render Underlay (pvunderlaydlg.cpp)
+         UnderlayCommand (LOWORD (wParam)) ;
+         return (true) ;
+
+    case CM_RENDERPEEK :
+         // Render > Peek at Render; from its key (an accelerator: the high word 1) it shows while the key is held
+         UnderlayPeekCommand (HIWORD (wParam) == 1) ;
+         return (true) ;
 
     case CM_RENDERHDRAUTO :
     case CM_RENDERHDROFF :
@@ -3745,6 +3809,12 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
   // the monitors at once (before the theme, which may take the settings message)
   if (message == WM_DISPLAYCHANGE || message == WM_SETTINGCHANGE)
     WinLegacyDisplay::DisplayChanged () ;
+  // high contrast switched on or off: the render under the text of a pane is not shown with it
+  if (message == WM_SETTINGCHANGE || message == WM_SYSCOLORCHANGE)
+  {
+    UnderlaySystemChanged () ;
+    UnderlayMenus () ;
+  }
 
   switch (message)
   {
@@ -4040,6 +4110,22 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          hdr_messages () ;
          return (0) ;
 
+    case UNDERLAY_SHOW_MESSAGE :
+         // a render asked for its window while the picture may be shown under the text of a pane instead
+         // (WinLegacyDisplay::Show ()): it stays as it is while the picture is on show, else it is shown as a render
+         // without [RenderWindow] UnderlayHideRenderWindow shows it
+         if (GetRenderWindow () == NULL)
+           return (0) ;
+         if (UnderlayPictureOnShow ())
+         {
+           // remembered: a change of settings that takes the picture off show shows the window then
+           if (!IsWindowVisible (GetRenderwinHandle ()))
+             UnderlayKeptRenderWindowBack () ;
+         }
+         else
+           GetRenderWindow ()->Show () ;
+         return (0) ;
+
     case RENDER_MESSAGE :
          s = getCommandLine () ;
          if (rendering && (strlen (s) || wParam))
@@ -4190,7 +4276,21 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 #endif
 
     case WM_ACTIVATEAPP :
+         // Peek at Render ends when the program is left
+         if (!wParam)
+           UnderlayPeekEnd () ;
          EditPassOnMessage (hwnd, message, wParam, lParam, &result) ;
+         break ;
+
+    case WM_ENTERMENULOOP :
+         // a menu opens: Peek at Render ends, and its item is greyed while it may not show
+         UnderlayPeekEnd () ;
+         UnderlayPeekMenu (true) ;
+         break ;
+
+    case WM_EXITMENULOOP :
+         // its key acts again whatever the menu showed (Windows sends no command for a greyed item's accelerator)
+         UnderlayPeekMenu (false) ;
          break ;
 
     case WM_TIMER :
@@ -4249,6 +4349,8 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 
          // NOTE: if we ever change the timer rate, we need to update the editor code too.
          EditPassOnMessage (hwnd, message, wParam, lParam, &result) ;
+         // the status line's text about an earlier picture under the text, put up again if something cleared it
+         UnderlayStatusTick () ;
          if (timer_ticks++ % 4 != 3)
            break ;
          seconds++ ;
@@ -4894,6 +4996,7 @@ void cleanup_all (void)
   ExternalCleanupAll () ;
   RemoveBuiltinPresets () ;
   EditUnload () ;
+  UnderlayShutdown () ;
   if (use_taskbar)
     TaskBarDeleteIcon (main_window, 0) ;
   clear_messages (false) ;
@@ -5917,6 +6020,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   for (int id = CM_RENDERSIDEAUTO ; id <= CM_RENDERFOLLOWNEVER ; id++)
     PVEnableMenuItem (id, RenderwinPlacement == rpWhereLeft ? MF_GRAYED : MF_ENABLED) ;
   hdr_menus () ;
+  UnderlayMenus () ;
 
   PVCheckMenuItem (drop_to_editor ? CM_DROPEDITOR : CM_DROPRENDERER, MF_CHECKED) ;
 
@@ -6231,8 +6335,14 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
             if (HtmlHelp (NULL, NULL, HH_PRETRANSLATEMESSAGE, (DWORD_PTR) &msg))
               continue ;
     #endif
+        // Peek at Render sees each key first: its key going up ends it, and while it shows the editor gets no keys
+        int peek = UnderlayPeekFilter (&msg) ;
+        if (peek == 1)
+          continue ;
         if (!TranslateAccelerator (main_window, EditGetAccelerators (), &msg))
         {
+          if (peek == 2)
+            continue ;
           TranslateMessage (&msg) ;
           if (msg.hwnd == toolbar_cmdline)
           {

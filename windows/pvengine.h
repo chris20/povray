@@ -271,6 +271,9 @@ extern char             BinariesPath[];
 extern char             DocumentsPath[];
 extern char             SettingsPath[];         // pvengine.ini's folder, with a separator at the end
 extern bool             SettingsDirGiven;       // /INIDIR
+extern char             UserSettingsRoot[];     // <user folder>\.povray\ when the settings are in it, else empty
+extern const char       *TakenOverVersions[];   // the earlier version whose settings were taken over at this start, then NULL
+extern std::vector<std::string> TakenOverFolders; // that version's folders, as its registry key names them
 extern char             FontPath[];
 extern char             status_buffer [1024] ;
 extern HINSTANCE        hInstance;
@@ -307,7 +310,6 @@ void SetStatusPanelItemText (int id, LPCSTR format, ...) ;
 bool handle_main_command (WPARAM wParam, LPARAM lParam) ;
 char *file_open (HWND hWnd) ;
 bool OkToStopRendering (void);
-bool reg_printf (bool useHKCU, char *keyName, char *valName, char *format, ...);
 bool UnattendedStart (void) ;           // started with /EXIT, /DEMO or /BENCHMARK: settings left as found, no message box
 static inline bool isPathSeparator (char c) { return (c == '\\' || c == '/'); }
 

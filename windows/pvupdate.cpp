@@ -96,22 +96,13 @@ int IsUpdateAvailable (bool SendSysinfo, char *CurrentVersion, string& NewVersio
   DWORD                 len;
   DWORD                 header = 0 ;
   DWORD                 n ;
-  FILETIME              file_time ;
-  SYSTEMTIME            system_time ;
   SYSTEM_INFO           sysinfo ;
   OSVERSIONINFO         version_info ;
   MEMORYSTATUSEX        mem_status ;
 
   if (!InternetConnected ())
     return (-1) ;
-  if ((InstalledOn = GetInstallTime ()) == NULL)
-  {
-    GetSystemTime (&system_time) ;
-    if (SystemTimeToFileTime (&system_time, &file_time))
-      reg_printf (true, "Software\\POV-Ray", INSTALLTIMEKEY, "%I64u", ((__int64) file_time.dwHighDateTime << 32) | file_time.dwLowDateTime) ;
-    if ((InstalledOn = GetInstallTime ()) == NULL)
-      InstalledOn = "Unknown" ;
-  }
+  InstalledOn = GetInstallTime () ;
   sprintf (user_agent, "POVWIN %s", CurrentVersion) ;
   HINTERNET iHandle = InternetOpen (user_agent, INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0) ;
   if (iHandle == NULL)

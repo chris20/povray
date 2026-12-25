@@ -90,6 +90,8 @@
 #include "pvdpi.h"
 #include "pvfolder.h"
 #include "pvabout.h"
+#include "pvask.h"
+#include "pvplaces.h"
 #include "cmedit\msgpane.h"
 #include "pvmsgmodel.h"
 #include "backend/control/benchmark.h"
@@ -238,7 +240,7 @@ char                    BinariesPath [_MAX_PATH] ;
 char                    DocumentsPath [_MAX_PATH] ;
 char                    SettingsPath [_MAX_PATH] ;      // the folder of pvengine.ini and the other settings files
 bool                    SettingsDirGiven ;              // /INIDIR: SettingsPath was given on the command line
-char                    LastInferredHome [_MAX_PATH] ;
+char                    UserSettingsRoot [_MAX_PATH] ;  // <user folder>\.povray\ when the settings are in it, else empty
 char                    ToolIniFileName [_MAX_PATH] ;
 char                    tool_commands [MAX_TOOLCMD] [MAX_TOOLCMDTEXT] ;
 char                    tool_help [MAX_TOOLCMD] [MAX_TOOLHELPTEXT] ;
@@ -306,8 +308,7 @@ bool                    first_frame = false ;
 bool                    check_new_version ;
 bool                    check_news ;
 bool                    send_system_info ;
-bool                    homeInferred = false ;
-bool                    FreshInstall = false;
+bool                    homeInferred = false ;          // the registry names no installation of this version (not read with /INIDIR)
 bool                    newVersionPending = false;      // this is the first start of a new version, but it has something to render
 bool                    output_to_file ;
 bool                    UpdateCheckDone = false ;
@@ -391,15 +392,10 @@ HWND                    statuspanel ;
 
 char                    PovMessageWinClass [] = CLASSNAMEPREFIX "MessageWinClass" ;
 
-const char              *CanInheritFromVersions[] =
-                        {
-#ifdef POVRAY_IS_BETA
-                          "v" POV_RAY_GENERATION,
-#endif
-                          "v3.7",
-                          "v3.6",
-                          NULL // end of list
-                        };
+// The registry key of the earlier version whose settings the user took over at this start ("v3.7", say), then NULL;
+// only NULL when nothing was taken over. The editor may bring its own settings from that key once (pvedit.cpp).
+const char              *TakenOverVersions [2] = { NULL, NULL } ;
+std::vector<std::string> TakenOverFolders ;           // that version's folders, as its registry key names them
 
 bool handle_main_command (WPARAM wParam, LPARAM lParam) ;
 static void update_pane_edit_menu (void) ;
@@ -1083,15 +1079,17 @@ template <typename T> static bool PutStateHKCU (const char *section, const char 
   return (UnattendedStart () || PutHKCU (section, entry, value)) ;
 }
 
-// With /INIDIR the values this program writes into the registry go into the settings folder's pvengine.ini instead, in
-// the section [Registry], named "key\value" (Software\POV-Ray\InstallTime); the registry itself is only read, for the
-// values that describe the installation (Home, DocPath).
+// The program itself writes nothing into the registry. What it once kept there (the install time) is in the settings
+// folder's pvengine.ini, in the section [Registry], named "key\value" (Software\POV-Ray\InstallTime64). The registry is
+// only read, and with /INIDIR only for the install time of a settings folder that has none (GetInstallTime).
 static std::string registry_entry (const char *keyName, const char *valName)
 {
   return (std::string (keyName) + "\\" + valName) ;
 }
 
-bool reg_printf (bool useHKCU, char *keyName, char *valName, char *format, ...)
+// Writes a value into the registry. Only /INSTALL does that (InstallSettings), at the user's own word, as an installer
+// would; nothing else may, which is why no other file can call this.
+static bool reg_printf (bool useHKCU, char *keyName, char *valName, char *format, ...)
 {
   char                  str [2048] ;
   HKEY                  hKey ;
@@ -1099,14 +1097,6 @@ bool reg_printf (bool useHKCU, char *keyName, char *valName, char *format, ...)
 
   if (strlen (format) > sizeof (str) - 256)
     return (false) ;
-  if (SettingsDirGiven)
-  {
-    va_start (arg_ptr, format) ;
-    vsprintf (str, format, arg_ptr) ;
-    va_end (arg_ptr) ;
-    ::SettingsFileBackup (EngineIniFileName) ;
-    return (WritePrivateProfileString ("Registry", registry_entry (keyName, valName).c_str (), str, EngineIniFileName) != 0) ;
-  }
   if (RegCreateKeyEx (useHKCU ? HKEY_CURRENT_USER : HKEY_LOCAL_MACHINE, keyName, 0, "", REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hKey, NULL) == ERROR_SUCCESS)
   {
     va_start (arg_ptr, format) ;
@@ -1158,8 +1148,10 @@ static HWND find_instance (void)
   return (hwnd) ;
 }
 
-// /INIDIR: the folder made absolute, created if absent (with its parents) and tried for writing; false after a message
-static bool set_settings_dir (const char *Dir)
+// /INIDIR: the folder made absolute, created if absent (with its parents) and tried for writing; false after a message.
+// Without mayCreate (an unattended start, which creates nothing) the folder is taken as it is found: it is neither made
+// nor written to, and one that is not there simply holds no settings.
+static bool set_settings_dir (const char *Dir, bool mayCreate)
 {
   char        full [_MAX_PATH] ;
   char        str [_MAX_PATH * 2] ;
@@ -1174,226 +1166,389 @@ static bool set_settings_dir (const char *Dir)
     return (false) ;
   }
   trimTrailingPathSeparator (full) ;
-  if (!dirExists (full))
-    SHCreateDirectoryEx (NULL, full, NULL) ;
-  HANDLE h = INVALID_HANDLE_VALUE ;
-  if (dirExists (full))
+  if (mayCreate)
   {
-    // a name of this process's own: instances started together must not trip over each other's file
-    sprintf (str, "%s\\pvengine-write-test-%lu.tmp", full, (unsigned long) GetCurrentProcessId ()) ;
-    h = CreateFile (str, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL) ;
+    if (!dirExists (full))
+      SHCreateDirectoryEx (NULL, full, NULL) ;
+    HANDLE h = INVALID_HANDLE_VALUE ;
+    if (dirExists (full))
+    {
+      // a name of this process's own: instances started together must not trip over each other's file
+      sprintf (str, "%s\\pvengine-write-test-%lu.tmp", full, (unsigned long) GetCurrentProcessId ()) ;
+      h = CreateFile (str, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL) ;
+    }
+    if (h == INVALID_HANDLE_VALUE)
+    {
+      sprintf (str, "The settings folder given with '/INIDIR' cannot be created or written:\n\n%s\n\n"
+                    "POV-Ray for Windows does not start, so that it never uses other settings than those asked for.", full) ;
+      MessageBox (NULL, str, "Commandline processing error", MB_ICONSTOP) ;
+      return (false) ;
+    }
+    CloseHandle (h) ;
   }
-  if (h == INVALID_HANDLE_VALUE)
-  {
-    sprintf (str, "The settings folder given with '/INIDIR' cannot be created or written:\n\n%s\n\n"
-                  "POV-Ray for Windows does not start, so that it never uses other settings than those asked for.", full) ;
-    MessageBox (NULL, str, "Commandline processing error", MB_ICONSTOP) ;
-    return (false) ;
-  }
-  CloseHandle (h) ;
   strcpy (SettingsPath, full) ;
   appendPathSeparator (SettingsPath) ;
   SettingsDirGiven = true ;
   return (true) ;
 }
 
-// conditional version of reg_printf
-static bool reg_dword (char *keyName, char *valName, DWORD value)
+// One text value of the registry, read only: "" if the key or the value is not there, or the value is not text.
+static std::string registry_string (HKEY root, const char *keyName, const char *valName)
 {
-  HKEY                  hKey ;
+  char        str [_MAX_PATH * 2] ;
+  HKEY        key ;
+  DWORD       len = sizeof (str) - 1 ;
+  DWORD       type = 0 ;
 
-  if (RegCreateKeyEx (HKEY_CURRENT_USER, keyName, 0, "", REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hKey, NULL) == ERROR_SUCCESS)
-  {
-    RegSetValueEx (hKey, valName, 0, REG_DWORD, (BYTE *) &value, 4) ;
-    RegCloseKey (hKey) ;
-    return (true) ;
-  }
-  return (false) ;
+  if (RegOpenKeyEx (root, keyName, 0, KEY_READ, &key) != ERROR_SUCCESS)
+    return (std::string ()) ;
+  LONG result = RegQueryValueEx (key, valName, 0, &type, (BYTE *) str, &len) ;
+  RegCloseKey (key) ;
+  if (result != ERROR_SUCCESS || (type != REG_SZ && type != REG_EXPAND_SZ))
+    return (std::string ()) ;
+  str [len] = '\0' ;                                // a value may have been stored without its final zero
+  return (std::string (str)) ;
 }
 
+// a value under one version's key ("v3.7"), the user's own entry before the machine's
+static std::string registry_version_string (const char *version, const char *valName)
+{
+  std::string keyName = std::string ("Software\\" REGKEY "\\") + version + "\\Windows" ;
+  std::string value = registry_string (HKEY_CURRENT_USER, keyName.c_str (), valName) ;
+
+  if (value.empty ())
+    value = registry_string (HKEY_LOCAL_MACHINE, keyName.c_str (), valName) ;
+  return (value) ;
+}
+
+static bool place_dir_exists (const std::string& name)
+{
+  DWORD attributes = GetFileAttributes (name.c_str ()) ;
+
+  return (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) ;
+}
+
+static bool place_file_exists (const std::string& name)
+{
+  DWORD attributes = GetFileAttributes (name.c_str ()) ;
+
+  return (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) ;
+}
+
+// What this machine says about where things are, for ChoosePlaces (pvplaces.h) to decide from. The registry is only
+// read, and with /INIDIR not at all. Called when /INIDIR and the unattended flag are known.
+static void gather_place_facts (PlaceFacts& facts)
+{
+  // The versions whose settings can be taken over, nearest first. The betas of this generation kept theirs in
+  // Documents\POV-Ray\v<generation>-beta\ini, and those files are this program's own; then the two generations before.
+  static const char * const olderNames [] = { "v" POV_RAY_GENERATION "-beta", "v3.7", "v3.6" } ;
+  char        str [_MAX_PATH] ;
+  char        *s ;
+  DWORD       n ;
+
+  str [0] = '\0' ;
+  n = GetModuleFileName (NULL, str, sizeof (str)) ;
+  if (n != 0 && n < sizeof (str) && (s = findLastPathSeparator (str)) != NULL)
+  {
+    *s = '\0' ;
+    facts.programDir = str ;
+  }
+  if (SettingsDirGiven)
+    facts.givenSettingsDir = SettingsPath ;
+  if (SHGetFolderPath (NULL, CSIDL_PROFILE, NULL, SHGFP_TYPE_CURRENT, str) == S_OK)
+    facts.userDir = str ;
+  else if ((n = GetEnvironmentVariable ("USERPROFILE", str, sizeof (str))) != 0 && n < sizeof (str))
+    facts.userDir = str ;
+  if (SHGetFolderPath (NULL, CSIDL_MYDOCUMENTS, NULL, SHGFP_TYPE_CURRENT, str) == S_OK)
+    facts.shellDocumentsDir = str ;
+  if (!SettingsDirGiven)
+  {
+    facts.registryHome = registry_version_string (REGVERKEY, "Home") ;
+    facts.registryDocPath = registry_version_string (REGVERKEY, "DocPath") ;
+    for (size_t i = 0 ; i < sizeof (olderNames) / sizeof (olderNames [0]) ; i++)
+    {
+      OlderVersion older ;
+      older.name = olderNames [i] ;
+      older.home = registry_version_string (olderNames [i], "Home") ;
+      older.docPath = registry_version_string (olderNames [i], "DocPath") ;
+      older.sameGeneration = i == 0 ;
+      facts.older.push_back (older) ;
+    }
+  }
+  facts.unattended = UnattendedCommandLine ;
+  facts.dirExists = place_dir_exists ;
+  facts.fileExists = place_file_exists ;
+}
+
+// the registry's install time, of this build and of the other one (64 or 32 bit): "" where there is none
+static void registry_install_times (std::string& own, std::string& other)
+{
+#ifdef _WIN64
+  const char *otherName = "InstallTime32" ;
+#else
+  const char *otherName = "InstallTime64" ;
+#endif
+
+  own = registry_string (HKEY_CURRENT_USER, "Software\\" REGKEY, INSTALLTIMEKEY) ;
+  other = registry_string (HKEY_CURRENT_USER, "Software\\" REGKEY, otherName) ;
+}
+
+// The install time, which marks this user's update requests and crash reports: the settings folder's own, kept in its
+// pvengine.ini. A folder that has none takes the registry's, so that one user keeps one mark, or else the present time
+// (ChooseInstallTime in pvplaces.h), and keeps it from then on; an unattended start stores nothing. Before the settings
+// folder is known (the first lines of WinMain) the answer is the registry's or the present time. Never NULL.
 char *GetInstallTime (void)
 {
-  HKEY        key ;
-  DWORD       len ;
   static char str [64] ;
-
-  len = sizeof (str) ;
-  if (SettingsDirGiven)
-  {
-    GetPrivateProfileString ("Registry", registry_entry ("Software\\" REGKEY, INSTALLTIMEKEY).c_str (), "", str, sizeof (str), EngineIniFileName) ;
-    return (str [0] != '\0' ? str : NULL) ;
-  }
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, "Software\\" REGKEY, 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    if (RegQueryValueEx (key, INSTALLTIMEKEY, 0, NULL, (BYTE *) str, &len) == ERROR_SUCCESS)
-    {
-      RegCloseKey (key) ;
-      return (str) ;
-    }
-    RegCloseKey (key) ;
-  }
-  return (NULL) ;
-}
-
-bool checkRegKey (void)
-{
-  char        str [_MAX_PATH] ;
-  HKEY        key ;
-  DWORD       val;
-  DWORD       len = sizeof (str) ;
+  char        now [32] ;
+  bool        known = EngineIniFileName [0] != '\0' ;
   FILETIME    file_time ;
   SYSTEMTIME  system_time ;
+  std::string own ;
+  std::string other ;
+  std::string entry = registry_entry ("Software\\" REGKEY, INSTALLTIMEKEY) ;
 
-  if (GetInstallTime () == NULL)
+  str [0] = '\0' ;
+  if (known)
+    GetPrivateProfileString ("Registry", entry.c_str (), "", str, sizeof (str), EngineIniFileName) ;
+  if (str [0] != '\0')
+    return (str) ;
+
+  registry_install_times (own, other) ;
+  GetSystemTime (&system_time) ;
+  bool haveNow = SystemTimeToFileTime (&system_time, &file_time) != 0 ;
+  if (haveNow)
+    sprintf (now, "%I64u", ((unsigned __int64) file_time.dwHighDateTime << 32) | file_time.dwLowDateTime) ;
+  else
+    strcpy (now, "Unknown") ;
+  InstallTime chosen = ChooseInstallTime ("", own, other, now) ;
+  strncpy (str, chosen.value.c_str (), sizeof (str) - 1) ;
+  str [sizeof (str) - 1] = '\0' ;
+  // kept in a pvengine.ini that is there: this never makes the file, whose first contents are set_up_places' to write
+  if (known && chosen.store && (haveNow || chosen.value != now) && !UnattendedStart () && fileExists (EngineIniFileName))
+    PutHKCU ("Registry", entry.c_str (), str) ;
+  return (str) ;
+}
+
+// a folder's name without its final separator
+static std::string without_separator (const std::string& folder)
+{
+  if (!folder.empty () && isPathSeparator (folder [folder.size () - 1]))
+    return (folder.substr (0, folder.size () - 1)) ;
+  return (folder) ;
+}
+
+// and with one: "" stays ""
+static std::string with_separator (const std::string& folder)
+{
+  return (folder.empty () || isPathSeparator (folder [folder.size () - 1]) ? folder : folder + "\\") ;
+}
+
+// Copies the files and sub-folders of one settings folder into another (both names end in a separator). The source is
+// only read. A file that is there already is left as it is, and a link to a folder elsewhere is not followed. Returns
+// the number of files and folders that could not be copied.
+static unsigned copy_settings_folder (const std::string& from, const std::string& to, int depth)
+{
+  WIN32_FIND_DATA       data ;
+  unsigned              failed = 0 ;
+
+  HANDLE find = FindFirstFile ((from + "*").c_str (), &data) ;
+  if (find == INVALID_HANDLE_VALUE)
+    return (1) ;
+  do
   {
-    GetSystemTime (&system_time) ;
-    if (SystemTimeToFileTime (&system_time, &file_time))
-      reg_printf (true, "Software\\" REGKEY, INSTALLTIMEKEY, "%I64u", ((__int64) file_time.dwHighDateTime << 32) | file_time.dwLowDateTime) ;
+    std::string name = data.cFileName ;
+    if (name == "." || name == "..")
+      continue ;
+    if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+    {
+      if ((data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+        continue ;
+      if (depth >= 8 || (!CreateDirectory ((to + name).c_str (), NULL) && GetLastError () != ERROR_ALREADY_EXISTS))
+        failed++ ;
+      else
+        failed += copy_settings_folder (from + name + "\\", to + name + "\\", depth + 1) ;
+    }
+    else if (!CopyFile ((from + name).c_str (), (to + name).c_str (), TRUE) && GetLastError () != ERROR_FILE_EXISTS)
+      failed++ ;
+  } while (FindNextFile (find, &data)) ;
+  FindClose (find) ;
+  return (failed) ;
+}
+
+// Re-points what a copied settings file says about the folder it was copied from (RepointSettingsText in pvplaces.h).
+// Returns the number of values changed; a file that is not there, or cannot be read or written, is left as it is.
+static size_t repoint_settings_file (const std::string& file, const std::string& oldDir, const std::string& newDir)
+{
+  std::string text ;
+  char        buffer [4096] ;
+  size_t      n ;
+  size_t      changed = 0 ;
+
+  FILE *f = fopen (file.c_str (), "rb") ;
+  if (f == NULL)
+    return (0) ;
+  while (text.size () < 16 * 1024 * 1024 && (n = fread (buffer, 1, sizeof (buffer), f)) > 0)
+    text.append (buffer, n) ;
+  bool whole = feof (f) != 0 ;
+  fclose (f) ;
+  if (!whole)
+    return (0) ;
+  std::string moved = RepointSettingsText (text, oldDir, newDir, &changed) ;
+  if (changed == 0 || (f = fopen (file.c_str (), "wb")) == NULL)
+    return (0) ;
+  bool written = fwrite (moved.data (), 1, moved.size (), f) == moved.size () ;
+  if (fclose (f) != 0)
+    written = false ;
+  return (written ? changed : 0) ;
+}
+
+// The question about an earlier version's settings (ChoosePlaces says when it is due, and what was found): asked once,
+// since after either answer the settings folder exists. Returns the index of the source to take over, or -1 for new
+// settings.
+static int ask_take_over (const Places& places)
+{
+  std::vector<AskChoice>  choices ;
+  AskChoice               choice ;
+  std::string             folder = without_separator (places.settings) ;
+  std::string             text ;
+
+  for (size_t i = 0 ; i < places.sources.size () ; i++)
+  {
+    choice.Text = "Take over the settings of POV-Ray " + VersionLabel (places.sources [i].name) ;
+    choice.Note = without_separator (places.sources [i].dir) ;
+    choices.push_back (choice) ;
+  }
+  choice.Text = "Start with new settings" ;
+  choice.Note = "Nothing is taken over." ;
+  choices.push_back (choice) ;
+
+  text = "This version of POV-Ray for Windows keeps its settings in a folder of its own, which does not exist yet:\n\n" + folder +
+         "\n\nSettings of an earlier version were found. They can be taken over into the new folder now. "
+         "The earlier version's own files stay as they are." ;
+  int chosen = AskChoices (NULL, hInstance, IDI_PVENGINE, "POV-Ray for Windows", "Take over your earlier settings?", text.c_str (), choices, 0) ;
+  if (chosen < 0)
+  {
+    // no task dialog on this system: a plain question about the nearest of them
+    text = "This version of POV-Ray for Windows keeps its settings in a folder of its own, which does not exist yet:\n\n" + folder +
+           "\n\nSettings of POV-Ray " + VersionLabel (places.sources [0].name) + " were found in\n\n" + without_separator (places.sources [0].dir) +
+           "\n\nTake them over into the new folder? They stay where they are as well. 'No' starts with new settings." ;
+    chosen = MessageBox (NULL, text.c_str (), "POV-Ray for Windows", MB_YESNO | MB_ICONQUESTION) == IDYES ? 0 : -1 ;
+  }
+  return (chosen >= 0 && (size_t) chosen < places.sources.size () ? chosen : -1) ;
+}
+
+// what the message pane says about the folders in use, once it exists (WinMain prints it at the end of the start-up)
+static std::vector<std::string> PlaceNotes ;
+
+// Where the program's own files, the documents and the settings are (pvplaces.h has the rules), the question about an
+// earlier version's settings, and a new settings folder's first file. Called once, early in WinMain: /INIDIR and the
+// unattended flag are known, and nothing has read a setting yet. A missing registry entry never stops the program.
+// False, after a message, only if a folder's name is too long to be used.
+static bool set_up_places (void)
+{
+  static const char * const homeHow [] = { "found above the program", "from the registry", "the program's own folder" } ;
+  static const char * const settingsHow [] = { "given with /INIDIR", "in your user folder", "in the documents folder" } ;
+  static std::string  takenOver ;
+  PlaceFacts          facts ;
+
+  gather_place_facts (facts) ;
+#ifdef POVRAY_IS_BETA
+  Places places = ChoosePlaces (facts, POVWIN_DIR_VERSION_STRING, POV_RAY_GENERATION, true) ;
+#else
+  Places places = ChoosePlaces (facts, POVWIN_DIR_VERSION_STRING, POV_RAY_GENERATION, false) ;
+#endif
+
+  // room for a separator and the longest name used in a folder, as set_settings_dir has it
+  if (places.home.size () >= _MAX_PATH - 40 || places.documents.size () >= _MAX_PATH - 40 || places.settings.size () >= _MAX_PATH - 40)
+  {
+    if (!UnattendedStart ())
+      MessageBox (NULL, "The name of the program's folder, of the documents folder or of the settings folder is too long.\n\n"
+                        "POV-Ray for Windows does not start.", "Critical Error", MB_ICONSTOP) ;
+    return (false) ;
+  }
+  strcpy (BinariesPath, places.home.c_str ()) ;
+  strcpy (DocumentsPath, places.documents.c_str ()) ;
+  strcpy (SettingsPath, places.settings.c_str ()) ;
+  sprintf (ToolIniFileName, "%spvtools.ini", SettingsPath) ;
+  sprintf (EngineIniFileName, "%spvengine.ini", SettingsPath) ;
+  homeInferred = !SettingsDirGiven && facts.registryHome.empty () ;
+  UserSettingsRoot [0] = '\0' ;
+  if (places.settingsFrom == kSettingsUser)
+  {
+    // <user folder>\.povray\, the folder above the settings folder
+    std::string root = without_separator (places.settings) ;
+    size_t cut = root.find_last_of ('\\') ;
+    if (cut != std::string::npos)
+      strcpy (UserSettingsRoot, root.substr (0, cut + 1).c_str ()) ;
   }
 
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, "Software\\" REGKEY "\\" REGVERKEY "\\Windows", 0, KEY_READ, &key) == ERROR_SUCCESS)
+  // the question comes before the folder is made: once the folder is there, it is not due again
+  int chosen = places.askTakeOver ? ask_take_over (places) : -1 ;
+
+  // an unattended start creates nothing (mayCreate is false then)
+  if (places.mayCreate)
   {
-    if (RegQueryValueEx (key, "Home", 0, NULL, (BYTE *) str, &len) != 0)
-      str[0] = '\0';
-    if (str [0] == '\0')
+    if (places.documentsFrom == kDocsDefault && !place_dir_exists (without_separator (places.documents)))
+      SHCreateDirectoryEx (NULL, without_separator (places.documents).c_str (), NULL) ;
+    if (places.settingsFrom != kSettingsGiven && !place_dir_exists (without_separator (places.settings)))
+      SHCreateDirectoryEx (NULL, without_separator (places.settings).c_str (), NULL) ;
+  }
+
+  PlaceNotes.push_back (std::string ("Installation folder: ") + without_separator (places.home) + " (" + homeHow [places.homeFrom] + ")") ;
+  PlaceNotes.push_back (std::string ("Settings folder: ") + without_separator (places.settings) + " (" + settingsHow [places.settingsFrom] + ")") ;
+
+  if (!place_dir_exists (without_separator (places.settings)))
+  {
+    if (places.mayCreate)
+      PlaceNotes.push_back ("The settings folder could not be created: settings are not saved.") ;
+  }
+  else if (places.mayCreate && !place_file_exists (EngineIniFileName))
+  {
+    if (chosen >= 0)
     {
-      RegCloseKey (key) ;
-      return (false) ;
-    }
-    len = sizeof(val);
-    if (RegQueryValueEx (key, "FreshInstall", 0, NULL, (BYTE *) &val, &len) == 0)
-    {
-      FreshInstall = val != 0;
-      RegCloseKey (key) ;
-      if (FreshInstall && RegOpenKeyEx (HKEY_CURRENT_USER, "Software\\" REGKEY "\\" REGVERKEY "\\Windows", 0, KEY_READ | KEY_SET_VALUE, &key) == ERROR_SUCCESS)
+      const SettingsSource& source = places.sources [chosen] ;
+      std::string note = "Settings taken over from " + without_separator (source.dir) + " (POV-Ray " + VersionLabel (source.name) + ")." ;
+
+      if (source.sameGeneration)
       {
-        RegDeleteValue(key, "FreshInstall");
-        RegCloseKey (key) ;
+        // this program's own files: the folder is copied whole, and what its files say about the old folder is re-pointed
+        unsigned failed = copy_settings_folder (source.dir, places.settings, 0) ;
+        repoint_settings_file (places.settings + "pvengine.ini", source.dir, places.settings) ;
+        repoint_settings_file (places.settings + "pvedit.ini", source.dir, places.settings) ;
+        if (failed != 0)
+        {
+          char count [64] ;
+          sprintf (count, " %u of its files could not be copied.", failed) ;
+          note += count ;
+        }
+      }
+      else if (source.dir.size () > 4 && _stricmp (source.dir.c_str () + source.dir.size () - 4, "ini\\") == 0)
+      {
+        // an earlier generation: what cloneOldIni brings from <folder>ini\pvengine.ini
+        cloneOldIni (source.dir.substr (0, source.dir.size () - 4), EngineIniFileName) ;
+      }
+      PlaceNotes.push_back (note) ;
+
+      // the editor may bring its own settings from that version's registry key, if it is a version that has one
+      for (size_t i = 0 ; i < facts.older.size () ; i++)
+      {
+        if (facts.older [i].name == source.name)
+        {
+          takenOver = source.name ;
+          TakenOverVersions [0] = takenOver.c_str () ;
+          TakenOverFolders.push_back (with_separator (facts.older [i].docPath)) ;
+          TakenOverFolders.push_back (with_separator (facts.older [i].home)) ;
+        }
       }
     }
-    else
-      RegCloseKey (key) ;
-  }
-  else
-    return (false) ;
-
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, "Software\\" REGKEY "\\CurrentVersion\\Windows", 0, KEY_READ | KEY_WRITE, &key) == ERROR_SUCCESS)
-  {
-    len = sizeof (str) ;
-    if (RegQueryValueEx (key, VERSIONVAL, 0, NULL, (BYTE *) str, &len) != 0 || strcmp (str, POV_RAY_SOURCE_VERSION) != 0)
-        RegSetValueEx (key, VERSIONVAL, 0, REG_SZ, (BYTE *) POV_RAY_SOURCE_VERSION, (int) strlen (POV_RAY_SOURCE_VERSION) + 1) ;
-    RegCloseKey (key) ;
+    if (!place_file_exists (EngineIniFileName))
+      cloneOldIni ("", EngineIniFileName) ;         // new settings: the default file
   }
 
-  return true;
-}
-
-bool getHome (void)
-{
-  HKEY        key ;
-  DWORD       len ;
-
-  if (debugging)
-    debug_output ("querying registry\n") ;
-  DocumentsPath [0] = BinariesPath [0] = '\0' ;
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, "Software\\" REGKEY "\\" REGVERKEY "\\Windows", 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    len = sizeof (LastInferredHome) ;
-    RegQueryValueEx (key, "LastInferredHome", 0, NULL, (BYTE *) LastInferredHome, &len) ;
-
-    len = sizeof (BinariesPath) ;
-    RegQueryValueEx (key, "Home", 0, NULL, (BYTE *) BinariesPath, &len) ;
-    if (debugging && BinariesPath[0] != '\0')
-      debug_output("Win32 getHome() succeeded (HKCU::Home), BinariesPath is '%s'\n", BinariesPath) ;
-
-    len = sizeof (DocumentsPath) ;
-    RegQueryValueEx (key, "DocPath", 0, NULL, (BYTE *) DocumentsPath, &len) ;
-    if (debugging && DocumentsPath[0] != '\0')
-      debug_output("Win32 getHome() succeeded (HKCU::DocPath), DocumentsPath is '%s'\n", DocumentsPath) ;
-
-    RegCloseKey (key) ;
-    return (BinariesPath[0] != '\0') ;
-  }
-  if (RegOpenKeyEx (HKEY_LOCAL_MACHINE, "Software\\" REGKEY "\\" REGVERKEY "\\Windows", 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    len = sizeof (BinariesPath) ;
-    RegQueryValueEx (key, "Home", 0, NULL, (BYTE *) BinariesPath, &len) ;
-    RegCloseKey (key) ;
-    if (debugging && BinariesPath[0] != '\0')
-      debug_output("Win32 getHome() succeeded (HKLM::Home), BinariesPath is '%s'\n", BinariesPath) ;
-    return (BinariesPath[0] != '\0') ;
-  }
-  return (false) ;
-}
-
-bool inferHome (void)
-{
-  char        exePath [_MAX_PATH] ;
-  char        *s ;
-
-  if (GetModuleFileName (NULL, exePath, _MAX_PATH) == 0)
-    return (false) ;
-
-  // find path component
-  if ((s = findLastPathSeparator (exePath)) == NULL)
-    return (false) ;
-  *s = '\0' ;
-
-  // now step up one directory
-  if ((s = findLastPathSeparator (exePath)) == NULL)
-    return (false) ;
-  *++s = '\0' ;
-
-  // now look for some standard directories
-  strcpy (s, "help") ;
-  if (!dirExists (exePath))
-  {
-    strcpy (s, "sounds") ;
-    if (!dirExists (exePath))
-    {
-      strcpy (s, "tiles") ;
-      if (!dirExists (exePath))
-        return (false) ;
-    }
-  }
-
-  *s = '\0' ;
-  strcpy (BinariesPath, exePath) ;
-  homeInferred = true ;
+  // once more (WinMain's first lines did it), now that the settings folder and with it the install time are known
+  GenerateDumpMeta (false) ;
   return (true) ;
-}
-
-// a folder of another version, as its installer entered it: "Home" is the program's, "DocPath" the user's documents
-string getHome(const char* ver, const char* value = "Home")
-{
-  char        str[_MAX_PATH];
-  HKEY        key ;
-  DWORD       len = sizeof(str);
-
-  std::string keyName = std::string("Software\\" REGKEY "\\") + ver + "\\Windows";
-
-  if (RegOpenKeyEx (HKEY_LOCAL_MACHINE, keyName.c_str(), 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    if (RegQueryValueEx (key, value, 0, NULL, (BYTE *) str, &len) == 0)
-    {
-      RegCloseKey (key) ;
-      appendPathSeparator(str);
-      return string(str);
-    }
-    RegCloseKey (key) ;
-  }
-  len = sizeof(str);
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, keyName.c_str(), 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    if (RegQueryValueEx (key, value, 0, NULL, (BYTE *) str, &len) == 0)
-    {
-      RegCloseKey (key) ;
-      appendPathSeparator(str);
-      return string(str);
-    }
-    RegCloseKey (key) ;
-  }
-  return string();
 }
 
 // the list of changes is part of the program, as a resource. this makes it available under the same kind of name as the
@@ -1409,30 +1564,6 @@ static void registerChangesFile (void)
     return ;
   text.assign ((const char *) data, SizeofResource (hInstance, resource)) ;
   RegisterBuiltinText ("changes.txt", text.c_str ()) ;
-}
-
-// called if either our registry entries don't seem to be set up, or if they do exist and
-// the FreshInstall option is set in the registry.
-bool CloneOptions (void)
-{
-  if (debugging)
-    debug_output("attempting to create registry entries\n") ;
-
-  // don't do this if we're being called as a result of the FreshInstall registry setting
-  if (!FreshInstall)
-  {
-    if (!reg_printf (true, "Software\\" REGKEY "\\" REGVERKEY "\\Windows", "Home", "%s", BinariesPath))
-      return (false) ;
-    if (!homeInferred)
-      reg_printf (true, "Software\\" REGKEY "\\CurrentVersion\\Windows", "Home", "%s", BinariesPath) ;
-  }
-
-  reg_printf (true, "Software\\" REGKEY "\\CurrentVersion\\Windows", VERSIONVAL, "%s", POV_RAY_SOURCE_VERSION) ;
-
-  // the editor's start-up files are no longer put into the registry: when pvedit.ini does not exist and no
-  // earlier version's POV-Edit key can be migrated, the editor writes them into pvedit.ini (cmedit/settings.cpp)
-
-  return (true) ;
 }
 
 int parse_commandline (char *s)
@@ -5234,8 +5365,6 @@ void GenerateDumpMeta(bool brief)
   DWORD                 len;
   DWORD                 header = 0 ;
   DWORD                 n ;
-  FILETIME              file_time ;
-  SYSTEMTIME            system_time ;
   SYSTEM_INFO           sysinfo ;
   OSVERSIONINFO         version_info ;
   MEMORYSTATUSEX        mem_status ;
@@ -5243,14 +5372,7 @@ void GenerateDumpMeta(bool brief)
   GetNativeSystemInfo(&sysinfo) ;
   if (!brief)
   {
-    if ((InstalledOn = GetInstallTime()) == NULL)
-    {
-      GetSystemTime (&system_time) ;
-      if (SystemTimeToFileTime (&system_time, &file_time))
-        reg_printf (true, "Software\\POV-Ray", INSTALLTIMEKEY, "%I64u", ((__int64) file_time.dwHighDateTime << 32) | file_time.dwLowDateTime) ;
-      if ((InstalledOn = GetInstallTime ()) == NULL)
-        InstalledOn = "Unknown" ;
-    }
+    InstalledOn = GetInstallTime () ;
     s += sprintf(s, "installdate=%s\n", InstalledOn) ;
   }
   s += sprintf(s, "cpuarchitecture=%u\n", (DWORD) sysinfo.wProcessorArchitecture) ;
@@ -5598,144 +5720,24 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   }
 
   // /INIDIR: this instance's settings in a folder of their own, decided before anything reads or writes them
-  int given = preparse_settings_dir (szCmdLine, str, _MAX_PATH) ;
-  if (given < 0 || (given > 0 && !set_settings_dir (str)))
+  char givenDir [_MAX_PATH] ;
+  int given = preparse_settings_dir (szCmdLine, givenDir, sizeof (givenDir)) ;
+  if (given < 0)
     return (1) ;
 
   // /EXIT, /DEMO, /BENCHMARK: whether this start is unattended (UnattendedStart), known from here on, before anything
   // shows a message or writes a setting; preparse_commandline sets the same flags later
   UnattendedCommandLine = !sole_quoted_file (szCmdLine, str) && preparse_unattended (szCmdLine) ;
 
-  getHome () ;
-  if (BinariesPath [0] == '\0')
-  {
-    inferHome () ;
-    if (BinariesPath [0] == '\0')
-    {
-      MessageBox (NULL,
-                  "ERROR : Cannot find Home entry in registry (and cannot infer it).\n\n"
-                  "This entry should have been set by the installation program.\n\n"
-                  "POV-Ray can usually infer the installation path but that requires a\n"
-                  "standard layout of directories, which also seems to be absent.\n\n"
-                  "If you did not install using the correct installation procedure, please\n"
-                  "do this before running POV-Ray for Windows. You can also try running\n"
-                  "with the '/INSTALL' or '/INSTALL <bindir> [<docdir>]' option.",
-                  "Critical Error",
-                  MB_ICONSTOP) ;
-      return (1) ;
-    }
-  }
-  appendPathSeparator(BinariesPath) ;
-  if (DocumentsPath[0] == '\0')
-  {
-    // the program goes on either way; an unattended start without the message, which nobody would answer
-    if (SHGetFolderPath (NULL, CSIDL_MYDOCUMENTS, NULL, SHGFP_TYPE_CURRENT, DocumentsPath) != S_OK && !UnattendedStart ())
-    {
-      MessageBox (NULL,
-                  "ERROR : Cannot find DocPath entry in registry (and cannot infer it).\n\n"
-                  "This entry should have been set by the installation program.\n\n"
-                  "POV-Ray can usually infer the installation path but that requires a\n"
-                  "standard layout of directories, which also seems to be absent.\n\n"
-                  "If you did not install using the correct installation procedure, please\n"
-                  "do this before running POV-Ray for Windows. You can also try running\n"
-                  "with the '/INSTALL' or '/INSTALL <bindir> <docdir>' option.",
-                  "Critical Error",
-                  MB_ICONSTOP) ;
-    }
-    strcat(DocumentsPath, "\\" REGKEY);
-    if (!dirExists(DocumentsPath))
-      CreateDirectory(DocumentsPath, NULL);
-    strcat(DocumentsPath, "\\" REGVERKEY);
-    if (!dirExists(DocumentsPath))
-      CreateDirectory(DocumentsPath, NULL);
-  }
-  appendPathSeparator(DocumentsPath) ;
-  if (!SettingsDirGiven)
-  {
-    sprintf(str, "%sini", DocumentsPath);
-    if (!dirExists(str))
-      CreateDirectory(str, NULL);
-    sprintf(SettingsPath, "%sini\\", DocumentsPath);
-  }
-  sprintf(ToolIniFileName, "%spvtools.ini", SettingsPath);
-  sprintf(EngineIniFileName, "%spvengine.ini", SettingsPath);
-  if (SettingsDirGiven)
-  {
-    // what the registry would hold (reg_printf): read from the folder's pvengine.ini
-    GetPrivateProfileString ("Registry", registry_entry ("Software\\" REGKEY "\\" REGVERKEY "\\Windows", "LastInferredHome").c_str (),
-                             "", LastInferredHome, sizeof (LastInferredHome), EngineIniFileName) ;
-  }
+  // an unattended start creates nothing: it takes a given folder as it finds it
+  if (given > 0 && !set_settings_dir (givenDir, !UnattendedCommandLine))
+    return (1) ;
 
-  // the editor's settings are migrated from the registry (read-only) by the editor itself, the first time it finds
-  // no pvedit.ini (MigrateEditorSettings in cmedit/settings.cpp); nothing is copied in the registry any more
-
-  // with /INIDIR the registry is not written to: the installation's entries are as the installation left them
-  // the program goes on either way; an unattended start without the message, which nobody would answer
-  if (!SettingsDirGiven && (checkRegKey () == false || FreshInstall == true))
-    if (!CloneOptions() && !UnattendedStart ())
-      MessageBox (NULL, "ERROR : Could not clone options - POV-Ray may not work correctly for this user.", "Critical Error", MB_ICONERROR) ;
-
-#ifdef POVRAY_IS_BETA
-  if (FreshInstall)
-  {
-    // on installing a new beta, we always turn on check new version now that we no longer
-    // implement a short timeout. the user may switch it off if they like; we will not perform
-    // an automatic version check in this session since FreshInstall is set, in order to give
-    // them a chance to do it.
-    check_new_version = true;
-    PutHKCU("General", "CheckNewVersion", true);
-  }
-#endif
-
-  if (!fileExists(EngineIniFileName))
-  {
-    bool foundOld = false;
-    // a settings folder given with /INIDIR is a new installation with no earlier one: nothing is taken over
-    for (const char **oldVer = CanInheritFromVersions; !SettingsDirGiven && *oldVer != NULL; ++oldVer)
-    {
-      // no INI file: see if we can copy an older version's INI options, should they exist
-      if (debugging)
-        debug_output("no pvengine.ini: seeing if there is a %s ini\n", *oldVer) ;
-
-      string str(getHome(*oldVer));
-      if (str.empty() == false)
-      {
-        string oldINIpath = str + "ini\\pvengine.ini";
-        if (!fileExists(oldINIpath.c_str()))
-          continue;
-
-        if (debugging)
-          debug_output("cloning INI file %s to %s\n", oldINIpath.c_str(), EngineIniFileName) ;
-        cloneOldIni(str, EngineIniFileName);
-        foundOld = true;
-        break;
-      }
-    }
-    if (!foundOld)
-    {
-      if (debugging)
-        debug_output("creating default INI file %s\n", EngineIniFileName) ;
-      cloneOldIni("", EngineIniFileName);
-    }
-  }
-
-  // an unattended start neither warns nor records the path warned about, so the warning comes at the next ordinary start
-  // (the message pane says that the path was inferred in any start)
-  if (homeInferred && !UnattendedStart ())
-  {
-    if (_stricmp (LastInferredHome, BinariesPath) != 0)
-    {
-      sprintf (str, "POV-Ray for Windows did not find the expected registry entries present.\n"
-                    "This typically means that it has not been installed via the installation program.\n"
-                    "You can correct this by running with the '/INSTALL' or '/INSTALL <installdir>' option.\n\n"
-                    "POV-Ray has inferred the installation path to be the following:\n\n"
-                    "\t%s\n\n"
-                    "This message will be displayed each time the inferred path changes.",
-                    BinariesPath) ;
-      MessageBox (NULL, str, "Warning", MB_ICONINFORMATION) ;
-    }
-    reg_printf (true, "Software\\" REGKEY "\\" REGVERKEY "\\Windows", "LastInferredHome", "%s", BinariesPath) ;
-  }
+  // Where the program's own files, the documents and the settings are, the question about an earlier version's
+  // settings, and a new settings folder's first file. The registry is only read, and no missing entry stops the
+  // program. The editor's settings are taken over by the editor itself (InitialiseEditor in pvedit.cpp).
+  if (!set_up_places ())
+    return (1) ;
 
   sprintf (DefaultRenderIniFileName, "%spovray.ini", SettingsPath) ;
   GetModuleFileName (hInst, str, sizeof (str) - 1) ;
@@ -5996,13 +5998,11 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
   // what a new version does once, it does when somebody has started it to work with it. a start that renders something
   // from the command line, or runs the demo or the benchmark, leaves it for the next one.
-  firstStart = newVersion || FreshInstall ;
+  firstStart = newVersion ;
   if (firstStart && (argc > 1 || render_requested || exit_after_render || demo_mode || benchmark_mode))
   {
     firstStart = false ;
     newVersionPending = true ;
-    if (FreshInstall)
-      reg_dword ("Software\\" REGKEY "\\" REGVERKEY "\\Windows", "FreshInstall", 1) ;
   }
   registerChangesFile () ;
 
@@ -6408,10 +6408,9 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
       DestroyWindow (main_window) ;
   }
 
-  if (homeInferred)
-    message_printf ("Warning: running with inferred home path due to missing registry entry.\n\n") ;
-  if (SettingsDirGiven)
-    message_printf ("Settings folder (/INIDIR): %s\n", SettingsPath) ;
+  // which folders are in use, how each was found, and what was taken over at this start (set_up_places)
+  for (size_t note = 0 ; note < PlaceNotes.size () ; note++)
+    message_printf ("%s\n", PlaceNotes [note].c_str ()) ;
 
 #ifdef _DEBUG
   if (sizeof (ExternalVarStruct) != 0x9350)

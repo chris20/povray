@@ -127,6 +127,9 @@
     <ClInclude Include="..\pvplaces.h">
       <Filter>Headers</Filter>
     </ClInclude>
+    <ClInclude Include="..\pvask.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
     <ClInclude Include="..\pvdisplay.h">
       <Filter>Headers</Filter>
     </ClInclude>
@@ -191,6 +194,9 @@
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvplaces.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvask.cpp">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvdisplay.cpp">

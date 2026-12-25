@@ -1248,14 +1248,15 @@ static std::string ReadSection (const std::string &File, const char *Section)
   return (std::string (&buf [0], n) + std::string (2, '\0')) ;
 }
 
-void KeymapLoad (void)
+// SetWithoutBase: the key set of a file that names none, or of no file
+static void LoadKeys (int SetWithoutBase)
 {
   std::string              file = KeysFileName () ;
   std::vector<std::string> problems ;
 
   // the key set first: the file's lines are its differences from that set's keys
   std::string base = ProfileString (file.c_str (), "Keys", "Base", "") ;
-  int set = base == "" ? ksClassic : FindKeySet (base.c_str ()) ;
+  int set = base == "" ? SetWithoutBase : FindKeySet (base.c_str ()) ;
   if (set < 0)
   {
     problems.push_back ("Base=" + base + " is not a key set (classic, standard or notepad++); Classic POV-Ray is used") ;
@@ -1276,6 +1277,12 @@ void KeymapLoad (void)
     std::string status = "pvedit-keys.ini: " + std::to_string (KeymapProblems.size ()) + " problem(s) (see Editor > Key Bindings)" ;
     EditNotice (status.c_str (), KeymapProblems) ;
   }
+}
+
+// a file without a Base line keeps the keys from before there were sets: Classic
+void KeymapLoad (void)
+{
+  LoadKeys (ksClassic) ;
 }
 
 static const char KeysFileHeader [] =
@@ -1924,6 +1931,8 @@ static bool WriteBase (int Set)
 // No file and no old editor keys: a new installation, Standard. Old keys the user changed: imported onto Classic. Old
 // keys never changed, old keys in a form not known, or a file with no lines of the user's own: the user is asked once
 // (EditAskKeySet, after start-up and never in an unattended run); until then Classic, and nothing is written.
+// An unattended start (no EditMayCreate) that finds no file writes none and brings nothing over: it has the keys of a
+// new installation, in memory only, and the next ordinary start decides.
 void KeymapStartup (void)
 {
   std::string file = KeysFileName () ;
@@ -1951,6 +1960,11 @@ void KeymapStartup (void)
       }
     }
     KeymapLoad () ;
+    return ;
+  }
+  if (!EditMayCreate)
+  {
+    LoadKeys (ksStandard) ;
     return ;
   }
   if (!ReadLegacyKeyBindings (&version, &blob, &type))

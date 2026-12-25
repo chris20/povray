@@ -182,15 +182,16 @@ void SetupFrontend (void)
     str += "Insert Menu\\";
     gSession->AddWritePath (str, true);
 
-    // now add excluded write paths (e.g. the path containing the restrictions INI file): the settings folder in use
-    // and, when that was given with /INIDIR, the usual one as well
+    // now add excluded write paths (e.g. the path containing the restrictions INI file): the settings folder in use;
+    // the folder under Documents where earlier versions keep theirs; and, when the settings are in the user folder,
+    // all of .povray there (the other versions' settings beside this one's)
     gSession->AddExcludedPath(string(SettingsPath), true);
-    if (SettingsDirGiven)
-    {
-      str = DocumentsPath;
-      str += "ini\\";
+    str = DocumentsPath;
+    str += "ini\\";
+    if (_stricmp (str.c_str (), SettingsPath) != 0)
       gSession->AddExcludedPath(str, true);
-    }
+    if (UserSettingsRoot [0] != '\0')
+      gSession->AddExcludedPath(string(UserSettingsRoot), true);
   }
 }
 

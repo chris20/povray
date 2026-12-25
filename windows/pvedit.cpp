@@ -119,15 +119,12 @@ extern "C"
   void SetUnwantedFiles (const std::vector<std::string> &Files) ;
   void EditorDpiChanged (int Dpi) ;
   void ForwardToEditors (UINT message, WPARAM wParam, LPARAM lParam) ;
-  void SetSettingsFolder (const char *Folder, bool NoEarlierInstallation) ;
+  void SetSettingsFolder (const char *Folder, bool NoEarlierInstallation, bool MayCreate) ;
   HACCEL GetAccelerators (void) ;
   const char *GetKeyText (const char *Command) ;
   void AskKeySet (void) ;
   bool BesideKey (UINT Vk) ;
 }
-
-extern const char       *CanInheritFromVersions[] ;
-extern string           getHome (const char *ver, const char *value) ;
 
 void EditInitialise (HINSTANCE hInst)
 {
@@ -223,15 +220,10 @@ static std::vector<std::string> unwanted_files (const char *DocumentsPath)
   return std::vector<std::string> () ;
 #else
   std::vector<std::string>  versions ;
-  std::vector<std::string>  folders ;
 
-  for (const char **oldVer = CanInheritFromVersions ; *oldVer != NULL ; ++oldVer)
-  {
+  for (const char **oldVer = TakenOverVersions ; *oldVer != NULL ; ++oldVer)
     versions.push_back (*oldVer) ;
-    folders.push_back (getHome (*oldVer, "DocPath")) ;
-    folders.push_back (getHome (*oldVer, "Home")) ;
-  }
-  return OldChangeLists (DocumentsPath, versions, folders) ;
+  return OldChangeLists (DocumentsPath, versions, TakenOverFolders) ;
 #endif
 }
 
@@ -285,12 +277,14 @@ HWND InitialiseEditor (HWND ParentWindow, HWND StatusWindow, const char *Binarie
   free(s1) ;
   free(s2);
   free(s3);
-  // the earlier versions whose registry settings the editor may migrate once into pvedit.ini
-  SetInheritVersions (CanInheritFromVersions) ;
+  // The registry key the editor may bring its settings from, once, into a settings folder that has no pvedit.ini: that
+  // of the earlier version whose settings the user took over at this start. Without a take-over the registry is not
+  // looked at, and the editor starts with its defaults.
+  SetInheritVersions (TakenOverVersions) ;
   SetUnwantedFiles (unwanted_files (DocumentsPath)) ;
   SetBuiltinFiles (&builtin_files) ;
-  // the folder of its settings files; one given with /INIDIR has no earlier installation to take anything from
-  SetSettingsFolder (SettingsPath, SettingsDirGiven) ;
+  // the folder of its settings files; an unattended start makes neither the folder nor a file in it
+  SetSettingsFolder (SettingsPath, TakenOverVersions [0] == NULL, !UnattendedStart ()) ;
   // NULL is a critical start-up error, reported by WinMain
   hwnd = CreateTabWindow (ParentWindow, StatusWindow, BinariesPath, DocumentsPath) ;
   return (hwnd) ;

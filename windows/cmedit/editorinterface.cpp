@@ -1063,12 +1063,14 @@ void TabIndexChanged (void)
 
 //------------------------------------------------------------------------------------------------------------------------
 
-// the folder of pvengine.ini, where the editor's own settings files are too (/INIDIR gives another); called before
-// CreateTabWindow. NoEarlierInstallation: nothing is taken over from an earlier version's registry settings.
-extern "C" void SetSettingsFolder (const char *Folder, bool NoEarlierInstallation)
+// the folder of pvengine.ini, where the editor's own settings files are too; called before CreateTabWindow.
+// NoEarlierInstallation: nothing is taken over from an earlier version's registry settings. MayCreate: false in an
+// unattended start, which makes neither the folder nor a settings file in it.
+extern "C" void SetSettingsFolder (const char *Folder, bool NoEarlierInstallation, bool MayCreate)
 {
   EditSettingsFolder = Folder ;
   EditNoEarlierInstallation = NoEarlierInstallation ;
+  EditMayCreate = MayCreate ;
 }
 
 HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char *pBinariesPath, const char *pDocumentsPath)
@@ -1364,14 +1366,15 @@ extern "C" void ForwardToEditors (UINT message, WPARAM wParam, LPARAM lParam)
 }
 
 // The editor's settings live in pvedit.ini beside pvengine.ini. The registry key POV-Edit is only read, once, when
-// the file does not exist yet (MigrateEditorSettings), so earlier versions keep their own settings.
+// the file does not exist yet (MigrateEditorSettings), so earlier versions keep their own settings. An unattended
+// start (no EditMayCreate) makes no file: without one the editor runs on its defaults, with no file open.
 void RestoreState (int RestoreFiles)
 {
   debug ("RestoreState: %d\n", RestoreFiles) ;
 
   CStdString file = EditIniFile (EDIT_INI_NAME) ;
   EditNoRestore = RestoreFiles == 0 ;               // a run that restores no files leaves [Open Files] alone at exit
-  if (GetFileAttributes (file) == INVALID_FILE_ATTRIBUTES)
+  if (GetFileAttributes (file) == INVALID_FILE_ATTRIBUTES && EditMayCreate)
   {
     CreateDirectory ((LPCSTR) EditIniDir, NULL) ;
     CStdString from = MigrateEditorSettings (file) ;
@@ -1385,7 +1388,8 @@ void RestoreState (int RestoreFiles)
   MakeOlderMenus () ;
   SetMenuShortcuts () ;
   SetStatusLine () ;
-  EditCheckSettingsFilesWritable () ;              // say so now if a settings file cannot be written
+  if (EditMayCreate)
+    EditCheckSettingsFilesWritable () ;            // say so now if a settings file cannot be written
 }
 
 void SaveState (void)

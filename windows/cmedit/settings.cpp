@@ -156,9 +156,10 @@ bool                    EditNoRestore ;
 EditConfigStruct        EditConfig ;
 CStdString              EditRegistryBase = "Software\\" REGKEY ;
 
-static const char * const *InheritVersions ;
+static const char * const *InheritVersions ;          // the versions whose registry key POV-Edit may be read (NULL-terminated)
 static std::vector<std::string> UnwantedFiles ;       // SetUnwantedFiles
-bool                    EditNoEarlierInstallation ;   // /INIDIR: the registry's editor settings are not looked at
+bool                    EditNoEarlierInstallation ;   // no settings were taken over: the registry's editor settings are not looked at
+bool                    EditMayCreate = true ;        // false in an unattended start: no settings folder or file is made
 CStdString              EditSettingsFolder ;          // pvengine.ini's folder, where the editor's settings files are
 
 extern int              EditDragOffset ;
@@ -1246,6 +1247,8 @@ void SettingsChange::Write (void)
 //------------------------------------------------------------------------------------------------------------------------
 // One-time migration from the registry key POV-Edit (read-only; the registry is never written)
 
+// The versions ("v3.7") whose key may be read, in order, ending in NULL: the host names the one whose settings the
+// user took over at this start, or none.
 extern "C" void SetInheritVersions (const char * const *Versions)
 {
   InheritVersions = Versions ;
@@ -1306,7 +1309,7 @@ bool ReadLegacyEditKey (const char *Version, LegacyEditSettings *Out)
   return (true) ;
 }
 
-// The first of this version and the versions inherited from (MigrateEditorSettings' order) whose POV-Edit key has a
+// The first of the versions inherited from (SetInheritVersions; MigrateEditorSettings' order) whose POV-Edit key has a
 // KeyBindings value, of whatever type: a value that is not binary is not passed over for an older one. Read only.
 bool ReadLegacyKeyBindings (std::string *Version, std::string *Blob, DWORD *Type)
 {
@@ -1314,7 +1317,6 @@ bool ReadLegacyKeyBindings (std::string *Version, std::string *Blob, DWORD *Type
 
   if (EditNoEarlierInstallation)
     return (false) ;
-  versions.push_back (REGVERKEY) ;
   for (const char * const *v = InheritVersions ; v != NULL && *v != NULL ; v++)
     versions.push_back (*v) ;
   for (size_t i = 0 ; i < versions.size () ; i++)
@@ -1487,12 +1489,8 @@ CStdString MigrateEditorSettings (LPCSTR IniFile)
 {
   LegacyEditSettings legacy ;
 
-  // this version's key first (it is what beta 2 of this version used), then the versions the host may inherit from
-  if (ReadLegacyEditKey (REGVERKEY, &legacy))
-  {
-    WriteMigratedSettings (legacy, IniFile) ;
-    return (CStdString (REGVERKEY)) ;
-  }
+  // Only the versions the host names (SetInheritVersions): the one whose settings the user took over at this start.
+  // This version's own key is among them when that was a beta of this generation, which kept its editor settings there.
   for (const char * const *v = InheritVersions ; v != NULL && *v != NULL ; v++)
   {
     if (ReadLegacyEditKey (*v, &legacy))

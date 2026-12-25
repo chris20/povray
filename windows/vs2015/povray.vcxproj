@@ -570,6 +570,7 @@
     <ClInclude Include="..\pvunderlay.h" />
     <ClInclude Include="..\pvunderlaygui.h" />
     <ClInclude Include="..\pvplaces.h" />
+    <ClInclude Include="..\pvask.h" />
     <ClInclude Include="..\cmedit\tabdrag.h" />
     <ClInclude Include="..\cmedit\editcmds.h" />
     <ClInclude Include="..\cmedit\options.h" />
@@ -671,6 +672,10 @@
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\pvplaces.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="..\pvask.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>

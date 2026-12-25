@@ -260,7 +260,8 @@ bool ReadLegacyEditKey (const char *Version, LegacyEditSettings *Out) ;      // 
 // the old editor's KeyBindings value: the first of this version and the versions inherited from that has one, of any
 // registry type (Type); KEY_READ only
 bool ReadLegacyKeyBindings (std::string *Version, std::string *Blob, DWORD *Type) ;
-extern bool EditNoEarlierInstallation ;          // /INIDIR: neither of the two above reads the registry
+extern bool EditNoEarlierInstallation ;          // no settings were taken over: neither of the two above reads the registry
+extern bool EditMayCreate ;                      // false in an unattended start: no settings folder or file is made
 extern CStdString EditSettingsFolder ;           // pvengine.ini's folder (SetSettingsFolder)
 // the daily backup of a settings file before it is changed (the host calls it too), and the editor's writes with it
 extern "C" void SettingsFileBackup (const char *File) ;
@@ -270,7 +271,7 @@ BOOL SettingsWriteSection (LPCSTR Section, LPCSTR Lines, LPCSTR File) ;
 void WriteMigratedSettings (const LegacyEditSettings &In, LPCSTR IniFile) ;  // file only
 void WriteDefaultSettingsFile (LPCSTR IniFile, LPCSTR DocumentsPath) ;       // no key anywhere: defaults + start-up files
 CStdString MigrateEditorSettings (LPCSTR IniFile) ;          // returns the version migrated from, "" for the defaults
-extern "C" void SetInheritVersions (const char * const *Versions) ;   // the host's CanInheritFromVersions (NULL-terminated)
+extern "C" void SetInheritVersions (const char * const *Versions) ;   // the host's TakenOverVersions (NULL-terminated)
 extern "C" void SetUnwantedFiles (const std::vector<std::string> &Files) ;   // left out of the lists of files taken over
 
 #endif

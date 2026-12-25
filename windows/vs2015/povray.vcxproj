@@ -569,6 +569,7 @@
     <ClInclude Include="..\pvabout.h" />
     <ClInclude Include="..\pvunderlay.h" />
     <ClInclude Include="..\pvunderlaygui.h" />
+    <ClInclude Include="..\pvplaces.h" />
     <ClInclude Include="..\cmedit\tabdrag.h" />
     <ClInclude Include="..\cmedit\editcmds.h" />
     <ClInclude Include="..\cmedit\options.h" />
@@ -666,6 +667,10 @@
       <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="..\pvabout.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="..\pvplaces.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>

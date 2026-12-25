@@ -1787,3 +1787,58 @@ TEST_GROUP (KeymapSave)
 
   CHECK (folder.Remove ()) ;
 }
+
+//------------------------------------------------------------------------------------------------------------------------
+// the first start (KeymapStartup) with no keys file and no keys of an earlier editor to bring over: a new installation,
+// which gets the Standard set, written into a new pvedit-keys.ini. An unattended start (EditMayCreate false) has the
+// same keys but writes nothing: it makes neither the file nor the folder. (This path of KeymapStartup touches no editor
+// window and asks nothing: it writes the file and calls KeymapLoad.)
+
+TEST_GROUP (KeymapStartupNew)
+{
+  KeymapState state ;
+  TempFolder  folder ("keys-startup") ;
+  if (!CHECK (folder.Ok ()))
+    return ;
+  bool mayCreate = EditMayCreate ;
+  bool noEarlier = EditNoEarlierInstallation ;
+  std::string fake = NoSuchKey () ;
+  EditRegistryBase = fake.c_str () ;
+  EditNoEarlierInstallation = true ;
+
+  CHECK_CONTEXT ("unattended, and the settings folder does not exist: it is not made") ;
+  std::string missing = folder.Path () + "not-made\\" ;
+  EditSettingsFolder = missing.c_str () ;
+  EditIniDir = missing.c_str () ;
+  EditMayCreate = false ;
+  KeySetActive = ksClassic ;
+  KeymapStartup () ;
+  CHECK (GetFileAttributesA ((folder.Path () + "not-made").c_str ()) == INVALID_FILE_ATTRIBUTES) ;
+  CHECK_EQ (KeySetActive, (int) ksStandard) ;
+  CHECK_EQ (MapDifference (ActiveKeys, SetMap (ksStandard)), std::string ("")) ;
+  CHECK (!KeySetQuestionDue ()) ;
+
+  CHECK_CONTEXT ("unattended, and the settings folder is there: no file is written") ;
+  EditSettingsFolder = folder.Path ().c_str () ;
+  EditIniDir = folder.Path ().c_str () ;
+  std::string file = folder.File ("pvedit-keys.ini") ;
+  KeySetActive = ksClassic ;
+  KeymapStartup () ;
+  CHECK (GetFileAttributesA (file.c_str ()) == INVALID_FILE_ATTRIBUTES) ;
+  CHECK_EQ (KeySetActive, (int) ksStandard) ;
+  CHECK_EQ (MapDifference (ActiveKeys, SetMap (ksStandard)), std::string ("")) ;
+
+  CHECK_CONTEXT ("an ordinary first start: the file is written and names the Standard set") ;
+  EditMayCreate = true ;
+  KeySetActive = ksClassic ;
+  KeymapStartup () ;
+  CHECK_EQ (SectionText (file, "Keys"), std::string ("Version=1 | Base=standard")) ;
+  CHECK_EQ (KeySetActive, (int) ksStandard) ;
+  CHECK_EQ (MapDifference (ActiveKeys, SetMap (ksStandard)), std::string ("")) ;
+  CHECK (!KeySetQuestionDue ()) ;
+
+  EditMayCreate = mayCreate ;
+  EditNoEarlierInstallation = noEarlier ;
+  CHECK_CONTEXT ("temporary folder removed") ;
+  CHECK (folder.Remove ()) ;
+}

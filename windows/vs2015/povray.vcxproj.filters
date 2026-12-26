@@ -145,6 +145,9 @@
     <ClInclude Include="..\pvmsgmodel.h">
       <Filter>Headers</Filter>
     </ClInclude>
+    <ClInclude Include="..\pvmsgparts.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
     <ClInclude Include="..\cmedit\msgpane.h">
       <Filter>Headers</Filter>
     </ClInclude>
@@ -203,6 +206,9 @@
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvmsgmodel.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvmsgparts.cpp">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\cmedit\msgpane.cpp">

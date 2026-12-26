@@ -570,6 +570,7 @@
     <ClInclude Include="..\pvengine.h" />
     <ClInclude Include="..\pvfrontend.h" />
     <ClInclude Include="..\pvmsgmodel.h" />
+    <ClInclude Include="..\pvmsgparts.h" />
     <ClInclude Include="..\pvguiext.h" />
     <ClInclude Include="..\pvlegal.h" />
     <ClInclude Include="..\pvmem.h" />
@@ -609,6 +610,10 @@
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\pvunderlay.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="..\pvmsgparts.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>

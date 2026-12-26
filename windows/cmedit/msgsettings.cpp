@@ -53,7 +53,12 @@ namespace
 
 const char              Section [] = "Messages" ;
 const char              *KindNames [mpkCount] = { "Normal", "Warning", "Error", "Debug", "Divider" } ;
+// the parts in the order of MessagePanePart; plain text has no name and no key
+const char              *PartNames [mppCount] = { "", "Value", "On", "Off", "Quiet", "Leader", "Title", "Good", "Caution", "Bad" } ;
 const double            MinContrast = 4.5 ;
+// how far from the background towards the normal text quiet text and the leader are, in percent
+const int               QuietPercent = 55 ;
+const int               LeaderPercent = 30 ;
 
 std::string ReadValue (const char *file, const char *key)
 {
@@ -187,6 +192,14 @@ bool DarkBackground (COLORREF back)
   return (MessageContrast (back, RGB (255, 255, 255)) > MessageContrast (back, RGB (0, 0, 0))) ;
 }
 
+// from, moved percent of the way to to
+COLORREF Blend (COLORREF from, COLORREF to, int percent)
+{
+  return (RGB (GetRValue (from) + (GetRValue (to) - GetRValue (from)) * percent / 100,
+               GetGValue (from) + (GetGValue (to) - GetGValue (from)) * percent / 100,
+               GetBValue (from) + (GetBValue (to) - GetBValue (from)) * percent / 100)) ;
+}
+
 // c, moved towards white on a dark background or black on a light one in steps until it reads against back
 COLORREF Readable (COLORREF c, COLORREF back)
 {
@@ -194,9 +207,7 @@ COLORREF Readable (COLORREF c, COLORREF back)
   COLORREF    from = c ;
 
   for (int percent = 10 ; MessageContrast (c, back) < MinContrast && percent <= 100 ; percent += 10)
-    c = RGB (GetRValue (from) + (GetRValue (to) - GetRValue (from)) * percent / 100,
-             GetGValue (from) + (GetGValue (to) - GetGValue (from)) * percent / 100,
-             GetBValue (from) + (GetBValue (to) - GetBValue (from)) * percent / 100) ;
+    c = Blend (from, to, percent) ;
   return (c) ;
 }
 
@@ -207,6 +218,11 @@ COLORREF Readable (COLORREF c, COLORREF back)
 const char *MessageKindName (int kind)
 {
   return (kind >= 0 && kind < mpkCount ? KindNames [kind] : "") ;
+}
+
+const char *MessagePartName (int part)
+{
+  return (part >= 0 && part < mppCount ? PartNames [part] : "") ;
 }
 
 void MessageSettingsDefaults (MessageSettings *s)
@@ -225,6 +241,11 @@ void MessageSettingsDefaults (MessageSettings *s)
   s->HeaderWeight = MessageHeaderWeightDefault ;
   s->HeaderColourSet = false ;
   s->HeaderColour = RGB (0, 0, 0) ;
+  for (int p = 0 ; p < mppCount ; p++)
+  {
+    s->PartSet [p] = false ;
+    s->Parts [p] = RGB (0, 0, 0) ;
+  }
   s->MaxLines = MessagePaneDefaultMaxLines ;
   s->RememberStates = true ;
   s->Zoom = 0 ;
@@ -248,6 +269,8 @@ void MessageSettingsRead (const char *file, MessageSettings *s)
   }
   s->HeaderWeight = ReadNumber (file, "HeaderWeight", 100, 900, MessageHeaderWeightDefault) ;
   s->HeaderColourSet = ReadColour (file, "HeaderColour", &s->HeaderColour) ;
+  for (int p = mppPlain + 1 ; p < mppCount ; p++)
+    s->PartSet [p] = ReadColour (file, (std::string ("Colour") + PartNames [p]).c_str (), &s->Parts [p]) ;
   s->MaxLines = ReadNumber (file, "MaxLines", MessagePaneMinMaxLines, MessagePaneMaxMaxLines, MessagePaneDefaultMaxLines) ;
   s->RememberStates = ReadNumber (file, "RememberStates", 0, 1, 1) != 0 ;
   s->Zoom = ReadSigned (file, "Zoom", MessagePaneMinZoom, MessagePaneMaxZoom, 0) ;
@@ -275,6 +298,8 @@ bool MessageSettingsWrite (const char *file, const MessageSettings *s)
   }
   ok = PutNumber (file, "HeaderWeight", s->HeaderWeight) && ok ;
   ok = Put (file, "HeaderColour", s->HeaderColourSet ? ColourText (s->HeaderColour).c_str () : NULL) && ok ;
+  for (int p = mppPlain + 1 ; p < mppCount ; p++)
+    ok = Put (file, (std::string ("Colour") + PartNames [p]).c_str (), s->PartSet [p] ? ColourText (s->Parts [p]).c_str () : NULL) && ok ;
   ok = PutNumber (file, "MaxLines", s->MaxLines) && ok ;
   ok = PutNumber (file, "RememberStates", s->RememberStates) && ok ;
   ok = PutNumber (file, "Zoom", s->Zoom) && ok ;
@@ -334,6 +359,23 @@ void MessageSchemeColours (COLORREF back, COLORREF text, COLORREF directive, COL
   colours [mpkDivider] = colours [mpkNormal] ;
 }
 
+void MessagePartColours (COLORREF back, const COLORREF kinds [mpkCount], COLORREF parts [mppCount])
+{
+  bool        dark = DarkBackground (back) ;
+  COLORREF    text = kinds [mpkNormal] ;
+
+  parts [mppPlain] = text ;
+  parts [mppValue] = Readable (dark ? RGB (121, 192, 255) : RGB (5, 80, 174), back) ;
+  parts [mppOn] = Readable (dark ? RGB (86, 211, 100) : RGB (26, 127, 55), back) ;
+  parts [mppQuiet] = Readable (Blend (back, text, QuietPercent), back) ;
+  parts [mppOff] = parts [mppQuiet] ;
+  parts [mppLeader] = Blend (back, text, LeaderPercent) ;
+  parts [mppTitle] = Readable (dark ? RGB (200, 155, 255) : RGB (102, 57, 186), back) ;
+  parts [mppGood] = parts [mppOn] ;
+  parts [mppCaution] = kinds [mpkWarning] ;
+  parts [mppBad] = kinds [mpkError] ;
+}
+
 void MessageSettingsToStyle (const MessageSettings *s, const char *editorFont, int editorSizeCenti, int editorWeight,
                              COLORREF back, const COLORREF scheme [mpkCount], MessagePaneStyle *style,
                              std::string *fontStorage)
@@ -355,6 +397,13 @@ void MessageSettingsToStyle (const MessageSettings *s, const char *editorFont, i
   style->HeaderWeight = s->HeaderWeight ;
   style->HeaderColourSet = s->HeaderColourSet ;
   style->HeaderColour = s->HeaderColour ;
+  // the parts: worked out from the kinds' colours as they now are, then what the user chose
+  MessagePartColours (back, style->Colours, style->Parts) ;
+  if (s->HeaderColourSet)
+    style->Parts [mppTitle] = s->HeaderColour ;
+  for (int p = mppPlain + 1 ; p < mppCount ; p++)
+    if (s->PartSet [p])
+      style->Parts [p] = s->Parts [p] ;
   style->Indent = s->Indent ;
   style->Zoom = s->Zoom ;
 }

@@ -56,6 +56,9 @@
 //   Weight<Kind>          100 to 900; absent: the font's own
 //   HeaderWeight          of header lines, 100 to 900
 //   HeaderColour          of header lines, #RRGGBB; absent: their kind's
+//   Colour<Part>          of a part of a line's text (MessagePanePart, msgpane.h), #RRGGBB; absent: worked out from
+//                         the background and the colours above (MessagePartColours). Parts: Value, On, Off, Quiet,
+//                         Leader, Title, Good, Caution, Bad
 //   MaxLines              the lines of history kept, 1000 to 5000000
 //   RememberStates        1: a block the user opens or closes sets the state new blocks of its kind start in
 //   Open<Block>           1: blocks of that kind start open (the host names the kinds: MessageBlockSwitch)
@@ -77,6 +80,8 @@ struct MessageSettings
   int         HeaderWeight ;
   bool        HeaderColourSet ;                     // false: the kind's colour
   COLORREF    HeaderColour ;
+  bool        PartSet [mppCount] ;                  // false: the part's own default (MessagePartColours); that of
+  COLORREF    Parts [mppCount] ;                    //   mppPlain is not used
   int         MaxLines ;
   bool        RememberStates ;
   int         Zoom ;
@@ -106,6 +111,8 @@ const int   MessageWeightDefault = 0 ;              // "the font's own" in Weigh
 const int   MessageHeaderWeightDefault = MessagePaneDefaultHeaderWeight ;
 
 const char *MessageKindName (int Kind) ;            // "Normal", "Warning", "Error", "Debug", "Divider"
+// "Value", "On", "Off", "Quiet", "Leader", "Title", "Good", "Caution", "Bad"; "" for mppPlain and for no part
+const char *MessagePartName (int Part) ;
 void MessageSettingsDefaults (MessageSettings *Settings) ;
 void MessageSettingsRead (const char *IniFile, MessageSettings *Settings) ;
 // every key as Settings has it: values that mean "absent" (the editor's font, a scheme colour, the font's weight)
@@ -125,8 +132,20 @@ void MessageSetOldFontRead (const char *IniFile) ;
 void MessageSchemeColours (COLORREF Background, COLORREF Text, COLORREF Directive, COLORREF Colours [mpkCount]) ;
 double MessageContrast (COLORREF a, COLORREF b) ;   // the WCAG contrast ratio, 1 to 21
 
+// The colours of the parts of a line's text on a background, from the colours of the kinds as the pane shows them
+// (Kinds: the scheme's, or the user's own). A value is blue, a switch that is on and a good outcome green, a title
+// purple: a darker shade of each on a light background and a lighter one on a dark background. Quiet text and a
+// switch that is off are the normal text's colour moved towards the background. Each of these is made to read
+// against the background as the kinds' colours are (a contrast of at least 4.5 to 1), which on a background that
+// leaves little room brings them close to each other. The leader, which is there to lead the eye and not to be
+// read, is nearer the background still and is not made to read. A caution is the colour of warnings and what is bad
+// that of errors. Parts [mppPlain] is the normal text's colour.
+void MessagePartColours (COLORREF Background, const COLORREF Kinds [mpkCount], COLORREF Parts [mppCount]) ;
+
 // the pane's style from the settings, the editor's font and the scheme colours (Background and Scheme as above);
-// FontStorage keeps the font name the style points to
+// FontStorage keeps the font name the style points to. The parts' colours are MessagePartColours' for the kinds'
+// colours of the style; a title is in the colour of header lines if the user chose one; and a part the user gave a
+// colour of its own has that.
 void MessageSettingsToStyle (const MessageSettings *Settings, const char *EditorFont, int EditorSizeCenti, int EditorWeight,
                              COLORREF Background, const COLORREF Scheme [mpkCount], MessagePaneStyle *Style,
                              std::string *FontStorage) ;

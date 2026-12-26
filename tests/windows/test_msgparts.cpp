@@ -264,6 +264,9 @@ TEST_GROUP (MessagePartsPlain)
   // a number that is part of a word, of a file name or of a path is no value
   Line (mlcPlain, { { "Parsing 12K tokens of scene2.pov in C:\\work\\2024\\x86 with CPU-2 and a_1", '-' } }) ;
   Line (mlcPlain, { { "see render/2024/frame.png", '-' } }) ;
+  // nor is one of the groups of digits of a time of day or of a date
+  Line (mlcPlain, { { "Started at 12:34:56 on 2026-12-26, frame ", '-' }, { "3", 'V' }, { " at 1:02", '-' } }) ;
+  Line (mlcPlain, { { "a ratio of ", '-' }, { "3", 'V' }, { ": ", '-' }, { "2", 'V' }, { " and a range of ", '-' }, { "1", 'V' }, { " - ", '-' }, { "5", 'V' } }) ;
   // an apostrophe in a word opens no quote, and a quote that is not closed is none
   Line (mlcPlain, { { "it isn't a quote, and neither is 'this", '-' } }) ;
   Line (mlcPlain, { { "it isn't here, but ", '-' }, { "7", 'V' }, { " is a number", '-' } }) ;

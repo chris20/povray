@@ -84,7 +84,7 @@ enum MessageLineContext
 // mlcStatistics. A number is mppValue where it stands as a value: after two or more blanks, after a colon and one or
 // more blanks, after an opening parenthesis, or directly after the slash that follows such a number ("5/5"). The
 // first thing in a line is never one (the number of a pass in a table), nor is a number that is a word of a label
-// ("test 0:").
+// ("test 0:"). One line is known by its words: in "Image Resolution 800 x 600" the size is one value.
 //
 // mlcTimes. What follows the first colon is mppQuiet and the numbers in it mppValue. An indented line with no colon
 // (the "using 4 thread(s) ..." line under a time) is that from its first character that is not a blank; a line with

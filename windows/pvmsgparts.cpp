@@ -300,11 +300,48 @@ void OptionRuns (Collector &c, const char *s, size_t n)
   }
 }
 
+// "Image Resolution 800 x 600", the one line of the statistics whose value follows its label after a single blank:
+// whether the line is that, and where the size begins and ends
+bool ImageResolution (const char *s, size_t n, size_t *from, size_t *to)
+{
+  static const char label [] = "Image Resolution " ;
+  const size_t      length = sizeof (label) - 1 ;
+  size_t            i = 0 ;
+
+  while (i < n && IsBlank (s [i]))
+    i++ ;
+  if (n - i <= length || memcmp (s + i, label, length) != 0)
+    return (false) ;
+  i += length ;
+  *from = i ;
+  while (i < n && IsDigit (s [i]))
+    i++ ;
+  if (i == *from || n - i < 4 || memcmp (s + i, " x ", 3) != 0)
+    return (false) ;
+  i += 3 ;
+  size_t height = i ;
+  while (i < n && IsDigit (s [i]))
+    i++ ;
+  *to = i ;
+  while (i < n && IsBlank (s [i]))
+    i++ ;
+  return (*to > height && i == n) ;
+}
+
 // statistics: the numbers that stand as values
 void StatisticsRuns (Collector &c, const char *s, size_t n)
 {
   size_t      i = 0 ;
   size_t      lastValueEnd = NoPosition ;
+  size_t      from ;
+  size_t      to ;
+
+  if (ImageResolution (s, n, &from, &to))
+  {
+    c.To (from, mppPlain) ;
+    c.To (to, mppValue) ;
+    return ;
+  }
 
   // the first thing in the line is its label, whatever it is
   while (i < n && IsBlank (s [i]))

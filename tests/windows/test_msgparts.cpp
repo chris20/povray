@@ -213,7 +213,14 @@ TEST_GROUP (MessagePartsStatistics)
   Line (mlcStatistics, { { "Radiosity blocks passed test 0:          ", '-' }, { "12345", 'V' }, { " (", '-' }, { "45.00", 'V' }, { " %)", '-' } }) ;
   Line (mlcStatistics, { { "Radiosity Depth 0 calculated:              ", '-' }, { "99", 'V' }, { " (", '-' }, { "4.00", 'V' }, { " %)", '-' } }) ;
   Line (mlcStatistics, { { "  Pass     Depth 0    Depth 1    Depth 2    Depth 3   Depth 4+           Total", '-' } }) ;
-  Line (mlcStatistics, { { "Image Resolution 800 x 600", '-' } }) ;
+  // the size of the picture, which the front end prints after one blank, is a value as a whole
+  Line (mlcStatistics, { { "Image Resolution ", '-' }, { "800 x 600", 'V' } }) ;
+  Line (mlcStatistics, { { "  Image Resolution ", '-' }, { "1 x 1", 'V' } }) ;
+  // but only in that very form
+  Line (mlcStatistics, { { "Image Resolution 800 x", '-' } }) ;
+  Line (mlcStatistics, { { "Image Resolution 800 x 600 or so", '-' } }) ;
+  Line (mlcStatistics, { { "Image Resolution 800 by 600", '-' } }) ;
+  Line (mlcStatistics, { { "Some Resolution 800 x 600", '-' } }) ;
   // the first thing in a line is its label, also when it is a number: the passes of the radiosity table
   Line (mlcStatistics, { { "  1           ", '-' }, { "123", 'V' }, { "          -          ", '-' }, { "45", 'V' }, { "             ", '-' }, { "168", 'V' } }) ;
   Line (mlcStatistics, { { "  5+          ", '-' }, { "7", 'V' }, { "               ", '-' }, { "7", 'V' } }) ;

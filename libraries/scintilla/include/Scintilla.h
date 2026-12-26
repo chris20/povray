@@ -1397,12 +1397,14 @@ struct Sci_Rectangle {
 
 /* The function an application sets with SCI_SETBACKDROPFUNCTION. While painting the text area Scintilla calls it
  * once for the rectangle of each line and once for the area below the last line. rc is in pixels relative to
- * the client area of the Scintilla window. pixels has room for (rc->right - rc->left) * (rc->bottom - rc->top)
+ * the client area of the Scintilla window. line is the document line the rectangle is a display line of (a line
+ * that wraps or has an annotation has several display lines, each with a call of its own), or -1 for the area
+ * below the last line. pixels has room for (rc->right - rc->left) * (rc->bottom - rc->top)
  * pixels of 4 bytes each, rows from the top, each pixel red, green, blue, alpha, not premultiplied (the format
  * of SCI_MARKERDEFINERGBAIMAGE), and is all zero on entry. A non-zero result draws the image over the background
  * colours of that rectangle and under its text; zero draws nothing. It is not called when printing, nor with
  * SC_PHASES_ONE, where text and background are drawn together. The function must not call Scintilla. */
-typedef int (*SciFnBackdrop)(sptr_t ptr, const struct Sci_Rectangle *rc, unsigned char *pixels);
+typedef int (*SciFnBackdrop)(sptr_t ptr, const struct Sci_Rectangle *rc, Sci_Position line, unsigned char *pixels);
 
 /* This structure is used in printing and requires some of the graphics types
  * from Platform.h.  Not needed by most client code. */

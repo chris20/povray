@@ -55,7 +55,7 @@ struct Rectangle {
 	int bottom;
 };
 
-using BackdropFunction = int(*)(intptr_t ptr, const Rectangle *rc, unsigned char *pixels);
+using BackdropFunction = int(*)(intptr_t ptr, const Rectangle *rc, intptr_t line, unsigned char *pixels);
 
 /* This structure is used in printing. Not needed by most client code. */
 

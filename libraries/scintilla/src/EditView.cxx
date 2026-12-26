@@ -1425,7 +1425,7 @@ void EditView::DrawAnnotation(Surface *surface, const EditModel &model, const Vi
 			// Draw the text's background, then the backdrop, then the text
 			DrawStyledText(surface, vsDraw, vsDraw.annotationStyleOffset, rcText,
 				stAnnotation, start, lengthAnnotation, DrawPhase::back);
-			DrawBackdrop(surface, rcLine, *backdropOffset);
+			DrawBackdrop(surface, rcLine, *backdropOffset, line);
 			phaseText = static_cast<DrawPhase>(static_cast<int>(phase) & ~static_cast<int>(DrawPhase::back));
 		}
 		DrawStyledText(surface, vsDraw, vsDraw.annotationStyleOffset, rcText,
@@ -2414,8 +2414,8 @@ void EditView::DrawIndentGuidesOverEmpty(Surface *surface, const EditModel &mode
 }
 
 // Ask the application for an image of rc, which is offset pixels above its place in the window,
-// and draw it over the background.
-void EditView::DrawBackdrop(Surface *surface, PRectangle rc, int offset) {
+// and draw it over the background. line is the document line rc is a display line of, -1 for none.
+void EditView::DrawBackdrop(Surface *surface, PRectangle rc, int offset, Sci::Line line) {
 	const Scintilla::Rectangle rcWindow = { static_cast<int>(rc.left), static_cast<int>(rc.top) + offset,
 		static_cast<int>(rc.right), static_cast<int>(rc.bottom) + offset };
 	const int width = rcWindow.right - rcWindow.left;
@@ -2423,7 +2423,7 @@ void EditView::DrawBackdrop(Surface *surface, PRectangle rc, int offset) {
 	if (width <= 0 || height <= 0)
 		return;
 	backdropPixels.assign(static_cast<size_t>(width) * height * 4, 0);
-	if (backdropFunction(backdropData, &rcWindow, backdropPixels.data())) {
+	if (backdropFunction(backdropData, &rcWindow, line, backdropPixels.data())) {
 		const PRectangle rcImage = PRectangle::FromInts(rcWindow.left, rcWindow.top - offset,
 			rcWindow.right, rcWindow.bottom - offset);
 		surface->DrawRGBAImage(rcImage, width, height, backdropPixels.data());
@@ -2473,7 +2473,7 @@ void EditView::DrawLine(Surface *surface, const EditModel &model, const ViewStyl
 			if (vsDraw.IsLineFrameOpaque(model.caret.active, ll->containsCaret))
 				DrawCaretLineFramed(surface, vsDraw, ll, rcLine, subLine);
 			if (backdropOffset)
-				DrawBackdrop(surface, rcLine, *backdropOffset);
+				DrawBackdrop(surface, rcLine, *backdropOffset, line);
 		}
 
 		if (FlagSet(phase, DrawPhase::indicatorsBack)) {
@@ -2705,7 +2705,7 @@ void EditView::PaintText(Surface *surfaceWindow, const EditModel &model, const V
 				PRectangle rcBackdrop = rcBeyondEOF;
 				rcBackdrop.top = std::max(rcBackdrop.top, rcArea.top);
 				rcBackdrop.bottom = std::min(rcBackdrop.bottom, rcArea.bottom);
-				DrawBackdrop(surfaceWindow, rcBackdrop, 0);
+				DrawBackdrop(surfaceWindow, rcBackdrop, 0, -1);
 			}
 			if (vsDraw.edgeState == EdgeVisualStyle::Line) {
 				const int edgeX = static_cast<int>(vsDraw.theEdge.column * vsDraw.spaceWidth);

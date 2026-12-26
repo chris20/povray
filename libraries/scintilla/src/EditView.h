@@ -149,7 +149,7 @@ private:
 	std::vector<unsigned char> backdropPixels;
 
 	void UpdateMaxWidth(XYPOSITION width) noexcept;
-	void DrawBackdrop(Surface *surface, PRectangle rc, int offset);
+	void DrawBackdrop(Surface *surface, PRectangle rc, int offset, Sci::Line line);
 	void DrawEOL(Surface *surface, const EditModel &model, const ViewStyle &vsDraw, const LineLayout *ll,
 		Sci::Line line, int xStart, PRectangle rcLine, int subLine, Sci::Position lineEnd, XYPOSITION subLineStart, ColourOptional background);
 	void DrawFoldDisplayText(Surface *surface, const EditModel &model, const ViewStyle &vsDraw, const LineLayout *ll,

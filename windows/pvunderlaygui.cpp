@@ -500,7 +500,7 @@ void InvalidateKind (int kind)
 
 // Scintilla's function (SciFnBackdrop), called in its paint: rows of the prepared image, prepared again first when
 // it is not what the window is to show. No message is sent to Scintilla here.
-int Backdrop (sptr_t ptr, const Sci_Rectangle *rc, unsigned char *pixels)
+int Backdrop (sptr_t ptr, const Sci_Rectangle *rc, Sci_Position, unsigned char *pixels)
 {
   Pane *p = reinterpret_cast<Pane *> (ptr) ;
   RECT client ;

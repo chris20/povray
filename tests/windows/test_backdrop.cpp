@@ -114,16 +114,18 @@ struct Backdrop
   int                         Alpha ;
   int                         Result ;
   std::vector<Sci_Rectangle>  Calls ;
+  std::vector<int>            Lines ;             // the line each call was given
   int                         NotZeroOnEntry ;    // calls whose buffer held a byte that was not zero
   int                         Empty ;             // calls with an empty rectangle
 
   Backdrop (void) : Kind (ImageSolid), Fill (Image), Alpha (255), Result (1), NotZeroOnEntry (0), Empty (0) {}
 } ;
 
-int BackdropFunction (sptr_t ptr, const struct Sci_Rectangle *rc, unsigned char *pixels)
+int BackdropFunction (sptr_t ptr, const struct Sci_Rectangle *rc, Sci_Position line, unsigned char *pixels)
 {
   Backdrop *b = (Backdrop *) ptr ;
   b->Calls.push_back (*rc) ;
+  b->Lines.push_back ((int) line) ;
   const int width = rc->right - rc->left ;
   const int height = rc->bottom - rc->top ;
   if (width <= 0 || height <= 0)
@@ -169,6 +171,14 @@ std::string Text (const Sci_Rectangle& r)
   char buffer [80] ;
   snprintf (buffer, sizeof (buffer), "(%d, %d, %d, %d)", r.left, r.top, r.right, r.bottom) ;
   return (buffer) ;
+}
+
+std::string Text (const std::vector<int>& values)
+{
+  std::string text ;
+  for (size_t i = 0 ; i < values.size () ; i++)
+    text += (i == 0 ? "" : " ") + std::to_string (values [i]) ;
+  return (text) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -536,7 +546,8 @@ TEST_GROUP (BackdropBlend)
 //------------------------------------------------------------------------------------------------------------------------
 // The rectangles: one per painted display line, then one below the last line when there is room, each the width of
 // the text area, in window coordinates in every drawing mode; a coded image shows each window pixel its own row and
-// column.
+// column. Each call is given the document line its rectangle is a display line of (a line that wraps or has an
+// annotation has several), and the call for the area below the last line is given -1.
 
 struct Layout
 {
@@ -616,8 +627,13 @@ void CheckLayout (int technology, const Layout& l)
   // display lines of the whole document: each line's sublines and annotation lines
   const int lines = (int) pane.Send (SCI_GETLINECOUNT) ;
   int display = 0 ;
+  std::vector<int> lineOf ;             // the document line of each display line
   for (int i = 0 ; i < lines ; i++)
-    display += (int) pane.Send (SCI_WRAPCOUNT, i) + (l.Annotation ? (int) pane.Send (SCI_ANNOTATIONGETLINES, i) : 0) ;
+  {
+    const int count = (int) pane.Send (SCI_WRAPCOUNT, i) + (l.Annotation ? (int) pane.Send (SCI_ANNOTATIONGETLINES, i) : 0) ;
+    display += count ;
+    lineOf.insert (lineOf.end (), count, i) ;
+  }
   const int h = pane.LineHeight () ;
   const int left = pane.TextLeft () ;
   const int right = pane.TextRight () ;
@@ -640,15 +656,18 @@ void CheckLayout (int technology, const Layout& l)
     CHECK_EQ (left, 23) ;
 
   std::vector<Sci_Rectangle> expected ;
+  std::vector<int> expectedLines ;
   for (int k = 0 ; k * h < ClientHeight && first + k < display ; k++)
   {
     Sci_Rectangle r = { left, k * h, right, k * h + h } ;
     expected.push_back (r) ;
+    expectedLines.push_back (lineOf [first + k]) ;
   }
   if ((display - first) * h < ClientHeight)
   {
     Sci_Rectangle r = { left, (display - first) * h, right, ClientHeight } ;
     expected.push_back (r) ;
+    expectedLines.push_back (-1) ;
   }
 
   Backdrop b ;
@@ -665,6 +684,8 @@ void CheckLayout (int technology, const Layout& l)
     CHECK_CONTEXT ("%s, %s: rectangle %d of %d", TechnologyName (technology), l.Name, (int) i, (int) expected.size ()) ;
     CHECK_EQ (Text (b.Calls [i]), Text (expected [i])) ;
   }
+  CHECK_CONTEXT ("%s, %s: each call is given the document line of its display line, and -1 below the last line", TechnologyName (technology), l.Name) ;
+  CHECK_EQ (Text (b.Lines), Text (expectedLines)) ;
   CHECK_CONTEXT ("%s, %s: the buffer is zero on entry and no rectangle is empty", TechnologyName (technology), l.Name) ;
   CHECK_EQ (b.NotZeroOnEntry, 0) ;
   CHECK_EQ (b.Empty, 0) ;

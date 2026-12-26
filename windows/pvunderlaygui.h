@@ -79,8 +79,21 @@ void UnderlayPaneTextChanged (HWND Window) ;
 // tab width, word wrap, the error text beside a line): with Fit Right shown in the window, where its text ends
 // (EditUnderlayTextEdge) is measured again once nothing like that has happened for 250 ms; never in the paint
 void UnderlayPaneTextMoved (HWND Window) ;
+// The editor has laid its windows out again (the message pane shown, hidden or dragged under the file windows, the main
+// window resized): the picture's place under the file in view is measured again at once, and a window that no longer
+// shows what belongs there is painted again. The place itself does not follow the message pane: it is the room the
+// file's text would have with no pane under it (EditUnderlayPlace), so the pane coming or going leaves the picture
+// where it is and as large as it is.
+void UnderlayPanesMoved (void) ;
 
 // ---- in the editor (cmedit, display.cpp) ---------------------------------------------------------------------------
+
+// The room the text of the file window Window would have with no message pane under the window, in the window's client
+// coordinates as they are now: its text area, as high and as wide as it would then be (pvunderlay.h,
+// UnderlayTallerClient: a text that fits in the taller window needs no vertical scroll bar there). The render's picture
+// is placed in it, and the window and the message pane under it each show the part they cover. False when it cannot be
+// told (no such window). Never called in a paint of Scintilla's.
+bool EditUnderlayPlace (HWND Window, UnderlayRect *Place) ;
 
 // Where the text of the editor window Window ends, in pixels from its text area's left edge with the view not scrolled
 // sideways: the right end of the document's widest line, plus a margin of 18 pixels at 96 dpi; false when in doubt

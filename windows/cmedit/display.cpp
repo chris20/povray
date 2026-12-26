@@ -459,6 +459,62 @@ bool UnderlayMeasureRows (HWND Window, bool CaretLine, int FadeLines, UnderlayRo
   return (true) ;
 }
 
+//------------------------------------------------------------------------------------------------------------------------
+// The room the text of a file window would have with no message pane under the window (windows\pvunderlaygui.h): the
+// place of the render shown under the text, which therefore does not move or change its size when the pane comes or
+// goes. It is the window's text area as it would be were the window as much taller as the pane and its splitter take
+// (EditUnderlayRoom, editorinterface.cpp). The taller window's scroll bars are worked out, not read off this one
+// (windows\pvunderlay.h, UnderlayTallerClient), from what Scintilla goes by: its display lines against the whole lines
+// that fit in the height, and the widest line it has seen against the text area's width. So a text that only just fits
+// keeps its picture in place when the pane's coming brings a scroll bar on: the bar then covers the picture's edge.
+// The window has no border: what it is wider and higher than its client area are its scroll bars.
+
+bool EditUnderlayPlace (HWND Window, UnderlayRect *Place)
+{
+  Direct                sci ;
+  RECT                  client ;
+  RECT                  outer ;
+
+  if (Place == NULL || Window == NULL || !IsWindow (Window) || !GetClientRect (Window, &client) || !GetWindowRect (Window, &outer))
+    return (false) ;
+  sci.Function = (SciFnDirect) SendMessage (Window, SCI_GETDIRECTFUNCTION, 0, 0) ;
+  sci.Pointer = (sptr_t) SendMessage (Window, SCI_GETDIRECTPOINTER, 0, 0) ;
+  if (sci.Function == NULL || sci.Pointer == 0)
+    return (false) ;
+  // the text area starts right of the margins and of its own blank left margin, and ends left of its blank right one
+  int left = (int) sci (SCI_GETMARGINLEFT) ;
+  int margins = (int) sci (SCI_GETMARGINS) ;
+  for (int m = 0 ; m < margins ; m++)
+    left += (int) sci (SCI_GETMARGINWIDTHN, (uptr_t) m) ;
+  int right = (int) sci (SCI_GETMARGINRIGHT) ;
+
+  LONG_PTR style = GetWindowLongPtr (Window, GWL_STYLE) ;
+  UnderlayBars bars ;
+  bars.ClientWidth = client.right ;
+  bars.ClientHeight = client.bottom ;
+  bars.VShown = (style & WS_VSCROLL) != 0 ;
+  bars.HShown = (style & WS_HSCROLL) != 0 ;
+  bars.VWidth = bars.VShown ? (int) (outer.right - outer.left) - client.right : 0 ;
+  bars.HHeight = bars.HShown ? (int) (outer.bottom - outer.top) - client.bottom : 0 ;
+  bars.VAllowed = sci (SCI_GETVSCROLLBAR) != 0 ;
+  bars.HAllowed = sci (SCI_GETHSCROLLBAR) != 0 && sci (SCI_GETWRAPMODE) == SC_WRAP_NONE ;
+  bars.Lines = (long long) sci (SCI_VISIBLEFROMDOCLINE, (uptr_t) sci (SCI_GETLINECOUNT)) ;
+  // (where the view may scroll on past the last line, the bar is there whenever there are two lines)
+  if (sci (SCI_GETENDATLASTLINE) == 0)
+    bars.Lines = bars.Lines > 1 ? (long long) 1 << 40 : 0 ;
+  bars.LineHeight = (int) sci (SCI_TEXTHEIGHT, 0) ;
+  bars.ScrollWidth = (int) sci (SCI_GETSCROLLWIDTH) ;
+  bars.Margins = left + right ;
+  int width = client.right ;
+  int height = client.bottom ;
+  UnderlayTallerClient (bars, EditUnderlayRoom (Window), &width, &height) ;
+  Place->Left = left ;
+  Place->Top = 0 ;
+  Place->Right = width - right ;
+  Place->Bottom = height ;
+  return (true) ;
+}
+
 }
 // end of namespace povwin
 

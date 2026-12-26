@@ -395,7 +395,7 @@ TEST_GROUP (UnderlayPrepare)
   Picture p (160, 50, &flat [0]) ;
   UnderlayImage image ;
   CHECK_CONTEXT ("fit in the text area: prepared") ;
-  CHECK (UnderlayPrepare (&image, 100, 50, R (20, 0, 100, 50), &p.Bits [0], 160, 50, UnderlayPlacement::Fit, 102)) ;
+  CHECK (UnderlayPrepare (&image, 100, 50, R (20, 0, 100, 50), R (20, 0, 100, 50), &p.Bits [0], 160, 50, UnderlayPlacement::Fit, 102)) ;
   CHECK_CONTEXT ("fit in the text area: the picture at %s", Show (image.Picture).c_str ()) ;
   CHECK (Same (image.Picture, R (20, 12, 100, 37))) ;
   CHECK_CONTEXT ("fit in the text area: the size and the area recorded") ;
@@ -412,7 +412,7 @@ TEST_GROUP (UnderlayPrepare)
 
   // an area larger than the client area is clipped to it first: 100x50 in 100x50, the whole client area
   CHECK_CONTEXT ("an area clipped to the client area") ;
-  CHECK (UnderlayPrepare (&image, 100, 50, R (-5, -3, 120, 60), &p.Bits [0], 160, 50, UnderlayPlacement::Fill, 255)) ;
+  CHECK (UnderlayPrepare (&image, 100, 50, R (-5, -3, 120, 60), R (0, 0, 100, 50), &p.Bits [0], 160, 50, UnderlayPlacement::Fill, 255)) ;
   CHECK_CONTEXT ("an area clipped to the client area: the picture at %s", Show (image.Picture).c_str ()) ;
   CHECK (Same (image.Picture, R (0, 0, 100, 50))) ;
   CHECK_CONTEXT ("an area clipped to the client area: the area recorded as given") ;
@@ -420,13 +420,13 @@ TEST_GROUP (UnderlayPrepare)
 
   // nothing to show
   CHECK_CONTEXT ("no bitmap") ;
-  CHECK (!UnderlayPrepare (&image, 100, 50, R (20, 0, 100, 50), NULL, 160, 50, UnderlayPlacement::Fit, 255)) ;
+  CHECK (!UnderlayPrepare (&image, 100, 50, R (20, 0, 100, 50), R (20, 0, 100, 50), NULL, 160, 50, UnderlayPlacement::Fit, 255)) ;
   CHECK_CONTEXT ("no bitmap: no picture, no pixels, the size recorded") ;
   CHECK (UnderlayEmpty (image.Picture) && image.Pixels.empty () && image.ClientWidth == 100 && image.ClientHeight == 50) ;
   CHECK_CONTEXT ("a text area outside the client area") ;
-  CHECK (!UnderlayPrepare (&image, 100, 50, R (100, 0, 140, 50), &p.Bits [0], 160, 50, UnderlayPlacement::Fit, 255)) ;
+  CHECK (!UnderlayPrepare (&image, 100, 50, R (100, 0, 140, 50), R (100, 0, 140, 50), &p.Bits [0], 160, 50, UnderlayPlacement::Fit, 255)) ;
   CHECK_CONTEXT ("a picture of no height") ;
-  CHECK (!UnderlayPrepare (&image, 100, 50, R (20, 0, 100, 50), &p.Bits [0], 160, 0, UnderlayPlacement::Fit, 255)) ;
+  CHECK (!UnderlayPrepare (&image, 100, 50, R (20, 0, 100, 50), R (20, 0, 100, 50), &p.Bits [0], 160, 0, UnderlayPlacement::Fit, 255)) ;
   CHECK_CONTEXT ("a picture of no height: no picture") ;
   CHECK (UnderlayEmpty (image.Picture) && image.Pixels.empty ()) ;
 }
@@ -451,7 +451,7 @@ TEST_GROUP (UnderlayCopyRows)
     }
   Picture p (4, 3, rgb) ;
   UnderlayImage image ;
-  if (!CHECK (UnderlayPrepare (&image, 10, 8, R (2, 0, 10, 8), &p.Bits [0], 4, 3, UnderlayPlacement::Actual, 64)))
+  if (!CHECK (UnderlayPrepare (&image, 10, 8, R (2, 0, 10, 8), R (2, 0, 10, 8), &p.Bits [0], 4, 3, UnderlayPlacement::Actual, 64)))
     return ;
   CHECK_CONTEXT ("the picture at %s", Show (image.Picture).c_str ()) ;
   CHECK (Same (image.Picture, R (4, 2, 8, 5))) ;
@@ -1187,11 +1187,11 @@ TEST_GROUP (UnderlayFadeColumns)
   UnderlayImage fit ;
   UnderlayImage right ;
   CHECK_CONTEXT ("prepared with Fit Right") ;
-  CHECK (UnderlayPrepare (&right, 120, 2, R (10, 0, 120, 2), &p.Bits [0], 4, 2, UnderlayPlacement::FitRight, 51)) ;
+  CHECK (UnderlayPrepare (&right, 120, 2, R (10, 0, 120, 2), R (10, 0, 120, 2), &p.Bits [0], 4, 2, UnderlayPlacement::FitRight, 51)) ;
   CHECK_CONTEXT ("Fit Right's picture at %s", Show (right.Picture).c_str ()) ;
   CHECK (Same (right.Picture, R (116, 0, 120, 2))) ;
   CHECK_CONTEXT ("prepared with Fit") ;
-  CHECK (UnderlayPrepare (&fit, 120, 2, R (10, 0, 120, 2), &p.Bits [0], 4, 2, UnderlayPlacement::Fit, 51)) ;
+  CHECK (UnderlayPrepare (&fit, 120, 2, R (10, 0, 120, 2), R (10, 0, 120, 2), &p.Bits [0], 4, 2, UnderlayPlacement::Fit, 51)) ;
   // the prepared image itself is as Fit's, byte for byte, apart from where it is: one alpha everywhere
   CHECK_CONTEXT ("Fit Right prepared: the same bytes as Fit (the strength across it comes after)") ;
   CHECK (right.Pixels == fit.Pixels) ;

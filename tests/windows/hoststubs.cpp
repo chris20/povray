@@ -63,4 +63,6 @@ void UnderlayPaneFile (HWND, const char *) {}
 void UnderlayPaneTextChanged (HWND) {}
 // pvunderlaygui.cpp: the end of an editor window's text may have moved. Does nothing.
 void UnderlayPaneTextMoved (HWND) {}
+// pvunderlaygui.cpp: the editor laid its windows out again. Does nothing.
+void UnderlayPanesMoved (void) {}
 }

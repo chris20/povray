@@ -156,4 +156,9 @@ int EditCurrentDpi (void) ;
 extern "C" void EditorDpiChanged (int Dpi) ;      // new DPI: tab font, margins, divider, pane height, layout
 extern "C" void ForwardToEditors (UINT message, WPARAM wParam, LPARAM lParam) ;   // WM_SETTINGCHANGE, WM_SYSCOLORCHANGE
 
+// How much taller a file window would be with no message pane under the file windows, in pixels: the distance from
+// its bottom to the bottom of the room the file windows share (the pane and its splitter, or the splitter alone while
+// it is held at the bottom); 0 while no pane is under them
+int EditUnderlayRoom (HWND Window) ;
+
 #endif

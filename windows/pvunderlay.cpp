@@ -254,34 +254,46 @@ void UnderlayPlace (UnderlayPlacement How, int PictureWidth, int PictureHeight, 
 void UnderlayScale (const unsigned char *Bits, int PictureWidth, int PictureHeight, const UnderlayRect &Source,
                     unsigned char *Out, int Width, int Height, size_t Stride, unsigned char Alpha)
 {
+  UnderlayScalePart (Bits, PictureWidth, PictureHeight, Source, Width, Height, Rect (0, 0, Width, Height), Out, Stride, Alpha) ;
+}
+
+void UnderlayScalePart (const unsigned char *Bits, int PictureWidth, int PictureHeight, const UnderlayRect &Source,
+                        int Width, int Height, const UnderlayRect &Window, unsigned char *Out, size_t Stride,
+                        unsigned char Alpha)
+{
   Axis                  ax ;
   Axis                  ay ;
   size_t                rowBytes = UnderlayRowBytes (PictureWidth) ;
 
-  if (Bits == NULL || Out == NULL || Width <= 0 || Height <= 0 || UnderlayEmpty (Source))
+  if (Bits == NULL || Out == NULL || Width <= 0 || Height <= 0 || UnderlayEmpty (Source) || UnderlayEmpty (Window))
     return ;
   if (Source.Left < 0 || Source.Top < 0 || Source.Right > PictureWidth || Source.Bottom > PictureHeight)
     return ;
+  if (Window.Left < 0 || Window.Top < 0 || Window.Right > Width || Window.Bottom > Height)
+    return ;
+  // the weights are those of the whole output, so that a pixel is the same whatever window it is worked out in; only
+  // the window's rows and columns are worked out
   MakeAxis (Source.Right - Source.Left, Width, &ax) ;
   MakeAxis (Source.Bottom - Source.Top, Height, &ay) ;
 
+  int                   columns = Window.Right - Window.Left ;
   Wide                  denominator = (Wide) ax.Denominator * ay.Denominator ;
-  std::vector<unsigned> across ((size_t) Width * 3) ;   // one source row, in the output's columns (weights of x only)
-  std::vector<Wide>     sums ((size_t) Width * 3) ;     // one output row, before the division
+  std::vector<unsigned> across ((size_t) columns * 3) ; // one source row, in the window's columns (weights of x only)
+  std::vector<Wide>     sums ((size_t) columns * 3) ;   // one output row, before the division
 
-  for (int k = 0 ; k < Height ; k++)
+  for (int k = Window.Top ; k < Window.Bottom ; k++)
   {
     std::fill (sums.begin (), sums.end (), 0) ;
     for (size_t t = ay.First [k] ; t < ay.First [k + 1] ; t++)
     {
       int y = Source.Top + ay.Taps [t].Index ;
       const unsigned char *row = Bits + (size_t) (PictureHeight - 1 - y) * rowBytes ;
-      for (int j = 0 ; j < Width ; j++)
+      for (int j = 0 ; j < columns ; j++)
       {
         unsigned b = 0 ;
         unsigned g = 0 ;
         unsigned r = 0 ;
-        for (size_t u = ax.First [j] ; u < ax.First [j + 1] ; u++)
+        for (size_t u = ax.First [Window.Left + j] ; u < ax.First [Window.Left + j + 1] ; u++)
         {
           const unsigned char *p = row + (size_t) (Source.Left + ax.Taps [u].Index) * 3 ;
           unsigned w = ax.Taps [u].Weight ;
@@ -297,8 +309,8 @@ void UnderlayScale (const unsigned char *Bits, int PictureWidth, int PictureHeig
       for (size_t i = 0 ; i < sums.size () ; i++)
         sums [i] += w * across [i] ;
     }
-    unsigned char *out = Out + (size_t) k * Stride ;
-    for (int j = 0 ; j < Width ; j++)
+    unsigned char *out = Out + (size_t) (k - Window.Top) * Stride ;
+    for (int j = 0 ; j < columns ; j++)
     {
       out [j * 4] = (unsigned char) Rounded (sums [j * 3], denominator) ;
       out [j * 4 + 1] = (unsigned char) Rounded (sums [j * 3 + 1], denominator) ;
@@ -309,8 +321,8 @@ void UnderlayScale (const unsigned char *Bits, int PictureWidth, int PictureHeig
 }
 
 bool UnderlayPrepare (UnderlayImage *Image, int ClientWidth, int ClientHeight, const UnderlayRect &Area,
-                      const unsigned char *Bits, int PictureWidth, int PictureHeight, UnderlayPlacement How,
-                      unsigned char Alpha)
+                      const UnderlayRect &Place, const unsigned char *Bits, int PictureWidth, int PictureHeight,
+                      UnderlayPlacement How, unsigned char Alpha)
 {
   UnderlayRect          area = Area ;
   UnderlayRect          d ;
@@ -329,15 +341,26 @@ bool UnderlayPrepare (UnderlayImage *Image, int ClientWidth, int ClientHeight, c
   Image->ClientWidth = ClientWidth ;
   Image->ClientHeight = ClientHeight ;
   Image->Area = Area ;
+  Image->Place = Place ;
+  Image->Placed = Rect (0, 0, 0, 0) ;
   Image->Picture = Rect (0, 0, 0, 0) ;
   Image->Pixels.clear () ;
-  if (Bits == NULL || UnderlayEmpty (area))
+  if (Bits == NULL || UnderlayEmpty (Place))
     return (false) ;
-  UnderlayPlace (How, PictureWidth, PictureHeight, area.Right - area.Left, area.Bottom - area.Top, &d, &s) ;
+  // where the picture is: in its place, whatever of the place this window covers
+  UnderlayPlace (How, PictureWidth, PictureHeight, Place.Right - Place.Left, Place.Bottom - Place.Top, &d, &s) ;
   if (UnderlayEmpty (d) || UnderlayEmpty (s))
     return (false) ;
-  int w = d.Right - d.Left ;
-  int h = d.Bottom - d.Top ;
+  const UnderlayRect placed = Rect (Place.Left + d.Left, Place.Top + d.Top, Place.Left + d.Right, Place.Top + d.Bottom) ;
+  Image->Placed = placed ;
+  // the part of it this window shows
+  const UnderlayRect part = Rect (placed.Left > area.Left ? placed.Left : area.Left, placed.Top > area.Top ? placed.Top : area.Top,
+                                  placed.Right < area.Right ? placed.Right : area.Right,
+                                  placed.Bottom < area.Bottom ? placed.Bottom : area.Bottom) ;
+  if (UnderlayEmpty (area) || UnderlayEmpty (part))
+    return (false) ;
+  int w = part.Right - part.Left ;
+  int h = part.Bottom - part.Top ;
   try
   {
     Image->Pixels.resize ((size_t) w * h * 4) ;
@@ -347,8 +370,10 @@ bool UnderlayPrepare (UnderlayImage *Image, int ClientWidth, int ClientHeight, c
     std::vector<unsigned char> ().swap (Image->Pixels) ;
     return (false) ;
   }
-  UnderlayScale (Bits, PictureWidth, PictureHeight, s, &Image->Pixels [0], w, h, (size_t) w * 4, Alpha) ;
-  Image->Picture = Rect (area.Left + d.Left, area.Top + d.Top, area.Left + d.Right, area.Top + d.Bottom) ;
+  UnderlayScalePart (Bits, PictureWidth, PictureHeight, s, d.Right - d.Left, d.Bottom - d.Top,
+                     Rect (part.Left - placed.Left, part.Top - placed.Top, part.Right - placed.Left, part.Bottom - placed.Top),
+                     &Image->Pixels [0], (size_t) w * 4, Alpha) ;
+  Image->Picture = part ;
   return (true) ;
 }
 
@@ -547,22 +572,59 @@ void UnderlayColumnAlphas (int Strength, int Width, int Edge, bool Strong, unsig
   }
 }
 
-void UnderlayFadeColumns (UnderlayImage *Image, int Strength, int Edge, bool Strong)
+void UnderlayFadeColumns (UnderlayImage *Image, int Strength, int Edge, bool Strong, int Cap)
 {
-  if (Image == NULL || UnderlayEmpty (Image->Picture) || Image->Pixels.empty ())
+  if (Image == NULL || UnderlayEmpty (Image->Picture) || UnderlayEmpty (Image->Placed) || Image->Pixels.empty ())
     return ;
   int w = Image->Picture.Right - Image->Picture.Left ;
   int h = Image->Picture.Bottom - Image->Picture.Top ;
-  if (Image->Pixels.size () < (size_t) w * h * 4)
+  // the columns held, among those of the whole placed picture
+  int whole = Image->Placed.Right - Image->Placed.Left ;
+  int first = Image->Picture.Left - Image->Placed.Left ;
+  if (Image->Pixels.size () < (size_t) w * h * 4 || first < 0 || first + w > whole)
     return ;
-  std::vector<unsigned char> alphas ((size_t) w) ;
-  UnderlayColumnAlphas (Strength, w, Edge - Image->Picture.Left, Strong, &alphas [0]) ;
+  unsigned char cap = (unsigned char) (Cap < 0 ? 0 : Cap > 255 ? 255 : Cap) ;
+  std::vector<unsigned char> alphas ((size_t) whole) ;
+  UnderlayColumnAlphas (Strength, whole, Edge - Image->Placed.Left, Strong, &alphas [0]) ;
   for (int y = 0 ; y < h ; y++)
   {
     unsigned char *row = &Image->Pixels [(size_t) y * w * 4] ;
     for (int x = 0 ; x < w ; x++)
-      row [x * 4 + 3] = alphas [x] ;
+      row [x * 4 + 3] = alphas [first + x] > cap ? cap : alphas [first + x] ;
   }
+}
+
+void UnderlayTallerClient (const UnderlayBars &Bars, int Room, int *Width, int *Height)
+{
+  int                   w = Bars.ClientWidth ;
+  int                   h = Bars.ClientHeight + (Room > 0 ? Room : 0) ;
+
+  if (Room > 0 && Bars.LineHeight > 0)
+  {
+    // what there is to share, with no bar; then the bars that are needed, each for the client area as it then stands
+    // (a bar once on stays on: it only ever takes room from the other)
+    int fullWidth = Bars.ClientWidth + (Bars.VShown ? Bars.VWidth : 0) ;
+    int fullHeight = Bars.ClientHeight + (Bars.HShown ? Bars.HHeight : 0) + Room ;
+    bool vertical = false ;
+    bool horizontal = false ;
+    for (int round = 0 ; round < 3 ; round++)
+    {
+      w = fullWidth - (vertical ? Bars.VWidth : 0) ;
+      h = fullHeight - (horizontal ? Bars.HHeight : 0) ;
+      bool v = vertical || (Bars.VAllowed && Bars.Lines > (long long) ((h > 0 ? h : 0) / Bars.LineHeight)) ;
+      bool z = horizontal || (Bars.HAllowed && Bars.ScrollWidth >= w - Bars.Margins) ;
+      if (v == vertical && z == horizontal)
+        break ;
+      vertical = v ;
+      horizontal = z ;
+    }
+    w = fullWidth - (vertical ? Bars.VWidth : 0) ;
+    h = fullHeight - (horizontal ? Bars.HHeight : 0) ;
+  }
+  if (Width != NULL)
+    *Width = w ;
+  if (Height != NULL)
+    *Height = h ;
 }
 
 void UnderlayWidestLines (const char *Text, size_t Length, int TabWidth, bool Utf8, size_t Count,

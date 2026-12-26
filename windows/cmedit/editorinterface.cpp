@@ -44,6 +44,7 @@
 #include "dialogs.h"
 #include "..\pvedit.h"
 #include "..\pvdpi.h"
+#include "..\pvunderlaygui.h"
 #include "msgpane.h"
 #include "cscintilla_res.h"
 #include "keymap.h"
@@ -935,6 +936,7 @@ void InsertTab (LPCSTR title)
     MoveWindow (hMessageWindow, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
     for (int i = 0 ; i < EditorCount ; i++)
       MoveWindow (Editors [i]->m_hWnd, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
+    povwin::UnderlayPanesMoved () ;
   }
 }
 
@@ -955,6 +957,7 @@ void DeleteTab (int index)
     MoveWindow (hMessageWindow, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
     for (int i = 0 ; i < EditorCount ; i++)
       MoveWindow (Editors [i]->m_hWnd, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
+    povwin::UnderlayPanesMoved () ;
   }
 }
 
@@ -1244,7 +1247,23 @@ void SetWindowPosition (void)
     MoveWindow (hMessageWindow, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
   for (int i = 0 ; i < EditorCount ; i++)
     MoveWindow (Editors [i]->m_hWnd, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
+  // the render shown under the text stays where it is: its place is the room the text would have with no pane
+  povwin::UnderlayPanesMoved () ;
   SetStatusLine () ;
+}
+
+// How much taller a file window would be with no message pane under the file windows (editorinterface.h): worked out
+// from where the windows are, so that it holds whatever moved them
+int EditUnderlayRoom (HWND Window)
+{
+  RECT        room ;
+  RECT        window ;
+
+  if (hTabWindow == NULL || Window == NULL || !GetClientRect (hTabWindow, &room) || !GetWindowRect (Window, &window))
+    return (0) ;
+  TabCtrl_AdjustRect (hTabWindow, FALSE, &room) ;
+  MapWindowPoints (NULL, hTabWindow, (POINT *) &window, 2) ;
+  return (room.bottom > window.bottom ? room.bottom - window.bottom : 0) ;
 }
 
 void SetWindowPosition (int x, int y, int w, int h)

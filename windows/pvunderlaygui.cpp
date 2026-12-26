@@ -40,10 +40,24 @@
 // Each Scintilla window of the editor (one a file) and of the message pane is known here from its making to its going
 // (UnderlayPaneOpened, UnderlayPaneClosing). While the underlay is on for its kind (and Windows' high contrast is off)
 // the window has the function Backdrop, which Scintilla calls in its paint for each line's rectangle. There is one
-// prepared image for each kind (the files' windows are of one size, and only one is shown at a time): the picture
-// placed and scaled for the window's text area, with the alpha of the strength in effect. Backdrop copies rows from
-// it; when the window's size or its text area no longer fit the image, it prepares it again first, from the copy of
-// the render's picture kept here (Picture), so that the render window is not read inside the paint.
+// prepared image for each kind (the files' windows are of one size, and only one is shown at a time): the part the
+// window shows of the picture as it is placed and scaled, with the alpha of the strength in effect. Backdrop copies
+// rows from it; when the image is no longer what the window is to show (its plan, below), it prepares it again first,
+// from the copy of the render's picture kept here (Picture), so that the render window is not read inside the paint.
+//
+// The picture is placed once (pvunderlay.h, the prepared image). Under a file's text its place is the room that text
+// would have with no message pane under the window (EditUnderlayPlace, measured before the window paints and when the
+// editor lays its windows out): the pane coming at a render's start, going at its end or being dragged changes what
+// of the picture the window shows, never where the picture is or how large. With both kinds chosen and a file in view,
+// the message pane shows the part it covers of that same picture (the place seen from the pane, through screen
+// coordinates, so that it would hold for a pane that floats over the file's window as well), as strong column for
+// column as the file's window shows it but no stronger than the pane's own text allows, and only while the file's
+// window shows the picture: the picture runs on from the one window into the other. When the pane has the picture to
+// itself (it alone is chosen, or the Messages tab is current) the picture is fitted to the pane's own text area.
+// What a window's image is to be (its plan: its text area, the place, the strengths, whether it shows the picture at
+// all) is worked out before each paint and compared with what the image was made for and with what the window last
+// painted; a window whose plan changed without its own doing (the pane, when the file's window above it changed) is
+// painted again.
 //
 // The copy of the picture is taken when the underlay comes on, while a render runs (the timer below) and once when the
 // render ends. Its source is the render window's 8-bit picture, read under the lock that guards that window's bitmap
@@ -110,6 +124,25 @@ const UINT            MeasurePause = 250 ;          // ms with no change before 
 // the status line's text while the current tab shows an earlier picture under its text
 const char            EarlierText [] = "The picture behind the text is from before the latest changes." ;
 
+// What a window's image is to be: all that it depends on, apart from the picture itself and the placement chosen
+struct Plan
+{
+  bool                Shows ;                       // the window shows the picture at all
+  UnderlayRect        Area ;                        // its text area (client coordinates)
+  UnderlayRect        Place ;                       // the picture's place (client coordinates; pvunderlay.h)
+  int                 Alpha ;                       // the picture's alpha, before Fit Right's strengths
+  int                 Strength ;                    // Fit Right (all 0, false and 255 otherwise): the strength, where
+  int                 Edge ;                        // the file's text ends (a client x), whether the space right of
+  bool                Strong ;                      // that is stronger, and the alpha nothing goes above
+  int                 Cap ;
+
+  Plan () : Shows (false), Alpha (0), Strength (0), Edge (0), Strong (false), Cap (255)
+  {
+    Area.Left = Area.Top = Area.Right = Area.Bottom = 0 ;
+    Place = Area ;
+  }
+} ;
+
 struct Pane
 {
   HWND                Window ;
@@ -117,14 +150,26 @@ struct Pane
   bool                Set ;                         // the window has the function
   std::string         Key ;                         // its file's key (pvunderlay.h); empty: none
   std::string         Name ;                        // its file's name without the folder, for messages; empty: none
-  bool                Member ;                      // it shows the picture (Backdrop reads only this)
+  bool                Member ;                      // its file belongs to the picture (the message pane: always)
   int                 Edge ;                        // where its text ends (EditUnderlayTextEdge); -1: in doubt
   bool                EdgeDirty ;                   // Edge is to be measured again
   UnderlayRows        Rows ;                        // the rows the picture is held back on (UnderlayMeasureRows) ...
   int                 RowHeight ;                   // ... and the height of a text row they were measured with
+  int                 AreaLeft ;                    // its text area's left and right as Scintilla gave them in its
+  int                 AreaRight ;                   // last paint; -1: it has not painted yet
+  bool                PlaceKnown ;                  // (a file's window) Place has been measured ...
+  UnderlayRect        Place ;                       // ... the picture's place under its text (EditUnderlayPlace)
+  Plan                Planned ;                     // what its image is to be, worked out before its paint ...
+  Plan                Painted ;                     // ... and what it last painted with,
+  int                 PaintedWidth ;                // for a client area of this size (0: it has not painted yet)
+  int                 PaintedHeight ;
 
   Pane (HWND window, int kind) : Window (window), Kind (kind), Set (false), Member (kind == upkMessages), Edge (-1),
-                                 EdgeDirty (kind == upkEditor), RowHeight (0) {}
+                                 EdgeDirty (kind == upkEditor), RowHeight (0), AreaLeft (-1), AreaRight (-1),
+                                 PlaceKnown (false), PaintedWidth (0), PaintedHeight (0)
+  {
+    Place.Left = Place.Top = Place.Right = Place.Bottom = 0 ;
+  }
 } ;
 
 struct KindState
@@ -136,7 +181,7 @@ struct KindState
   int                 Alpha ;                       // of the strength in effect
   UnderlayImage       Image ;
   bool                Stale ;                       // the image must be prepared again before it is used
-  int                 ImageEdge ;                   // the window's Edge the image was prepared for (Fit Right)
+  Plan                Made ;                        // what the image was prepared for
 } ;
 
 UnderlaySettings      Settings = UnderlayDefaults () ;
@@ -268,51 +313,182 @@ bool CopyPicture (void)
   return (true) ;
 }
 
-// A kind's image prepared for a client area and text area; with Fit Right, for edge: where the shown window's text
-// ends, from the text area's left (-1, in doubt: at the text area's right, which leaves no stronger part)
-void Prepare (int kind, int width, int height, const UnderlayRect &area, int edge)
+bool SameRect (const UnderlayRect &a, const UnderlayRect &b)
+{
+  return (a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom) ;
+}
+
+bool SamePlan (const Plan &a, const Plan &b)
+{
+  return (a.Shows == b.Shows && SameRect (a.Area, b.Area) && SameRect (a.Place, b.Place) && a.Alpha == b.Alpha &&
+          a.Strength == b.Strength && a.Edge == b.Edge && a.Strong == b.Strong && a.Cap == b.Cap) ;
+}
+
+// the file's window in view: the visible editor window; NULL while the Messages tab is current
+Pane *FileInView (void)
+{
+  for (std::list<Pane>::iterator i = Panes.begin () ; i != Panes.end () ; ++i)
+    if (i->Kind == upkEditor && IsWindowVisible (i->Window))
+      return (&*i) ;
+  return (NULL) ;
+}
+
+// The file's window whose picture the message pane continues: with both kinds chosen, the file's window in view (the
+// pane is under it; a pane floating over it would be the same). NULL when the pane has the picture to itself: it alone
+// is chosen, or the Messages tab is current.
+const Pane *Followed (const Pane &p)
+{
+  if (p.Kind != upkMessages || !Kinds [upkEditor].Shown || !Kinds [upkMessages].Shown)
+    return (NULL) ;
+  return (FileInView ()) ;
+}
+
+// What a window's image is to be now, for a client area and the text area of the window's last paint (the whole client
+// area until it has painted). Nothing is asked of Scintilla.
+Plan PlanFor (const Pane &p, const RECT &client)
+{
+  Plan                plan ;
+  const KindState     &k = Kinds [p.Kind] ;
+  bool                right = FitRight () ;
+
+  plan.Area.Left = p.AreaLeft >= 0 ? p.AreaLeft : 0 ;
+  plan.Area.Top = 0 ;
+  plan.Area.Right = p.AreaLeft >= 0 ? p.AreaRight : client.right ;
+  plan.Area.Bottom = client.bottom ;
+  if (p.Kind == upkEditor)
+  {
+    // a file's window: the picture in the room its text would have with no message pane under the window (its own
+    // text area until that has been measured); with Fit Right, stronger right of where the file's text ends (in doubt:
+    // at the place's right, which leaves no stronger part)
+    plan.Shows = p.Member ;
+    plan.Place = p.PlaceKnown ? p.Place : plan.Area ;
+    plan.Alpha = k.Alpha ;
+    if (right)
+    {
+      plan.Strength = KindStrength (k) ;
+      plan.Strong = true ;
+      plan.Edge = p.Edge < 0 ? plan.Place.Right : plan.Place.Left + p.Edge ;
+    }
+    return (plan) ;
+  }
+  const Pane *file = Followed (p) ;
+  if (file == NULL)
+  {
+    // the message pane with the picture to itself: fitted to its own text area, with no stronger part
+    plan.Shows = true ;
+    plan.Place = plan.Area ;
+    plan.Alpha = k.Alpha ;
+    if (right)
+    {
+      plan.Strength = KindStrength (k) ;
+      plan.Edge = plan.Area.Right ;
+    }
+    return (plan) ;
+  }
+  // The message pane with a file's window in view: the part it covers of the picture as it is placed for that window,
+  // shown while that window shows it. As strong as there, column for column, but no stronger than the contrast of the
+  // pane's own text allows: messages run right across the pane, where the file's window has its strongest part.
+  const KindState &fk = Kinds [upkEditor] ;
+  int limit = KindLimit (k) ;
+  int strength = KindStrength (fk) < limit ? KindStrength (fk) : limit ;
+  POINT corners [2] = { { file->Place.Left, file->Place.Top }, { file->Place.Right, file->Place.Bottom } } ;
+  plan.Shows = file->Member && file->PlaceKnown && fk.Alpha > 0 ;
+  MapWindowPoints (file->Window, p.Window, corners, 2) ;
+  plan.Place.Left = corners [0].x ;
+  plan.Place.Top = corners [0].y ;
+  plan.Place.Right = corners [1].x ;
+  plan.Place.Bottom = corners [1].y ;
+  plan.Alpha = UnderlayAlpha (strength) ;
+  if (right)
+  {
+    plan.Strength = KindStrength (fk) ;
+    plan.Strong = true ;
+    plan.Cap = UnderlayAlpha (limit) ;
+    plan.Edge = file->Edge < 0 ? plan.Place.Right : plan.Place.Left + file->Edge ;
+  }
+  return (plan) ;
+}
+
+// a kind's image prepared for a client area and a plan
+void Prepare (int kind, int width, int height, const Plan &plan)
 {
   KindState &k = Kinds [kind] ;
-  UnderlayPrepare (&k.Image, width, height, area, PictureValid ? &Picture [0] : NULL, PictureWidth, PictureHeight,
-                   (UnderlayPlacement) Settings.Placement, (unsigned char) k.Alpha) ;
+  UnderlayPrepare (&k.Image, width, height, plan.Area, plan.Place, PictureValid ? &Picture [0] : NULL, PictureWidth,
+                   PictureHeight, (UnderlayPlacement) Settings.Placement, (unsigned char) plan.Alpha) ;
   if (FitRight ())
-    UnderlayFadeColumns (&k.Image, KindStrength (k), edge < 0 ? area.Right : area.Left + edge, kind == upkEditor) ;
-  k.ImageEdge = edge ;
+    UnderlayFadeColumns (&k.Image, plan.Strength, plan.Edge, plan.Strong, plan.Cap) ;
+  k.Made = plan ;
   k.Stale = false ;
 }
 
-// the edge a kind's image is for: the shown editor window's (none for the message pane)
-int KindEdge (int kind)
-{
-  if (kind != upkEditor)
-    return (-1) ;
-  for (std::list<Pane>::const_iterator i = Panes.begin () ; i != Panes.end () ; ++i)
-    if (i->Kind == upkEditor && IsWindowVisible (i->Window))
-      return (i->Edge) ;
-  return (Kinds [kind].ImageEdge) ;
-}
-
-// a kind's image prepared again for the geometry it has, or marked to be prepared at the next paint when it has none
+// A kind's image prepared again for the window of the kind that is in view and has painted (a new copy of the picture,
+// another strength), outside its paint; with none, or one that shows no picture now, the image is marked to be
+// prepared at the next paint that needs it.
 void Refresh (int kind)
 {
   KindState &k = Kinds [kind] ;
-  if (k.Image.ClientWidth > 0 && k.Image.ClientHeight > 0)
-    Prepare (kind, k.Image.ClientWidth, k.Image.ClientHeight, k.Image.Area, KindEdge (kind)) ;
-  else
-    k.Stale = true ;
+  RECT client ;
+
+  k.Stale = true ;
+  for (std::list<Pane>::iterator i = Panes.begin () ; i != Panes.end () ; ++i)
+  {
+    if (i->Kind != kind || !i->Set || i->AreaLeft < 0 || !IsWindowVisible (i->Window) || !GetClientRect (i->Window, &client))
+      continue ;
+    if (client.right <= 0 || client.bottom <= 0)
+      continue ;
+    i->Planned = PlanFor (*i, client) ;
+    if (i->Planned.Shows && i->Planned.Alpha > 0)
+      Prepare (kind, client.right, client.bottom, i->Planned) ;
+    return ;
+  }
 }
 
 // a window's text area painted again, without erasing (the whole client area while its text area is not known)
 void InvalidateText (const Pane &p)
 {
-  const UnderlayImage &image = Kinds [p.Kind].Image ;
   RECT r ;
 
   if (!GetClientRect (p.Window, &r))
     return ;
-  if (image.ClientWidth == r.right && image.ClientHeight == r.bottom && image.Area.Left > 0 && image.Area.Left < r.right)
-    r.left = image.Area.Left ;
+  if (p.AreaLeft > 0 && p.AreaLeft < r.right)
+    r.left = p.AreaLeft ;
   InvalidateRect (p.Window, &r, FALSE) ;
+}
+
+// Every window in view but one looked at again: one that would not paint now what it last painted (the picture's
+// place, its strength, or whether it shows the picture at all has changed without the window's own doing, as for the
+// message pane when the file's window above it changes) is painted again.
+void CheckOthers (const Pane *except)
+{
+  RECT client ;
+
+  for (std::list<Pane>::iterator i = Panes.begin () ; i != Panes.end () ; ++i)
+  {
+    if (&*i == except || !i->Set || !Kinds [i->Kind].Shown || !IsWindowVisible (i->Window) || !GetClientRect (i->Window, &client))
+      continue ;
+    Plan plan = PlanFor (*i, client) ;
+    if (i->PaintedWidth == client.right && i->PaintedHeight == client.bottom && SamePlan (plan, i->Painted))
+      continue ;
+    i->Planned = plan ;
+    InvalidateText (*i) ;
+  }
+}
+
+// The picture's place under a file's window measured (EditUnderlayPlace: Scintilla is asked, so never in its paint).
+// Returns true when it is another than before.
+bool MeasurePlace (Pane &p)
+{
+  UnderlayRect place = { 0, 0, 0, 0 } ;
+
+  if (p.Kind != upkEditor)
+    return (false) ;
+  bool known = EditUnderlayPlace (p.Window, &place) ;
+  if (known == p.PlaceKnown && (!known || SameRect (place, p.Place)))
+    return (false) ;
+  p.PlaceKnown = known ;
+  if (known)
+    p.Place = place ;
+  return (true) ;
 }
 
 void InvalidateKind (int kind)
@@ -323,30 +499,36 @@ void InvalidateKind (int kind)
 }
 
 // Scintilla's function (SciFnBackdrop), called in its paint: rows of the prepared image, prepared again first when
-// the window no longer fits it. No message is sent to Scintilla here.
+// it is not what the window is to show. No message is sent to Scintilla here.
 int Backdrop (sptr_t ptr, const Sci_Rectangle *rc, unsigned char *pixels)
 {
-  const Pane *p = reinterpret_cast<const Pane *> (ptr) ;
+  Pane *p = reinterpret_cast<Pane *> (ptr) ;
   RECT client ;
 
   if (p == NULL || rc == NULL || pixels == NULL || p->Kind < 0 || p->Kind > 1)
     return (0) ;
-  // a window whose file does not belong to the picture shows none
-  if (!p->Member)
-    return (0) ;
   KindState &k = Kinds [p->Kind] ;
-  // (an alpha of 0, a strength of 0 or a contrast limit that allows none, shows nothing: no image is drawn for it)
-  if (!k.Shown || k.Alpha == 0 || !PictureValid || !GetClientRect (p->Window, &client))
+  if (!k.Shown || !PictureValid || !GetClientRect (p->Window, &client))
     return (0) ;
-  // (with Fit Right, also when the image was made for where another window's text ends, or before this one's was
-  // measured again: the edge is read from the window's record, never measured here)
-  int edge = p->Kind == upkEditor ? p->Edge : -1 ;
-  if (k.Stale || k.Image.ClientWidth != client.right || k.Image.ClientHeight != client.bottom ||
-      k.Image.Area.Left != rc->left || k.Image.Area.Right != rc->right || (FitRight () && k.ImageEdge != edge))
+  // The plan was worked out before this paint (UnderlayPanePaint), for the text area of the paint before. Scintilla
+  // gives the text area as it is: when that is another (the first paint, a margin shown or hidden, a scroll bar), or
+  // the client area is, the plan is worked out again here. Everything else it needs was measured outside the paint.
+  if (p->AreaLeft != rc->left || p->AreaRight != rc->right || p->Planned.Area.Bottom != client.bottom)
   {
-    UnderlayRect area = { rc->left, 0, rc->right, client.bottom } ;
-    Prepare (p->Kind, client.right, client.bottom, area, edge) ;
+    p->AreaLeft = rc->left ;
+    p->AreaRight = rc->right ;
+    p->Planned = PlanFor (*p, client) ;
   }
+  const Plan &plan = p->Planned ;
+  p->Painted = plan ;
+  p->PaintedWidth = client.right ;
+  p->PaintedHeight = client.bottom ;
+  // a window whose file does not belong to the picture shows none; nor does an alpha of 0 (a strength of 0, or a
+  // contrast limit that allows none): no image is made for it
+  if (!plan.Shows || plan.Alpha == 0)
+    return (0) ;
+  if (k.Stale || k.Image.ClientWidth != client.right || k.Image.ClientHeight != client.bottom || !SamePlan (k.Made, plan))
+    Prepare (p->Kind, client.right, client.bottom, plan) ;
   UnderlayRect window = { rc->left, rc->top, rc->right, rc->bottom } ;
   // held back on the caret's line and the selections, as measured before this paint (UnderlayPanePaint)
   return (UnderlayCopyRows (k.Image, window, pixels, &p->Rows, Settings.LineFade * p->RowHeight, Settings.Line) ? 1 : 0) ;
@@ -357,12 +539,11 @@ int Backdrop (sptr_t ptr, const Sci_Rectangle *rc, unsigned char *pixels)
 // the same in both, since a row's factor depends only on its nearest range). Added to what the window paints next.
 void InvalidateRows (const Pane &p, const UnderlayRows &before, const UnderlayRows &after, int fade)
 {
-  const UnderlayImage &image = Kinds [p.Kind].Image ;
   RECT client ;
 
   if (!GetClientRect (p.Window, &client))
     return ;
-  int left = image.ClientWidth == client.right && image.Area.Left > 0 && image.Area.Left < client.right ? image.Area.Left : 0 ;
+  int left = p.AreaLeft > 0 && p.AreaLeft < client.right ? p.AreaLeft : 0 ;
   for (int pass = 0 ; pass < 2 ; pass++)
   {
     const UnderlayRows &one = pass == 0 ? before : after ;
@@ -420,9 +601,13 @@ void Memberships (void)
     if (!member && i->Window == Peek.Editor)
       PeekEnd () ;
   }
-  // a window that comes to show the picture has its text measured, if that is due
+  // a window that comes to show the picture has its text measured, if that is due; and the message pane under a file's
+  // window shows the picture while that window does
   if (changed)
+  {
     MeasureSoon (false) ;
+    CheckOthers (NULL) ;
+  }
 }
 
 // the window of the current tab: the visible editor window, else the visible message pane (the Messages tab); NULL
@@ -442,11 +627,15 @@ const Pane *CurrentPane (void)
   return (messages) ;
 }
 
-// whether a window shows the picture under its text now
+// whether a window shows the picture under its text now (the message pane with a file's window in view: while that
+// window shows it)
 bool ShowsPicture (const Pane &p)
 {
   const KindState &k = Kinds [p.Kind] ;
-  return (k.Shown && k.Alpha > 0 && PictureValid && p.Member) ;
+  if (!k.Shown || k.Alpha == 0 || !PictureValid || !p.Member)
+    return (false) ;
+  const Pane *file = Followed (p) ;
+  return (file == NULL || (file->Member && Kinds [upkEditor].Alpha > 0)) ;
 }
 
 // whether a window's text is to be measured now: an editor window marked for it, shown, showing the picture with Fit
@@ -467,6 +656,8 @@ void KillMeasureTimer (void)
 // (Backdrop then prepares the image for the new edge)
 VOID CALLBACK MeasureProc (HWND, UINT, UINT_PTR, DWORD)
 {
+  bool changed = false ;
+
   KillMeasureTimer () ;
   for (std::list<Pane>::iterator i = Panes.begin () ; i != Panes.end () ; ++i)
   {
@@ -479,9 +670,13 @@ VOID CALLBACK MeasureProc (HWND, UINT, UINT_PTR, DWORD)
     if (edge == i->Edge)
       continue ;
     i->Edge = edge ;
+    changed = true ;
     if (i->Set)
       InvalidateText (*i) ;
   }
+  // (the message pane under the file's window is as strong as that window, column for column)
+  if (changed)
+    CheckOthers (NULL) ;
 }
 
 // The measuring timer started when a window's text is due to be measured, else stopped. Restart: after a change that
@@ -678,7 +873,8 @@ bool OnShow (const std::set<std::string> &read)
     const KindState &k = Kinds [i->Kind] ;
     if (!IsWindowVisible (i->Window) || !k.Shown || k.Alpha == 0)
       continue ;
-    if (i->Kind == upkMessages || UnderlayJobHas (Job, read, i->Key))
+    // (the message pane with a file's window in view shows the picture with that window, which is asked itself)
+    if (i->Kind == upkMessages ? Followed (*i) == NULL : UnderlayJobHas (Job, read, i->Key))
       return (true) ;
   }
   return (false) ;
@@ -1006,14 +1202,17 @@ void UnderlayPaneStyled (HWND Window, COLORREF Text, COLORREF Back)
   k.Text = Text ;
   k.Back = Back ;
   int alpha = KindAlpha (k) ;
-  if (alpha == k.Alpha)
-    return ;
-  k.Alpha = alpha ;
-  if (k.Shown)
+  if (alpha != k.Alpha)
   {
-    Refresh (i->Kind) ;
-    InvalidateKind (i->Kind) ;
+    k.Alpha = alpha ;
+    if (k.Shown)
+    {
+      Refresh (i->Kind) ;
+      InvalidateKind (i->Kind) ;
+    }
   }
+  // (the message pane under a file's window goes by both panes' colors: that window's strength, its own limit)
+  CheckOthers (NULL) ;
 }
 
 void UnderlayPaneFile (HWND Window, const char *FileName)
@@ -1060,6 +1259,18 @@ void UnderlayTabChanged (void)
     if (i->Kind == upkEditor && IsWindowVisible (i->Window))
       i->EdgeDirty = true ;
   MeasureSoon (true) ;
+  // another file's window in view, or none: the picture's place under it, and what the message pane shows with it
+  UnderlayPanesMoved () ;
+}
+
+void UnderlayPanesMoved (void)
+{
+  if (!AnyShown ())
+    return ;
+  Pane *file = FileInView () ;
+  if (file != NULL && file->Set)
+    MeasurePlace (*file) ;
+  CheckOthers (NULL) ;
 }
 
 void UnderlayPeekCommand (bool FromKey)
@@ -1159,6 +1370,18 @@ void UnderlayPanePaint (HWND Window)
   if (i == Panes.end ())
     return ;
   Pane &p = *i ;
+  // What the window's image is to be is worked out here, before the paint and not in it. For a file's window the
+  // picture's place is measured first; and the message pane under it, which shows a part of the same picture, is
+  // painted again when what it is to show has changed with this window (its place, its strength, its file).
+  RECT client ;
+  if (p.Set && Kinds [p.Kind].Shown && GetClientRect (p.Window, &client))
+  {
+    if (p.Kind == upkEditor)
+      MeasurePlace (p) ;
+    p.Planned = PlanFor (p, client) ;
+    if (p.Kind == upkEditor)
+      CheckOthers (&p) ;
+  }
   // (nothing is measured while the window does not show the picture, or nothing is held back)
   if (!p.Set || !ShowsPicture (p) || Settings.Line <= 0)
   {

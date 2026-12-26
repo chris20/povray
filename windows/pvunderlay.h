@@ -137,35 +137,58 @@ inline size_t UnderlayRowBytes (int Width)
 void UnderlayScale (const unsigned char *Bits, int PictureWidth, int PictureHeight, const UnderlayRect &Source,
                     unsigned char *Out, int Width, int Height, size_t Stride, unsigned char Alpha) ;
 
+// UnderlayScalePart works out a part of that output only: of Source scaled to Width x Height, the pixels inside Window
+// (in the output's pixels, 0, 0 its top left; inside the output and not empty, else nothing is written), which are
+// Window.Right - Window.Left a row and Window.Bottom - Window.Top rows, to Out. Each pixel has exactly the value it has
+// in the whole output, whatever the window: two windows onto one scaled picture join without a seam.
+void UnderlayScalePart (const unsigned char *Bits, int PictureWidth, int PictureHeight, const UnderlayRect &Source,
+                        int Width, int Height, const UnderlayRect &Window, unsigned char *Out, size_t Stride,
+                        unsigned char Alpha) ;
+
 //------------------------------------------------------------------------------------------------------------------------
-// The prepared image: the picture placed and scaled for one window's client area, as Scintilla's function draws it.
-// Pixels holds only the part where the picture is (Picture, in client coordinates): its width times its height
-// pixels, red, green, blue, alpha, the rows from the top. The rest of the client area has no picture (alpha 0).
+// The prepared image: the picture placed and scaled, as Scintilla's function draws it in one window.
+//
+// The picture is placed once, in its place (Place): the room it has as a whole. That is the window's text area when
+// the window shows all of the picture, and a larger rectangle when it shows only a part of it: for a file's window
+// with the message pane under it, the room the text would have without the pane; for the message pane under a file's
+// window, that same room, seen from the pane. A window that comes, goes or changes its size in front of the place
+// leaves the picture where it is and as large as it is; only the part shown changes.
+//
+// Pixels holds only the part of the placed picture that this window shows (Picture, in client coordinates): its width
+// times its height pixels, red, green, blue, alpha, the rows from the top. The rest of the client area has no picture
+// (alpha 0).
 
 struct UnderlayImage
 {
   int                         ClientWidth ;         // the client area it was prepared for
   int                         ClientHeight ;
   UnderlayRect                Area ;                // the text area it was prepared for (client coordinates)
-  UnderlayRect                Picture ;             // where the picture is; empty when there is none
+  UnderlayRect                Place ;               // the picture's place (client coordinates; it may reach beyond
+                                                    // the client area on any side)
+  UnderlayRect                Placed ;              // the whole picture as placed there; empty when there is none
+  UnderlayRect                Picture ;             // the part of it held in Pixels; empty when there is none
   std::vector<unsigned char>  Pixels ;
 
   UnderlayImage () : ClientWidth (0), ClientHeight (0)
   {
     Area.Left = Area.Top = Area.Right = Area.Bottom = 0 ;
+    Place = Area ;
+    Placed = Area ;
     Picture = Area ;
   }
 } ;
 
-// Prepares Image for a client area ClientWidth x ClientHeight: Area (the text area, in client coordinates) is first
-// clipped to the client area; the picture (a bitmap as UnderlayScale takes it) is placed in it with UnderlayPlace
-// (How, the picture's size, the clipped area's size), moved by the clipped area's left and top, and scaled with
-// UnderlayScale from the source part to the destination's size, with Alpha. Returns true when there is a picture to
-// show. Without one (no bitmap, a side of the picture or of the clipped area 0 or less, or no memory for the pixels)
-// it returns false, and Image records the client size and the area with an empty Picture and no pixels.
+// Prepares Image for a client area ClientWidth x ClientHeight whose text area is Area (client coordinates). The
+// picture (a bitmap as UnderlayScale takes it) is placed in Place with UnderlayPlace (How, the picture's size, Place's
+// size) and moved by Place's left and top: Placed. The part of Placed inside Area, with Area first clipped to the
+// client area, is Picture; its pixels are worked out with UnderlayScalePart, with Alpha, so that each is the pixel the
+// whole placed picture has there. Returns true when there is a part to show. Without one (no bitmap, a side of the
+// picture or of Place 0 or less, the clipped area empty, the placed picture not reaching into it, or no memory for the
+// pixels) it returns false, and Image records the client size, the area and the place with an empty Picture and no
+// pixels; Placed is recorded whenever the picture could be placed, and is empty otherwise.
 bool UnderlayPrepare (UnderlayImage *Image, int ClientWidth, int ClientHeight, const UnderlayRect &Area,
-                      const unsigned char *Bits, int PictureWidth, int PictureHeight, UnderlayPlacement How,
-                      unsigned char Alpha) ;
+                      const UnderlayRect &Place, const unsigned char *Bits, int PictureWidth, int PictureHeight,
+                      UnderlayPlacement How, unsigned char Alpha) ;
 
 //------------------------------------------------------------------------------------------------------------------------
 // The current line and the selections. The picture is held back on whole rows of text: in the editor every row of the
@@ -258,11 +281,47 @@ int UnderlayAlpha (int Strength) ;
 // number, halves up, of 255 (S0 (P1 - P0) + (S1 - S0) (P - P0)) over 10000 (P1 - P0).
 void UnderlayColumnAlphas (int Strength, int Width, int Edge, bool Strong, unsigned char *Alphas) ;
 
-// Fit Right's strength put into a prepared image (UnderlayPrepare below): the alpha of every pixel of each column of
-// Image's picture set from UnderlayColumnAlphas (Strength, the picture's width, Edge - the picture's left, Strong),
-// Edge in client coordinates; the red, green and blue bytes are not changed. Nothing is done without a picture.
-struct UnderlayImage ;
-void UnderlayFadeColumns (UnderlayImage *Image, int Strength, int Edge, bool Strong) ;
+// Fit Right's strength put into a prepared image (UnderlayPrepare above): the alpha of every pixel of each column of
+// the part held is set from UnderlayColumnAlphas (Strength, the placed picture's width, Edge - the placed picture's
+// left, Strong), each column taken by its place across the whole placed picture, so that two parts of one picture are
+// as strong as each other in the same column; Edge in client coordinates. An alpha above Cap becomes Cap (255: no cap;
+// below 0 counts as 0). The red, green and blue bytes are not changed. Nothing is done without a picture.
+void UnderlayFadeColumns (UnderlayImage *Image, int Strength, int Edge, bool Strong, int Cap = 255) ;
+
+//------------------------------------------------------------------------------------------------------------------------
+// The room a text would have were its window taller. The picture's place under a file's text is the text area as it
+// would be with no message pane under the window, which is the window made Room pixels taller. A taller window may
+// need no vertical scroll bar where the shorter one has one (a text that just fits), and with that bar gone its text
+// area is wider as well; so the client area of the taller window is worked out, not read off the window as it is.
+//
+// Scintilla shows a vertical scroll bar when it may (VAllowed) and the text has more display lines (Lines) than whole
+// lines fit in the client area's height (the height / LineHeight, rounded down). It shows a horizontal one when it may
+// (HAllowed: never with word wrap) and the widest line (ScrollWidth) is at least as wide as the text area, which is the
+// client area's width less Margins. Each bar takes its size (VWidth, HHeight) off the client area, which can bring the
+// other bar on.
+//
+// UnderlayTallerClient: with Room 0 or less, or a LineHeight of 0 or less (nothing can be worked out), *Width and
+// *Height are the client area as it is, Room higher when Room is above 0. Else the size to share is the client area as
+// it is plus the bars shown now, and Room more in height; it starts with no bar; then, as often as something changes,
+// each bar that is needed for the client area as it then stands is added. *Width and *Height get the client area left.
+
+struct UnderlayBars
+{
+  int         ClientWidth ;                         // the client area now
+  int         ClientHeight ;
+  bool        VShown ;                              // a vertical scroll bar is shown now
+  bool        HShown ;                              // a horizontal one is
+  int         VWidth ;                              // the width a vertical scroll bar has, or would have
+  int         HHeight ;                             // the height of a horizontal one
+  bool        VAllowed ;
+  bool        HAllowed ;
+  long long   Lines ;
+  int         LineHeight ;
+  int         ScrollWidth ;
+  int         Margins ;
+} ;
+
+void UnderlayTallerClient (const UnderlayBars &Bars, int Room, int *Width, int *Height) ;
 
 // The lines of a text with the most columns, most first, the lower line number first among equals; at most Count of
 // them (all lines when there are fewer). A line's columns: every character counts one, a tab moves on to the next

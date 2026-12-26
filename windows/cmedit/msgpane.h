@@ -73,6 +73,33 @@ enum MessagePaneKind
   mpkCount
 } ;
 
+// The parts of a line's text that are shown in a colour of their own. The pane does not know what they mean: the host
+// says which stretch of a line's text is which part (its runs), and the style gives every part its colour
+// (MessagePaneStyle::Parts). A part is shown in the weight of normal text, in a strong line in that of strong lines.
+enum MessagePanePart
+{
+  mppPlain = 0,                                     // no part: the colour of the line's kind
+  mppValue,                                         // a value: a number, a name, a path
+  mppOn,                                            // a switch that is on
+  mppOff,                                           // a switch that is off
+  mppQuiet,                                         // of less weight: a remark, a unit, a time of day
+  mppLeader,                                        // the dots that lead from a name to its value
+  mppTitle,                                         // the title of a block
+  mppGood,                                          // an outcome: it went well
+  mppCaution,                                       // an outcome: with warnings, or stopped
+  mppBad,                                           // an outcome: it failed
+  mppCount
+} ;
+
+// One stretch of a line's text and the part it is. A line's runs follow each other from the start of its text; text
+// beyond the last run is plain, and so is a run whose part is not one of the above. Lengths are in bytes of the text
+// as the host gives it; in a double-byte code page a run must not end inside a character.
+struct MessagePaneRun
+{
+  size_t                Length ;
+  MessagePanePart       Part ;
+} ;
+
 // A line added by the host. Line numbers shift as the oldest lines are trimmed, so a line is named by the id it got
 // when it was added. 0 is no line; the id of a line that has gone is simply not found any more.
 typedef unsigned long long MessagePaneId ;
@@ -88,6 +115,8 @@ struct MessagePaneLine
   int                   FileLine ;                  // 0: not known
   int                   FileColumn ;                // 0: not known
   int                   Tag ;                       // the host's own, 0-65535; given back with UserFold
+  const MessagePaneRun  *Runs ;                     // the parts of its text, or NULL: all of it is plain
+  size_t                RunCount ;
 } ;
 
 struct MessagePaneReference
@@ -150,6 +179,7 @@ struct MessagePaneStyle
   COLORREF    HeaderColour ;                        // of strong lines if HeaderColourSet; else their kind's colour
   int         Indent ;                              // spaces per level, 0 to MessagePaneMaxIndent
   int         Zoom ;                                // points added to the font size, as Scintilla's zoom
+  COLORREF    Parts [mppCount] ;                    // text colour per part of a line (that of mppPlain is not used)
 } ;
 
 // what the pane asks of the host
@@ -181,8 +211,9 @@ MessagePaneId MessagePaneLastLine (void) ;          // the last complete line, o
 MessagePaneId MessagePaneLastInBlock (MessagePaneId Header) ;   // the last line of its block (itself if it has none)
 // whether the line is there and stays: one that the next trim of history will remove counts as gone already
 bool MessagePaneExists (MessagePaneId Id) ;
-// in place, keeping the line's level, block, strong state and reference
-void MessagePaneReplaceLine (MessagePaneId Id, MessagePaneKind Kind, const char *Text, size_t Length) ;
+// in place, keeping the line's level, block, strong state and reference; the new text has the runs given, or none
+void MessagePaneReplaceLine (MessagePaneId Id, MessagePaneKind Kind, const char *Text, size_t Length,
+                             const MessagePaneRun *Runs = NULL, size_t RunCount = 0) ;
 void MessagePaneDeleteLine (MessagePaneId Id) ;     // one line without a block of its own, wherever it is
 void MessagePaneSetHeader (MessagePaneId Id, bool Header, bool Expanded) ;    // a line that gains (or loses) a block
 void MessagePaneSetExpanded (MessagePaneId Header, bool Expanded) ;

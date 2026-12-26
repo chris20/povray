@@ -83,9 +83,17 @@ const DWORD             SettleLimit = 10000 ;       // milliseconds after which 
 const size_t            None = (size_t) -1 ;
 
 // Styles: each kind's own, and from StrongBase on the header variant of each kind; then the dashes of a divider, which
-// are not shown (they take no width, so the line never wraps, and the rule is the marker's)
+// are not shown (they take no width, so the line never wraps, and the rule is the marker's); then the parts of a line
+// from mppValue on, and their variants in a strong line
 const int               StrongBase = mpkCount ;
 const int               DividerStyle = StrongBase + mpkCount ;
+const int               PartBase = DividerStyle + 1 ;
+const int               StrongPartBase = PartBase + mppCount - 1 ;
+
+static_assert (StrongPartBase + mppCount - 1 <= STYLE_DEFAULT, "the pane's styles must lie below Scintilla's predefined ones") ;
+
+// a stretch of text and what it is shown as (a style, or a part): its length in bytes of UTF-8
+typedef std::vector<std::pair<size_t, int> > Stretches ;
 
 // What the pane knows of each complete line, in document order: Records [i] is line i once the queue is written.
 struct Record
@@ -114,13 +122,14 @@ struct QueuedInsert
   size_t                At ;
   size_t                Count ;
   std::string           Text ;                      // UTF-8 and indented, each line followed by "\r\n"
-  std::vector<std::pair<size_t, int> > Styles ;     // length and style of each run: indents, and text with line end
+  Stretches             Styles ;                    // length and style of each run: indents, text, line ends
 } ;
 
 struct Replacement
 {
   int                   Kind ;
   std::string           Text ;                      // UTF-8
+  Stretches             Parts ;                     // length and part of each stretch of Text, all of it
 } ;
 
 struct CacheEntry
@@ -231,6 +240,25 @@ int StyleOf (int kind, bool strong)
   return (strong ? StrongBase + kind : kind) ;
 }
 
+// the style of a part of a line's text; plain text, and a part the pane does not know, have the style of the kind
+int PartStyle (int kind, bool strong, int part)
+{
+  if (part <= mppPlain || part >= mppCount)
+    return (StyleOf (kind, strong)) ;
+  return ((strong ? StrongPartBase : PartBase) + part - 1) ;
+}
+
+// one more stretch; an empty one is left out, and one like the stretch before it is part of that
+void AddStretch (Stretches &stretches, size_t length, int what)
+{
+  if (length == 0)
+    return ;
+  if (!stretches.empty () && stretches.back ().second == what)
+    stretches.back ().first += length ;
+  else
+    stretches.push_back (std::make_pair (length, what)) ;
+}
+
 // the spaces in front of a line's text in the document
 size_t PadOf (const Record &r)
 {
@@ -281,6 +309,26 @@ void AppendUtf8 (std::string &out, const char *s, size_t n)
   // the conversion failed as a whole: keep the ASCII and mark the rest
   for (i = 0 ; i < n ; i++)
     out += (unsigned char) s [i] < 0x80 && s [i] != '\r' && s [i] != '\n' ? s [i] : '?' ;
+}
+
+// The host's text appended to Out as UTF-8, and to Parts the part of every stretch of what was appended: the host's
+// runs, each converted by itself (a run does not end inside a character), and what lies beyond them as plain. Runs
+// that go on beyond the text end with it.
+void AppendParts (std::string &out, Stretches &parts, const char *s, size_t n, const MessagePaneRun *runs, size_t runCount)
+{
+  size_t at = 0 ;
+
+  for (size_t i = 0 ; runs != NULL && i < runCount && at < n ; i++)
+  {
+    size_t length = runs [i].Length < n - at ? runs [i].Length : n - at ;
+    size_t before = out.size () ;
+    AppendUtf8 (out, s + at, length) ;
+    AddStretch (parts, out.size () - before, runs [i].Part > mppPlain && runs [i].Part < mppCount ? runs [i].Part : mppPlain) ;
+    at += length ;
+  }
+  size_t before = out.size () ;
+  AppendUtf8 (out, s + at, n - at) ;
+  AddStretch (parts, out.size () - before, mppPlain) ;
 }
 
 bool SmallPaneShown (void)
@@ -482,11 +530,15 @@ MessagePaneId Insert (size_t at, const MessagePaneLine *line, const char *text, 
     q.Text.append (MessagePaneDividerLength, '-') ;
     q.Styles.push_back (std::make_pair ((size_t) MessagePaneDividerLength, DividerStyle)) ;
   }
-  size_t before = q.Text.size () ;
   if (r.HasText)
-    AppendUtf8 (q.Text, text, length) ;
+  {
+    Stretches parts ;
+    AppendParts (q.Text, parts, text, length, line != NULL ? line->Runs : NULL, line != NULL ? line->RunCount : 0) ;
+    for (size_t i = 0 ; i < parts.size () ; i++)
+      AddStretch (q.Styles, parts [i].first, PartStyle (kind, r.Strong, parts [i].second)) ;
+  }
   q.Text += "\r\n" ;
-  q.Styles.push_back (std::make_pair (q.Text.size () - before, StyleOf (kind, r.Strong))) ;
+  AddStretch (q.Styles, 2, StyleOf (kind, r.Strong)) ;
   q.Count++ ;
 
   if (LastTop != None && at <= LastTop)
@@ -672,7 +724,8 @@ void ReplaceText (size_t line, const Record &r, const Replacement &rep)
   }
   if (pad > 0)
     Call (SCI_SETSTYLING, pad, rep.Kind) ;
-  Call (SCI_SETSTYLING, rep.Text.size (), StyleOf (rep.Kind, r.Strong)) ;
+  for (size_t i = 0 ; i < rep.Parts.size () ; i++)
+    Call (SCI_SETSTYLING, rep.Parts [i].first, PartStyle (rep.Kind, r.Strong, rep.Parts [i].second)) ;
 }
 
 // whether a range of the document touches the hidden dashes of a divider; if so, the divider's line
@@ -1489,6 +1542,15 @@ void MessagePaneSetStyle (const MessagePaneStyle *style)
     Call (SCI_STYLESETFORE, StrongBase + k, style->HeaderColourSet ? style->HeaderColour : style->Colours [k]) ;
     Call (SCI_STYLESETWEIGHT, StrongBase + k, ValidWeight (style->HeaderWeight) != 0 ? style->HeaderWeight : weight) ;
   }
+  // the parts of a line: each in its own colour, in the weight of normal text or, in a strong line, of strong lines
+  int normal = ValidWeight (style->Weights [mpkNormal]) != 0 ? style->Weights [mpkNormal] : style->FontWeight ;
+  for (int p = mppPlain + 1 ; p < mppCount ; p++)
+  {
+    Call (SCI_STYLESETFORE, PartBase + p - 1, style->Parts [p]) ;
+    Call (SCI_STYLESETWEIGHT, PartBase + p - 1, normal) ;
+    Call (SCI_STYLESETFORE, StrongPartBase + p - 1, style->Parts [p]) ;
+    Call (SCI_STYLESETWEIGHT, StrongPartBase + p - 1, ValidWeight (style->HeaderWeight) != 0 ? style->HeaderWeight : normal) ;
+  }
   // the dashes of a divider are not shown (SCI_STYLECLEARALL made every style visible). The rule has its kind's colour,
   // blended towards the background, and is twice as thick when the kind's weight (its own or the font's) is bold.
   Call (SCI_STYLESETVISIBLE, DividerStyle, 0) ;
@@ -1701,7 +1763,8 @@ bool MessagePaneExists (MessagePaneId id)
   return (index != None && !Doomed (index)) ;
 }
 
-void MessagePaneReplaceLine (MessagePaneId id, MessagePaneKind kind, const char *text, size_t length)
+void MessagePaneReplaceLine (MessagePaneId id, MessagePaneKind kind, const char *text, size_t length,
+                             const MessagePaneRun *runs, size_t runCount)
 {
   size_t index = Find (id) ;
   if (index == None)
@@ -1712,8 +1775,9 @@ void MessagePaneReplaceLine (MessagePaneId id, MessagePaneKind kind, const char 
   Replacement &rep = Replacements [r.Serial] ;
   rep.Kind = kind ;
   rep.Text.clear () ;
+  rep.Parts.clear () ;
   if (kind != mpkDivider && text != NULL)
-    AppendUtf8 (rep.Text, text, length) ;
+    AppendParts (rep.Text, rep.Parts, text, length, runs, runCount) ;
   if ((r.Kind == mpkDivider) != (kind == mpkDivider))
     r.NeedData = true ;
   r.Kind = (unsigned char) kind ;

@@ -134,8 +134,13 @@ bool IsNumber (const char *s, size_t n, size_t first, size_t *start, size_t *end
     }
     else if (IsWord (before) || before == '.' || before == '\\' || (before == '/' && !afterSlash))
       return (false) ;
+    else if (before == ':' && first >= 2 && IsDigit (s [first - 2]))
+      return (false) ;                              // the minutes or the seconds of a time of day
   }
   if (*end < n && (IsWord (s [*end]) || s [*end] == '\\'))
+    return (false) ;
+  // a group of a time of day or of a date that others follow
+  if (*end + 1 < n && (s [*end] == ':' || s [*end] == '-') && IsDigit (s [*end + 1]))
     return (false) ;
   if (*end < n && s [*end] == '%')
     (*end)++ ;

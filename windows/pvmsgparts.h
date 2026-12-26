@@ -70,7 +70,9 @@ enum MessageLineContext
 // A number, where the rules below speak of one, is digits with any further groups of a point and digits ("12",
 // "0.300", "3.8.0"), with the sign in front of it and the percent sign after it if it has them. It is not part of a
 // word or of a path: no letter, digit, underscore, point, slash or backslash stands directly before it (nor a
-// hyphen that follows a word), and no letter, digit, underscore or backslash directly after it.
+// hyphen that follows a word), and no letter, digit, underscore or backslash directly after it. Nor is it one of
+// the groups of digits of a time of day or of a date, which a colon or a hyphen joins to the digits before or after
+// it ("12:34:56", "2026-12-26").
 //
 // mlcOptions. A line holds items, two or more blanks apart. An item is a name, then either a row of three or more
 // points (mppLeader) or a colon, then its value to the end of the item: mppOn if it is "On", mppOff if it is "Off" or

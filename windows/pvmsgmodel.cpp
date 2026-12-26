@@ -55,6 +55,7 @@
 #include "pvengine.h"
 #include "pvedit.h"
 #include "pvmsgmodel.h"
+#include "pvmsgparts.h"
 
 // this must be the last file included
 #include "syspovdebug.h"
@@ -140,12 +141,18 @@ const SectionTitle      Titles [] =
 } ;
 
 // the session's last words on a render (vfe\vfecontrol.cpp): plain lines of the render block, after any section or
-// frame
-const char              *ClosingLines [] =
+// frame, each shown as what it says of the render
+struct ClosingLine
 {
-  "POV-Ray finished",
-  "Render failed",
-  "Render cancelled by user",
+  const char            *Text ;
+  MessagePanePart       Part ;
+} ;
+
+const ClosingLine       ClosingLines [] =
+{
+  { "POV-Ray finished",         mppGood },
+  { "Render failed",            mppBad },
+  { "Render cancelled by user", mppCaution },
 } ;
 
 // a block that is open: new lines go under the innermost one
@@ -154,6 +161,7 @@ struct OpenBlock
   MessagePaneId         Header ;
   int                   Level ;
   MessageBlockKind      Kind ;
+  int                   Tag ;                       // its header's: of a section, mbSection + its MessageSection
 } ;
 
 struct RenderState
@@ -200,6 +208,8 @@ std::string             LastPlainText ;             // its text, without a count
 MessagePaneKind         LastPlainKind = mpkNormal ;
 int                     LastPlainLevel ;
 int                     LastPlainCount ;            // how many times it was said in a row
+int                     LastPlainReading = -1 ;     // how its text is read for its parts (LineReading)
+MessagePanePart         LastPlainWhole = mppPlain ; // the part all of it is, if not mppPlain
 MessagePaneKind         LastKind = mpkNormal ;      // of the last line added
 bool                    LastWasHeader ;
 bool                    Starting ;                  // the start-up block is open
@@ -244,17 +254,96 @@ bool SkipDivider (MessagePaneKind kind)
   return (kind == mpkDivider && MessagePaneLastLine () != 0 && (LastKind == mpkDivider || LastWasHeader)) ;
 }
 
-// block headers (start-up, render, section, frame) are shown strong
-MessagePaneId OpenBlockHeader (MessageBlockKind kind, const std::string &text, bool expanded, int tag = -1)
+// one run: all of the text as one part
+std::vector<MessagePaneRun> Whole (const std::string &text, MessagePanePart part)
+{
+  std::vector<MessagePaneRun> runs ;
+
+  if (!text.empty ())
+  {
+    MessagePaneRun r = { text.size (), part } ;
+    runs.push_back (r) ;
+  }
+  return (runs) ;
+}
+
+// block headers (start-up, render, section, frame) are shown strong; runs, if any, are the parts of the text
+MessagePaneId OpenBlockHeader (MessageBlockKind kind, const std::string &text, bool expanded, int tag = -1,
+                               const std::vector<MessagePaneRun> *runs = NULL)
 {
   MessagePaneLine a = Attributes (mpkNormal, ContentLevel ()) ;
   a.Header = true ;
   a.Expanded = expanded ;
   a.Strong = true ;
   a.Tag = tag < 0 ? kind : tag ;
-  OpenBlock b = { Add (a, text), a.Level, kind } ;
+  if (runs != NULL && !runs->empty ())
+  {
+    a.Runs = runs->data () ;
+    a.RunCount = runs->size () ;
+  }
+  OpenBlock b = { Add (a, text), a.Level, kind, a.Tag } ;
   Blocks.push_back (b) ;
   return (b.Header) ;
+}
+
+// How the text of a plain line is read for its parts (MessageLineContext, pvmsgparts.h), or -1 for a line that is
+// not read at all. Only the normal lines of a render are read: in a section of the console text as that section's
+// lines, anywhere else as what the host says about the render. Warnings, errors, debug output and everything
+// outside a render stay as they are.
+int LineReading (MessagePaneKind kind)
+{
+  if (!Render.Active || kind != mpkNormal)
+    return (-1) ;
+  if (Blocks.empty () || Blocks.back ().Kind != mbSection)
+    return (mlcPlain) ;
+  switch (Blocks.back ().Tag - mbSection)
+  {
+    case msParserOptions :
+    case msAnimationOptions :
+    case msImageOutputOptions :
+    case msInformationOutputOptions :
+    case msRenderOptions :
+         return (mlcOptions) ;
+
+    case msParserStatistics :
+    case msRenderStatistics :
+         return (mlcStatistics) ;
+
+    case msParserTime :
+    case msRenderTime :
+         return (mlcTimes) ;
+  }
+  return (mlcPlain) ;
+}
+
+// The runs of a plain line as it is shown. The first Said bytes of Shown are what was said: all of it Whole if that
+// is a part, else read as Reading says (LineReading). What follows them is the count of a line said more than once,
+// which is quiet. A line that is not of the normal kind has no runs.
+void PlainRuns (MessagePaneKind kind, int reading, MessagePanePart whole, const std::string &shown, size_t said,
+                std::vector<MessagePaneRun> &runs)
+{
+  runs.clear () ;
+  if (kind != mpkNormal)
+    return ;
+  if (said > shown.size ())
+    said = shown.size () ;
+  if (whole != mppPlain)
+    runs = Whole (shown.substr (0, said), whole) ;
+  else if (reading >= 0)
+    MessageLineRuns ((MessageLineContext) reading, shown.data (), said, &runs) ;
+  if (shown.size () > said)
+  {
+    size_t covered = 0 ;
+    for (size_t i = 0 ; i < runs.size () ; i++)
+      covered += runs [i].Length ;
+    if (covered < said)
+    {
+      MessagePaneRun rest = { said - covered, mppPlain } ;
+      runs.push_back (rest) ;
+    }
+    MessagePaneRun count = { shown.size () - said, mppQuiet } ;
+    runs.push_back (count) ;
+  }
 }
 
 // close the innermost blocks down to and including the first of this kind
@@ -290,11 +379,13 @@ bool IsBlank (const std::string &text)
 
 // A plain line at the current level. One that says again what the line directly before it said (same text, kind and
 // level, nothing in between) is counted on that line instead; empty lines and rules are always added. With
-// closesOpenLine the line is the open line, now complete.
-void AddPlain (MessagePaneKind kind, const char *text, size_t length, bool closesOpenLine)
+// closesOpenLine the line is the open line, now complete. Whole, if it is a part, is what all of the line is shown
+// as; otherwise the parts of a line are read from its text (LineReading).
+void AddPlain (MessagePaneKind kind, const char *text, size_t length, bool closesOpenLine, MessagePanePart whole = mppPlain)
 {
-  std::string           s (text != NULL ? text : "", text != NULL ? length : 0) ;
-  int                   level = ContentLevel () ;
+  std::string                 s (text != NULL ? text : "", text != NULL ? length : 0) ;
+  int                         level = ContentLevel () ;
+  std::vector<MessagePaneRun> runs ;
 
   if (kind != mpkDivider && !IsBlank (s) && LastPlain != 0 && LastPlain == MessagePaneLastLine () &&
       kind == LastPlainKind && level == LastPlainLevel && s == LastPlainText)
@@ -302,7 +393,8 @@ void AddPlain (MessagePaneKind kind, const char *text, size_t length, bool close
     if (closesOpenLine)
       MessagePaneCloseOpenLine (NULL, NULL, 0) ;
     std::string t = WithCount (s, ++LastPlainCount) ;
-    MessagePaneReplaceLine (LastPlain, kind, t.data (), t.size ()) ;
+    PlainRuns (kind, LastPlainReading, LastPlainWhole, t, s.size (), runs) ;
+    MessagePaneReplaceLine (LastPlain, kind, t.data (), t.size (), runs.data (), runs.size ()) ;
     return ;
   }
   if (SkipDivider (kind))
@@ -312,7 +404,11 @@ void AddPlain (MessagePaneKind kind, const char *text, size_t length, bool close
       MessagePaneCloseOpenLine (NULL, NULL, 0) ;
     return ;
   }
+  int reading = LineReading (kind) ;
+  PlainRuns (kind, reading, whole, s, s.size (), runs) ;
   MessagePaneLine a = Attributes (kind, level) ;
+  a.Runs = runs.data () ;
+  a.RunCount = runs.size () ;
   if (closesOpenLine)
   {
     LastPlain = MessagePaneCloseOpenLine (&a, s.data (), s.size ()) ;
@@ -325,6 +421,8 @@ void AddPlain (MessagePaneKind kind, const char *text, size_t length, bool close
   LastPlainKind = kind ;
   LastPlainLevel = level ;
   LastPlainCount = 1 ;
+  LastPlainReading = reading ;
+  LastPlainWhole = whole ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -338,12 +436,13 @@ const SectionTitle *FindTitle (const std::string &text)
   return (NULL) ;
 }
 
-bool IsClosingLine (const std::string &text)
+// what one of the session's last words on a render is shown as; mppPlain for a line that is none of them
+MessagePanePart ClosingPart (const std::string &text)
 {
   for (size_t i = 0 ; i < sizeof (ClosingLines) / sizeof (ClosingLines [0]) ; i++)
-    if (text == ClosingLines [i])
-      return (true) ;
-  return (false) ;
+    if (text == ClosingLines [i].Text)
+      return (ClosingLines [i].Part) ;
+  return (mppPlain) ;
 }
 
 void FlushPendingRule (void)
@@ -401,44 +500,20 @@ std::string Elapsed (double seconds)
   return (str) ;
 }
 
-std::string Counted (int n, const char *what)
+// The header line of the render's block and the parts of it (MessageRenderHeader, pvmsgparts.h). Outcome is NULL
+// while the render runs; once it has ended it is how, shown as the part How.
+std::string RenderHeader (const char *outcome, MessagePanePart how, std::vector<MessagePaneRun> &runs)
 {
-  char        str [64] ;
-
-  sprintf (str, "%d %s%s", n, what, n == 1 ? "" : "s") ;
-  return (str) ;
-}
-
-std::string RenderHeader (const char *outcome)
-{
-  std::string s = ClockTime (Render.Start) ;
-
-  if (!Render.Scene.empty ())
-    s += "  " + Render.Scene ;
-  if (Render.Width > 0 && Render.Height > 0)
-  {
-    char str [32] ;
-    sprintf (str, "   %ux%u", Render.Width, Render.Height) ;
-    s += str ;
-  }
-  if (outcome != NULL)
-  {
-    std::string counts ;
-    if (Render.Warnings > 0)
-      counts = Counted (Render.Warnings, "warning") ;
-    if (Render.Errors > 0)
-      counts += (counts.empty () ? "" : ", ") + Counted (Render.Errors, "error") ;
-    if (!counts.empty ())
-      s += "   " + counts ;
-    s += "   " ;
-    s += outcome ;
-  }
-  return (s) ;
+  return (MessageRenderHeader (ClockTime (Render.Start).c_str (), Render.Scene.c_str (), Render.Width, Render.Height,
+                               Render.Warnings, Render.Errors, outcome, how, &runs)) ;
 }
 
 void OpenRenderBlock (void)
 {
-  Render.Header = OpenBlockHeader (mbRender, RenderHeader (NULL), true) ;
+  std::vector<MessagePaneRun> runs ;
+  std::string                 s = RenderHeader (NULL, mppPlain, runs) ;
+
+  Render.Header = OpenBlockHeader (mbRender, s, true, -1, &runs) ;
   MessagePaneSetKeep (Render.Header) ;
 }
 
@@ -686,6 +761,7 @@ void msgmodel_line (MessagePaneKind kind, const char *text, size_t length)
     return ;
   }
   DropRule = false ;
+  MessagePanePart whole = mppPlain ;
   if (console)
   {
     std::string s (text != NULL ? text : "", text != NULL ? length : 0) ;
@@ -694,12 +770,14 @@ void msgmodel_line (MessagePaneKind kind, const char *text, size_t length)
     {
       PendingRule = false ;
       EndSection () ;
-      OpenBlockHeader (mbSection, s, MessageFoldStates.Sections [title->Section], mbSection + title->Section) ;
+      std::vector<MessagePaneRun> runs = Whole (s, mppTitle) ;
+      OpenBlockHeader (mbSection, s, MessageFoldStates.Sections [title->Section], mbSection + title->Section, &runs) ;
       DropRule = true ;
       return ;
     }
     FlushPendingRule () ;
-    if (IsClosingLine (s))
+    whole = ClosingPart (s) ;
+    if (whole != mppPlain)
     {
       EndSection () ;
       CloseBlock (mbFrame) ;
@@ -707,7 +785,7 @@ void msgmodel_line (MessagePaneKind kind, const char *text, size_t length)
   }
   else
     NotConsole () ;
-  AddPlain (kind, text, length, false) ;
+  AddPlain (kind, text, length, false, whole) ;
   if (Starting)
     StartupLastKind = kind ;
 }
@@ -739,11 +817,18 @@ void msgmodel_replace_last_line (MessagePaneKind kind, const char *text, size_t 
     AddPlain (kind, text, length, false) ;
     return ;
   }
-  MessagePaneReplaceLine (LastPlain, kind, text, length) ;
+  std::string                 s (text != NULL ? text : "", text != NULL ? length : 0) ;
+  std::vector<MessagePaneRun> runs ;
+  int                         reading = LineReading (kind) ;
+
+  PlainRuns (kind, reading, mppPlain, s, s.size (), runs) ;
+  MessagePaneReplaceLine (LastPlain, kind, s.data (), s.size (), runs.data (), runs.size ()) ;
   LastKind = kind ;
   LastPlainKind = kind ;
-  LastPlainText.assign (text != NULL ? text : "", text != NULL ? length : 0) ;
+  LastPlainText = s ;
   LastPlainCount = 1 ;
+  LastPlainReading = reading ;
+  LastPlainWhole = mppPlain ;
 }
 
 void msgmodel_item (MessageItemType type, const std::string& message, const std::string& file, int line, int column)
@@ -873,7 +958,10 @@ void msgmodel_startup_begin (void)
   Starting = true ;
   RenderSeen = false ;
   StartupLastKind = mpkNormal ;
-  Startup = OpenBlockHeader (mbStartup, ClockTime (time (NULL)) + "  POV-Ray for Windows started", true) ;
+  // the time of day is quiet, as it is in the header of a render
+  std::string clock = ClockTime (time (NULL)) ;
+  std::vector<MessagePaneRun> runs = Whole (clock, mppQuiet) ;
+  Startup = OpenBlockHeader (mbStartup, clock + "  POV-Ray for Windows started", true, -1, &runs) ;
 }
 
 // The first start after an installation or an upgrade shows the start-up text (the credits and the notices of the
@@ -923,8 +1011,9 @@ void msgmodel_render_scene (const char *fileName, unsigned width, unsigned heigh
   Render.Scene = fileName != NULL ? BaseName (fileName) : "" ;
   Render.Width = width ;
   Render.Height = height ;
-  std::string s = RenderHeader (NULL) ;
-  MessagePaneReplaceLine (Render.Header, mpkNormal, s.data (), s.size ()) ;
+  std::vector<MessagePaneRun> runs ;
+  std::string s = RenderHeader (NULL, mppPlain, runs) ;
+  MessagePaneReplaceLine (Render.Header, mpkNormal, s.data (), s.size (), runs.data (), runs.size ()) ;
 }
 
 // Each frame of an animation is a block of the render's. The frame before closes unless it holds a warning or an
@@ -942,7 +1031,8 @@ void msgmodel_render_frame (int frame, int totalFrames)
     MessagePaneSetExpanded (Frame, false) ;
   Repeats.clear () ;
   sprintf (str, "Frame %d of %d", frame, totalFrames) ;
-  Frame = OpenBlockHeader (mbFrame, str, true) ;
+  std::vector<MessagePaneRun> runs = Whole (str, mppTitle) ;
+  Frame = OpenBlockHeader (mbFrame, str, true, -1, &runs) ;
   FrameNumber = frame ;
   FrameHasItem = false ;
 }
@@ -954,8 +1044,9 @@ void msgmodel_render_end (RenderOutcome outcome, double seconds)
   NotConsole () ;
   Render.Active = false ;
   std::string result = outcome == roCompleted ? Elapsed (seconds) : outcome == roCancelled ? "canceled" : "failed" ;
-  std::string s = RenderHeader (result.c_str ()) ;
-  MessagePaneReplaceLine (Render.Header, mpkNormal, s.data (), s.size ()) ;
+  std::vector<MessagePaneRun> runs ;
+  std::string s = RenderHeader (result.c_str (), outcome == roCompleted ? mppGood : outcome == roCancelled ? mppCaution : mppBad, runs) ;
+  MessagePaneReplaceLine (Render.Header, mpkNormal, s.data (), s.size (), runs.data (), runs.size ()) ;
   CloseBlock (mbRender) ;
   PreviousRender = Render.Header ;
   Render.Header = 0 ;

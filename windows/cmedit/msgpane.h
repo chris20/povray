@@ -57,7 +57,8 @@
 // that a copied selection has them too). The text given to and kept by the host never has them.
 //
 // A divider is a rule across the middle of its line, which the pane draws over what Scintilla has painted, from the
-// text's left edge to the window's right edge whatever the wrap column. The line holds MessagePaneDividerLength dashes in
+// text's left edge to the window's right edge whatever the wrap column (while the host shows a picture under the text
+// it is shorter and fades out: MessagePaneRuleFadeColumns below). The line holds MessagePaneDividerLength dashes in
 // a style that is not shown, so that they take no room and never wrap while a copy of the text still shows a rule. Find passes over them. The host's text for a divider (and what the
 // host keeps) is still empty.
 
@@ -107,6 +108,27 @@ const int MessagePaneMaxWrapWidth = 1000 ;
 const int MessagePaneMinZoom = -10 ;                // the zoom's range, Scintilla's own (as the editors')
 const int MessagePaneMaxZoom = 60 ;
 const int MessagePaneDividerLength = 80 ;           // the hidden dashes a divider line holds
+
+// The rule of a divider while the pane's Scintilla window has a backdrop function (SCI_SETBACKDROPFUNCTION: the host
+// shows a picture under the text). It then crosses neither the pane nor the picture: it is drawn in full from the
+// text's left edge to where the widest text in view ends, and from there it fades out over MessagePaneRuleFadeColumns
+// columns. Where the text ends: the right end of the text of every line that has a display line in view, a line that
+// wraps counting as reaching the text area's right edge; never less than MessagePaneRuleFadeColumns columns from the
+// text's left edge. A column is the width of a digit in the default style at the zoom in use. The rule is then part of
+// the backdrop: the pane puts a function of its own in front of the host's, which draws the rule over the host's
+// picture in the line Scintilla says it is drawing, and Scintilla draws both under the text; so the rule ends where the
+// text area does, it is in its own line however the lines wrap, and a paint of any part of the window leaves the rule
+// as it is. Where the full part ends is measured before each paint and again after it: when a paint itself changes
+// what is in view (Scintilla wraps lines as it paints), the rules get their new length with the paint that follows
+// at once. Without a backdrop function the rule crosses the pane to the window's right edge, as described above.
+const int MessagePaneRuleFadeColumns = 16 ;
+
+// How strong a fading rule is Distance pixels beyond its full part (the first pixel beyond it is at distance 1) when
+// it fades over Fade pixels: 255 for a Distance of 0 or less, 0 beyond Fade, and between them 255 (1 - s) rounded (the
+// nearest whole number, halves up), with s = t^2 (3 - 2 t) and t = Distance / (Fade + 1). That is the smooth step the
+// render under the text uses on the rows it is held back on (pvunderlay.h): no visible edge where the fade starts or
+// where it ends.
+int MessagePaneRuleAlpha (int Distance, int Fade) ;
 
 // The right margin that makes the text area at most Columns columns wide (columns of ColumnWidth pixels, counted from
 // the text's left edge): what the text area of TextWidth pixels has beyond them, never less than NormalMargin. Columns 0:

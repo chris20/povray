@@ -39,8 +39,10 @@
 
 #include <windows.h>
 #include <commctrl.h>
+#include <math.h>
 #include <string.h>
 
+#include <algorithm>
 #include <deque>
 #include <string>
 #include <unordered_map>
@@ -153,6 +155,33 @@ bool                    WrapOn = true ;             // long lines wrap
 int                     WrapColumns ;               // at this column, if the window is wider; 0: at the window's edge
 COLORREF                RuleColour ;                // the dividers' rule
 int                     RuleThickness = 1 ;         // pixels at 96 DPI
+
+// The rules while the host shows a picture under the text (msgpane.h): the host's backdrop function, which the pane's
+// own stands in front of, and what that function draws the rules from. Scintilla's function may not call Scintilla, so
+// all of it is taken from Scintilla before each paint. Scintilla tells the function which document line it is
+// drawing, so a rule is in its divider's line however the lines lie when they are drawn (Scintilla wraps lines as it
+// paints); only where the full part ends depends on what was in view before the paint.
+struct RuleMeasure
+{
+  int                   Left ;                      // the text's left edge
+  int                   End ;                       // where the rules' full part ends
+  int                   Fade ;                      // the pixels they fade over
+  int                   Thickness ;                 // pixels
+  COLORREF              Colour ;
+  std::vector<sptr_t>   Lines ;                     // the document lines that are dividers, ascending
+
+  RuleMeasure () : Left (0), End (0), Fade (0), Thickness (0), Colour (0) {}
+
+  // whether a rule drawn from this is drawn as from Other
+  bool SameShape (const RuleMeasure &other) const
+  {
+    return (Left == other.Left && End == other.End && Fade == other.Fade && Thickness == other.Thickness && Colour == other.Colour) ;
+  }
+} ;
+
+SciFnBackdrop           HostBackdrop ;              // NULL: none, and the rules are drawn across the pane (DrawRules)
+sptr_t                  HostBackdropPtr ;
+RuleMeasure             Rules ;
 
 // the open line: the unfinished last line, shown in the document's last line
 bool                    OpenActive ;
@@ -1111,6 +1140,105 @@ void DrawRules (HDC dc)
     ReleaseDC (Sci, own) ;
 }
 
+// What the rules are drawn from while the host shows a picture under the text: the dividers' lines, and where the
+// rules' full part ends (msgpane.h: where the widest text in view ends, a line that wraps counting as reaching the
+// text area's right edge; never less than the fade's own length from the text's left edge). Never called while
+// Scintilla paints.
+RuleMeasure MeasureRules (void)
+{
+  RuleMeasure m ;
+  RECT        client ;
+
+  m.Thickness = ScaleForDpi (RuleThickness, Dpi) ;
+  m.Colour = RuleColour ;
+  if (Sci == NULL || !GetClientRect (Sci, &client))
+    return (m) ;
+  const int mask = 1 << MarkerDivider ;
+  int right = client.right - (int) Call (SCI_GETMARGINRIGHT) ;
+  int column = (int) Call (SCI_TEXTWIDTH, STYLE_DEFAULT, (sptr_t) "0") ;
+  m.Left = TextLeft () + (int) Call (SCI_GETMARGINLEFT) ;
+  m.Fade = MessagePaneRuleFadeColumns * (column > 0 ? column : 1) ;
+  m.End = m.Left + m.Fade ;
+  for (sptr_t line = Call (SCI_MARKERNEXT, 0, mask) ; line >= 0 ; line = Call (SCI_MARKERNEXT, line + 1, mask))
+    m.Lines.push_back (line) ;
+  sptr_t lines = Call (SCI_GETLINECOUNT) ;
+  sptr_t top = Call (SCI_GETFIRSTVISIBLELINE) ;
+  sptr_t bottom = top + Call (SCI_LINESONSCREEN) + 1 ;
+  sptr_t last = -1 ;
+  for (sptr_t shown = top ; shown <= bottom ; shown++)
+  {
+    sptr_t line = Call (SCI_DOCLINEFROMVISIBLE, shown) ;
+    if (line >= lines || line == last)
+      continue ;
+    last = line ;
+    if (!Call (SCI_GETLINEVISIBLE, line) || (Call (SCI_MARKERGET, line) & mask) != 0)
+      continue ;
+    sptr_t end = Call (SCI_GETLINEENDPOSITION, line) ;
+    if (end == Call (SCI_POSITIONFROMLINE, line))
+      continue ;
+    int x = Call (SCI_WRAPCOUNT, line) > 1 ? right : (int) Call (SCI_POINTXFROMPOSITION, 0, end) ;
+    if (x > m.End)
+      m.End = x ;
+  }
+  if (m.End > right)
+    m.End = right ;
+  return (m) ;
+}
+
+// Before every paint while the host shows a picture under the text, and again after it (Scintilla wraps lines as it
+// paints, which can change what is in view): the rules are measured, and when they are to be drawn otherwise than at
+// the last paint (the widest text in view is another, the font, the colour), all of the window is painted again with
+// the new measure: by the paint of the window that is about to begin, or else by one of its own.
+void PrepareRules (void)
+{
+  RuleMeasure m = MeasureRules () ;
+
+  if (Sci != NULL && !m.SameShape (Rules))
+    InvalidateRect (Sci, NULL, FALSE) ;
+  Rules = m ;
+}
+
+// The rule's colour, Alpha strong, put over one pixel of a backdrop image (red, green, blue, alpha; not
+// premultiplied), as one pixel of the same kind: its alpha is that of the two together and its colour the one that
+// gives their mix, each rounded to the nearest. Returns whether there is anything of the rule to show.
+int RuleOver (unsigned char *p, COLORREF colour, int alpha)
+{
+  if (alpha <= 0)
+    return (0) ;
+  int rest = p [3] * (255 - alpha) ;                // what still shows of the picture, of 255 * 255
+  int total = alpha * 255 + rest ;
+  p [0] = (unsigned char) ((GetRValue (colour) * alpha * 255 + p [0] * rest + total / 2) / total) ;
+  p [1] = (unsigned char) ((GetGValue (colour) * alpha * 255 + p [1] * rest + total / 2) / total) ;
+  p [2] = (unsigned char) ((GetBValue (colour) * alpha * 255 + p [2] * rest + total / 2) / total) ;
+  p [3] = (unsigned char) ((total + 127) / 255) ;
+  return (1) ;
+}
+
+// The pane's backdrop function, which Scintilla has in place of the host's while the host has set one: the host's
+// picture first, then, when the rectangle is the line of a divider, its rule over the picture: across the middle of
+// the line, in full as far as the text in view reaches and fading out from there. The rectangle is as wide as the
+// text area, so the rule ends where that does. It works from Rules and from what Scintilla hands it: Scintilla calls
+// it while it paints, and it may not call Scintilla.
+int PaneBackdrop (sptr_t, const struct Sci_Rectangle *rc, Sci_Position line, unsigned char *pixels)
+{
+  int result = HostBackdrop != NULL ? HostBackdrop (HostBackdropPtr, rc, line, pixels) : 0 ;
+  int width = rc->right - rc->left ;
+  int height = rc->bottom - rc->top ;
+  int thickness = Rules.Thickness < height ? Rules.Thickness : height ;
+  int from = Rules.Left > rc->left ? Rules.Left : rc->left ;
+  int to = Rules.End + Rules.Fade < rc->right ? Rules.End + Rules.Fade : rc->right ;
+
+  if (line < 0 || width <= 0 || thickness <= 0 || to <= from || !std::binary_search (Rules.Lines.begin (), Rules.Lines.end (), (sptr_t) line))
+    return (result) ;
+  for (int y = (height - thickness) / 2 ; y < (height - thickness) / 2 + thickness ; y++)
+  {
+    unsigned char *p = pixels + ((size_t) y * width + (from - rc->left)) * 4 ;
+    for (int x = from ; x < to ; x++, p += 4)
+      result |= RuleOver (p, Rules.Colour, x < Rules.End ? 255 : MessagePaneRuleAlpha (x - Rules.End + 1, Rules.Fade)) ;
+  }
+  return (result) ;
+}
+
 LRESULT CALLBACK SciWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
   switch (message)
@@ -1120,12 +1248,27 @@ LRESULT CALLBACK SciWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
     {
       // the render shown under the text measures the rows it holds back (the selections) before Scintilla paints
       povwin::UnderlayPanePaint (hWnd) ;
-      // the dividers' rules over what Scintilla painted: on the window, or into the DC it was asked to print to
+      // With a picture under the text the dividers' rules are part of the backdrop (PaneBackdrop), measured now for
+      // Scintilla's paint and again after it. Without one they are drawn over what Scintilla painted: on the window,
+      // or into the DC it was asked to print to.
+      if (hWnd == Sci && HostBackdrop != NULL)
+        PrepareRules () ;
       LRESULT result = CallWindowProcW (OldSciProc, hWnd, message, wParam, lParam) ;
-      if (hWnd == Sci)
+      if (hWnd == Sci && HostBackdrop != NULL)
+        PrepareRules () ;
+      else if (hWnd == Sci)
         DrawRules (message == WM_PRINTCLIENT ? (HDC) wParam : NULL) ;
       return (result) ;
     }
+
+    case SCI_SETBACKDROPFUNCTION :
+         // The host shows a picture under the pane's text, or no longer does. The pane's own function goes to
+         // Scintilla in the host's place and calls the host's; setting or removing a function paints the window again.
+         if (hWnd != Sci)
+           break ;
+         HostBackdrop = (SciFnBackdrop) wParam ;
+         HostBackdropPtr = (sptr_t) lParam ;
+         return (CallWindowProcW (OldSciProc, hWnd, message, HostBackdrop != NULL ? (WPARAM) (SciFnBackdrop) PaneBackdrop : 0, 0)) ;
 
     case WM_SYSKEYDOWN :
          SwallowChar = Handlers.Key != NULL && Handlers.Key ((UINT) wParam) ;
@@ -1275,7 +1418,10 @@ bool MessagePaneCreate (HWND container)
 
 void MessagePaneDestroyed (void)
 {
-  povwin::UnderlayPaneClosing (Sci) ;
+  povwin::UnderlayPaneClosing (Sci) ;               // the host takes its backdrop function away
+  HostBackdrop = NULL ;
+  HostBackdropPtr = 0 ;
+  Rules = RuleMeasure () ;
   KillFlushTimer () ;
   KillSettleTimer () ;
   Sci = NULL ;
@@ -1409,6 +1555,26 @@ void MessagePaneSetIndent (int spaces)
     Indent = spaces ;
   else
     Schedule () ;
+}
+
+// 255 (1 - t^2 (3 - 2 t)) with t = d / n and n = Fade + 1 is 255 (n^3 - d^2 (3 n - 2 d)) / n^3: in whole numbers, and
+// rounded by adding half of the divisor. A fade longer than any window is, whose cube would not fit, is worked out in
+// floating point.
+int MessagePaneRuleAlpha (int distance, int fade)
+{
+  if (distance <= 0)
+    return (255) ;
+  if (fade <= 0 || distance > fade)
+    return (0) ;
+  if (fade > 100000)
+  {
+    double t = distance / (fade + 1.0) ;
+    return ((int) floor (255.0 * (1.0 - t * t * (3.0 - 2.0 * t)) + 0.5)) ;
+  }
+  long long n = (long long) fade + 1 ;
+  long long d = distance ;
+  long long cube = n * n * n ;
+  return ((int) ((2 * 255 * (cube - d * d * (3 * n - 2 * d)) + cube) / (2 * cube))) ;
 }
 
 int MessagePaneWrapMargin (int textWidth, int columns, int columnWidth, int normalMargin)

@@ -178,6 +178,12 @@ public:
   {
     SetWindowPos (Container, NULL, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE) ;
     MessagePaneResize (width, height) ;
+    Measure () ;
+  }
+
+  // the client area as it now is (a scroll bar that came or went has changed it)
+  void Measure (void)
+  {
     RECT r ;
     GetClientRect (Window, &r) ;
     Width = r.right ;
@@ -621,4 +627,59 @@ TEST_GROUP (MessagePaneRuleKeepsItsLine)
   // nothing of a rule where its line was: right of the text that is there now, the picture shows across the middle
   CHECK_EQ (pane.At (pixels, pane.TextRight () - 2, before + (height - 1) / 2), Dib (RGB (40, 90, 200))) ;
   CHECK_EQ (pane.At (pixels, pane.TextRight () - 2, before + height / 2), Dib (RGB (40, 90, 200))) ;
+}
+
+// The widest text in view is that of the lines in view: a line that lies wholly below the window's bottom edge does
+// not lengthen the rules, and a line of which a part is in view does.
+TEST_GROUP (MessagePaneRuleMeasuresWhatIsInView)
+{
+  Pane                  pane ;
+  std::vector<uint32_t> pixels ;
+  Picture               picture = { true, 40, 90, 200, 255, 0 } ;
+
+  if (!CHECK (pane.Window != NULL))
+    return ;
+  // document lines: 0 text, 1 a rule, 2 and 3 text, 4 a wide line, 5 text
+  AddText ("one") ;
+  AddRule () ;
+  AddText ("two") ;
+  AddText ("three") ;
+  AddText ("a line that is a good deal wider than any of the others in this pane") ;
+  AddText ("six") ;
+  MessagePaneFlush () ;
+  if (!CHECK (pane.Capture (pixels)))
+    return ;
+  uint32_t rule = RuleColour (pane, pixels, 1) ;
+  int height = pane.LineHeight () ;
+  int fade = pane.Fade () ;
+  pane.Set (&picture) ;
+
+  // the window four lines high, showing the document from its start: the wide line is the first one out of view
+  pane.Resize (ClientWidth, 4 * height) ;
+  pane.Send (SCI_SETFIRSTVISIBLELINE, 0) ;
+  if (!CHECK (pane.Capture (pixels)))
+    return ;
+  pane.Measure () ;                                 // a scroll bar has come
+  if (!CHECK (pane.Capture (pixels)))
+    return ;
+  // the test's own premises
+  CHECK_EQ ((int) pane.Send (SCI_GETFIRSTVISIBLELINE), 0) ;
+  CHECK_EQ (pane.Height, 4 * height) ;
+  CHECK (pane.LineTop (4) >= pane.Height) ;
+  CHECK (pane.TextEnd (3) < pane.Left () + fade) ;
+  CHECK (pane.TextEnd (4) > pane.Left () + fade) ;
+  CHECK (pane.TextEnd (4) + fade + 20 < pane.TextRight ()) ;
+  CheckRule ("the wide line below the view", pane, pixels, 1, rule, pane.Left () + fade, fade, pane.TextRight ()) ;
+
+  // half a line more: a part of the wide line is in view
+  pane.Resize (ClientWidth, 4 * height + height / 2) ;
+  pane.Send (SCI_SETFIRSTVISIBLELINE, 0) ;
+  if (!CHECK (pane.Capture (pixels)))
+    return ;
+  pane.Measure () ;
+  if (!CHECK (pane.Capture (pixels)))
+    return ;
+  CHECK_EQ ((int) pane.Send (SCI_GETFIRSTVISIBLELINE), 0) ;
+  CHECK (pane.LineTop (4) < pane.Height) ;
+  CheckRule ("a part of the wide line in view", pane, pixels, 1, rule, pane.TextEnd (4), fade, pane.TextRight ()) ;
 }

@@ -417,6 +417,116 @@ void FillThree (void)
   MessagePaneFlush () ;
 }
 
+//------------------------------------------------------------------------------------------------------------------------
+// The parts of a line's text: what Scintilla holds for every byte of a document line.
+
+// the colours of the style these tests give the pane: every kind and every part has its own
+COLORREF KindColour (int kind)
+{
+  return (RGB (10 + kind, 0, 0)) ;
+}
+
+COLORREF PartColour (int part)
+{
+  return (RGB (0, 100 + part, 0)) ;
+}
+
+const COLORREF HeaderColour = RGB (0, 0, 200) ;
+
+// One letter per colour: n w e d r for the kinds (normal, warning, error, debug, the divider's), H for the colour of
+// strong lines, and for the parts V (value), O (on), F (off), Q (quiet), L (leader), T (title), G (good), C (caution)
+// and B (bad); ? for any other colour, that given for mppPlain among them, which the pane is not to use.
+char LetterOf (COLORREF c)
+{
+  static const char kinds [] = "nwedr" ;
+  static const char parts [] = "?VOFQLTGCB" ;
+
+  for (int k = 0 ; k < mpkCount ; k++)
+    if (c == KindColour (k))
+      return (kinds [k]) ;
+  for (int p = mppPlain + 1 ; p < mppCount ; p++)
+    if (c == PartColour (p))
+      return (parts [p]) ;
+  return (c == HeaderColour ? 'H' : '?') ;
+}
+
+// normal text of weight 400, strong lines of weight 700, and with StrongColour strong lines in a colour of their own
+void SetPartsStyle (bool strongColour)
+{
+  MessagePaneStyle style ;
+
+  memset (&style, 0, sizeof (style)) ;
+  style.FontName = "Courier New" ;
+  style.FontSizeCenti = 1000 ;
+  style.FontWeight = FW_NORMAL ;
+  style.Wrap = true ;
+  style.Background = Back ;
+  for (int k = 0 ; k < mpkCount ; k++)
+    style.Colours [k] = KindColour (k) ;
+  for (int p = 0 ; p < mppCount ; p++)
+    style.Parts [p] = PartColour (p) ;
+  style.HeaderWeight = 700 ;
+  style.HeaderColourSet = strongColour ;
+  style.HeaderColour = HeaderColour ;
+  style.Indent = MessagePaneDefaultIndent ;
+  MessagePaneSetStyle (&style) ;
+}
+
+// the text of a document line as Scintilla holds it (UTF-8), without its line end
+std::string TextOf (Pane& pane, int line)
+{
+  sptr_t start = pane.Send (SCI_POSITIONFROMLINE, line) ;
+  sptr_t end = pane.Send (SCI_GETLINEENDPOSITION, line) ;
+  std::string text ;
+
+  for (sptr_t pos = start ; pos < end ; pos++)
+    text += (char) pane.Send (SCI_GETCHARAT, pos) ;
+  return (text) ;
+}
+
+// the letter of the colour of every byte of a document line's text
+std::string Colours (Pane& pane, int line)
+{
+  sptr_t start = pane.Send (SCI_POSITIONFROMLINE, line) ;
+  sptr_t end = pane.Send (SCI_GETLINEENDPOSITION, line) ;
+  std::string letters ;
+
+  for (sptr_t pos = start ; pos < end ; pos++)
+    letters += LetterOf ((COLORREF) pane.Send (SCI_STYLEGETFORE, pane.Send (SCI_GETSTYLEAT, pos))) ;
+  return (letters) ;
+}
+
+// b for every byte of a document line's text that is in a weight of 600 or more, - for every other
+std::string Weights (Pane& pane, int line)
+{
+  sptr_t start = pane.Send (SCI_POSITIONFROMLINE, line) ;
+  sptr_t end = pane.Send (SCI_GETLINEENDPOSITION, line) ;
+  std::string letters ;
+
+  for (sptr_t pos = start ; pos < end ; pos++)
+    letters += pane.Send (SCI_STYLEGETWEIGHT, pane.Send (SCI_GETSTYLEAT, pos)) >= 600 ? 'b' : '-' ;
+  return (letters) ;
+}
+
+MessagePaneLine LineOf (MessagePaneKind kind, int level, bool strong, const MessagePaneRun *runs, size_t count)
+{
+  MessagePaneLine line ;
+
+  memset (&line, 0, sizeof (line)) ;
+  line.Kind = kind ;
+  line.Level = level ;
+  line.Strong = strong ;
+  line.Runs = runs ;
+  line.RunCount = count ;
+  return (line) ;
+}
+
+MessagePaneId AddRuns (MessagePaneKind kind, int level, bool strong, const char *text, const MessagePaneRun *runs, size_t count)
+{
+  MessagePaneLine line = LineOf (kind, level, strong, runs, count) ;
+  return (MessagePaneAddLine (&line, text, strlen (text))) ;
+}
+
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -682,4 +792,165 @@ TEST_GROUP (MessagePaneRuleMeasuresWhatIsInView)
   CHECK_EQ ((int) pane.Send (SCI_GETFIRSTVISIBLELINE), 0) ;
   CHECK (pane.LineTop (4) < pane.Height) ;
   CheckRule ("a part of the wide line in view", pane, pixels, 1, rule, pane.TextEnd (4), fade, pane.TextRight ()) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+
+// The runs of a line: every stretch of its text is in the colour of its part, the rest in the colour of its kind.
+TEST_GROUP (MessagePaneRuns)
+{
+  Pane                  pane ;
+
+  if (!CHECK (pane.Window != NULL))
+    return ;
+  SetPartsStyle (false) ;
+
+  // line 0: a name, its leader, a switch that is on, and a remark with a number in it
+  static const MessagePaneRun option [] = { { 4, mppPlain }, { 4, mppLeader }, { 2, mppOn }, { 2, mppPlain }, { 3, mppQuiet }, { 1, mppValue }, { 1, mppQuiet } } ;
+  AddRuns (mpkNormal, 0, false, "Name....On  (x 2)", option, 7) ;
+  // line 1: runs that end before the text does: the rest is plain
+  static const MessagePaneRun few [] = { { 2, mppTitle } } ;
+  AddRuns (mpkNormal, 0, false, "abcdef", few, 1) ;
+  // line 2: runs that go on beyond the text: they end where it does
+  static const MessagePaneRun many [] = { { 2, mppGood }, { 10, mppBad }, { 5, mppOff } } ;
+  AddRuns (mpkNormal, 0, false, "abc", many, 3) ;
+  // line 3: an empty run, and parts that are none of the pane's: plain
+  static const MessagePaneRun odd [] = { { 0, mppBad }, { 2, (MessagePanePart) 99 }, { 1, mppCaution }, { 2, (MessagePanePart) -1 } } ;
+  AddRuns (mpkNormal, 0, false, "abcde", odd, 4) ;
+  // line 4: no runs
+  AddRuns (mpkNormal, 0, false, "plain", NULL, 0) ;
+  // line 5: a warning: its plain text is in the warning's colour, a part in its own
+  static const MessagePaneRun warning [] = { { 5, mppPlain }, { 2, mppValue } } ;
+  AddRuns (mpkWarning, 0, false, "line 12", warning, 2) ;
+  // line 6: one of every part
+  static const MessagePaneRun every [] = { { 1, mppValue }, { 1, mppOn }, { 1, mppOff }, { 1, mppQuiet }, { 1, mppLeader }, { 1, mppTitle }, { 1, mppGood }, { 1, mppCaution }, { 1, mppBad }, { 1, mppPlain } } ;
+  AddRuns (mpkNormal, 0, false, "0123456789", every, 10) ;
+  MessagePaneFlush () ;
+
+  CHECK_EQ ((int) pane.Send (SCI_GETLINECOUNT), 8) ;        // the seven lines, and the empty last one
+  CHECK_EQ (TextOf (pane, 0), std::string ("Name....On  (x 2)")) ;
+  CHECK_EQ (Colours (pane, 0), std::string ("nnnnLLLLOOnnQQQVQ")) ;
+  CHECK_EQ (Colours (pane, 1), std::string ("TTnnnn")) ;
+  CHECK_EQ (TextOf (pane, 2), std::string ("abc")) ;
+  CHECK_EQ (Colours (pane, 2), std::string ("GGB")) ;
+  CHECK_EQ (Colours (pane, 3), std::string ("nnCnn")) ;
+  CHECK_EQ (Colours (pane, 4), std::string ("nnnnn")) ;
+  CHECK_EQ (Colours (pane, 5), std::string ("wwwwwVV")) ;
+  CHECK_EQ (Colours (pane, 6), std::string ("VOFQLTGCBn")) ;
+  // none of it is in the weight of strong lines
+  for (int line = 0 ; line < 7 ; line++)
+  {
+    CHECK_CONTEXT ("line %d", line) ;
+    CHECK_EQ (Weights (pane, line), std::string (TextOf (pane, line).size (), '-')) ;
+  }
+}
+
+// Strong lines and indented ones: in a strong line a part keeps its colour and takes the weight of strong lines; the
+// indent the pane puts in front of a line's text is plain.
+TEST_GROUP (MessagePaneRunsStrong)
+{
+  Pane                  pane ;
+
+  if (!CHECK (pane.Window != NULL))
+    return ;
+  SetPartsStyle (true) ;
+
+  // line 0: a header in the strong style: a time of day, a name, a size and an outcome
+  static const MessagePaneRun header [] = { { 8, mppQuiet }, { 10, mppPlain }, { 3, mppValue }, { 3, mppPlain }, { 2, mppGood } } ;
+  MessagePaneLine top = LineOf (mpkNormal, 0, true, header, 5) ;
+  top.Header = true ;
+  top.Expanded = true ;
+  const char *headerText = "12:00:00  s.pov   8x6   ok" ;
+  MessagePaneAddLine (&top, headerText, strlen (headerText)) ;
+  // line 1: under it, one level in
+  static const MessagePaneRun value [] = { { 9, mppPlain }, { 1, mppValue } } ;
+  AddRuns (mpkNormal, 1, false, "Quality: 9", value, 2) ;
+  MessagePaneFlush () ;
+
+  CHECK_EQ (TextOf (pane, 0), std::string (headerText)) ;
+  CHECK_EQ (Colours (pane, 0), std::string ("QQQQQQQQHHHHHHHHHHVVVHHHGG")) ;
+  CHECK_EQ (Weights (pane, 0), std::string (26, 'b')) ;
+  CHECK_EQ (TextOf (pane, 1), std::string ("  Quality: 9")) ;
+  CHECK_EQ (Colours (pane, 1), std::string ("nnnnnnnnnnnV")) ;
+  CHECK_EQ (Weights (pane, 1), std::string (12, '-')) ;
+
+  // strong lines without a colour of their own: the plain text of the header is in its kind's colour
+  SetPartsStyle (false) ;
+  CHECK_EQ (Colours (pane, 0), std::string ("QQQQQQQQnnnnnnnnnnVVVnnnGG")) ;
+  CHECK_EQ (Weights (pane, 0), std::string (26, 'b')) ;
+  CHECK_EQ (Colours (pane, 1), std::string ("nnnnnnnnnnnV")) ;
+}
+
+// A line replaced in place takes the runs given with its new text, or none, and keeps being strong.
+TEST_GROUP (MessagePaneRunsReplaced)
+{
+  Pane                  pane ;
+
+  if (!CHECK (pane.Window != NULL))
+    return ;
+  SetPartsStyle (false) ;
+
+  static const MessagePaneRun started [] = { { 8, mppQuiet } } ;
+  MessagePaneId id = AddRuns (mpkNormal, 0, true, "12:00:00  a.pov", started, 1) ;
+  AddText ("after") ;
+  MessagePaneFlush () ;
+  CHECK_EQ (Colours (pane, 0), std::string ("QQQQQQQQnnnnnnn")) ;
+  CHECK_EQ (Colours (pane, 1), std::string ("nnnnn")) ;
+
+  static const MessagePaneRun ended [] = { { 8, mppQuiet }, { 10, mppPlain }, { 10, mppCaution }, { 3, mppPlain }, { 6, mppGood } } ;
+  const char *endedText = "12:00:00  a.pov   2 warnings   1.00 s" ;
+  MessagePaneReplaceLine (id, mpkNormal, endedText, strlen (endedText), ended, 5) ;
+  MessagePaneFlush () ;
+  CHECK_EQ (TextOf (pane, 0), std::string (endedText)) ;
+  CHECK_EQ (Colours (pane, 0), std::string ("QQQQQQQQnnnnnnnnnnCCCCCCCCCCnnnGGGGGG")) ;
+  CHECK_EQ (Weights (pane, 0), std::string (37, 'b')) ;
+  CHECK_EQ (TextOf (pane, 1), std::string ("after")) ;
+  CHECK_EQ (Colours (pane, 1), std::string ("nnnnn")) ;
+  CHECK_EQ (Weights (pane, 1), std::string (5, '-')) ;
+
+  // replaced without runs: all of it plain
+  MessagePaneReplaceLine (id, mpkNormal, "plain again", 11) ;
+  MessagePaneFlush () ;
+  CHECK_EQ (Colours (pane, 0), std::string ("nnnnnnnnnnn")) ;
+
+  // replaced by a line of another kind with a run
+  static const MessagePaneRun count [] = { { 2, mppPlain }, { 1, mppValue } } ;
+  MessagePaneReplaceLine (id, mpkWarning, "x 1", 3, count, 2) ;
+  MessagePaneFlush () ;
+  CHECK_EQ (TextOf (pane, 0), std::string ("x 1")) ;
+  CHECK_EQ (Colours (pane, 0), std::string ("wwV")) ;
+  CHECK_EQ (Colours (pane, 1), std::string ("nnnnn")) ;
+}
+
+// Text that is not ASCII: the host's runs count the bytes of its text in the system's code page, and the document is
+// UTF-8. The group needs a code page that has the letter e with an acute accent; where the system's has not, it checks
+// nothing.
+TEST_GROUP (MessagePaneRunsNotAscii)
+{
+  char                  accent [8] ;
+  BOOL                  lost = FALSE ;
+  int                   bytes = WideCharToMultiByte (CP_ACP, GetACP () == CP_UTF8 ? 0 : WC_NO_BEST_FIT_CHARS, L"\x00e9", 1, accent, sizeof (accent), NULL, GetACP () == CP_UTF8 ? NULL : &lost) ;
+
+  if (bytes <= 0 || lost)
+    return ;
+  Pane pane ;
+  if (!CHECK (pane.Window != NULL))
+    return ;
+  SetPartsStyle (false) ;
+
+  // "caf", the accented letter as a value, a blank, and a number as a value
+  std::string text = "caf" + std::string (accent, bytes) + " 12" ;
+  const MessagePaneRun runs [] = { { 3, mppPlain }, { (size_t) bytes, mppValue }, { 1, mppPlain }, { 2, mppValue } } ;
+  MessagePaneLine line = LineOf (mpkNormal, 0, false, runs, 4) ;
+  MessagePaneId id = MessagePaneAddLine (&line, text.data (), text.size ()) ;
+  MessagePaneFlush () ;
+  CHECK_EQ (TextOf (pane, 0), std::string ("caf\xc3\xa9 12")) ;
+  CHECK_EQ (Colours (pane, 0), std::string ("nnnVVnVV")) ;
+
+  // and replaced, the accented letter now quiet
+  const MessagePaneRun again [] = { { 3, mppPlain }, { (size_t) bytes, mppQuiet } } ;
+  MessagePaneReplaceLine (id, mpkNormal, text.data (), text.size (), again, 2) ;
+  MessagePaneFlush () ;
+  CHECK_EQ (TextOf (pane, 0), std::string ("caf\xc3\xa9 12")) ;
+  CHECK_EQ (Colours (pane, 0), std::string ("nnnQQnnn")) ;
 }

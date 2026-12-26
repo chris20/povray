@@ -378,6 +378,116 @@ TEST_GROUP (UnderlayScaleBoth)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
+// A part of the scaled picture
+
+// a picture whose pixels differ enough from their neighbors for a misplaced one to show
+std::vector<unsigned char> Varied (int w, int h)
+{
+  std::vector<unsigned char> v ((size_t) w * h * 3) ;
+  for (int y = 0 ; y < h ; y++)
+    for (int x = 0 ; x < w ; x++)
+    {
+      unsigned char *p = &v [((size_t) y * w + x) * 3] ;
+      p [0] = (unsigned char) ((x * 37 + y * 91 + 5) % 256) ;
+      p [1] = (unsigned char) ((x * 17 + y * 53 + 101) % 256) ;
+      p [2] = (unsigned char) ((x * x * 7 + y * 29 + 3) % 256) ;
+    }
+  return (v) ;
+}
+
+// whether part (the pixels of window, stride bytes a row) is the part there of whole (width pixels a row), byte for
+// byte
+bool IsCrop (const std::vector<unsigned char> &whole, int width, const UnderlayRect &window, const unsigned char *part,
+             size_t stride)
+{
+  for (int y = window.Top ; y < window.Bottom ; y++)
+    if (memcmp (part + (size_t) (y - window.Top) * stride, &whole [((size_t) y * width + window.Left) * 4],
+                (size_t) (window.Right - window.Left) * 4) != 0)
+      return (false) ;
+  return (true) ;
+}
+
+struct PartCase
+{
+  const char    *Name ;
+  UnderlayRect  Source ;              // of the 13x7 picture
+  int           Width ;               // the output
+  int           Height ;
+} ;
+
+TEST_GROUP (UnderlayScalePart)
+{
+  std::vector<unsigned char> rgb = Varied (13, 7) ;
+  Picture p (13, 7, &rgb [0]) ;
+  static const PartCase cases [] =
+  {
+    { "1:1",                              { 0, 0, 13, 7 },  13, 7 },
+    { "reducing both ways",               { 0, 0, 13, 7 },  5, 3 },
+    { "enlarging both ways",              { 0, 0, 13, 7 },  40, 23 },
+    { "reducing across, enlarging down",  { 0, 0, 13, 7 },  6, 19 },
+    { "a part of the picture, enlarged",  { 2, 1, 11, 6 },  31, 17 },
+  } ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    const PartCase &c = cases [i] ;
+    int W = c.Width ;
+    int H = c.Height ;
+    std::vector<unsigned char> whole ((size_t) W * H * 4) ;
+    UnderlayScale (&p.Bits [0], 13, 7, c.Source, &whole [0], W, H, (size_t) W * 4, 90) ;
+    // windows onto it: all of it, each corner pixel, the middle, a row across, a column down, the lower right part
+    const UnderlayRect windows [] =
+    {
+      R (0, 0, W, H), R (0, 0, 1, 1), R (W - 1, 0, W, 1), R (0, H - 1, 1, H), R (W - 1, H - 1, W, H),
+      R (W / 3, H / 3, W - W / 3, H - H / 3), R (0, H / 2, W, H / 2 + 1), R (W / 2, 0, W / 2 + 1, H),
+      R (W / 2, H / 2, W, H),
+    } ;
+    for (size_t j = 0 ; j < sizeof (windows) / sizeof (windows [0]) ; j++)
+    {
+      const UnderlayRect &w = windows [j] ;
+      int ww = w.Right - w.Left ;
+      int wh = w.Bottom - w.Top ;
+      // (a stride 8 bytes wider than a row, the buffer filled with a value that is not the alpha, shows what is written)
+      size_t stride = (size_t) ww * 4 + 8 ;
+      std::vector<unsigned char> part (stride * wh, 0xEE) ;
+      UnderlayScalePart (&p.Bits [0], 13, 7, c.Source, W, H, w, &part [0], stride, 90) ;
+      CHECK_CONTEXT ("%s, to %dx%d: the window %s is the whole output's part there", c.Name, W, H, Show (w).c_str ()) ;
+      CHECK (IsCrop (whole, W, w, &part [0], stride)) ;
+      bool untouched = true ;
+      for (int y = 0 ; y < wh ; y++)
+        for (size_t b = (size_t) ww * 4 ; b < stride ; b++)
+          untouched = untouched && part [y * stride + b] == 0xEE ;
+      CHECK_CONTEXT ("%s, to %dx%d: the window %s: nothing written beyond each row", c.Name, W, H, Show (w).c_str ()) ;
+      CHECK (untouched) ;
+    }
+  }
+
+  // values, not only agreement: enlarging 2x2 to 4x4 as in the group above gives red 52 at (1, 1) and 140 at (2, 1)
+  static const unsigned char corners [] = { 0, 0, 0,    160, 0, 0,
+                                            32, 0, 0,   255, 0, 0 } ;
+  Picture e (2, 2, corners) ;
+  unsigned char two [2 * 4] ;
+  memset (two, 0xEE, sizeof (two)) ;
+  UnderlayScalePart (&e.Bits [0], 2, 2, R (0, 0, 2, 2), 4, 4, R (1, 1, 3, 2), two, 8, 255) ;
+  CHECK_CONTEXT ("enlarging 2x2 to 4x4, the window (1, 1) to (3, 2): red 52 and 140, alpha 255 (got %d and %d, alpha %d and %d)",
+                 two [0], two [4], two [3], two [7]) ;
+  CHECK (two [0] == 52 && two [4] == 140 && two [3] == 255 && two [7] == 255) ;
+
+  // a window that is empty, or reaches outside the output, writes nothing
+  static const UnderlayRect bad [] = { { 1, 1, 1, 3 }, { 2, 2, 4, 2 }, { -1, 0, 2, 2 }, { 0, 0, 5, 2 }, { 0, 3, 2, 5 } } ;
+  for (size_t i = 0 ; i < sizeof (bad) / sizeof (bad [0]) ; i++)
+  {
+    unsigned char out [16 * 4] ;
+    memset (out, 0xEE, sizeof (out)) ;
+    UnderlayScalePart (&e.Bits [0], 2, 2, R (0, 0, 2, 2), 4, 4, bad [i], out, 16, 255) ;
+    bool untouched = true ;
+    for (size_t b = 0 ; b < sizeof (out) ; b++)
+      untouched = untouched && out [b] == 0xEE ;
+    CHECK_CONTEXT ("the window %s of a 4x4 output: nothing written", Show (bad [i]).c_str ()) ;
+    CHECK (untouched) ;
+  }
+}
+
+//------------------------------------------------------------------------------------------------------------------------
 // The prepared image and the rows copied
 
 TEST_GROUP (UnderlayPrepare)
@@ -429,6 +539,158 @@ TEST_GROUP (UnderlayPrepare)
   CHECK (!UnderlayPrepare (&image, 100, 50, R (20, 0, 100, 50), R (20, 0, 100, 50), &p.Bits [0], 160, 0, UnderlayPlacement::Fit, 255)) ;
   CHECK_CONTEXT ("a picture of no height: no picture") ;
   CHECK (UnderlayEmpty (image.Picture) && image.Pixels.empty ()) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// The picture's place: the picture is placed once, and a window shows the part of it that it covers
+
+// the whole picture as it is placed in a place w x h, to compare a window's part with: where it is in the place, and
+// its pixels
+struct Reference
+{
+  UnderlayRect                Destination ;
+  int                         Width ;
+  int                         Height ;
+  std::vector<unsigned char>  Pixels ;
+
+  Reference (const Picture &p, UnderlayPlacement how, int w, int h, unsigned char alpha)
+  {
+    UnderlayRect s ;
+    UnderlayPlace (how, p.Width, p.Height, w, h, &Destination, &s) ;
+    Width = Destination.Right - Destination.Left ;
+    Height = Destination.Bottom - Destination.Top ;
+    Pixels.resize ((size_t) Width * Height * 4) ;
+    UnderlayScale (&p.Bits [0], p.Width, p.Height, s, &Pixels [0], Width, Height, (size_t) Width * 4, alpha) ;
+  }
+} ;
+
+// whether the pixels an image holds are the reference's at the same places; placeLeft and placeTop: where the place
+// is in the image's client coordinates
+bool IsPartOf (const UnderlayImage &image, const Reference &ref, int placeLeft, int placeTop)
+{
+  const UnderlayRect &p = image.Picture ;
+  if (UnderlayEmpty (p) || image.Pixels.size () != (size_t) (p.Right - p.Left) * (p.Bottom - p.Top) * 4)
+    return (false) ;
+  int left = placeLeft + ref.Destination.Left ;
+  int top = placeTop + ref.Destination.Top ;
+  UnderlayRect window = R (p.Left - left, p.Top - top, p.Right - left, p.Bottom - top) ;
+  if (window.Left < 0 || window.Top < 0 || window.Right > ref.Width || window.Bottom > ref.Height)
+    return (false) ;
+  return (IsCrop (ref.Pixels, ref.Width, window, &image.Pixels [0], (size_t) (p.Right - p.Left) * 4)) ;
+}
+
+TEST_GROUP (UnderlayPreparePlace)
+{
+  std::vector<unsigned char> rgb = Varied (16, 10) ;
+  Picture p (16, 10, &rgb [0]) ;
+
+  // A file's window 100 wide whose text area starts at 20, with room for 100 rows of pixels when no message pane is
+  // under it: the place is (20, 0) to (100, 100). Fit there: 100 * 16 = 1600 > 80 * 10 = 800, the width's ratio is
+  // the smaller: 80 wide, 10 * 80 / 16 = 50 high, top (100 - 50) / 2 = 25: the picture at (20, 25) to (100, 75).
+  UnderlayRect place = R (20, 0, 100, 100) ;
+  Reference ref (p, UnderlayPlacement::Fit, 80, 100, 77) ;
+  CHECK_CONTEXT ("the picture in a place 80x100: at %s of the place", Show (ref.Destination).c_str ()) ;
+  CHECK (Same (ref.Destination, R (0, 25, 80, 75))) ;
+
+  // with no message pane the window is 100 high and shows all of it
+  UnderlayImage open ;
+  CHECK_CONTEXT ("the whole place in view: prepared") ;
+  CHECK (UnderlayPrepare (&open, 100, 100, R (20, 0, 100, 100), place, &p.Bits [0], 16, 10, UnderlayPlacement::Fit, 77)) ;
+  CHECK_CONTEXT ("the whole place in view: placed at %s, held %s", Show (open.Placed).c_str (), Show (open.Picture).c_str ()) ;
+  CHECK (Same (open.Placed, R (20, 25, 100, 75)) && Same (open.Picture, R (20, 25, 100, 75))) ;
+  CHECK_CONTEXT ("the whole place in view: the place recorded (%s)", Show (open.Place).c_str ()) ;
+  CHECK (Same (open.Place, place)) ;
+  CHECK_CONTEXT ("the whole place in view: the pixels of the whole picture") ;
+  CHECK (IsPartOf (open, ref, 20, 0)) ;
+
+  // The message pane comes: the window is 40 high now, and its place is what it was. The picture stays where it is
+  // and as large as it is; the window holds its rows 25 to 39 only, the picture's first 15 rows.
+  UnderlayImage shut ;
+  CHECK_CONTEXT ("a pane has come under the window: prepared") ;
+  CHECK (UnderlayPrepare (&shut, 100, 40, R (20, 0, 100, 40), place, &p.Bits [0], 16, 10, UnderlayPlacement::Fit, 77)) ;
+  CHECK_CONTEXT ("a pane has come under the window: the picture placed at %s, where it was", Show (shut.Placed).c_str ()) ;
+  CHECK (Same (shut.Placed, R (20, 25, 100, 75))) ;
+  CHECK_CONTEXT ("a pane has come under the window: held %s", Show (shut.Picture).c_str ()) ;
+  CHECK (Same (shut.Picture, R (20, 25, 100, 40))) ;
+  CHECK_CONTEXT ("a pane has come under the window: 80 x 15 pixels, the first 15 rows of the picture as it was") ;
+  CHECK (shut.Pixels.size () == (size_t) 80 * 15 * 4 && open.Pixels.size () >= shut.Pixels.size () &&
+         memcmp (&shut.Pixels [0], &open.Pixels [0], shut.Pixels.size ()) == 0) ;
+
+  // The message pane itself, below a splitter 4 high and starting 5 pixels left of the window: its client area is
+  // 110 x 56 and its text area starts at 4. Seen from the pane the same place is (25, -44) to (105, 56) and the picture
+  // (25, -19) to (105, 31). The pane holds the part in its own text area, (25, 0) to (105, 31): the picture's rows 19 to
+  // 49. (Its rows 15 to 18 are behind the splitter.)
+  UnderlayRect seen = R (25, -44, 105, 56) ;
+  UnderlayImage pane ;
+  CHECK_CONTEXT ("the pane under the window: prepared") ;
+  CHECK (UnderlayPrepare (&pane, 110, 56, R (4, 0, 110, 56), seen, &p.Bits [0], 16, 10, UnderlayPlacement::Fit, 77)) ;
+  CHECK_CONTEXT ("the pane under the window: placed at %s, held %s", Show (pane.Placed).c_str (), Show (pane.Picture).c_str ()) ;
+  CHECK (Same (pane.Placed, R (25, -19, 105, 31)) && Same (pane.Picture, R (25, 0, 105, 31))) ;
+  CHECK_CONTEXT ("the pane under the window: the picture's rows 19 to 49, as the whole picture has them") ;
+  CHECK (IsPartOf (pane, ref, 25, -44)) ;
+  // the two parts are one picture: the pane's first row is the row 19 below the top of the picture shown above it
+  CHECK_CONTEXT ("the pane under the window: its first row is row 19 of the picture in the window above") ;
+  CHECK (pane.Pixels.size () >= (size_t) 80 * 4 && open.Pixels.size () >= (size_t) 80 * 20 * 4 &&
+         memcmp (&pane.Pixels [0], &open.Pixels [(size_t) 19 * 80 * 4], (size_t) 80 * 4) == 0) ;
+
+  // a text area narrower than the picture holds the columns it covers: from 40 to 90 of the pane, the picture's
+  // columns 15 to 64
+  UnderlayImage narrow ;
+  CHECK_CONTEXT ("a narrower text area: prepared") ;
+  CHECK (UnderlayPrepare (&narrow, 110, 56, R (40, 0, 90, 56), seen, &p.Bits [0], 16, 10, UnderlayPlacement::Fit, 77)) ;
+  CHECK_CONTEXT ("a narrower text area: held %s", Show (narrow.Picture).c_str ()) ;
+  CHECK (Same (narrow.Picture, R (40, 0, 90, 31))) ;
+  CHECK_CONTEXT ("a narrower text area: the picture's columns 15 to 64 of its rows 19 to 49") ;
+  CHECK (IsPartOf (narrow, ref, 25, -44)) ;
+
+  // Fit Right in a place that reaches beyond the client area: a scroll bar 17 wide has come, the client area is 83
+  // wide and no longer 100, and the place still ends at 100. A 20x10 picture fitted in 90x20: 20 * 20 = 400 <= 90 * 10
+  // = 900, the height's ratio is the smaller: 20 high, 20 * 20 / 10 = 40 wide; against the right edge its left is
+  // 90 - 40 = 50. The picture at (60, 0) to (100, 20); the window holds (60, 0) to (83, 20), its first 23 columns.
+  std::vector<unsigned char> rgb2 = Varied (20, 10) ;
+  Picture q (20, 10, &rgb2 [0]) ;
+  Reference right (q, UnderlayPlacement::FitRight, 90, 20, 30) ;
+  CHECK_CONTEXT ("Fit Right in a place 90x20: at %s of the place", Show (right.Destination).c_str ()) ;
+  CHECK (Same (right.Destination, R (50, 0, 90, 20))) ;
+  UnderlayImage bar ;
+  CHECK_CONTEXT ("a scroll bar over the place's right edge: prepared") ;
+  CHECK (UnderlayPrepare (&bar, 83, 20, R (10, 0, 83, 20), R (10, 0, 100, 20), &q.Bits [0], 20, 10,
+                          UnderlayPlacement::FitRight, 30)) ;
+  CHECK_CONTEXT ("a scroll bar over the place's right edge: placed at %s, held %s", Show (bar.Placed).c_str (),
+                 Show (bar.Picture).c_str ()) ;
+  CHECK (Same (bar.Placed, R (60, 0, 100, 20)) && Same (bar.Picture, R (60, 0, 83, 20))) ;
+  CHECK_CONTEXT ("a scroll bar over the place's right edge: the picture's first 23 columns") ;
+  CHECK (IsPartOf (bar, right, 10, 0)) ;
+
+  // Fill covers the place, not the window: a place (-5, -3) to (120, 60) around a client area 100x50 is 125x63; the
+  // window holds what is inside its client area, the filled place's part from (5, 3)
+  Reference fill (p, UnderlayPlacement::Fill, 125, 63, 255) ;
+  UnderlayImage around ;
+  CHECK_CONTEXT ("Fill in a place around the window: prepared") ;
+  CHECK (UnderlayPrepare (&around, 100, 50, R (0, 0, 100, 50), R (-5, -3, 120, 60), &p.Bits [0], 16, 10,
+                          UnderlayPlacement::Fill, 255)) ;
+  CHECK_CONTEXT ("Fill in a place around the window: placed at %s, held %s", Show (around.Placed).c_str (),
+                 Show (around.Picture).c_str ()) ;
+  CHECK (Same (around.Placed, R (-5, -3, 120, 60)) && Same (around.Picture, R (0, 0, 100, 50))) ;
+  CHECK_CONTEXT ("Fill in a place around the window: the filled place's part from (5, 3)") ;
+  CHECK (IsPartOf (around, fill, -5, -3)) ;
+
+  // nothing of the picture in this window: the place lies wholly above the pane, (25, -144) to (105, -44); the picture
+  // is placed there all the same, at (25, -119) to (105, -69)
+  UnderlayImage none ;
+  CHECK_CONTEXT ("the picture ends above the window: nothing to show") ;
+  CHECK (!UnderlayPrepare (&none, 110, 56, R (4, 0, 110, 56), R (25, -144, 105, -44), &p.Bits [0], 16, 10,
+                           UnderlayPlacement::Fit, 77)) ;
+  CHECK_CONTEXT ("the picture ends above the window: no picture, no pixels; the place recorded, placed at %s",
+                 Show (none.Placed).c_str ()) ;
+  CHECK (UnderlayEmpty (none.Picture) && none.Pixels.empty () && Same (none.Place, R (25, -144, 105, -44)) &&
+         Same (none.Placed, R (25, -119, 105, -69))) ;
+  CHECK_CONTEXT ("an empty place: nothing to show") ;
+  CHECK (!UnderlayPrepare (&none, 100, 50, R (20, 0, 100, 50), R (20, 10, 100, 10), &p.Bits [0], 16, 10,
+                           UnderlayPlacement::Fit, 77)) ;
+  CHECK_CONTEXT ("an empty place: nothing placed, no picture, no pixels; the place recorded") ;
+  CHECK (UnderlayEmpty (none.Picture) && UnderlayEmpty (none.Placed) && none.Pixels.empty () &&
+         Same (none.Place, R (20, 10, 100, 10))) ;
 }
 
 // the red value of a picture pixel that shows where it came from
@@ -1224,6 +1486,136 @@ TEST_GROUP (UnderlayFadeColumns)
   UnderlayFadeColumns (&none, 20, 0, true) ;
   CHECK_CONTEXT ("no picture: nothing done") ;
   CHECK (none.Pixels.empty () && UnderlayEmpty (none.Picture)) ;
+}
+
+// the four alphas of an image's first row and of its second (two columns: the first two of each), as text
+std::string ShowAlphas (const UnderlayImage &image)
+{
+  std::string s ;
+  char        buffer [16] ;
+
+  for (size_t i = 3 ; i < image.Pixels.size () ; i += 4)
+  {
+    snprintf (buffer, sizeof (buffer), "%s%d", i > 3 ? " " : "", image.Pixels [i]) ;
+    s += buffer ;
+  }
+  return (s) ;
+}
+
+TEST_GROUP (UnderlayFadeColumnsPart)
+{
+  // the picture of the group above: 4x2 at (116, 0) to (120, 2) of a place (10, 0) to (120, 2); with the text edge at
+  // 117 and a = 20 its four columns have the alphas 7, 51, 148 and 158
+  static const unsigned char rgb [] =
+  {
+    10, 20, 30,   40, 50, 60,   70, 80, 90,   100, 110, 120,
+    11, 21, 31,   41, 51, 61,   71, 81, 91,   101, 111, 121,
+  } ;
+  Picture p (4, 2, rgb) ;
+  UnderlayRect place = R (10, 0, 120, 2) ;
+
+  // a window that holds the picture's first two columns only (its client area ends at 118): they have the alphas of
+  // the first two columns of the whole picture, not those of a picture two columns wide
+  UnderlayImage first ;
+  CHECK_CONTEXT ("the first two columns: prepared") ;
+  CHECK (UnderlayPrepare (&first, 118, 2, R (10, 0, 118, 2), place, &p.Bits [0], 4, 2, UnderlayPlacement::FitRight, 51)) ;
+  UnderlayFadeColumns (&first, 20, 117, true) ;
+  CHECK_CONTEXT ("the first two columns: held %s", Show (first.Picture).c_str ()) ;
+  CHECK (Same (first.Picture, R (116, 0, 118, 2))) ;
+  CHECK_CONTEXT ("the first two columns: alphas 7 51 in both rows (got %s)", ShowAlphas (first).c_str ()) ;
+  CHECK (ShowAlphas (first) == "7 51 7 51") ;
+  CHECK_CONTEXT ("the first two columns: red, green and blue unchanged") ;
+  CHECK (first.Pixels.size () == 16 && first.Pixels [0] == 10 && first.Pixels [1] == 20 && first.Pixels [2] == 30 &&
+         first.Pixels [4] == 40 && first.Pixels [8] == 11 && first.Pixels [12] == 41) ;
+
+  // a window whose text area starts at the picture's third column holds its last two: alphas 148 and 158
+  UnderlayImage last ;
+  CHECK_CONTEXT ("the last two columns: prepared") ;
+  CHECK (UnderlayPrepare (&last, 120, 2, R (118, 0, 120, 2), place, &p.Bits [0], 4, 2, UnderlayPlacement::FitRight, 51)) ;
+  UnderlayFadeColumns (&last, 20, 117, true) ;
+  CHECK_CONTEXT ("the last two columns: held %s", Show (last.Picture).c_str ()) ;
+  CHECK (Same (last.Picture, R (118, 0, 120, 2))) ;
+  CHECK_CONTEXT ("the last two columns: alphas 148 158 in both rows (got %s)", ShowAlphas (last).c_str ()) ;
+  CHECK (ShowAlphas (last) == "148 158 148 158") ;
+
+  // the cap: no alpha above it, and those at or below it as they are
+  UnderlayImage whole ;
+  CHECK_CONTEXT ("the whole picture: prepared") ;
+  CHECK (UnderlayPrepare (&whole, 120, 2, R (10, 0, 120, 2), place, &p.Bits [0], 4, 2, UnderlayPlacement::FitRight, 51)) ;
+  UnderlayFadeColumns (&whole, 20, 117, true, 100) ;
+  CHECK_CONTEXT ("a cap of 100: alphas 7 51 100 100 in both rows (got %s)", ShowAlphas (whole).c_str ()) ;
+  CHECK (ShowAlphas (whole) == "7 51 100 100 7 51 100 100") ;
+  UnderlayFadeColumns (&whole, 20, 117, true, 51) ;
+  CHECK_CONTEXT ("a cap of 51: alphas 7 51 51 51 in both rows (got %s)", ShowAlphas (whole).c_str ()) ;
+  CHECK (ShowAlphas (whole) == "7 51 51 51 7 51 51 51") ;
+  UnderlayFadeColumns (&whole, 20, 117, true, -5) ;
+  CHECK_CONTEXT ("a cap below 0: all 0 (got %s)", ShowAlphas (whole).c_str ()) ;
+  CHECK (ShowAlphas (whole) == "0 0 0 0 0 0 0 0") ;
+  // (the alphas are set from the strength each time, not from what they were)
+  UnderlayFadeColumns (&whole, 20, 117, true) ;
+  CHECK_CONTEXT ("no cap again: alphas 7 51 148 158 in both rows (got %s)", ShowAlphas (whole).c_str ()) ;
+  CHECK (ShowAlphas (whole) == "7 51 148 158 7 51 148 158") ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// The room a text would have were its window taller
+
+struct TallerCase
+{
+  const char    *Name ;
+  UnderlayBars  Bars ;                // client width and height, bars shown (vertical, horizontal), their sizes, bars
+                                      // allowed, lines, line height, scroll width, margins
+  int           Room ;
+  int           Width ;
+  int           Height ;
+} ;
+
+TEST_GROUP (UnderlayTallerClient)
+{
+  // A window whose client area is 583 x 400 beside a vertical scroll bar 17 wide (a horizontal one would be 17 high),
+  // its lines 16 high, its text area 40 narrower than its client area. Made 100 taller it has 600 x 500 to share:
+  // with no bar, 31 whole lines (500 / 16 = 31.25) and a text area 560 wide; under a horizontal bar 483 high, 30 whole
+  // lines (30.19); beside a vertical bar 583 wide, a text area of 543.
+  static const TallerCase cases [] =
+  {
+    { "no room added: as it is",
+      { 583, 400, true, false, 17, 17, true, true, 30, 16, 300, 40 }, 0, 583, 400 },
+    { "less than no room: as it is",
+      { 583, 400, true, false, 17, 17, true, true, 30, 16, 300, 40 }, -20, 583, 400 },
+    { "30 lines fit in the taller window: the vertical bar goes, and the client area is wider",
+      { 583, 400, true, false, 17, 17, true, true, 30, 16, 300, 40 }, 100, 600, 500 },
+    { "31 lines just fit",
+      { 583, 400, true, false, 17, 17, true, true, 31, 16, 300, 40 }, 100, 600, 500 },
+    { "32 lines do not: the bar stays",
+      { 583, 400, true, false, 17, 17, true, true, 32, 16, 300, 40 }, 100, 583, 500 },
+    { "a line as wide as the text area: a horizontal bar, under which 30 lines still fit",
+      { 583, 400, true, false, 17, 17, true, true, 30, 16, 560, 40 }, 100, 600, 483 },
+    { "a line one pixel narrower: no horizontal bar",
+      { 583, 400, true, false, 17, 17, true, true, 30, 16, 559, 40 }, 100, 600, 500 },
+    { "the horizontal bar brings the vertical one on: 31 lines do not fit in 483",
+      { 583, 400, true, false, 17, 17, true, true, 31, 16, 560, 40 }, 100, 583, 483 },
+    { "the vertical bar brings the horizontal one on: a line of 550 fits in 560 and not in 543",
+      { 583, 400, true, false, 17, 17, true, true, 32, 16, 550, 40 }, 100, 583, 483 },
+    { "both bars shown now, neither needed in the taller window: both go",
+      { 583, 400, true, true, 17, 17, true, true, 30, 16, 550, 40 }, 100, 600, 517 },
+    { "both bars shown now and both still needed: as it is, the room higher",
+      { 583, 400, true, true, 17, 17, true, true, 100, 16, 900, 40 }, 50, 583, 450 },
+    { "no vertical bar allowed",
+      { 600, 400, false, false, 17, 17, false, true, 1000, 16, 300, 40 }, 100, 600, 500 },
+    { "no horizontal bar allowed (word wrap)",
+      { 583, 400, true, false, 17, 17, true, false, 30, 16, 5000, 40 }, 100, 600, 500 },
+    { "no line height: as it is, the room higher",
+      { 583, 400, true, false, 17, 17, true, true, 30, 0, 300, 40 }, 100, 583, 500 },
+  } ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    const TallerCase &c = cases [i] ;
+    int w = -1 ;
+    int h = -1 ;
+    UnderlayTallerClient (c.Bars, c.Room, &w, &h) ;
+    CHECK_CONTEXT ("%s: %d x %d (got %d x %d)", c.Name, c.Width, c.Height, w, h) ;
+    CHECK (w == c.Width && h == c.Height) ;
+  }
 }
 
 struct WidestCase

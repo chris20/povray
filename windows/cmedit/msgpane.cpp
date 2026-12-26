@@ -1163,7 +1163,9 @@ RuleMeasure MeasureRules (void)
     m.Lines.push_back (line) ;
   sptr_t lines = Call (SCI_GETLINECOUNT) ;
   sptr_t top = Call (SCI_GETFIRSTVISIBLELINE) ;
-  sptr_t bottom = top + Call (SCI_LINESONSCREEN) + 1 ;
+  // the display lines in view are those of which at least a part is: a line below the window's edge does not count
+  int height = (int) Call (SCI_TEXTHEIGHT, 0) ;
+  sptr_t bottom = top + (height > 0 ? (client.bottom + height - 1) / height : 1) - 1 ;
   sptr_t last = -1 ;
   for (sptr_t shown = top ; shown <= bottom ; shown++)
   {

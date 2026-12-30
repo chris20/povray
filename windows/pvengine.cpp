@@ -2317,6 +2317,15 @@ bool start_rendering (bool ignore_source_file)
     msgmodel_render_end (roFailed, 0) ;
     EditShowMessages (true) ;
 
+    // what kind of render it was: render_stopped () takes that back, but it is not called for one that has not started
+    if (running_demo || running_benchmark)
+    {
+      _unlink (demo_file_name) ;
+      _unlink (demo_ini_name) ;
+    }
+    running_demo = running_benchmark = StartInsertRender = rendering_insert_menu = no_status_output = false ;
+    if (demo_mode || benchmark_mode)            // started from the command line for this render alone
+      PostQuitMessage (povray_return_code) ;
     return (false) ;
   }
 
@@ -3787,9 +3796,9 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            {
              if (!demo_mode)
              {
-               running_demo = true ;
                if (DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_SHORTCOMMANDLINE), main_window, (DLGPROC) PovShortCommandLineDialogProc, (LPARAM) main_window))
                {
+                 running_demo = true ;
                  if (!restore_command_line)
                    strcpy (old_command_line, command_line) ;
                  restore_command_line = true ;

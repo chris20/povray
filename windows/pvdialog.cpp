@@ -80,7 +80,6 @@ extern char             render_complete_sound [_MAX_PATH] ;
 extern char             parse_error_sound [_MAX_PATH] ;
 extern char             render_error_sound [_MAX_PATH] ;
 extern bool             IsW95UserInterface ;
-extern bool             running_demo ;
 extern bool             render_complete_sound_enabled ;
 extern bool             parse_error_sound_enabled  ;
 extern bool             render_error_sound_enabled ;

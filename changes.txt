@@ -138,8 +138,7 @@ Changed Behaviour
     scene it renders as its own source file. On Windows, a drive-relative name
     such as `K:map.ph` is now refused like all other drive-relative paths.
 
-    As the restrictions are checked only when the file is opened, a refused
-    save fails the render only after the photons have been shot. The file
+    A refused save stops the render before any photon is shot. The file
     format is unchanged, but an empty file now fails to load, and a file
     holding surface photons only (an older format) now loads.
 

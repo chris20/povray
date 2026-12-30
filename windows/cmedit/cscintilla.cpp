@@ -427,8 +427,18 @@ void CScintilla::UnderlayTextMoved (void)
 }
 
 // what is asked of an editor whose window has gone: answered with 0, as a message to such a window is
-static sptr_t NoWindow (sptr_t, unsigned int, uptr_t, sptr_t)
+static sptr_t NoWindow (sptr_t, unsigned int message, uptr_t, sptr_t)
 {
+  switch (message)
+  {
+    // but there is no next one of these: a loop over all of them would never end with a 0
+    case SCI_MARKERNEXT :
+    case SCI_MARKERPREVIOUS :
+    case SCI_SEARCHINTARGET :
+    case SCI_FINDTEXTFULL :
+    case SCI_GETFOLDPARENT :
+         return (-1) ;
+  }
   return (0) ;
 }
 

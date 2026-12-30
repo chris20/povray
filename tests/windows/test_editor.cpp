@@ -241,6 +241,12 @@ TEST_GROUP (EditorWithoutItsWindow)
   CHECK_EQ (range.End.Line, 0) ;
   CHECK_EQ (range.End.Col, 0) ;
   CHECK_EQ (TextOf (e), std::string ()) ;
+  // a loop over all bookmarks, over all places with a word or over the blocks around a line ends
+  CHECK_EQ (e->Send (SCI_MARKERNEXT, 0, 1 << 1), -1) ;
+  CHECK_EQ (e->Send (SCI_MARKERPREVIOUS, 19, 1 << 1), -1) ;
+  CHECK_EQ (e->Send (SCI_SEARCHINTARGET, 4, (sptr_t) "line"), -1) ;
+  CHECK_EQ (e->Send (SCI_FINDTEXTFULL, 0, 0), -1) ;
+  CHECK_EQ (e->Send (SCI_GETFOLDPARENT, 0), -1) ;
 }
 
 // ReloadStep (editorinterface.h) says what is done about a file when the program comes to the front: it compares the time

@@ -46,44 +46,27 @@ These groups provide the best means for support with relation to this subject.
 Compilers
 =========
 
-Visual Studio 2015
-------------------
+You will need Visual Studio 2019 or later (the free Community Edition
+will suffice), with the workload "Desktop development with C++" and a
+Windows 10 or Windows 11 SDK. Our own builds use Visual Studio 2022.
 
-Currently the only officially supported means of building the Windows
-version of POV-Ray is via the provided Visual Studio 2015 solution.
+The solution is in the folder `windows\vs2015`, and most of its projects
+still name the toolset of Visual Studio 2015 (`v140`). That version can no
+longer build POV-Ray for Windows, because the editor needs a compiler for
+C++17. Visual Studio offers to retarget the projects to the toolset and
+the SDK that you have; accept that. On the command line, name the toolset
+(`v142` for Visual Studio 2019, `v143` for 2022):
 
-You will need Visual Studio 2015 (Community Edition will suffice) or later.
+    msbuild windows\vs2015\povray.sln /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143
 
-Earlier Versions of Visual Studio
----------------------------------
+Versions of Windows
+-------------------
 
-Due to the free availability of Visual Studio 2015 Community Edition
-and better performance of the generated binaries, we have ceased support
-for earlier versions of Visual Studio.
-
-
-
-Including the Editor Support DLL (cmedit) in the Build
-======================================================
-
-It is not necessary to build the editor support DLL (cmedit), as it is
-loaded via `LoadLibrary()` and thus no import library is required. You
-can just use the DLL's included with the official binary
-distribution. If however you do wish to build it, either enable it in
-the configuration manager or initiate a build of that specific project
-manually.
-
-cmedit acts as an interface between POVWIN and the full editor DLL
-(povcmax), which is supplied as a binary with the official POV-Ray for
-Windows distribution. The source code for povcmax is based on the
-codemax code editor and is not part of the AGPL3 POV-Ray source
-distribution. If you wish to know more about the editors, please refer
-to the "about the editor DLL's" section below.
-
-**Note:** The editor DLL's are _not_ required for POVWIN to work. If they
-are not present or cannot be loaded, POVWIN is designed to be able to
-function quite happily without them. The editor and its related
-functions will simply not be present.
+All projects are compiled for Windows 10 (`WINVER` and `_WIN32_WINNT` are
+0x0A00). The headers then also declare functions that earlier versions of
+Windows do not have. A program that calls one of these by name does not
+even start there, so it has to be looked up while the program runs, as
+`windows\pvdpi.cpp` does.
 
 
 
@@ -132,7 +115,7 @@ Build Steps
     linked with VFE) but has more features.
 
 3.  Once you have taken whatever steps are needed as set out above,
-    select your desired build (e.g. `Release|Win32`), hit F7, and wait.
+    select your desired build (e.g. `Release|x64`), hit F7, and wait.
     We recommend that you read the rest of this document while you are
     waiting.
 
@@ -140,18 +123,6 @@ Build Steps
     executable. All 32-bit binaries should end up in
     `windows\vs2015\bin32`, and the 64-bit ones should be in
     `windows\vs2015\bin64`.
-
-    Note: if you are building a DEBUG version of POV-Ray, be aware that
-    the executable will attempt to load the debug version of POV-Ray's
-    editor DLLs. In this case, if you want the editor to be available in
-    the GUI, copy the standard editor DLLs that come with the official
-    POV-Ray distribution to their debug equivalent names (e.g. copy
-    `cmedit32.dll` to `cmedit32d.dll`, etc).
-
-    Note that the copied `cmedit32.dll` will still attempt to load
-    `povcmax32.dll` (i.e. the non-debug version), so it's not necessary
-    to copy `povcmax32.dll` to its debug equivalent. The same goes for
-    `povcmax64.dll`.
 
 **Note:** You should not attempt to build any of the following targets
 (if they are present), as they are not actively maintained, and may
@@ -173,74 +144,33 @@ compile to finish, particularly the 'other things you may want to keep
 in mind' at the end.
 
 
-About the Editor DLL's
-======================
+About the Editor
+================
 
-You really don't need to worry about any of the following section unless
-you want to do editor hacking ; the DLL's provided with the POV-Ray for
-Windows binaries are sufficient, and therefore you don't need to compile
-them at all if you don't want to.
+The editor is part of the program. There are no editor DLLs any more:
+`cmedit32.dll`, `povcmax32.dll` and their 64-bit versions, which earlier
+releases needed, are neither built nor loaded, and the switch
+`/EDITDLLPATH` is accepted but does nothing.
 
-The editor used in POV-Ray for Windows is based around a custom control
-called CodeMax, supplied courtesy of Barry Allyn. Our implementation
-consists of two DLL's: `cmedit32.dll` and `povcmax32.dll` (in this case,
-as for the rest of the instructions, we will refer to the 32-bit
-versions; if building for Win64 then just replace the '32' with '64').
-If you are building debug versions, the DLL's will be suffixed with a
-'d' (for example, `cmedit32d.dll`).
+The code is in three places:
 
-The editor control itself is `povcmax32.dll`. The source for povcmax is
-not distributed with the AGPL3 version of POV-Ray. If you do wish to
-obtain this source it may be found in prior releases (such as the
-version 3.7 release candidates, which were not AGPL licensed). Please
-note however that codemax is NOT AGPL and was only included with POV-Ray
-under the terms of the former POV-Ray license.
+-   `windows\cmedit` is the editor as the user sees it: tabs, files,
+    commands, keys, macros, settings, and also the message pane.
 
-The other DLL, `cmedit32`, consists of support code that wraps and
-enhances povcmax, and provides services such as file I/O, menus, state
-storage/restore, and many other things. This DLL is built by the
-'cmedit' project (which is by default disabled via configuration manager).
+-   `libraries\scintilla` is Scintilla, the component that shows and edits
+    the text, and `libraries\lexilla` is Lexilla, which tells it what to
+    color. They are by Neil Hodgson and others
+    (<https://www.scintilla.org/>) and have a license of their own, which is
+    in `License.txt` beside each. Only the files that POV-Ray needs are
+    there. We added one function to Scintilla, which draws a picture behind
+    the text (`SCI_SETBACKDROPFUNCTION`); without it the render cannot be
+    shown there. Take it along when you update Scintilla.
 
-For reference, while most of the POV-Ray-specific customization is done
-within cmedit, there are some POV-Ray specific modifications made to
-codemax itself, particularly with respect to the code completion
-support. However, for the most part, if you are intending to modify some
-aspect of the POV-Ray interface to the editor, you will find you will
-want to modify the contents of the cmedit project (or, possibly,
-pvedit.cpp in the windows directory - this implements the API between
-the POV-Ray executable and `cmedit32.dll`). Note that if you alter this
-API at all, you must change the editor version (`EDITDLLVERSION` in
-`windows\pvedit.h`).
+-   `windows\pvedit.cpp` connects the editor with the rest of the program.
 
-By default, POV-Ray will attempt to load the editor DLL's from the
-directory in which the EXE resides first. (The previous strategy was to
-look in the current working directory first; POV-Ray no longer checks
-the CWD, though you can force that behaviour if you wish by using the
-switch mentioned below).
-
-If a DLL with the right name is found with the EXE it will be used;
-otherwise, the default binary directory is used. If you are not sure
-where it's looking, create the directory `c:\temp` if it does not
-already exist and then run `pvengine` with the `/debug` switch. Once it
-has loaded have a look at `c:\temp\povdebug.txt`, which will list the
-search paths attempted.
-
-There is a switch available on the command-line which can alter the
-search path. If you specify `/EDITDLLPATH` on the command-line and
-follow it with a path, that path will be the only one checked. To force
-POV-Ray to look in the current directory (i.e. the one the EXE is
-launched from, which may not be the one the EXE is stored in), you can
-pass `.` as the edit DLL path.
-
-**Note:** currently POV-Ray for Windows has no way of differentiating the
-official editor DLL's from custom ones. We may at a future point provide
-a means for unofficial DLL's to be loaded by the official PVENGINE
-binary. In the meantime, if you want to make absolutely sure that your
-unofficial binary doesn't load the official DLL's, and vice-versa, you
-can rename the DLL's. Doing this requires you to tell the EXE of course -
-to do this, open `windows\pvengine.h` and look for where `EDITDLLNAME`
-is defined. Just change that to suit, re-compile, and rename the DLL's
-manually (or change the project to output different names).
+The unit tests of the editor, and of other parts of the program that need
+no window, are in `tests\windows`. The README file there says how to run
+them.
 
 
 Other Things you May Want to Keep in Mind

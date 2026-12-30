@@ -2704,19 +2704,22 @@ void render_stopped (void)
     say_status_message (StatusMessage, "") ;
     EditShowMessages (false) ;
     CalculateClientWindows (false) ;
-    switch (on_completion)
-    {
-      case CM_COMPLETION_EXIT :
-           DestroyWindow (main_window) ;
-           break ;
+    // with files in the queue the next one starts now, and this comes after the last: a message would hold them up
+    if (UnattendedStart () || !TheFileQueue.Ready (auto_render != 0))
+      switch (on_completion)
+      {
+        case CM_COMPLETION_EXIT :
+             // as when the user closes the window: the program asks about texts that are not saved
+             PostMessage (main_window, WM_CLOSE, 0, 0) ;
+             break ;
 
-      case CM_COMPLETION_MESSAGE :
-           // not in an unattended start: /DEMO and /BENCHMARK reach this after their render (/EXIT has ended above),
-           // and the demonstration has its own closing message
-           if (!UnattendedStart ())
-             PovMessageBox ("Render completed", "Message from POV-Ray for Windows", MB_ICONINFORMATION) ;
-           break ;
-    }
+        case CM_COMPLETION_MESSAGE :
+             // not in an unattended start: /DEMO and /BENCHMARK reach this after their render (/EXIT has ended above),
+             // and the demonstration has its own closing message
+             if (!UnattendedStart ())
+               PovMessageBox ("Render completed", "Message from POV-Ray for Windows", MB_ICONINFORMATION) ;
+             break ;
+      }
     if (!running_demo && !demo_mode && !benchmark_mode && !rendering_insert_menu && !running_benchmark && !was_insert_render)
     {
       string ofn = UCS2toASCIIString (Session.GetOutputFilename());

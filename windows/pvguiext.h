@@ -74,7 +74,6 @@ typedef enum
 } msgtype ;
 #endif
 
-#define MAX_QUEUE       512
 #define OLD_MAX_QUEUE   128
 
 typedef struct

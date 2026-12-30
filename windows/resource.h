@@ -82,6 +82,7 @@
 #define CM_NEXTWINDOW                   2400
 #define CM_DROPEDITOR                   2410
 #define CM_DROPRENDERER                 2415
+#define CM_DROPQUEUE                    2420
 #define CM_RENDERAUTOCLOSE              2425
 #define CM_RENDERSLEEP                  2430
 #define CM_USEEXTENSIONS                2435
@@ -212,6 +213,8 @@
 #define IDC_SET                         4560
 #define IDC_VERSION                     4565
 #define IDC_ADDFILE                     4570
+#define IDC_CLEARQUEUE                  4571
+#define IDC_STARTQUEUE                  4572
 #define IDC_DELETEFILE                  4575
 #define IDC_STATISTICS                  4585
 #define IDC_BROWSEINIFILE               4625

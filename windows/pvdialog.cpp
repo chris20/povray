@@ -43,6 +43,7 @@
 #include <cderr.h>
 #include <commctrl.h>
 #include <htmlhelp.h>
+#include <shellapi.h>
 #include <setjmp.h>
 #include <string.h>
 #include "pvengine.h"
@@ -51,6 +52,7 @@
 #include "pvguiext.h"
 #include "pvdisplay.h"
 #include "pvdialog.h"
+#include "pvqueue.h"
 #include "renderpos.h"
 #include "base/builtinfiles.h"
 
@@ -84,7 +86,6 @@ extern char             source_file_name [_MAX_PATH] ;
 extern char             render_complete_sound [_MAX_PATH] ;
 extern char             parse_error_sound [_MAX_PATH] ;
 extern char             render_error_sound [_MAX_PATH] ;
-extern char             queued_files [MAX_QUEUE] [_MAX_PATH] ;
 extern bool             IsW95UserInterface ;
 extern bool             running_demo ;
 extern bool             render_complete_sound_enabled ;
@@ -105,7 +106,6 @@ extern unsigned         screen_width ;
 extern unsigned         screen_height ;
 extern unsigned         renderwin_8bits ;
 extern unsigned         auto_render ;
-extern unsigned         queued_file_count ;
 extern unsigned         ThreadCount ;
 extern HH_AKLINK        hh_aklink ;
 
@@ -129,16 +129,14 @@ char *GetINIFile (HWND hWnd, char *path)
   return (result ? name : NULL) ;
 }
 
-void AddQueue (HWND hWnd, HWND hlb)
+static void AddQueue (HWND hWnd)
 {
-  int           queue_count ;
   char          name [32768] ;   // the most an ANSI file dialog can return
   char          *s ;
   char          str [_MAX_PATH] ;
   OPENFILENAME  ofnTemp ;
 
-  queue_count = SendMessage (hlb, LB_GETCOUNT, 0, 0) ;
-  if (queue_count >= MAX_QUEUE)
+  if (TheFileQueue.Count () >= FileQueue::MaxFiles)
   {
     PovMessageBox ("File queue is full", "Cannot add any more files!") ;
     return ;
@@ -160,7 +158,7 @@ void AddQueue (HWND hWnd, HWND hlb)
     {
       strcpy (lastQueuePath, name) ;
       lastQueuePath [ofnTemp.nFileOffset - 1] = '\0' ;
-      SendMessage (hlb, LB_ADDSTRING, 0, (LPARAM) name) ;
+      TheFileQueue.Add (name, false) ;
     }
     else
     {
@@ -168,16 +166,15 @@ void AddQueue (HWND hWnd, HWND hlb)
       strcpy (lastQueuePath, name) ;
       for (s += strlen (s) + 1 ; *s ; s += strlen (s) + 1)
       {
-        if (queue_count++ >= MAX_QUEUE)
+        joinPath (str, lastQueuePath, s) ;
+        if (!TheFileQueue.Add (str, false))
         {
           PovMessageBox ("File queue is full", "Cannot add any more files!") ;
-          return ;
+          break ;
         }
-        joinPath (str, lastQueuePath, s) ;
-        _strlwr (str) ;
-        SendMessage (hlb, LB_ADDSTRING, 0, (LPARAM) str) ;
       }
     }
+    update_queue_status (true) ;
   }
   else if (CommDlgExtendedError () == FNERR_BUFFERTOOSMALL)
     PovMessageBox ("Too many files were selected to add in one go.\n\nPlease select fewer files at a time.", "Add to Queue") ;
@@ -601,29 +598,100 @@ INT_PTR CALLBACK PovShortCommandLineDialogProc (HWND hDlg, UINT message, WPARAM 
   return (false) ;
 }
 
-INT_PTR CALLBACK PovFileQueueDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
+// The window File Queue stands beside the main window while the program goes on, and shows the queue as it is: files that
+// come or start to render meanwhile appear and leave, and what the user does here counts at once. (A window that has to be
+// closed first would hold the queue up: as long as one is open, nobody notices that a render has ended.)
+
+static HWND             FileQueueWindow ;       // while it is open
+
+static std::string ListedFile (HWND List, int Index)
+{
+  std::string           file (SendMessage (List, LB_GETTEXTLEN, Index, 0) + 1, '\0') ;
+
+  SendMessage (List, LB_GETTEXT, Index, (LPARAM) &file [0]) ;
+  return (file.c_str ()) ;
+}
+
+void FileQueueChanged (void)
+{
+  int                   count = TheFileQueue.Count () ;
+  int                   i ;
+  bool                  same ;
+  char                  str [64] = "The queue is empty" ;
+  HWND                  list ;
+  HWND                  focus = GetFocus () ;
+
+  if (FileQueueWindow == NULL)
+    return ;
+  list = GetDlgItem (FileQueueWindow, IDC_FILEQUEUE) ;
+  same = SendMessage (list, LB_GETCOUNT, 0, 0) == count ;
+  for (i = 0 ; i < count && same ; i++)
+    same = ListedFile (list, i) == TheFileQueue.File (i) ;
+  if (!same)
+  {
+    std::string selected = ListedFile (list, (int) SendMessage (list, LB_GETCURSEL, 0, 0)) ;
+    LRESULT top = SendMessage (list, LB_GETTOPINDEX, 0, 0) ;
+    SendMessage (list, WM_SETREDRAW, false, 0) ;
+    SendMessage (list, LB_RESETCONTENT, 0, 0) ;
+    for (i = 0 ; i < count ; i++)
+      SendMessage (list, LB_ADDSTRING, 0, (LPARAM) TheFileQueue.File (i).c_str ()) ;
+    SendMessage (list, LB_SETTOPINDEX, top, 0) ;
+    // the selected file stays selected wherever it stands now; if it has left, none is
+    if (!selected.empty ())
+      SendMessage (list, LB_SETCURSEL, SendMessage (list, LB_FINDSTRINGEXACT, (WPARAM) -1, (LPARAM) selected.c_str ()), 0) ;
+    SendMessage (list, WM_SETREDRAW, true, 0) ;
+    InvalidateRect (list, NULL, true) ;
+  }
+
+  if (count > 0)
+    sprintf (str, "%d file%s in the queue", count, count != 1 ? "s" : "") ;
+  SetDlgItemText (FileQueueWindow, IDC_QUEUEENTRIES, str) ;
+  CheckDlgButton (FileQueueWindow, IDC_AUTORENDER, auto_render ? BST_CHECKED : BST_UNCHECKED) ;
+  EnableWindow (GetDlgItem (FileQueueWindow, IDC_DELETEFILE), SendMessage (list, LB_GETCURSEL, 0, 0) != LB_ERR) ;
+  EnableWindow (GetDlgItem (FileQueueWindow, IDC_CLEARQUEUE), count > 0) ;
+  EnableWindow (GetDlgItem (FileQueueWindow, IDC_STARTQUEUE), TheFileQueue.AtOnce () < count) ;
+  // a button that has nothing to do any more does not keep the keyboard
+  if (focus != NULL && GetParent (focus) == FileQueueWindow && !IsWindowEnabled (focus))
+    SendMessage (FileQueueWindow, WM_NEXTDLGCTL, (WPARAM) GetDlgItem (FileQueueWindow, IDCANCEL), true) ;
+}
+
+// Files dropped on this window go into the queue, whatever is set for those dropped on the main window.
+static void DropOnQueue (HDROP Files)
+{
+  char                  name [_MAX_PATH] ;
+  UINT                  count = DragQueryFile (Files, (UINT) -1, NULL, 0) ;
+
+  for (UINT i = 0 ; i < count ; i++)
+  {
+    if (DragQueryFile (Files, i, name, sizeof (name)) == 0)
+      continue ;
+    if (is_non_primary_file (name))
+      wrapped_printf ("File '%s' was not put into the queue: only scenes (.pov) and INI files can be rendered.", name) ;
+    else if (!TheFileQueue.Add (name, false))
+      wrapped_printf ("The file queue is full: file '%s' was not added.", name) ;
+  }
+  DragFinish (Files) ;
+  update_queue_status (true) ;
+}
+
+static INT_PTR CALLBACK FileQueueProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
   int                   i ;
-  char                  str [64] ;
-  HWND                  hlb ;
-  DRAWITEMSTRUCT        *d ;
-  MEASUREITEMSTRUCT     *m ;
-  static HBRUSH         hbr ;
+  HWND                  list ;
 
   switch (message)
   {
     case WM_INITDIALOG :
-         hh_aklink.pszKeywords = "File Queue" ;
          CenterWindowRelative ((HWND) lParam, hDlg, true, true) ;
          FitWindowInWindow (NULL, hDlg) ;
-         hlb = GetDlgItem (hDlg, IDC_FILEQUEUE) ;
-         hbr = CreateSolidBrush (GetSysColor (COLOR_BTNFACE)) ;
-         for (i = 0 ; i < queued_file_count ; i++)
-           SendMessage (hlb, LB_ADDSTRING, 0, (LPARAM) queued_files [i]) ;
-         sprintf (str, "Queue has %d entr%s", queued_file_count, queued_file_count != 1 ? "ies" : "y") ;
-         SetDlgItemText (hDlg, IDC_QUEUEENTRIES, str) ;
+         FileQueueWindow = hDlg ;
          CheckDlgButton (hDlg, IDC_RELOADQUEUE, GetHKCU("FileQueue", "ReloadOnStartup", 0)) ;
-         CheckDlgButton (hDlg, IDC_AUTORENDER, auto_render) ;
+         DragAcceptFiles (hDlg, true) ;
+         FileQueueChanged () ;
+         return (true) ;
+
+    case WM_DESTROY :
+         FileQueueWindow = NULL ;
          return (true) ;
 
     case WM_CTLCOLORBTN:
@@ -634,49 +702,57 @@ INT_PTR CALLBACK PovFileQueueDialogProc (HWND hDlg, UINT message, WPARAM wParam,
     case WM_CTLCOLORSTATIC:
          return(DefWindowProc(hDlg, message, wParam, lParam));
 
+    case WM_DROPFILES :
+         DropOnQueue ((HDROP) wParam) ;
+         return (true) ;
+
+    case WM_HELP :
+         SendMessage (hDlg, WM_COMMAND, IDC_CONTEXTHELP, 0) ;
+         return (true) ;
+
     case WM_COMMAND :
          switch (LOWORD (wParam))
          {
-           case IDOK :
-                hlb = GetDlgItem (hDlg, IDC_FILEQUEUE) ;
-                queued_file_count = SendMessage (hlb, LB_GETCOUNT, 0, 0) ;
-                if (queued_file_count > MAX_QUEUE)
-                  queued_file_count = MAX_QUEUE ;
-                for (i = 0 ; i < queued_file_count ; i++)
-                  SendMessage (hlb, LB_GETTEXT, i, (LPARAM) queued_files [i]) ;
-                auto_render = IsDlgButtonChecked (hDlg, IDC_AUTORENDER) ;
-                PVCheckMenuItem (CM_AUTORENDER, auto_render ? MF_CHECKED : MF_UNCHECKED) ;
-                PutHKCU ("FileQueue", "ReloadOnStartup", IsDlgButtonChecked (hDlg, IDC_RELOADQUEUE)) ;
-                update_queue_status (true) ;
-                DeleteObject (hbr) ;
-                EndDialog (hDlg, true) ;
+           case IDCANCEL :
+                DestroyWindow (hDlg) ;
                 return (true) ;
 
-           case IDCANCEL :
-                DeleteObject (hbr) ;
-                EndDialog (hDlg, false) ;
+           case IDC_FILEQUEUE :
+                if (HIWORD (wParam) == LBN_SELCHANGE)
+                  FileQueueChanged () ;
                 return (true) ;
 
            case IDC_DELETEFILE :
-                hlb = GetDlgItem (hDlg, IDC_FILEQUEUE) ;
-                if ((i = SendMessage (hlb, LB_GETCURSEL, 0, 0)) != LB_ERR)
+                list = GetDlgItem (hDlg, IDC_FILEQUEUE) ;
+                i = (int) SendMessage (list, LB_GETCURSEL, 0, 0) ;
+                if (TheFileQueue.Remove (i))
                 {
-                  SendMessage (hlb, LB_DELETESTRING, i, 0) ;
-                  if (i)
-                    i-- ;
-                  SendMessage (hlb, LB_SETCURSEL, i, 0) ;
+                  // the file behind it is the selected one now, so that several can go one after the other
+                  SendMessage (list, LB_DELETESTRING, i, 0) ;
+                  SendMessage (list, LB_SETCURSEL, i < TheFileQueue.Count () ? i : i - 1, 0) ;
+                  update_queue_status (true) ;
                 }
-                i = SendMessage (hlb, LB_GETCOUNT, 0, 0) ;
-                sprintf (str, "Queue will have %d entr%s", i, i != 1 ? "ies" : "y") ;
-                SetDlgItemText (hDlg, IDC_QUEUEENTRIES, str) ;
+                return (true) ;
+
+           case IDC_CLEARQUEUE :
+                SendMessage (main_window, WM_COMMAND, CM_CLEARQUEUE, 0) ;
+                return (true) ;
+
+           case IDC_STARTQUEUE :
+                TheFileQueue.Start () ;
+                FileQueueChanged () ;
                 return (true) ;
 
            case IDC_ADDFILE :
-                hlb = GetDlgItem (hDlg, IDC_FILEQUEUE) ;
-                AddQueue (hDlg, hlb) ;
-                i = SendMessage (hlb, LB_GETCOUNT, 0, 0) ;
-                sprintf (str, "Queue will have %d entr%s", i, i != 1 ? "ies" : "y") ;
-                SetDlgItemText (hDlg, IDC_QUEUEENTRIES, str) ;
+                AddQueue (hDlg) ;
+                return (true) ;
+
+           case IDC_AUTORENDER :
+                SendMessage (main_window, WM_COMMAND, CM_AUTORENDER, 0) ;
+                return (true) ;
+
+           case IDC_RELOADQUEUE :
+                PutHKCU ("FileQueue", "ReloadOnStartup", IsDlgButtonChecked (hDlg, IDC_RELOADQUEUE)) ;
                 return (true) ;
 
            case IDC_CONTEXTHELP :
@@ -687,26 +763,38 @@ INT_PTR CALLBACK PovFileQueueDialogProc (HWND hDlg, UINT message, WPARAM wParam,
          break ;
 
     case WM_MEASUREITEM :
-         if (wParam == IDC_FILEQUEUE)
-         {
-           m = (MEASUREITEMSTRUCT *) lParam ;
-           m->itemHeight = listbox_ychar ;
-           return (true) ;
-         }
-         else
+         if (wParam != IDC_FILEQUEUE)
            return (false) ;
+         ((MEASUREITEMSTRUCT *) lParam)->itemHeight = listbox_ychar ;
+         return (true) ;
 
     case WM_DRAWITEM :
-         if (wParam == IDC_FILEQUEUE)
-         {
-           d = (DRAWITEMSTRUCT *) lParam ;
-           draw_ordinary_listbox (d, true) ;
-           return (true) ;
-         }
-         else
+         if (wParam != IDC_FILEQUEUE)
            return (false) ;
+         draw_ordinary_listbox ((DRAWITEMSTRUCT *) lParam, true) ;
+         return (true) ;
   }
   return (false) ;
+}
+
+void ShowFileQueue (void)
+{
+  if (FileQueueWindow != NULL)
+    SetForegroundWindow (FileQueueWindow) ;
+  else
+    CreateDialogParam (hInstance, MAKEINTRESOURCE (IDD_FILEQUEUE), main_window, FileQueueProc, (LPARAM) main_window) ;
+}
+
+// The dialog manager handles the window's own keys: Tab, Enter, Esc, F1, the letters of its labels. Those of the program
+// (F5 to render, all with Ctrl) work here too.
+bool FileQueueMessage (MSG *Message)
+{
+  if (FileQueueWindow == NULL || (Message->hwnd != FileQueueWindow && !IsChild (FileQueueWindow, Message->hwnd)))
+    return (false) ;
+  if (Message->message == WM_KEYDOWN || Message->message == WM_SYSKEYDOWN)
+    if (GetKeyState (VK_CONTROL) < 0 || (Message->wParam > VK_F1 && Message->wParam <= VK_F24))
+      return (false) ;
+  return (IsDialogMessage (FileQueueWindow, Message) != FALSE) ;
 }
 
 INT_PTR CALLBACK PovFeatureAdviceDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)

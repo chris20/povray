@@ -82,6 +82,7 @@
 #include "pvengine.h"
 #include "resource.h"
 #include "pvdialog.h"
+#include "pvqueue.h"
 #include "pvguiext.h"
 #include "pvedit.h"
 #include "pvdpi.h"
@@ -276,7 +277,7 @@ bool                    run_renderer ;
 bool                    use_toolbar = true ;
 bool                    use_tooltips = true ;
 bool                    resizing ;
-bool                    drop_to_editor ;
+unsigned                drop_choice = dcOpenInEditor ;      // what happens to a scene that is dropped on the window (dcXxx)
 bool                    restore_command_line ;
 bool                    render_requested ;
 bool                    render_auto_close ;
@@ -367,10 +368,9 @@ StatusPanelItem         StatusPanelItems [IDC_STATUS_ID_LAST + 1] ;
 map<string, string>     IncludeToSourceMap;
 map<string, bool>       IncludeAlternateDecisionMap;
 
-char                    queued_files [MAX_QUEUE] [_MAX_PATH] ;
 char                    dir [_MAX_PATH] ;
-unsigned                queued_file_count = 0 ;
 unsigned                auto_render = true ;
+bool                    QueueDue ;                  // the timer asks the main loop to look whether a file of the queue can start
 unsigned                timer_id ;
 unsigned                timer_ticks;
 
@@ -852,6 +852,8 @@ DWORD GetDllVersion (LPCTSTR lpszDllName)
 
 void getvars (ExternalVarStruct *v)
 {
+  int                   queued = TheFileQueue.Count () < OLD_MAX_QUEUE ? TheFileQueue.Count () : OLD_MAX_QUEUE ;
+
   strcpy (v->command_line, command_line) ;
   strcpy (v->source_file_name, source_file_name) ;
   strcpy (v->lastRenderName, lastRenderName) ;
@@ -867,7 +869,9 @@ void getvars (ExternalVarStruct *v)
   strcpy (v->BinariesPath, BinariesPath) ;
   strcpy (v->EngineIniFileName, EngineIniFileName) ;
   strcpy (v->ToolIniFileName, ToolIniFileName) ;
-  memcpy (v->queued_files, queued_files, sizeof (v->queued_files)) ;
+  memset (v->queued_files, 0, sizeof (v->queued_files)) ;
+  for (int i = 0 ; i < queued ; i++)
+    strncpy (v->queued_files [i], TheFileQueue.File (i).c_str (), sizeof (v->queued_files [i]) - 1) ;
   v->loadRerun = false ;
   v->continueRerun = false ;
   v->povray_return_code = povray_return_code ;
@@ -882,10 +886,10 @@ void getvars (ExternalVarStruct *v)
   v->use_toolbar = use_toolbar ;
   v->use_tooltips = use_tooltips ;
   v->use_editors = TRUE ;           // the editor is always present; the field stays for the extension ABI
-  v->drop_to_editor = drop_to_editor ;
+  v->drop_to_editor = drop_choice == dcOpenInEditor ;
   v->rendersleep = rendersleep ;
   v->ExtensionsEnabled = ExtensionsEnabled ;
-  v->queued_file_count = queued_file_count > OLD_MAX_QUEUE ? OLD_MAX_QUEUE : queued_file_count ;
+  v->queued_file_count = queued ;
   v->auto_render = auto_render ;
 }
 
@@ -1904,6 +1908,8 @@ void display_cleanup (bool unconditional)
 void cancel_render (void)
 {
   stop_rendering = true ;
+  TheFileQueue.Stop () ;
+  FileQueueChanged () ;
   // a real-time render's picture stops changing here, not when the render threads have stopped
   WinLegacyDisplay::FramesEnd (false) ;
   if (GetSession().BackendFailed())
@@ -2769,7 +2775,6 @@ void DragFunction (HDROP handle)
   int         cFiles ;
   int         i ;
   char        szFile [_MAX_PATH] ;
-  bool        calc = 0 ;
   std::wstring picture ;
 
   cFiles = DragQueryFile (handle, -1, NULL, 0) ;
@@ -2786,50 +2791,28 @@ void DragFunction (HDROP handle)
         picture = wide ;
       continue ;
     }
-    switch (get_file_type (szFile))
+    // a scene or an INI file goes where the user has set; every other file, also one that scenes include, to an
+    // extension that takes it or else into the editor
+    if (drop_choice != dcOpenInEditor && !is_non_primary_file (szFile))
     {
-      case filePOV :
-      case fileINI :
-      case fileINC :
-           if (!drop_to_editor)
-             break ;
-           if ((EditGetFlags () & EDIT_CAN_OPEN) == 0)
-           {
-             say_status_message (StatusMessage, "Cannot open dropped file - max editor count reached") ;
-             message_printf ("Cannot open dropped file - max editor count reached\n") ;
-           }
-           else
-             EditOpenFile (szFile) ;
-           continue ;
-
-      default :
-           if (!ExternalDragFunction (szFile, dfRealDrop))
-           {
-             if (!drop_to_editor)
-             {
-               say_status_message (StatusMessage, "Dropped file ignored (must be .POV, .INC, or .INI if destination is renderer)") ;
-               wrapped_printf ("Dropped file '%s' ignored (must be .POV, .INC, or .INI if destination is renderer).", szFile) ;
-             }
-             else
-             {
-               if ((EditGetFlags () & EDIT_CAN_OPEN) == 0)
-               {
-                 say_status_message (StatusMessage, "Cannot open dropped file - max editor count reached") ;
-                 message_printf ("Cannot open dropped file - max editor count reached\n") ;
-               }
-               else
-                 EditOpenFile (szFile) ;
-             }
-           }
-           continue ;
+      bool at_once = drop_choice == dcRenderAtOnce ;
+      if (!TheFileQueue.Add (szFile, at_once))
+        wrapped_printf ("The file queue is full: file '%s' was not added.", szFile) ;
+      else if (!at_once)
+        wrapped_printf ("File '%s' is number %d in the file queue.", szFile, TheFileQueue.Count ()) ;
+      else if (rendering)
+        wrapped_printf ("File '%s' will be rendered after the current render.", szFile) ;
     }
-    if (queued_file_count < MAX_QUEUE)
+    else if (!ExternalDragFunction (szFile, dfRealDrop))
     {
-      strcpy (queued_files [queued_file_count++], szFile) ;
-      wrapped_printf ("File '%s' dropped as queue entry %d.", szFile, queued_file_count) ;
+      if ((EditGetFlags () & EDIT_CAN_OPEN) == 0)
+      {
+        say_status_message (StatusMessage, "Cannot open dropped file - max editor count reached") ;
+        message_printf ("Cannot open dropped file - max editor count reached\n") ;
+      }
+      else
+        EditOpenFile (szFile) ;
     }
-    else
-      wrapped_printf ("render queue full ; file '%s' ignored.", szFile) ;
   }
   if (rendering)
     message_printf ("\n") ;
@@ -2841,17 +2824,42 @@ void DragFunction (HDROP handle)
       return ;                                      // nothing for the queue, and the note below is about scenes
   }
   update_queue_status (true) ;
-  if (calc)
-    CalculateClientWindows (true) ;
   FeatureNotify ("DropFiles",
                  "POV-Ray - Drag and Drop",
-                 "POV-Ray can do one of several things when you drop files onto it, "
-                 "depending on the state of the 'Drop to Editor' option and the type "
-                 "of file dropped. For example if the file is a .POV or .INI you can "
-                 "chose whether POV-Ray opens it or renders it.\n\nPress F1 for more "
+                 "A scene or an INI file that you drop on POV-Ray can be opened in the "
+                 "editor, rendered at once, or put into the file queue. You choose which "
+                 "under Options > Opening and Saving. A picture is shown in the render "
+                 "window, and any other file opens in the editor.\n\nPress F1 for more "
                  "information.",
                  "drag and drop",
                  true) ;
+}
+
+// Shows in the menu what happens to files that are dropped on the window.
+static void drop_menus (void)
+{
+  PVCheckMenuItem (CM_DROPRENDERER, drop_choice == dcRenderAtOnce ? MF_CHECKED : MF_UNCHECKED) ;
+  PVCheckMenuItem (CM_DROPEDITOR, drop_choice == dcOpenInEditor ? MF_CHECKED : MF_UNCHECKED) ;
+  PVCheckMenuItem (CM_DROPQUEUE, drop_choice == dcIntoQueue ? MF_CHECKED : MF_UNCHECKED) ;
+}
+
+// Renders the first file of the queue. It leaves the queue before the render starts, in the settings file too: when the
+// program ends during that render, it goes on with the next file, not with the one that may have been the reason.
+static void render_from_queue (void)
+{
+  std::string           file = TheFileQueue.Take () ;
+
+  update_queue_status (true) ;
+  if (file.length () >= sizeof (source_file_name))
+  {
+    message_printf ("A file of the queue was not rendered: its name is too long (%d characters).\n", (int) file.length ()) ;
+    return ;
+  }
+  strcpy (source_file_name, file.c_str ()) ;
+  splitpath (source_file_name, dir, NULL) ;
+  SetCurrentDirectory (dir) ;
+  if (!ExternalDragFunction (source_file_name, dfRenderFileQueue))
+    start_rendering (false) ;
 }
 
 void WIN_Debug_Log (unsigned int from, const char *msg)
@@ -3330,10 +3338,10 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
 
     case CM_DROPEDITOR :
     case CM_DROPRENDERER :
-         PVCheckMenuItem (CM_DROPEDITOR, LOWORD (wParam) == CM_DROPEDITOR ? MF_CHECKED : MF_UNCHECKED) ;
-         PVCheckMenuItem (CM_DROPRENDERER, LOWORD (wParam) == CM_DROPRENDERER ? MF_CHECKED : MF_UNCHECKED) ;
-         drop_to_editor = LOWORD (wParam) == CM_DROPEDITOR ;
-         PutHKCU ("General", "DropToEditor", drop_to_editor) ;
+    case CM_DROPQUEUE :
+         drop_choice = LOWORD (wParam) == CM_DROPRENDERER ? dcRenderAtOnce : LOWORD (wParam) == CM_DROPQUEUE ? dcIntoQueue : dcOpenInEditor ;
+         PutHKCU ("General", "DropToEditor", drop_choice) ;
+         drop_menus () ;
          break ;
 
     case CM_RENDERPLACEFIRST :
@@ -3662,12 +3670,16 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_CLEARQUEUE :
-         queued_file_count = 0 ;
+         TheFileQueue.Clear () ;
          update_queue_status (true) ;
          return (true) ;
 
     case CM_FILEQUEUE :
-         DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_FILEQUEUE), main_window, (DLGPROC) PovFileQueueDialogProc, (LPARAM) main_window) ;
+         ShowFileQueue () ;
+         return (true) ;
+
+    case CM_AUTORENDER :
+         FileQueueChanged () ;
          return (true) ;
 
     case CM_SOURCEFILE :
@@ -4415,32 +4427,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            MenuBarDraw = false ;
          }
          if (!rendering)
-         {
-           // an unattended start renders what its command line names, not the file queue an earlier session left
-           if (auto_render && !UnattendedStart ())
-           {
-             if (queued_file_count)
-             {
-               queued_file_count-- ;
-               update_queue_status (true) ;
-               strcpy (source_file_name, queued_files [0]) ;
-               memcpy (queued_files [0], queued_files [1], sizeof (queued_files) - sizeof (queued_files [0])) ;
-               splitpath (source_file_name, dir, NULL) ;
-               SetCurrentDirectory (dir) ;
-               if (seconds < 60 && GetHKCU("Info", "Rendering", 0) != 0)
-               {
-                 // don't run the file if we were rendering when POV exited.
-                 // [Rendering should only be set if there was an abnormal exit.]
-                 PutHKCU ("Info", "Rendering", 0U) ;
-                 message_printf ("Skipping queued file '%s' (possible abnormal exit)\n", source_file_name) ;
-                 buffer_message (mDivider, "\n") ;
-               }
-               else
-                 if (!ExternalDragFunction (source_file_name, dfRenderFileQueue))
-                   start_rendering (false) ;
-             }
-           }
-         }
+           QueueDue = true ;
          else
          {
            PrintRenderTimes (false, false) ;
@@ -6069,7 +6056,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   hdr_menus () ;
   UnderlayMenus () ;
 
-  PVCheckMenuItem (drop_to_editor ? CM_DROPEDITOR : CM_DROPRENDERER, MF_CHECKED) ;
+  drop_menus () ;
 
   PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
   PVEnableMenuItem (CM_RENDERCLOSE, MF_GRAYED) ;
@@ -6202,16 +6189,16 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   load_tool_menu (ToolIniFileName) ;
   if (GetHKCU("FileQueue", "ReloadOnStartup", 0))
   {
-    queued_file_count = GetHKCU("FileQueue", "QueueCount", 0) ;
-    if (queued_file_count > MAX_QUEUE)
-      queued_file_count = MAX_QUEUE ;
-    for (i = 0 ; i < queued_file_count ; i++)
+    unsigned count = GetHKCU("FileQueue", "QueueCount", 0) ;
+    for (unsigned n = 0 ; n < count && n < FileQueue::MaxFiles ; n++)
     {
-      sprintf (str, "QueuedFile%d", i) ;
-      GetHKCU("FileQueue", str, "", queued_files [i], sizeof (queued_files [0])) ;
+      char name [_MAX_PATH] ;
+      sprintf (str, "QueuedFile%u", n) ;
+      if (GetHKCU("FileQueue", str, "", name, sizeof (name)) != 0)
+        TheFileQueue.Add (name, false) ;
     }
-    if (queued_file_count != 0)
-      message_printf ("Loaded %d entr%s into file queue\n", queued_file_count, queued_file_count == 1 ? "y" : "ies") ;
+    if (TheFileQueue.Count () != 0)
+      message_printf ("Loaded %d entr%s into file queue\n", TheFileQueue.Count (), TheFileQueue.Count () == 1 ? "y" : "ies") ;
     update_queue_status (false) ;
   }
 
@@ -6355,6 +6342,16 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
         StartInsertRender = false ;
       }
 
+      // The next file of the queue. It starts here and not in the timer, which runs on while a window waits for an answer:
+      // nobody would notice the end of a render before that window is closed, for only this loop asks the renderer.
+      // An unattended start renders what its command line names, not the queue that an earlier session has left.
+      if (QueueDue)
+      {
+        QueueDue = false ;
+        if (!rendering && !UnattendedStart () && TheFileQueue.Ready (auto_render != 0))
+          render_from_queue () ;
+      }
+
       if (quit != 0)
         if (quit + 15 < time (NULL))
           break ;
@@ -6387,6 +6384,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
         // Peek at Render sees each key first: its key going up ends it, and while it shows the editor gets no keys
         int peek = UnderlayPeekFilter (&msg) ;
         if (peek == 1)
+          continue ;
+        if (FileQueueMessage (&msg))
           continue ;
         if (!TranslateAccelerator (main_window, EditGetAccelerators (), &msg))
         {

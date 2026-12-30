@@ -43,7 +43,9 @@ namespace povwin
 
 INT_PTR CALLBACK PovCommandLineDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
 INT_PTR CALLBACK PovShortCommandLineDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
-INT_PTR CALLBACK PovFileQueueDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
+void ShowFileQueue (void) ;                    // opens the window File Queue, or brings it to the front
+void FileQueueChanged (void) ;                 // after every change of the queue: the window shows it, if it is open
+bool FileQueueMessage (MSG *Message) ;         // for the main loop: true if the message was the window's and is done with
 INT_PTR CALLBACK PovFeatureAdviceDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
 INT_PTR CALLBACK PovSoundsDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
 INT_PTR CALLBACK PovThreadCountDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;

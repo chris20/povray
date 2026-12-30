@@ -60,6 +60,8 @@
 #include <climits>
 #include "resource.h"
 #include "renderpos.h"
+#include "pvqueue.h"
+#include "pvdialog.h"
 #include "pvunderlaygui.h"
 #include "pvguiext.h"
 #include "base/version_build.h"
@@ -103,7 +105,6 @@ extern char                                 tool_help [MAX_TOOLCMD] [MAX_TOOLHEL
 extern char                                 source_file_name [_MAX_PATH] ;
 extern char                                 ToolIniFileName [_MAX_PATH] ;
 extern char                                 command_line [_MAX_PATH * 3] ;
-extern char                                 queued_files [MAX_QUEUE] [_MAX_PATH] ;
 extern char                                 RegionStr [] ;
 extern char                                 engineHelpPath [_MAX_PATH] ;
 extern char                                 render_complete_sound [_MAX_PATH] ;
@@ -140,7 +141,7 @@ extern bool                                 one_instance ;
 extern bool                                 use_toolbar ;
 extern bool                                 use_tooltips ;
 extern bool                                 expert_menus ;
-extern bool                                 drop_to_editor ;
+extern unsigned                             drop_choice ;
 extern bool                                 render_auto_close ;
 extern bool                                 ExtensionsEnabled ;
 extern bool                                 use_taskbar ;
@@ -161,7 +162,6 @@ extern unsigned                             screen_height ;
 extern unsigned                             screen_depth ;
 extern unsigned                             renderwin_8bits ;
 extern unsigned                             auto_render ;
-extern unsigned                             queued_file_count ;
 extern unsigned                             renderwin_flags ;
 extern unsigned                             render_priority ;
 extern unsigned                             on_completion ;
@@ -200,7 +200,7 @@ toggle_struct toggles [] =
   { CM_RENDERABOVEMAIN,     (bool *) &RenderwinIsChild,     false, true,  "RenderWindow",  "KeepAboveMain"           , true  },
   { CM_RENDERHIDE,          (bool *) &HideRenderWithMain,   true , true,  "RenderWindow",  "HideWhenMainMinimized"   , true  },
   { CM_ALERT,               (bool *) &alert_on_completion,  true , true,  "Renderer",      "AlertOnCompletion"       , true  },
-  { CM_AUTORENDER,          (bool *) &auto_render,          true , true,  "Renderer",      "AutoRender"              , true  },
+  { CM_AUTORENDER,          (bool *) &auto_render,          false, true,  "Renderer",      "AutoRender"              , true  },
   { CM_PREVENTSLEEP,        (bool *) &PreventSleep,         true , true,  "Renderer",      "PreventSleep"            , true  },
   { CM_SHELLOUTWAIT,        (bool *) &no_shellout_wait,     true , true,  "Renderer",      "NoShelloutWait"          , false },
   { CM_SYSTEMNOACTIVE,      (bool *) &system_noactive,      true,  true,  "Renderer",      "SystemNoActive"          , false },
@@ -608,7 +608,9 @@ void read_INI_settings (void)
 
   if (!debugging)
     debugging = (GetHKCU("General", "Debug", 0) != 0);
-  drop_to_editor = (GetHKCU("General", "DropToEditor", 1) != 0);
+  drop_choice = GetHKCU("General", "DropToEditor", dcOpenInEditor) ;
+  if (drop_choice >= dcCount)
+    drop_choice = dcOpenInEditor ;
   // [General] UseEditors is no longer read (the editor is always present); it is left in the file for older versions
   for (int i = 0 ; i < 6 ; i++)
   {
@@ -709,7 +711,7 @@ void write_INI_settings (bool noreset)
   PutHKCU("Renderer", "AlertSound", alert_sound) ;
   PutHKCU("Renderer", "Completion", on_completion) ;
   PutHKCU("Renderer", "Priority", render_priority) ;
-  PutHKCU("General", "DropToEditor", drop_to_editor) ;
+  PutHKCU("General", "DropToEditor", drop_choice) ;
   PutHKCU("General", "LastRenderName",  lastRenderName) ;
   PutHKCU("General", "LastRenderPath", lastRenderPath) ;
   PutHKCU("General", "LastQueuePath", lastQueuePath) ;
@@ -1179,28 +1181,32 @@ void update_menu_for_render (bool rendering)
 void update_queue_status (bool write_files)
 {
   int         i ;
+  int         count = TheFileQueue.Count () ;
   char        str [64] ;
 
-  if (queued_file_count == 0)
+  if (count == 0)
   {
     PVModifyMenu (CM_CLEARQUEUE, MF_STRING, CM_CLEARQUEUE, "C&lear Queue (no entries)") ;
     PVEnableMenuItem (CM_CLEARQUEUE, MF_GRAYED) ;
   }
   else
   {
-    sprintf (str, "C&lear Queue (%d %s)", queued_file_count, queued_file_count == 1 ? "entry" : "entries") ;
+    sprintf (str, "C&lear Queue (%d %s)", count, count == 1 ? "entry" : "entries") ;
     PVModifyMenu (CM_CLEARQUEUE, MF_STRING, CM_CLEARQUEUE, str) ;
-    PVEnableMenuItem (CM_CLEARQUEUE, queued_file_count ? MF_ENABLED : MF_GRAYED) ;
+    PVEnableMenuItem (CM_CLEARQUEUE, MF_ENABLED) ;
   }
   if (write_files)
   {
-    PutHKCU("FileQueue", "QueueCount", queued_file_count) ;
-    for (i = 0 ; i < MAX_QUEUE ; i++)
+    // the files, and nothing in the places of those that were there before
+    int before = (int) GetHKCU("FileQueue", "QueueCount", 0) ;
+    PutHKCU("FileQueue", "QueueCount", count) ;
+    for (i = 0 ; i < count || (i < before && i < FileQueue::MaxFiles) ; i++)
     {
       sprintf (str, "QueuedFile%d", i) ;
-      PutHKCU("FileQueue", str, i < queued_file_count ? queued_files [i] : NULL) ;
+      PutHKCU("FileQueue", str, i < count ? TheFileQueue.File (i).c_str () : (const char *) NULL) ;
     }
   }
+  FileQueueChanged () ;
 }
 
 void resize_listbox_dialog (HWND hDlg, int idLb, int chars)

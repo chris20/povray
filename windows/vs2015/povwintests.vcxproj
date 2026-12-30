@@ -149,6 +149,7 @@
     <ClCompile Include="..\pvdpi.cpp" />
     <ClCompile Include="..\pvfolder.cpp" />
     <ClCompile Include="..\pvhdr.cpp" />
+    <ClCompile Include="..\pvqueue.cpp" />
     <ClCompile Include="..\cmedit\cscintilla.cpp">
       <UndefinePreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX</UndefinePreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;$(ScintillaRoot)lexilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
@@ -251,6 +252,7 @@
     <ClCompile Include="..\..\tests\windows\hoststubs.cpp" />
     <ClCompile Include="..\..\tests\windows\test_dpi.cpp" />
     <ClCompile Include="..\..\tests\windows\test_folder.cpp" />
+    <ClCompile Include="..\..\tests\windows\test_queue.cpp" />
     <ClCompile Include="..\..\tests\windows\test_tabdrag.cpp" />
     <ClCompile Include="..\..\tests\windows\test_renderpos.cpp" />
     <ClCompile Include="..\..\tests\windows\test_settings.cpp">

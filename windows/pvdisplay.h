@@ -200,6 +200,7 @@ namespace pov_frontend
       bool WantsFrameMailbox();
       void AttachFrameMailbox(const shared_ptr<pov_base::FrameMailbox>& mailbox);
       static void FrameMessage (void) ;             // the UI thread: RENDER_FRAME_MESSAGE, or the frame timer
+      static void LetDisplaysGo (void) ;            // the UI thread: the displays that others have taken the place of
       static void FramesEnd (bool Detach) ;         // any thread: the render no longer runs (Detach: no more messages)
       static void FrameStatus (char *Text, size_t Size) ;   // the UI thread: the rate shown added to the status text
       static void DisplayChanged (void) ;           // the UI thread: WM_DISPLAYCHANGE, WM_SETTINGCHANGE (HDR)

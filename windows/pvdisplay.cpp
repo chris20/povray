@@ -481,6 +481,10 @@ static bool WatchMonitors (PictureWindow& w, HWND hwnd)
 }
 
 shared_ptr<Display> gDisplay;
+// The displays that another one has taken the place of as gDisplay. The render's thread makes that change, in an animation for every
+// frame, while the UI thread may be at work with the old one: in its window procedure (all frames have the same window), or with the
+// pointer that GetLastRender () gave. So it is the UI thread that lets them go (LetDisplaysGo ()).
+static std::vector<shared_ptr<Display>> DisplaysBefore ;    // under FrameLock
 RenderWindows<Display> gWindows;
 
 // what belongs to a window that shows a picture (the UI thread)
@@ -547,17 +551,29 @@ void WinLegacyDisplay::Drawn(void)
 void WinLegacyDisplay::BecomeRenderWindow(void)
 {
   const shared_ptr<Display> mine = m_Session->GetDisplay ();
-  // the display gDisplay held is kept alive until after the lock: its going may take the lock (Close())
-  shared_ptr<Display> before = gDisplay;
+  std::lock_guard<std::mutex> lock (FrameLock);
+
+  if (gDisplay != nullptr)
+    DisplaysBefore.push_back (gDisplay);
+  gDisplay = mine;
+  if (gDisplay.get() == this && m_Drawn && !m_Counted)
   {
-    std::lock_guard<std::mutex> lock (FrameLock);
-    gDisplay = mine;
-    if (gDisplay.get() == this && m_Drawn && !m_Counted)
-    {
-      m_Counted = true;
-      TookPicture ();
-    }
+    m_Counted = true;
+    TookPicture ();
   }
+}
+
+// The UI thread, between two messages. (A window procedure may be waiting under this one, for the answer to a question or while the
+// window is moved: those places use nothing of their display afterwards.)
+void WinLegacyDisplay::LetDisplaysGo (void)
+{
+  std::vector<shared_ptr<Display>> gone ;
+
+  {
+    std::lock_guard<std::mutex> lock (FrameLock) ;
+    gone.swap (DisplaysBefore) ;
+  }
+  // (they go here, after the lock: Close () may take it)
 }
 
 WinLegacyDisplay::~WinLegacyDisplay()
@@ -585,7 +601,8 @@ bool WinLegacyDisplay::TakeOver(WinDisplay *display)
   // given up takes no frame into it afterwards (its bitmap is gone)
   std::lock_guard<std::mutex> lock (FrameLock);
 
-  // TODO: protect this with a mutex (the window procedure still reads the picture without one)
+  // (The window procedure of the other display may be at work just now. The picture that it reads lives on with this display, and
+  // the display itself until the UI thread lets it go: LetDisplaysGo ().)
   m_Bitmap = p->m_Bitmap;
   m_BitmapSurface = p->m_BitmapSurface;
   m_Handle = p->m_Handle;
@@ -2679,14 +2696,14 @@ LRESULT CALLBACK WinLegacyDisplay::StaticWindowProc (HWND handle, UINT message, 
   WinLegacyDisplay *p = reinterpret_cast<WinLegacyDisplay *> (GetWindowLongPtr (handle, 0)) ;
 #pragma warning(pop)
 
-  if (p == NULL)
+  // the render's thread may have given the window to the next frame's display just now (TakeOver ())
+  if (p != NULL && p->m_Handle == NULL)
+    p = reinterpret_cast<WinLegacyDisplay *> (GetWindowLongPtr (handle, 0)) ;
+  if (p == NULL || p->m_Handle == NULL)
   {
-    // this is possible during window creation (we haven't yet set the value)
+    // this is possible during window creation (we haven't yet set the value), and for the last message of a window that goes
     return (DefWindowProc (handle, message, wParam, lParam)) ;
   }
-
-  if (p->m_Handle == NULL)
-    p->m_Handle = handle ;
 
   return p->WindowProc (message, wParam, lParam);
 }
@@ -2849,6 +2866,7 @@ void RenderWindowStarts (bool HadKeyboard)
 
 void RenderWindowAsked (void)
 {
+  WinLegacyDisplay::LetDisplaysGo () ;
   if (GetLastRender () == NULL)
     return ;
   gWindows.RenderAsks (UnderlayHidesRenderWindow () && UnderlayPictureOnShow ()) ;

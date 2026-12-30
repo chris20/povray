@@ -410,6 +410,8 @@ static std::unique_ptr<PictureStore> ReadPicture (const wchar_t *Path, std::wstr
     }
     pov_base::IMemStream in (&data [0], data.size (), pov_base::UCS2String (Path, Path + wcslen (Path))) ;
     pov_base::Image::ReadOptions options ;
+    // (the size that the header gives has been checked, but the tiles of an OpenEXR file can be larger than its picture)
+    options.maxPixels = HdrPicture::MaxPixels ;
     if (header.Kind == pkPng)
     {
       // a PNG file's values are encoded, in the way it says or else as sRGB; those of the other two are light as it is

@@ -80,7 +80,7 @@ class WinPictureDisplay : public WinLegacyDisplay
   public:
     WinPictureDisplay (std::unique_ptr<PictureStore>& Picture, const std::wstring& Name) :
       WinLegacyDisplay (Picture->Width, Picture->Height, NULL, true, &m_Own), m_Left (0), m_Top (0), m_Own (m_Left, m_Top),
-      m_Picture (std::move (Picture)), m_Name (Name), m_Exposure (0), m_Panning (false), m_PixelShown (false)
+      m_Picture (std::move (Picture)), m_Name (Name), m_Exposure (0), m_ForHdr (false), m_Panning (false), m_PixelShown (false)
     {
       m_Rendering = false ;
     }
@@ -108,6 +108,7 @@ class WinPictureDisplay : public WinLegacyDisplay
     std::unique_ptr<PictureStore> m_Picture ;
     std::wstring          m_Name ;
     int                   m_Exposure ;                    // in half stops
+    bool                  m_ForHdr ;                      // floats were wanted when it was drawn (there can have been no memory for them)
     bool                  m_Panning ;                     // the picture is being dragged in the window
     POINT                 m_PanFrom ;
     POINT                 m_PanOffset ;
@@ -123,6 +124,7 @@ void WinPictureDisplay::Draw (void)
   const double          factor = ExposureFactor (m_Exposure) ;
 
   ExposureTable (factor, &table) ;
+  m_ForHdr = HdrKeepFloats () ;
   ClearFloats () ;
   for (unsigned y = 0 ; y < GetHeight () ; y++)
   {
@@ -142,6 +144,8 @@ void WinPictureDisplay::Draw (void)
 bool WinPictureDisplay::Open (void)
 {
   m_Initialised = true ;
+  // what could not be shown in HDR before this was another picture
+  HdrRenderStarts () ;
   // (for test tools: with this property on the main window the window cannot be made)
   if (GetPropA (main_window, "PovPicture.NoWindow") != NULL || !CreateRenderWindow ())
     return (false) ;
@@ -295,8 +299,11 @@ LRESULT WinPictureDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lPara
     case WM_TIMER :
          {
            LRESULT result = WinLegacyDisplay::WindowProc (message, wParam, lParam) ;
-           // HDR has been switched on since the picture was drawn: it can be shown at once, it is all here
-           if (HdrKeepFloats () && m_Floats == nullptr && !m_Depth8Bit)
+           // HDR has been switched on since the picture was drawn: it can be shown at once, it is all here. That is done once: if
+           // there is no memory for the floats, it stays as it is until HDR goes on again.
+           if (!HdrKeepFloats ())
+             m_ForHdr = false ;
+           else if (!m_ForHdr)
              Draw () ;
            return (result) ;
          }

@@ -180,6 +180,7 @@ struct KindState
   COLORREF            Back ;
   int                 Alpha ;                       // of the strength in effect
   UnderlayImage       Image ;
+  unsigned            ImageStamp ;                  // the copy of the picture (PictureStamp) the image was made from
   bool                Stale ;                       // the image must be prepared again before it is used
   Plan                Made ;                        // what the image was prepared for
 } ;
@@ -313,14 +314,9 @@ bool CopyPicture (void)
   return (true) ;
 }
 
-bool SameRect (const UnderlayRect &a, const UnderlayRect &b)
-{
-  return (a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom) ;
-}
-
 bool SamePlan (const Plan &a, const Plan &b)
 {
-  return (a.Shows == b.Shows && SameRect (a.Area, b.Area) && SameRect (a.Place, b.Place) && a.Alpha == b.Alpha &&
+  return (a.Shows == b.Shows && UnderlaySameRect (a.Area, b.Area) && UnderlaySameRect (a.Place, b.Place) && a.Alpha == b.Alpha &&
           a.Strength == b.Strength && a.Edge == b.Edge && a.Strong == b.Strong && a.Cap == b.Cap) ;
 }
 
@@ -409,12 +405,24 @@ Plan PlanFor (const Pane &p, const RECT &client)
   return (plan) ;
 }
 
-// a kind's image prepared for a client area and a plan
+// A kind's image prepared for a client area and a plan. An image that shows the same picture in the same place already
+// only gets the strength: a large picture is not scaled again at each step of it.
 void Prepare (int kind, int width, int height, const Plan &plan)
 {
   KindState &k = Kinds [kind] ;
-  UnderlayPrepare (&k.Image, width, height, plan.Area, plan.Place, PictureValid ? &Picture [0] : NULL, PictureWidth,
-                   PictureHeight, (UnderlaySize) Settings.Size, Settings.Position, (unsigned char) plan.Alpha) ;
+  UnderlaySize size = (UnderlaySize) Settings.Size ;
+  if (PictureValid && k.ImageStamp == PictureStamp &&
+      UnderlayPreparedFor (k.Image, width, height, plan.Area, plan.Place, size, Settings.Position))
+  {
+    if (!BesideText ())
+      UnderlaySetAlpha (&k.Image, (unsigned char) plan.Alpha) ;
+  }
+  else
+  {
+    UnderlayPrepare (&k.Image, width, height, plan.Area, plan.Place, PictureValid ? &Picture [0] : NULL, PictureWidth,
+                     PictureHeight, size, Settings.Position, (unsigned char) plan.Alpha) ;
+    k.ImageStamp = PictureStamp ;
+  }
   if (BesideText ())
     UnderlayFadeColumns (&k.Image, plan.Strength, plan.Edge, plan.Strong, plan.Cap) ;
   k.Made = plan ;
@@ -483,7 +491,7 @@ bool MeasurePlace (Pane &p)
   if (p.Kind != upkEditor)
     return (false) ;
   bool known = EditUnderlayPlace (p.Window, &place) ;
-  if (known == p.PlaceKnown && (!known || SameRect (place, p.Place)))
+  if (known == p.PlaceKnown && (!known || UnderlaySameRect (place, p.Place)))
     return (false) ;
   p.PlaceKnown = known ;
   if (known)
@@ -833,9 +841,11 @@ void Update (void)
   }
   if (AnyShown ())
   {
-    // the picture as the render window holds it now (also when one was copied before: a render may have ended while
-    // the underlay was off), or the copy held when it holds none (none when the underlay was off); then whose it is
-    CopyPicture () ;
+    // with no picture held (the underlay was off), the render window's as it is now; a copy that is held is kept up to
+    // date by the timer and at a render's end, so that a change of settings, which comes many times a second while a
+    // slider is dragged, copies none; then whose it is
+    if (!PictureValid)
+      CopyPicture () ;
     UnderlayFollowOwner () ;
     for (int kind = 0 ; kind < 2 ; kind++)
       if (Kinds [kind].Shown)

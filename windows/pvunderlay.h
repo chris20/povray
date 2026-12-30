@@ -72,6 +72,11 @@ inline bool UnderlayEmpty (const UnderlayRect &r)
   return (r.Right <= r.Left || r.Bottom <= r.Top) ;
 }
 
+inline bool UnderlaySameRect (const UnderlayRect &a, const UnderlayRect &b)
+{
+  return (a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom) ;
+}
+
 //------------------------------------------------------------------------------------------------------------------------
 // Placement: a picture PictureWidth x PictureHeight in an area AreaWidth x AreaHeight. Destination is where the picture
 // goes, in the area's pixels (0, 0 its top left); Source the part of the picture that is shown there, in the picture's
@@ -188,11 +193,13 @@ struct UnderlayImage
   UnderlayRect                Area ;                // the text area it was prepared for (client coordinates)
   UnderlayRect                Place ;               // the picture's place (client coordinates; it may reach beyond
                                                     // the client area on any side)
+  UnderlaySize                Size ;                // how it was placed there (-1: never prepared)
+  int                         Position ;
   UnderlayRect                Placed ;              // the whole picture as placed there; empty when there is none
   UnderlayRect                Picture ;             // the part of it held in Pixels; empty when there is none
   std::vector<unsigned char>  Pixels ;
 
-  UnderlayImage () : ClientWidth (0), ClientHeight (0)
+  UnderlayImage () : ClientWidth (0), ClientHeight (0), Size (UnderlaySize::Fit), Position (-1)
   {
     Area.Left = Area.Top = Area.Right = Area.Bottom = 0 ;
     Place = Area ;
@@ -207,11 +214,20 @@ struct UnderlayImage
 // to the client area, is Picture; its pixels are worked out with UnderlayScalePart, with Alpha, so that each is the pixel
 // the whole placed picture has there. Returns true when there is a part to show. Without one (no bitmap, a side of the
 // picture or of Place 0 or less, the clipped area empty, the placed picture not reaching into it, or no memory for the
-// pixels) it returns false, and Image records the client size, the area and the place with an empty Picture and no
-// pixels; Placed is recorded whenever the picture could be placed, and is empty otherwise.
+// pixels) it returns false, and Image records the client size, the area, the place, the size and the position with an
+// empty Picture and no pixels; Placed is recorded whenever the picture could be placed, and is empty otherwise.
 bool UnderlayPrepare (UnderlayImage *Image, int ClientWidth, int ClientHeight, const UnderlayRect &Area,
                       const UnderlayRect &Place, const unsigned char *Bits, int PictureWidth, int PictureHeight,
                       UnderlaySize Size, int Position, unsigned char Alpha) ;
+
+// Another strength for a prepared image. Its red, green and blue do not depend on the strength, so that a picture need
+// not be scaled again for it, which with a large one takes far longer than setting the alphas. UnderlayPreparedFor:
+// whether Image was prepared for just this client area, text area, place, size and position; then, with the same
+// picture, UnderlaySetAlpha makes it what UnderlayPrepare would make with that Alpha (UnderlayFadeColumns below sets
+// the alphas of a picture beside the text). Nothing is done without a picture.
+bool UnderlayPreparedFor (const UnderlayImage &Image, int ClientWidth, int ClientHeight, const UnderlayRect &Area,
+                          const UnderlayRect &Place, UnderlaySize Size, int Position) ;
+void UnderlaySetAlpha (UnderlayImage *Image, unsigned char Alpha) ;
 
 //------------------------------------------------------------------------------------------------------------------------
 // The current line and the selections. The picture is held back on whole rows of text: in the editor every row of the

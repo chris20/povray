@@ -1856,6 +1856,141 @@ TEST_GROUP (UnderlayFadeColumnsPart)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
+// Another strength in an image that is prepared already
+
+TEST_GROUP (UnderlaySetAlpha)
+{
+  std::vector<unsigned char> rgb = Varied (16, 10) ;
+  Picture p (16, 10, &rgb [0]) ;
+  const UnderlayRect area = R (20, 0, 100, 60) ;
+  const UnderlayRect place = R (20, 0, 100, 100) ;
+  UnderlayImage image ;
+  UnderlayImage want ;
+  CHECK_CONTEXT ("prepared with an alpha of 40, and with one of 200") ;
+  CHECK (UnderlayPrepare (&image, 100, 60, area, place, &p.Bits [0], 16, 10, UnderlaySize::Fit, upoRight, 40)) ;
+  CHECK (UnderlayPrepare (&want, 100, 60, area, place, &p.Bits [0], 16, 10, UnderlaySize::Fit, upoRight, 200)) ;
+  CHECK (image.Pixels != want.Pixels) ;
+  UnderlaySetAlpha (&image, 200) ;
+  CHECK_CONTEXT ("200 set in the first: byte for byte the second") ;
+  CHECK (image.Pixels == want.Pixels) ;
+
+  // the strength across the picture, and one strength everywhere again
+  UnderlayFadeColumns (&image, 20, 60, true) ;
+  CHECK_CONTEXT ("the strength across the picture: another image") ;
+  CHECK (image.Pixels != want.Pixels) ;
+  UnderlaySetAlpha (&image, 200) ;
+  CHECK_CONTEXT ("200 everywhere again") ;
+  CHECK (image.Pixels == want.Pixels) ;
+
+  UnderlayImage none ;
+  UnderlaySetAlpha (&none, 200) ;
+  UnderlaySetAlpha (NULL, 200) ;
+  CHECK_CONTEXT ("no picture: nothing done") ;
+  CHECK (none.Pixels.empty () && UnderlayEmpty (none.Picture)) ;
+}
+
+TEST_GROUP (UnderlayPreparedFor)
+{
+  std::vector<unsigned char> rgb = Varied (16, 10) ;
+  Picture p (16, 10, &rgb [0]) ;
+  const UnderlayRect area = R (20, 0, 100, 60) ;
+  const UnderlayRect place = R (20, 0, 100, 100) ;
+  UnderlayImage image ;
+  CHECK_CONTEXT ("an image that was never prepared is prepared for nothing") ;
+  CHECK (!UnderlayPreparedFor (image, 0, 0, R (0, 0, 0, 0), R (0, 0, 0, 0), UnderlaySize::Fit, upoTopLeft)) ;
+  CHECK (UnderlayPrepare (&image, 100, 60, area, place, &p.Bits [0], 16, 10, UnderlaySize::Fit, upoRight, 40)) ;
+  CHECK_CONTEXT ("what it was prepared for") ;
+  CHECK (UnderlayPreparedFor (image, 100, 60, area, place, UnderlaySize::Fit, upoRight)) ;
+  UnderlaySetAlpha (&image, 200) ;
+  CHECK_CONTEXT ("another strength does not change that") ;
+  CHECK (UnderlayPreparedFor (image, 100, 60, area, place, UnderlaySize::Fit, upoRight)) ;
+  // every one of the others makes it another image
+  CHECK_CONTEXT ("another width of the window") ;
+  CHECK (!UnderlayPreparedFor (image, 101, 60, area, place, UnderlaySize::Fit, upoRight)) ;
+  CHECK_CONTEXT ("another height of the window") ;
+  CHECK (!UnderlayPreparedFor (image, 100, 61, area, place, UnderlaySize::Fit, upoRight)) ;
+  CHECK_CONTEXT ("another text area") ;
+  CHECK (!UnderlayPreparedFor (image, 100, 60, R (21, 0, 100, 60), place, UnderlaySize::Fit, upoRight)) ;
+  CHECK_CONTEXT ("another place") ;
+  CHECK (!UnderlayPreparedFor (image, 100, 60, area, R (20, 0, 100, 101), UnderlaySize::Fit, upoRight)) ;
+  CHECK_CONTEXT ("another size") ;
+  CHECK (!UnderlayPreparedFor (image, 100, 60, area, place, UnderlaySize::Actual, upoRight)) ;
+  CHECK_CONTEXT ("another position") ;
+  CHECK (!UnderlayPreparedFor (image, 100, 60, area, place, UnderlaySize::Fit, upoMiddle)) ;
+  // an image with nothing to show is prepared all the same: the picture does not reach into this window
+  CHECK_CONTEXT ("the picture outside the window") ;
+  CHECK (!UnderlayPrepare (&image, 100, 60, area, R (20, 60, 100, 160), &p.Bits [0], 16, 10, UnderlaySize::Fit, upoRight, 40)) ;
+  CHECK (UnderlayPreparedFor (image, 100, 60, area, R (20, 60, 100, 160), UnderlaySize::Fit, upoRight)) ;
+}
+
+// ms since start
+double Since (const LARGE_INTEGER &start)
+{
+  LARGE_INTEGER frequency ;
+  LARGE_INTEGER now ;
+
+  QueryPerformanceCounter (&now) ;
+  QueryPerformanceFrequency (&frequency) ;
+  return ((double) (now.QuadPart - start.QuadPart) * 1e3 / (double) frequency.QuadPart) ;
+}
+
+// What one step of the strength costs with a picture of 3840x2160 in a window of that size, whose text begins at 60 and
+// ends before a scroll bar at 3810: the picture prepared anew for it (scaled), only its alphas set, and the rows of the
+// whole window copied as a paint asks for them. The times are printed; the checks say that both ways give one image.
+TEST_GROUP (UnderlayStrengthCost)
+{
+  struct CostCase
+  {
+    const char    *Name ;
+    UnderlaySize  Size ;
+    int           Position ;
+  } ;
+  static const CostCase cases [] =
+  {
+    { "fit in the middle",    UnderlaySize::Fit,    upoMiddle },
+    { "fit at the right",     UnderlaySize::Fit,    upoRight },
+    { "fill in the middle",   UnderlaySize::Fill,   upoMiddle },
+    { "actual at the right",  UnderlaySize::Actual, upoRight },
+  } ;
+  const int                   w = 3840 ;
+  const int                   h = 2160 ;
+  const UnderlayRect          area = R (60, 0, 3810, h) ;
+  std::vector<unsigned char>  bits (UnderlayRowBytes (w) * h) ;
+
+  for (size_t i = 0 ; i < bits.size () ; i++)
+    bits [i] = (unsigned char) (i * 7 + i / 977) ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    const CostCase &c = cases [i] ;
+    bool beside = UnderlayBesideText (c.Size, c.Position) ;
+    UnderlayImage image ;
+    UnderlayImage want ;
+    LARGE_INTEGER start ;
+    CHECK_CONTEXT ("%s: prepared", c.Name) ;
+    CHECK (UnderlayPrepare (&image, w, h, area, area, &bits [0], w, h, c.Size, c.Position, 64)) ;
+    QueryPerformanceCounter (&start) ;
+    UnderlayPrepare (&want, w, h, area, area, &bits [0], w, h, c.Size, c.Position, 128) ;
+    if (beside)
+      UnderlayFadeColumns (&want, 50, 1500, true) ;
+    double anew = Since (start) ;
+    QueryPerformanceCounter (&start) ;
+    if (beside)
+      UnderlayFadeColumns (&image, 50, 1500, true) ;
+    else
+      UnderlaySetAlpha (&image, 128) ;
+    double again = Since (start) ;
+    CHECK_CONTEXT ("%s: the alphas set, the same image as prepared anew", c.Name) ;
+    CHECK (image.Pixels == want.Pixels) ;
+    std::vector<unsigned char> row ((size_t) (area.Right - area.Left) * 20 * 4) ;
+    QueryPerformanceCounter (&start) ;
+    for (int y = 0 ; y < h ; y += 20)
+      UnderlayCopyRows (image, R (area.Left, y, area.Right, y + 20), &row [0]) ;
+    printf ("     UnderlayStrengthCost: %s: prepared anew %.1f ms, only the strength %.1f ms, the rows copied %.1f ms\n", c.Name, anew,
+            again, Since (start)) ;
+  }
+}
+
+//------------------------------------------------------------------------------------------------------------------------
 // The room a text would have were its window taller
 
 struct TallerCase

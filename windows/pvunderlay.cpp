@@ -342,6 +342,8 @@ bool UnderlayPrepare (UnderlayImage *Image, int ClientWidth, int ClientHeight, c
   Image->ClientHeight = ClientHeight ;
   Image->Area = Area ;
   Image->Place = Place ;
+  Image->Size = Size ;
+  Image->Position = Position ;
   Image->Placed = Rect (0, 0, 0, 0) ;
   Image->Picture = Rect (0, 0, 0, 0) ;
   Image->Pixels.clear () ;
@@ -375,6 +377,21 @@ bool UnderlayPrepare (UnderlayImage *Image, int ClientWidth, int ClientHeight, c
                      &Image->Pixels [0], (size_t) w * 4, Alpha) ;
   Image->Picture = part ;
   return (true) ;
+}
+
+bool UnderlayPreparedFor (const UnderlayImage &Image, int ClientWidth, int ClientHeight, const UnderlayRect &Area,
+                          const UnderlayRect &Place, UnderlaySize Size, int Position)
+{
+  return (Image.Position >= 0 && Image.Position == Position && Image.Size == Size && Image.ClientWidth == ClientWidth &&
+          Image.ClientHeight == ClientHeight && UnderlaySameRect (Image.Area, Area) && UnderlaySameRect (Image.Place, Place)) ;
+}
+
+void UnderlaySetAlpha (UnderlayImage *Image, unsigned char Alpha)
+{
+  if (Image == NULL)
+    return ;
+  for (size_t i = 3 ; i < Image->Pixels.size () ; i += 4)
+    Image->Pixels [i] = Alpha ;
 }
 
 void UnderlayRowsAdd (UnderlayRows *Rows, int Top, int Bottom)

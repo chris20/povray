@@ -2698,7 +2698,10 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
                     if (tab > 0 && tab < EditorCount + 1)
                     {
                       CCodeMax *e = Editors[tab - 1];
-                      EnableMenuItem (hTabMenu, cmOpenContainingFolder, MF_BYCOMMAND | (e->m_Tag.LongName [0] == '\0' || IsBuiltinName (e->m_Tag.LongName) ? MF_GRAYED : MF_ENABLED)) ;
+                      // a new file and one that is built into the program have no place on the disk
+                      UINT onDisk = e->m_Tag.LongName [0] == '\0' || IsBuiltinName (e->m_Tag.LongName) ? MF_GRAYED : MF_ENABLED ;
+                      EnableMenuItem (hTabMenu, cmOpenContainingFolder, MF_BYCOMMAND | onDisk) ;
+                      EnableMenuItem (hTabMenu, cmCopyFilenameToClipboard, MF_BYCOMMAND | onDisk) ;
                       EnableMenuItem (hTabMenu, cmSaveThisFile, MF_BYCOMMAND | (e->IsModified() ? MF_ENABLED : MF_DISABLED)) ;
                       EnableMenuItem (hTabMenu, cmCloseThisFile, MF_BYCOMMAND | (CCodeMax::SaveDialogActive ? MF_DISABLED : MF_ENABLED)) ;
                       EnableMenuItem (hTabMenu, cmCloseOtherFiles, MF_BYCOMMAND | (CCodeMax::SaveDialogActive || EditorCount < 2 ? MF_DISABLED : MF_ENABLED)) ;

@@ -180,6 +180,37 @@ TEST_GROUP (MenuStateNothingToDo)
   CHECK (!Enabled (f, CM_SMOOTHEDGES) && Checked (f, CM_SMOOTHEDGES)) ;
 }
 
+// the key of Start Rendering while the entry is gray: the status line says why nothing happens
+TEST_GROUP (MenuStateWhyNoRender)
+{
+  const std::string failed = "The render engine has shut down after an error. Please start POV-Ray again." ;
+  MenuFacts         f = AtStart () ;
+
+  CHECK_EQ (WhyNoRender (f), std::string ()) ;
+  f.SceneInFront = false ;                                                      // an untitled text that has been changed
+  CHECK_EQ (WhyNoRender (f), std::string ()) ;
+  f.ToRender = false ;
+  CHECK_EQ (WhyNoRender (f), std::string ("There is nothing to render on this tab.")) ;
+  // that it renders can be seen
+  f.Rendering = true ;
+  CHECK_EQ (WhyNoRender (f), std::string ()) ;
+  f.Rendering = false ;
+  f.Failed = true ;
+  CHECK_EQ (WhyNoRender (f), failed) ;
+  f = AtStart () ;
+  f.Failed = true ;
+  CHECK_EQ (WhyNoRender (f), failed) ;
+  // it says something exactly where the entry is gray and no render runs
+  for (int i = 0 ; i < 8 ; i++)
+  {
+    f = AtStart () ;
+    f.Failed = (i & 1) != 0 ;
+    f.ToRender = (i & 2) != 0 ;
+    f.Rendering = (i & 4) != 0 ;
+    CHECK_EQ (WhyNoRender (f).empty (), Enabled (f, CM_STARTRENDER) || f.Rendering) ;
+  }
+}
+
 // the settings keep the name as the render had it, which is without a folder when the picture went into the current one
 TEST_GROUP (MenuStateLastPicture)
 {

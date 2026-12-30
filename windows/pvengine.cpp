@@ -6437,7 +6437,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
         // for Tab, the letters of their labels, ...
         if (FileQueueMessage (&msg) || UnderlayWindowMessage (&msg))
           continue ;
-        if (!TranslateAccelerator (main_window, EditGetAccelerators (), &msg))
+        if (!ProgramKey (&msg))
         {
           if (peek == 2)
             continue ;

@@ -79,6 +79,10 @@ struct MenuEntryState
 
 std::vector<MenuEntryState> MenuStates (const MenuFacts& Facts) ;
 
+// Why nothing can be rendered, for the status line when the key of Start Rendering is pressed. Empty if it can, and while a
+// render runs, which can be seen.
+std::string WhyNoRender (const MenuFacts& Facts) ;
+
 // The full name of the last picture, from what the settings keep of its render: the name, which can be without a folder, and
 // the folder that was the current one. Empty if there is no picture, or if nobody can say where it is.
 std::string LastPicture (const std::string& Name, const std::string& CurrentDirectory) ;

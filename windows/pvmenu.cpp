@@ -315,6 +315,48 @@ void UpdateMenuBar (void)
   }
 }
 
+// the command of the main window that a key stands for, or 0
+static WORD CommandOfKey (const MSG& Message)
+{
+  if (Message.message != WM_KEYDOWN && Message.message != WM_SYSKEYDOWN)
+    return (0) ;
+
+  const HACCEL        table = EditGetAccelerators () ;
+  const int           held = FVIRTKEY | (GetKeyState (VK_CONTROL) < 0 ? FCONTROL : 0) | (GetKeyState (VK_SHIFT) < 0 ? FSHIFT : 0) |
+                             (GetKeyState (VK_MENU) < 0 ? FALT : 0) ;
+  std::vector<ACCEL>  keys (CopyAcceleratorTable (table, NULL, 0)) ;
+
+  keys.resize (CopyAcceleratorTable (table, keys.data (), (int) keys.size ())) ;
+  for (const ACCEL& k : keys)
+    if (k.key == Message.wParam && (k.fVirt & (FVIRTKEY | FCONTROL | FSHIFT | FALT)) == held)
+      return (k.cmd) ;
+  return (0) ;
+}
+
+// A key of the main window, wherever the keyboard is. True: it was one, and is done with. Windows makes the command of it, but for a command
+// that stands in the menu bar it has two gaps, which matter for those that start and stop a render: a minimized window gets no such command,
+// though the render window can be in use then, and nobody says why nothing happens when the entry is gray.
+bool ProgramKey (MSG *Message)
+{
+  const WORD          command = CommandOfKey (*Message) ;
+
+  if (command == CM_STARTRENDER || command == CM_STOPRENDER)
+  {
+    const std::string why = command == CM_STARTRENDER ? WhyNoRender (FactsNow ()) : std::string () ;
+    if (!why.empty ())
+    {
+      say_status_message (StatusMessage, why.c_str ()) ;
+      return (true) ;
+    }
+    if (IsIconic (main_window))
+    {
+      SendMessage (main_window, WM_COMMAND, MAKEWPARAM (command, 1), 0) ;
+      return (true) ;
+    }
+  }
+  return (TranslateAccelerator (main_window, EditGetAccelerators (), Message) != 0) ;
+}
+
 // A render is about to start, or has ended. The menu bar shows it at once, for whoever reads it without opening a menu.
 void RenderIsBegun (bool Begun)
 {

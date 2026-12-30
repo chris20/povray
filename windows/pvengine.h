@@ -381,6 +381,7 @@ void init_menus (void) ;
 void MenuIsOpen (bool Open) ;
 void RenderIsBegun (bool Begun) ;
 void UpdateMenuBar (void) ;
+bool ProgramKey (MSG *Message) ;
 std::string LastPictureFile (void) ;
 void FillSizeList (void) ;
 void ChooseSize (int Entry) ;

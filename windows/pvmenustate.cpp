@@ -84,6 +84,15 @@ std::vector<MenuEntryState> MenuStates (const MenuFacts& Facts)
   }) ;
 }
 
+std::string WhyNoRender (const MenuFacts& Facts)
+{
+  if (Facts.Rendering)
+    return (std::string ()) ;
+  if (Facts.Failed)
+    return ("The render engine has shut down after an error. Please start POV-Ray again.") ;
+  return (Facts.ToRender ? "" : "There is nothing to render on this tab.") ;
+}
+
 std::string LastPicture (const std::string& Name, const std::string& CurrentDirectory)
 {
   if (Name.empty () || Name [0] == '\\' || Name [0] == '/' || (Name.size () > 1 && Name [1] == ':'))

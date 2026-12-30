@@ -2162,7 +2162,7 @@ bool start_rendering (bool ignore_source_file)
       PutHKCU("LastRender", "CurrentDirectory", dir) ;
       splitpath ((char *) InputFileName.c_str (), path, file) ;
       PutHKCU("LastRender", "SourceFile", get_full_name (file)) ;
-      splitfn (str, NULL, file, NULL) ;
+      splitfn (InputFileName.c_str (), NULL, file, NULL) ;
       PutHKCU("LastRender", "SceneFile", file) ;
     }
 

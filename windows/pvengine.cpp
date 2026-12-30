@@ -85,6 +85,7 @@
 #include "pvqueue.h"
 #include "pvoptline.h"
 #include "pvpicsettings.h"
+#include "pvsections.h"
 #include "pvguiext.h"
 #include "pvedit.h"
 #include "pvdpi.h"
@@ -234,7 +235,7 @@ char                    lastQueuePath [_MAX_PATH] ;
 char                    lastSecondaryIniFilePath [_MAX_PATH] ;
 char                    DefaultRenderIniFileName [_MAX_PATH] ;
 char                    SecondaryRenderIniFileName [_MAX_PATH] ;
-char                    SecondaryRenderIniFileSection [64] ;
+char                    SecondaryRenderIniFileSection [SectionNameSize] ;
 char                    EngineIniFileName[_MAX_PATH] ;
 char                    BinariesPath [_MAX_PATH] ;
 char                    DocumentsPath [_MAX_PATH] ;
@@ -868,7 +869,7 @@ void getvars (ExternalVarStruct *v)
   strcpy (v->lastSecondaryIniFilePath, lastSecondaryIniFilePath) ;
   strcpy (v->DefaultRenderIniFileName, DefaultRenderIniFileName) ;
   strcpy (v->SecondaryRenderIniFileName, SecondaryRenderIniFileName) ;
-  strcpy (v->SecondaryRenderIniFileSection, SecondaryRenderIniFileSection) ;
+  lstrcpyn (v->SecondaryRenderIniFileSection, SecondaryRenderIniFileSection, sizeof (v->SecondaryRenderIniFileSection)) ;      // (a smaller field)
   strcpy (v->ourPath, modulePath) ;
   strcpy (v->engineHelpPath, engineHelpPath) ;
   strcpy (v->rendererHelpPath, "") ;
@@ -910,7 +911,9 @@ void setvars (ExternalVarStruct *v)
   strncpy (lastSecondaryIniFilePath, v->lastSecondaryIniFilePath, sizeof (lastSecondaryIniFilePath) - 1) ;
   strncpy (DefaultRenderIniFileName, v->DefaultRenderIniFileName, sizeof (DefaultRenderIniFileName) - 1) ;
   strncpy (SecondaryRenderIniFileName, v->SecondaryRenderIniFileName, sizeof (SecondaryRenderIniFileName) - 1) ;
-  strncpy (SecondaryRenderIniFileSection, v->SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection) - 1) ;
+  // the field has less room than a name can need: one that comes back as it was given stays whole
+  if (strncmp (SecondaryRenderIniFileSection, v->SecondaryRenderIniFileSection, sizeof (v->SecondaryRenderIniFileSection) - 1) != 0)
+    lstrcpyn (SecondaryRenderIniFileSection, v->SecondaryRenderIniFileSection, sizeof (v->SecondaryRenderIniFileSection)) ;
 }
 
 bool HaveWin95OrLater (void)
@@ -2251,7 +2254,7 @@ bool start_rendering (bool ignore_source_file)
 
   PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
   update_menu_for_render (true) ;
-  SendMessage (toolbar_combobox, CB_GETLBTEXT, SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0), (LPARAM) SecondaryRenderIniFileSection) ;
+  ChosenText (toolbar_combobox, SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)) ;
 
   if (!StartInsertRender)
   {
@@ -4549,7 +4552,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            // an unattended start is not started again at the next logon
            if (!UnattendedStart ())
              setRunOnce () ;
-           SendMessage (toolbar_combobox, CB_GETLBTEXT, SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0), (LPARAM) SecondaryRenderIniFileSection) ;
+           ChosenText (toolbar_combobox, SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)) ;
            if (restore_command_line)
            {
              strcpy (command_line, old_command_line) ;
@@ -4595,13 +4598,9 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
              else
              {
                // the preset chosen on the toolbar is saved at once
-               char preset [256] ;
                tb_combo_sel = i ;
-               if (SendMessage (toolbar_combobox, CB_GETLBTEXTLEN, i, 0) < (LRESULT) sizeof (preset) &&
-                   SendMessage (toolbar_combobox, CB_GETLBTEXT, i, (LPARAM) preset) != CB_ERR)
+               if (ChosenText (toolbar_combobox, SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)))
                {
-                 strncpy (SecondaryRenderIniFileSection, preset, sizeof (SecondaryRenderIniFileSection) - 1) ;
-                 SecondaryRenderIniFileSection [sizeof (SecondaryRenderIniFileSection) - 1] = '\0' ;
                  PutHKCU ("General", "SecondaryINISection", SecondaryRenderIniFileSection) ;
                  size_over_line () ;
                }
@@ -4920,7 +4919,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          HdrShutdown () ;
          ExternalEvent (EventDestroy, 0) ;
          // the state of the program at exit, always (the choices made in menus were saved when they were made)
-         SendMessage (toolbar_combobox, CB_GETLBTEXT, SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0), (LPARAM) SecondaryRenderIniFileSection) ;
+         ChosenText (toolbar_combobox, SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)) ;
          if (restore_command_line)
          {
            strcpy (command_line, old_command_line) ;

@@ -151,6 +151,7 @@
     <ClCompile Include="..\pvhdr.cpp" />
     <ClCompile Include="..\pvbeside.cpp" />
     <ClCompile Include="..\pvqueue.cpp" />
+    <ClCompile Include="..\pvsections.cpp" />
     <ClCompile Include="..\pvtoolcmd.cpp" />
     <ClCompile Include="..\cmedit\cscintilla.cpp">
       <UndefinePreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX</UndefinePreprocessorDefinitions>
@@ -263,6 +264,7 @@
     <ClCompile Include="..\..\tests\windows\test_folder.cpp" />
     <ClCompile Include="..\..\tests\windows\test_beside.cpp" />
     <ClCompile Include="..\..\tests\windows\test_queue.cpp" />
+    <ClCompile Include="..\..\tests\windows\test_sections.cpp" />
     <ClCompile Include="..\..\tests\windows\test_toolcmd.cpp" />
     <ClCompile Include="..\..\tests\windows\test_camera.cpp" />
     <ClCompile Include="..\..\tests\windows\test_tabdrag.cpp" />

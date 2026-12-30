@@ -55,6 +55,7 @@
 #include "pvfolder.h"
 #include "pvoptline.h"
 #include "pvpicsettings.h"
+#include "pvsections.h"
 #include "base/builtinfiles.h"
 
 // this must be the last file included
@@ -70,7 +71,7 @@ extern char             lastRenderPath [_MAX_PATH] ;
 extern char             lastSecondaryIniFilePath [_MAX_PATH] ;
 extern char             DefaultRenderIniFileName [_MAX_PATH] ;
 extern char             SecondaryRenderIniFileName [_MAX_PATH] ;
-extern char             SecondaryRenderIniFileSection [64] ;
+extern char             SecondaryRenderIniFileSection [SectionNameSize] ;
 extern char             RegionStr [128] ;
 extern char             TempRegionStr [128] ;
 extern char             engineHelpPath [_MAX_PATH] ;

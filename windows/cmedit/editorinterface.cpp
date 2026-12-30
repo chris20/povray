@@ -2038,12 +2038,25 @@ char *GetFilename (void)
   return (str) ;
 }
 
-bool SaveAllFiles (bool IncludeUntitled)
+// Whether another program has changed the file since it was read or saved here. A file that is gone has not been changed:
+// its text is nowhere else, so it may be saved.
+static bool ChangedElsewhere (const CCodeMax *e, FILETIME *Time)
+{
+  GetFileTimeFromDisk (e->m_Tag.LongName, *Time) ;
+  return ((Time->dwLowDateTime != 0 || Time->dwHighDateTime != 0) && CompareFileTime (Time, &e->m_Tag.TimeSaved) != 0) ;
+}
+
+// Saves the files that have changed; true if there were any. Asked: by the user, who is then asked for the names that are
+// missing. Otherwise, when another program comes to the front or by the timer, files without a name are left alone, and so
+// are those that another program has changed as well: CheckReload asks about them.
+bool SaveAllFiles (bool Asked)
 {
   bool                  callUR = true ;
   bool                  triedSave = false;
   CCodeMax              *e ;
   TSaveType             result ;
+  FILETIME              time ;
+  std::vector<CCodeMax *> notSaved ;
   static bool           active = false ;
 
   if (active || CCodeMax::SaveDialogActive)
@@ -2054,10 +2067,17 @@ bool SaveAllFiles (bool IncludeUntitled)
   {
     e = Editors [i] ;
     if (e->m_Tag.LongName [0] == '\0')
-      if (!IncludeUntitled)
+      if (!Asked)
         continue ;
     if (e->IsModified ())
     {
+      if (!Asked && ChangedElsewhere (e, &time))
+      {
+        if (CompareFileTime (&time, &e->m_TimeNotSaved) != 0)
+          notSaved.push_back (e) ;                  // said once for each change
+        e->m_TimeNotSaved = time ;
+        continue ;
+      }
       if (callUR)
       {
         UpdateRecent () ;
@@ -2071,6 +2091,9 @@ bool SaveAllFiles (bool IncludeUntitled)
   }
   if (triedSave)
     SetStatusLine () ;
+  for (CCodeMax *n : notSaved)
+    EditNotice ((std::string ("File '") + n->m_Tag.ShortName + "' was not saved: another program has changed it. The editor keeps your text.").c_str (),
+                std::vector<std::string> (1, n->m_Tag.LongName)) ;
   active = false ;
   return (triedSave) ;
 }

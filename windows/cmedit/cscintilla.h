@@ -206,6 +206,7 @@ public:
   bool                  m_Opened;
   bool                  m_BackedUp;
   bool                  m_FileMissing;                // the file could not be read again, and that has been said
+  FILETIME              m_TimeNotSaved;               // of the file as another program had changed it when SaveAllFiles left it alone
   bool                  m_LButtonDown;
   HWND                  m_hWnd;
   char                  m_LanguageName [64];

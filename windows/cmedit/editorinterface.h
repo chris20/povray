@@ -120,7 +120,7 @@ void ShiftTab(bool left, int index);
 CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool IgnoreMissing) ;
 bool CloseAll (CCodeMax *except = NULL) ;
 bool CloseFile (char *FileName) ;
-bool SaveAllFiles (bool IncludeUntitled) ;
+bool SaveAllFiles (bool Asked) ;
 void ShowMessagePane (void) ;
 CCodeMax *FindEditor (LPCSTR FileName) ;
 void InsertTab (LPCSTR title) ;

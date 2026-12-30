@@ -46,6 +46,7 @@
 
 #include <stdio.h>
 #include <algorithm>
+#include <fstream>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -66,6 +67,7 @@ extern HWND             hTabWindow ;
 extern HWND             hStatusWindow ;
 extern WNDPROC          OldTabWndProc ;
 extern CStdString       InitialDir ;                // the folder of the file dialogs
+extern bool             CreateBackups ;
 extern CStdString       POVRayIniPath ;
 extern CStdString       DocumentsPath ;
 extern CStdStringList   RecentFiles ;
@@ -816,6 +818,26 @@ public:
 
   std::string Name (const std::string &Path) const { return (Root + "\\" + Path) ; }
 
+  std::string Read (const std::string &Path) const
+  {
+    std::ifstream f (Name (Path), std::ios::binary) ;
+    return (std::string (std::istreambuf_iterator<char> (f), std::istreambuf_iterator<char> ())) ;
+  }
+
+  // a file written by another program, so many seconds from now
+  void Theirs (const std::string &Path, const std::string &Text, int Seconds)
+  {
+    FILETIME    time ;
+    HANDLE      h = CreateFile (File (Path, Text).c_str (), GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL) ;
+
+    GetSystemTimeAsFileTime (&time) ;
+    unsigned long long t = ((unsigned long long) time.dwHighDateTime << 32 | time.dwLowDateTime) + Seconds * 10000000ull ;
+    time.dwLowDateTime = (DWORD) t ;
+    time.dwHighDateTime = (DWORD) (t >> 32) ;
+    CHECK (h != INVALID_HANDLE_VALUE && SetFileTime (h, NULL, NULL, &time)) ;
+    CloseHandle (h) ;
+  }
+
   std::string Folder (const std::string &Path)
   {
     CHECK (CreateDirectory (Name (Path).c_str (), NULL)) ;
@@ -844,6 +866,59 @@ private:
 } ;
 
 } // namespace
+
+// Files are also saved when nobody asks for it: when another program comes to the front, and by the timer. A file that
+// another program has changed since it was read is left alone then: the question about it comes when the editor is in front
+// the next time.
+
+TEST_GROUP (EditorSavesUnasked)
+{
+  HiddenTabs    tabs ;
+  TempTree      tree ;
+  const std::string text = Lines ("line", 3) ;
+  const std::string theirs = Lines ("by another program", 3) ;
+  CCodeMax      *plain = CreateNewEditor (tree.File ("plain.pov", text).c_str (), false, false, false) ;
+  CCodeMax      *changed = CreateNewEditor (tree.File ("changed.pov", text).c_str (), false, false, false) ;
+  CCodeMax      *gone = CreateNewEditor (tree.File ("gone.pov", text).c_str (), false, false, false) ;
+  CCodeMax      *same = CreateNewEditor (tree.File ("same.pov", text).c_str (), false, false, false) ;
+  const bool    backups = CreateBackups ;
+
+  CHECK (plain != NULL && changed != NULL && gone != NULL && same != NULL) ;
+  if (plain == NULL || changed == NULL || gone == NULL || same == NULL)
+    return ;
+  CreateBackups = false ;
+  for (CCodeMax *e : { plain, changed, gone })
+    e->Send (SCI_INSERTTEXT, 0, (sptr_t) "mine ") ;
+  tree.Theirs ("changed.pov", theirs, 60) ;
+  tree.Theirs ("same.pov", theirs, 60) ;            // (nothing was typed in this one)
+  CHECK (DeleteFile (tree.Name ("gone.pov").c_str ())) ;
+
+  CHECK_CONTEXT ("when another program comes to the front") ;
+  CHECK (SaveAllFiles (false)) ;
+  CHECK_EQ (tree.Read ("plain.pov"), "mine " + text) ;
+  CHECK (!plain->IsModified ()) ;
+  CHECK_EQ (tree.Read ("changed.pov"), theirs) ;
+  CHECK (changed->IsModified ()) ;
+  CHECK_EQ (TextOf (changed), "mine " + text) ;
+  CHECK_EQ (tree.Read ("gone.pov"), "mine " + text) ;       // the text is nowhere else
+  CHECK_EQ (tree.Read ("same.pov"), theirs) ;
+  CHECK_EQ (tabs.Status (), std::string ("File 'changed.pov' was not saved: another program has changed it. The editor keeps your text.")) ;
+
+  CHECK_CONTEXT ("with nothing else to save: that is said once for each change") ;
+  SendMessage (hStatusWindow, SB_SETTEXT, 0, (LPARAM) "") ;
+  CHECK (!SaveAllFiles (false)) ;
+  CHECK_EQ (tree.Read ("changed.pov"), theirs) ;
+  CHECK_EQ (tabs.Status (), std::string ("")) ;
+  tree.Theirs ("changed.pov", theirs, 120) ;
+  CHECK (!SaveAllFiles (false)) ;
+  CHECK (!tabs.Status ().empty ()) ;
+
+  CHECK_CONTEXT ("Save All is asked for, so it saves all") ;
+  CHECK (SaveAllFiles (true)) ;
+  CHECK_EQ (tree.Read ("changed.pov"), "mine " + text) ;
+  CHECK (!changed->IsModified ()) ;
+  CreateBackups = backups ;
+}
 
 // The file that a name in an #include leads to, as a render finds it: beside the file it is in, then in the folders of the
 // Library_Path lines of povray.ini, then in the documents' include folder, and last among the built-in files.

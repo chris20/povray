@@ -338,6 +338,7 @@ CScintilla::CScintilla (HWND parent)
   m_Index = 0 ;
   m_BackedUp = false ;
   m_FileMissing = false ;
+  m_TimeNotSaved.dwLowDateTime = m_TimeNotSaved.dwHighDateTime = 0 ;
   m_LButtonDown = false ;
   m_RMBDownX = m_RMBDownY = 0 ;
   m_RMBDownLine = m_RMBDownCol = -1 ;

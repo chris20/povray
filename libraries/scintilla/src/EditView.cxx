@@ -2909,8 +2909,8 @@ Sci::Position EditView::FormatRange(bool draw, CharacterRangeFull chrg, Rectangl
 				lineVisible++;
 				if (iwl == ll.lines - 1)
 					nPrintPos = model.pdoc->LineStart(lineDoc + 1);
-				else
-					nPrintPos += ll.LineStart(iwl + 1) - ll.LineStart(iwl);
+				else if (lineVisible > 0)	// not a sub-line that an earlier page has
+					nPrintPos = model.pdoc->LineStart(lineDoc) + ll.LineStart(iwl + 1);
 			}
 		}
 

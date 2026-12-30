@@ -317,6 +317,25 @@ TEST_GROUP (PrintPages)
   CHECK_EQ (Sheet::Begun, 0) ;
 }
 
+// files that a converter has written can have a line of any length
+TEST_GROUP (PrintLongLine)
+{
+  Text                  page (std::string (3000, 'x')) ;
+  CHECK_EQ (page.Print (), 1) ;
+  const int             rows = TextLines () ;       // of which the last may not be full
+
+  Text                  text (std::string (30000, 'x') + "\r\n" + Lines (1, 2)) ;
+  CHECK (text.Print () >= 4) ;
+  CHECK (TextLines () - 2 >= 10 * (rows - 1)) ;
+  CHECK (TextLines () - 2 <= 10 * rows) ;
+
+  // the same from the middle of a row on: what is selected
+  text.Edit->Send (SCI_SETSEL, 50, 29950) ;
+  CHECK (text.Print (CODEMAX_PRINT_SELECTION) >= 4) ;
+  CHECK (TextLines () >= 10 * (rows - 1) - 2) ;
+  CHECK (TextLines () <= 10 * rows) ;
+}
+
 TEST_GROUP (PrintPageRange)
 {
   Text                  text (Lines (1, 200)) ;

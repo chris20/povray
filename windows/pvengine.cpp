@@ -2739,6 +2739,13 @@ static void act_on_completion (void)
   }
 }
 
+// what was to be done in a start by /EXIT, /DEMO or /BENCHMARK has failed: whoever started the program learns it from the exit code
+static void end_unattended_start (void)
+{
+  povray_return_code = -1 ;
+  PostQuitMessage (povray_return_code) ;
+}
+
 void render_stopped (void)
 {
   char            *s ;
@@ -2812,7 +2819,10 @@ void render_stopped (void)
       PostQuitMessage (0) ;
     if (demo_mode)
     {
-      PovMessageBox ("Demonstration completed. POV-Ray will now exit.", "Finished test run", MB_ICONINFORMATION) ;
+      if (povray_return_code == 0)
+        PovMessageBox ("Demonstration completed. POV-Ray will now exit.", "Finished test run", MB_ICONINFORMATION) ;
+      else
+        PovMessageBox ("The demonstration was not completed. POV-Ray will now exit.", "Test run not finished", MB_ICONEXCLAMATION) ;
       PostQuitMessage (0) ;
     }
   }
@@ -4023,6 +4033,8 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
                start_rendering (true) ;
              }
            }
+           else if (demo_mode)
+             end_unattended_start () ;
          }
          return (true) ;
 
@@ -4063,6 +4075,11 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            buffer_message (mDivider, "\n") ;
            status_printf (0, "Running standard POV-Ray benchmark version %x.%02x\n", n / 256, n % 256) ;
            start_rendering (true) ;
+         }
+         else if (benchmark_mode)
+         {
+           message_printf ("Benchmark failed: Failed to write temporary files\n") ;
+           end_unattended_start () ;
          }
          else
            PovMessageBox ("Failed to write temporary files", "Benchmark Failed") ;
@@ -4626,6 +4643,8 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
              buffer_message (mFatal, "Render backend Failed - please re-start POV-Ray\n") ;
              if (render_complete_sound_enabled)
                PlaySound (render_error_sound, NULL, SND_ASYNC | SND_NODEFAULT) ;
+             if (UnattendedStart ())
+               end_unattended_start () ;
            }
          }
          if (rendering && !Session.BackendFailed() && Session.GetPercentComplete() != LastRenderPercentage)
@@ -6438,6 +6457,10 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
   if (debugging)
     debug_output ("Dropping out of message loop\n") ;
+
+  // a render that still runs here is given up: the program was closed once more, or the engine has not stopped within 15 seconds
+  if (rendering && povray_return_code == 0)
+    povray_return_code = -1 ;
 
   try
   {

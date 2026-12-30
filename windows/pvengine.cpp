@@ -2942,6 +2942,23 @@ static void drop_menus (void)
   PVCheckMenuItem (CM_DROPQUEUE, drop_choice == dcIntoQueue ? MF_CHECKED : MF_UNCHECKED) ;
 }
 
+// The user has chosen a size from the list on the toolbar. Options in the line that set the same would undo that, so they go; the size
+// that the window Picture Settings has written there before, for instance.
+static void size_over_line (void)
+{
+  char                  *own = restore_command_line ? old_command_line : command_line ;      // (a demo that renders has its own in the line)
+  OptionLine            line (own) ;
+  const RenderFiles     files = FilesOfRender (DefaultRenderIniFileName, SecondaryRenderIniFileName, SecondaryRenderIniFileSection, "") ;
+  const std::string     gone = ChoiceOverLine (files.Preset, line) ;
+
+  if (gone.empty ())
+    return ;
+  strcpy (own, line.Text ().c_str ()) ;                                                     // (shorter than it was)
+  if (own == command_line)
+    SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
+  status_printf (StatusMessage, "The size from the list is used now. Taken out of the options: %s", gone.c_str ()) ;
+}
+
 // Renders the first file of the queue. It leaves the queue before the render starts, in the settings file too: when the
 // program ends during that render, it goes on with the next file, not with the one that may have been the reason.
 static void render_from_queue (void)
@@ -4404,6 +4421,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
                  strncpy (SecondaryRenderIniFileSection, preset, sizeof (SecondaryRenderIniFileSection) - 1) ;
                  SecondaryRenderIniFileSection [sizeof (SecondaryRenderIniFileSection) - 1] = '\0' ;
                  PutHKCU ("General", "SecondaryINISection", SecondaryRenderIniFileSection) ;
+                 size_over_line () ;
                }
              }
              cb_expect_selchange = 0 ;

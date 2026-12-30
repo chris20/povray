@@ -1474,7 +1474,7 @@ void CScintilla::GoToLine (int Line)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// find and replace: one small modal dialog (IDD_SCIFIND in cscintilla.rc)
+// find and replace: one small modal dialog (IDD_SCIFIND in pvengine.rc)
 // Not implemented: a "search up" direction, "mark all", a "preserve case" replace, an "in selection" scope
 
 int CScintilla::SearchFlags (void)

@@ -112,10 +112,8 @@ When updating a version number, the following files _always_ need to be changed 
 When updating the minor or major version number, a host of other files need to be changed as well.
 To identify the files affected, search the _entire_ repository for the regular expression
 `(version |v)3\.?[0-9]` using _case-insensitive_ search, and decide on a case-by-case basis whether
-the version number needs updating. In addition, the following files contain version numbers that do
-not conform to this pattern:
-
-  - `windows\cmedit\cmedit.rc`
+the version number needs updating. A file with version numbers that cannot conform to this pattern
+is to be listed here; at present no such file is known.
 
 @warning
     At present, only version numbers in the platform-independent source code have been canonicalized

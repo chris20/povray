@@ -437,13 +437,14 @@ void InsertMenuClick (int id)
     ShowErrorMessage ("", "Failed to insert file") ;
 }
 
-void RecentFilesClick (int id)
+// opens the entry id of the recent or the older files, at the place where the file was left
+static void OpenListedFile (CStdStringList &List, int id)
 {
   CCodeMax    *e ;
   CStdString  str ;
 
   UpdateRecent () ;
-  if ((str = RecentFiles [id]) == "")
+  if ((str = List [id]) == "")
     return ;
   AddToRecent (str) ;
   if (SelectFile (str))
@@ -459,26 +460,14 @@ void RecentFilesClick (int id)
   }
 }
 
+void RecentFilesClick (int id)
+{
+  OpenListedFile (RecentFiles, id) ;
+}
+
 void OlderFilesClick (int id)
 {
-  CCodeMax    *e ;
-  CStdString  str ;
-
-  UpdateRecent () ;
-  if ((str = OlderFiles [id]) == "")
-    return ;
-  AddToRecent (str) ;
-  if (SelectFile (str))
-    return ;
-  if ((e = CreateNewEditor (GetNextField (str), false, true, true)) != NULL)
-  {
-    e->SetLineNo (atoi (GetNextField (str))) ;
-    e->SetColNo (atoi (GetNextField (str))) ;
-    e->SetTopLine (atoi (GetNextField (str))) ;
-    e->SetLanguage ((TLanguage) atoi (GetNextField (str))) ;
-    e->SetTabSize (atoi (GetNextField (str))) ;
-    e->SetAutoIndent ((TAutoIndent) atoi (GetNextField (str))) ;
-  }
+  OpenListedFile (OlderFiles, id) ;
 }
 
 static bool HandleCommandOf (WPARAM wParam, LPARAM lParam) ;

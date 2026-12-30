@@ -1339,3 +1339,61 @@ TEST_GROUP (EditorReadOnlyMenus)
   hMainMenu = hPopupMenu = hInsertMenu = NULL ;
   SetBuiltinFiles (NULL) ;
 }
+
+// The file that a name from the "Save As" dialog stands for. Windows asks before a file is replaced, but it looks for the
+// name as it was typed: where the editor adds the ending afterwards, the editor must ask.
+
+TEST_GROUP (EditorSaveName)
+{
+  static const struct
+  {
+    const char  *Typed ;
+    int         Filter ;                            // the file type chosen in the dialog, from 1
+    const char  *Name ;
+    TSaveName   Expected ;
+  } cases [] =
+  {
+    { "mirror",       1, "mirror.pov",       snAsk },
+    { "mirror",       2, "mirror.pov",       snAsk },
+    { "MIRROR",       2, "MIRROR.pov",       snAsk },
+    { "mirror",       3, "mirror.inc",       snSave },
+    { "mirror",       4, "mirror.ini",       snSave },
+    { "mirror",       5, "mirror.txt",       snAsk },
+    { "mirror",       6, "mirror",           snSave },    // "All Files": no ending is added, and Windows has asked
+    { "mirror.pov",   2, "mirror.pov",       snSave },    // typed in full: the same
+    { "mirror.pov",   3, "mirror.pov",       snSave },
+    { "mirror.old",   2, "mirror.old",       snSave },
+    { "mirror.",      2, "mirror",           snSave },    // the point says that there is no ending
+    { "new.",         2, "new",              snSave },
+    { "new",          2, "new.pov",          snSave },
+    { "v3.8\\mirror", 2, "v3.8\\mirror.pov", snAsk },     // the point in the folder's name is no ending
+    { "v3.8\\new",    2, "v3.8\\new.pov",    snSave },
+  } ;
+  TempTree      tree ;
+  std::string   name ;
+
+  tree.File ("mirror") ;
+  tree.File ("mirror.pov") ;
+  tree.File ("mirror.txt") ;
+  tree.Folder ("v3.8") ;
+  tree.File ("v3.8\\mirror.pov") ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    CHECK_CONTEXT ("'%s' with file type %d", cases [i].Typed, cases [i].Filter) ;
+    CHECK_EQ ((int) FinishSaveName (tree.Name (cases [i].Typed), cases [i].Filter, name), (int) cases [i].Expected) ;
+    CHECK_EQ (name, tree.Name (cases [i].Name)) ;
+  }
+
+  // a name has room for _MAX_PATH - 1 characters, with its folder and the ending
+  std::string most = tree.Name (std::string (_MAX_PATH - 1 - 4 - tree.Name ("").size (), 'a')) ;
+  CHECK_CONTEXT ("as long as it can be") ;
+  CHECK_EQ ((int) FinishSaveName (most, 2, name), (int) snSave) ;
+  CHECK_EQ (name, most + ".pov") ;
+  CHECK_EQ ((int) FinishSaveName (most + "aaaa", 6, name), (int) snSave) ;
+  CHECK_CONTEXT ("too long with the ending") ;
+  CHECK_EQ ((int) FinishSaveName (most + "a", 2, name), (int) snTooLong) ;
+  CHECK_EQ (name, most + "a.pov") ;
+  CHECK_EQ ((int) FinishSaveName (most + "aaaa", 2, name), (int) snTooLong) ;
+  CHECK_CONTEXT ("too long as it is") ;
+  CHECK_EQ ((int) FinishSaveName (most + "aaaaa", 6, name), (int) snTooLong) ;
+}

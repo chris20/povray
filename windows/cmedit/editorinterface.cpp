@@ -793,6 +793,24 @@ void MakeFileNames (EditTagStruct *t, LPCSTR str)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+TSaveName FinishSaveName (const std::string &Typed, int Filter, std::string &Name)
+{
+  static const char * const endings [] = { ".pov", ".pov", ".inc", ".ini", ".txt" } ;    // the filters of AskFileName; the last one, all files, has none
+  bool        added = false ;
+
+  Name = Typed.substr (0, Typed.find_last_not_of ('.') + 1) ;
+  if (Name == Typed && GetFileExt (Typed.c_str ()) == "" && Filter >= 1 && Filter <= (int) (sizeof (endings) / sizeof (endings [0])))
+  {
+    Name += endings [Filter - 1] ;
+    added = true ;
+  }
+  if (Name.size () >= _MAX_PATH)
+    return (snTooLong) ;
+  return (added && FileExists (Name.c_str ()) ? snAsk : snSave) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+
 int FindEditorIndex (LPCSTR FileName)
 {
   CCodeMax    **e = Editors ;

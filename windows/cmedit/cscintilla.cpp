@@ -2257,7 +2257,7 @@ void CCodeMax::GetConfigFromInstance (EditConfigStruct *ec)
 
 bool CCodeMax::AskFileName (EditTagStruct *t)
 {
-  char                  szFile [_MAX_PATH] = "" ;
+  char                  szFile [1024] = "" ;        // more than a name can have, so that one that is too long comes back
   CStdString            str ;
   CStdString            ext ;
   OPENFILENAME          ofn ;
@@ -2306,58 +2306,40 @@ bool CCodeMax::AskFileName (EditTagStruct *t)
   ofn.lpstrDefExt = NULL ;
   ofn.Flags = OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR | OFN_OVERWRITEPROMPT ;
 
+  // after a No, or a name that cannot be taken, the dialog comes back with the name that was typed
+  bool chosen = false ;
   SaveDialogActive = true ;
-  while (true)
+  while (!chosen && GetSaveFileName (&ofn) != 0)
   {
-    if (GetSaveFileName (&ofn) != 0)
+    std::string name ;
+    TSaveName   step = FinishSaveName (szFile, ofn.nFilterIndex, name) ;
+    if (step == snTooLong)
     {
-      if (szFile [strlen (szFile) - 1] != '.')
-      {
-        if (GetFileExt (szFile) == "")
-        {
-          switch (ofn.nFilterIndex)
-          {
-            case 1 :
-            case 2 :
-                strcat (szFile, ".pov") ;
-                break ;
-
-            case 3 :
-                strcat (szFile, ".inc") ;
-                break ;
-
-            case 4 :
-                strcat (szFile, ".ini") ;
-                break ;
-
-            case 5 :
-                strcat (szFile, ".txt") ;
-                break ;
-
-            case 6 :
-                break ;
-          }
-        }
-      }
-      else
-        szFile [strlen (szFile) - 1] = '\0' ;
-      MakeFileNames (&tag, szFile) ;
-      if (_stricmp(tag.LongName, t->LongName) != 0 && FindEditor (tag.LongName) != NULL)
-      {
-        ShowMessage ("This file is open in another editor tab") ;
-        continue ;
-      }
-      *t = tag ;
-      InitialDir = szFile ;
-      if (!ofn.nFileOffset || szFile [ofn.nFileOffset - 1])
-        InitialDir = GetFilePath (InitialDir) ;
-      SaveDialogActive = false ;
-      return (true) ;
+      ShowMessage (("The name '" + std::string (GetBaseName (name.c_str ())) + "' is too long: with its folder it can have at most " +
+                    std::to_string (_MAX_PATH - 1) + " characters.\n\nPlease choose a shorter name, or another folder.").c_str (), MB_ICONEXCLAMATION) ;
+      str = GetFilePath (szFile) ;                  // the dialog does not open with a path that is too long, but with its two parts
+      ofn.lpstrInitialDir = str ;
+      strcpy (szFile, GetBaseName (szFile)) ;
+      continue ;
     }
-    SaveDialogActive = false ;
-    return (false) ;
+    MakeFileNames (&tag, name.c_str ()) ;
+    if (_stricmp(tag.LongName, t->LongName) != 0 && FindEditor (tag.LongName) != NULL)
+    {
+      ShowMessage ("This file is open in another editor tab") ;
+      continue ;
+    }
+    chosen = step == snSave ||
+             MessageBox (hMainWindow, (std::string (tag.ShortName) + " already exists.\nDo you want to replace it?").c_str (), "Confirm Save As",
+                         MB_YESNO | MB_DEFBUTTON2 | MB_ICONEXCLAMATION) == IDYES ;
   }
-  return (false) ;
+  SaveDialogActive = false ;
+  if (!chosen)
+    return (false) ;
+  *t = tag ;
+  InitialDir = szFile ;
+  if (!ofn.nFileOffset || szFile [ofn.nFileOffset - 1])
+    InitialDir = GetFilePath (InitialDir) ;
+  return (true) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------

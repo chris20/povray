@@ -98,6 +98,12 @@ void ShowErrorMessage (CStdString Title, const char *Msg, int ErrorCode = 0) ;
 void GetFileTimeFromDisk (LPCSTR Filename, FILETIME& time) ;
 bool FileExists (LPCSTR FileName) ;                // on the disk, or built into the program
 void MakeFileNames (EditTagStruct *t, LPCSTR str) ;
+
+// The file that a name from the "Save As" dialog stands for (Name): one without an ending gets that of the file type that
+// was chosen there (Filter, from 1), and a point at its end, which says that it has none, goes. snAsk: the ending was
+// added and there is such a file, which the dialog could not know. snTooLong: with its folder it has too many characters.
+enum TSaveName { snSave, snAsk, snTooLong } ;
+TSaveName FinishSaveName (const std::string &Typed, int Filter, std::string &Name) ;
 CStdString GetFilePath (LPCSTR str) ;
 CStdString GetFileExt (LPCSTR str) ;
 bool ContainsWords (CStdString Text, CStdString Words) ;    // a filter: every word of Words, in any order and letter case

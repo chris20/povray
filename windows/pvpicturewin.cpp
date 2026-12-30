@@ -478,7 +478,10 @@ bool ShowPictureFile (const wchar_t *Path, HWND Owner)
     display.reset () ;
   }
   if (display != nullptr)
+  {
+    EndSelectArea () ;                              // that is for the picture of a render, which goes behind this one
     PictureFileOpened (display) ;
+  }
   SetCursor (before) ;
   if (display == nullptr)
     PictureError (Owner, name, L"There is not enough free memory for its window.") ;

@@ -642,6 +642,9 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   m_Window.Across = m_Window.Down = false ;
   SetRectEmpty (&m_Window.ZoomedTo) ;
   m_Window.Zooms.Forget () ;
+  // what the user was doing with the window before this one has ended with it: no message says so
+  m_Window.SizeMove = m_Window.DragPending = false ;
+  m_Window.WheelTurns = m_Window.WheelPixels = 0 ;
   m_Window.Caption = "POV-Ray" ;
   rect.left = 0 ;
   rect.top = 0 ;

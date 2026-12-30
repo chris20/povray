@@ -62,7 +62,7 @@ struct SCNotification ;
 #define ID_KEYWORDEXPAND      0xfff4
 #define ID_KEYWORDEXPANDBACK  0xfff3
 
-// the new menu commands CM_KEYBINDINGS and CM_PLAYLASTMACRO are in cscintilla_res.h (cmedit.rc needs them)
+// the new menu commands CM_KEYBINDINGS and CM_PLAYLASTMACRO are in resource.h
 
 // every command of the main window (CM_*, resource.h) has this number or a higher one; CodeMax's (CODEMAX_CMD_*) are below it
 #define CM_FIRSTCOMMAND       1000

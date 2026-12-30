@@ -46,7 +46,6 @@
 #include "..\pvedit.h"
 #include "..\pvfolder.h"
 #include "..\pvprefs.h"
-#include "cscintilla_res.h"
 #include "keymap.h"
 #include "editcmds.h"
 

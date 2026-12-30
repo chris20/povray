@@ -49,7 +49,6 @@
 #include "..\pvfolder.h"
 #include "..\pvunderlaygui.h"
 #include "msgpane.h"
-#include "cscintilla_res.h"
 #include "keymap.h"
 #include "editcmds.h"
 #include "tabdrag.h"

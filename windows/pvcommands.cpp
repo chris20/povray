@@ -36,8 +36,6 @@
 
 #include "pvcommands.h"
 #include "resource.h"
-#include "cmedit/resource.h"
-#include "cmedit/cscintilla_res.h"
 
 #include <iterator>
 

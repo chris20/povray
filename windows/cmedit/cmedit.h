@@ -41,7 +41,7 @@
 #include "windows.h"
 #include "commctrl.h"
 #include "tchar.h"
-#include "resource.h"
+#include "../resource.h"
 #include <deque>
 #include <vector>
 #include "stdstring.h"

@@ -35,7 +35,6 @@
 
 #include "cmedit.h"
 #include "cscintilla.h"
-#include "cscintilla_res.h"
 #include "keymap.h"
 #include "editorinterface.h"
 #include "..\pvedit.h"

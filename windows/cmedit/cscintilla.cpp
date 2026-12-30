@@ -21,7 +21,6 @@
 #include "..\pvunderlaygui.h"
 #include "ILexer.h"           // Scintilla::ILexer5, needed before Lexilla.h
 #include "Lexilla.h"
-#include "cscintilla_res.h"
 #include "keymap.h"
 #include "editcmds.h"
 #include "msgpane.h"

@@ -46,7 +46,6 @@
 
 #include "cmedit.h"
 #include "cscintilla.h"
-#include "cscintilla_res.h"
 #include "settings.h"
 #include "menusupport.h"
 #include "editorinterface.h"

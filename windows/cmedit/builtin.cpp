@@ -35,7 +35,6 @@
 
 #include "cmedit.h"
 #include "cscintilla.h"
-#include "cscintilla_res.h"
 #include "editorinterface.h"
 #include "..\pvdpi.h"
 

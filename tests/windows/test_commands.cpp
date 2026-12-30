@@ -35,7 +35,6 @@
 //******************************************************************************
 
 #include "cmedit/cmedit.h"
-#include "cmedit/cscintilla_res.h"
 #include "cmedit/keymap.h"
 #include "resource.h"
 #include "pvcommands.h"

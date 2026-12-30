@@ -45,7 +45,7 @@
 #include <string>
 #include <vector>
 
-// To add a command: give it a number (below, or in resource.h or cmedit/resource.h), a row in pvcommands.cpp, and a row
+// To add a command: give it a number (below, or in resource.h), a row in pvcommands.cpp, and a row
 // at the end of the key table in cmedit/keymap.cpp, so that it can be given a key. Its menu, its help line, its tip and
 // its place in the list of keys follow from the table. The tests hold the table to the rules of the menus: a menu
 // never changes (what cannot be used is gray), a name never changes, a tick or a bullet stands only for something that

@@ -37,7 +37,6 @@
 
 #include "cmedit/cmedit.h"
 #include "cmedit/cscintilla.h"
-#include "cmedit/cscintilla_res.h"
 #include "cmedit/editorinterface.h"
 #include "cmedit/eventhandlers.h"
 #include "cmedit/keymap.h"

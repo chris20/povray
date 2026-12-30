@@ -298,6 +298,373 @@
 #define CM_LASTGUIEXT                   20479
 #define IDC_STATIC                      -1
 
+// the editor (cmedit)
+#define IDSAVE                          1001
+#define IDSAVEALL                       1002
+#define IDD_SAVEMODIFIED                1002
+#define IDDISCARD                       1003
+#define IDD_SAVEALLMODIFIED             1003
+#define IDC_MESSAGE                     1004
+#define IDD_RELOADFILE                  1004
+#define IDRELOAD                        1005
+#define IDD_SAVEBEFORERENDER            1005
+#define IDC_CHECKBOX                    1006
+#define IDD_ENTERVALUE                  1006
+#define IDC_VSPLIT                      1006
+#define IDC_SPIN                        1007
+#define IDC_SPIN2                       1008
+#define IDC_SPIN3                       1009
+#define IDC_EDIT                        1010
+#define IDC_SPIN4                       1010
+#define IDC_POINTSIZE                   1011
+#define IDC_SPIN5                       1012
+#define IDC_USECOLOR                    1016
+#define IDC_USEFANCYTEXT                1017
+#define IDC_PAGENUMBERS                 1018
+#define IDC_DATETIME                    1019
+#define IDC_BORDERFIRST                 1020
+#define IDC_BORDERNONE                  1020
+#define IDC_BORDERTHIN                  1021
+#define IDC_BORDERTHICK                 1022
+#define IDC_BORDERLAST                  1022
+#define IDC_FILENAME                    1030
+#define IDD_PRINT                       1538
+#define IDD_PRINTSETUP                  1539
+#define IDD_PAGESETUP                   1546
+#define CM_CUT                          3105
+#define CM_COPY                         3110
+#define CM_PASTE                        3115
+#define CM_UNDO                         3125
+#define CM_REDO                         3130
+#define CM_TOGGLEBOOKMARK               3140
+#define CM_FIRSTBOOKMARK                3145
+#define CM_LASTBOOKMARK                 3150
+#define CM_NEXTBOOKMARK                 3155
+#define CM_PREVIOUSBOOKMARK             3160
+#define CM_CLEARALLBOOKMARKS            3165
+#define CM_SAVE                         3170
+#define CM_SAVEAS                       3175
+#define CM_SAVEALL                      3180
+#define CM_OPENFILE                     3185
+#define CM_OPENBUILTINFILE              2650
+#define CM_CLOSEFILE                    3190
+#define CM_PRINT                        3195
+#define CM_FIND                         3200
+#define CM_REPLACE                      3205
+#define CM_FINDNEXT                     3210
+#define CM_MATCHBRACE                   3220
+#define CM_GOTOLINE                     3225
+#define CM_INDENTSELECTION              3230
+#define CM_INDENTSELECTIONPREVIOUS      3235
+#define CM_UNDENTSELECTION              3240
+#define CM_UPPERCASESELECTION           3245
+#define CM_LOWERCASESELECTION           3250
+#define CM_SPACESTOTABS                 3255
+#define CM_TABSTOSPACES                 3260
+#define CM_OPENFILEUNDERCURSOR          3270
+#define CM_CLOSECURRENTFILE             3275
+#define CM_CONTEXTHELP                  3280
+#define CM_SHOWMESSAGES                 3285
+#define CM_PROPERTIES                   3290
+#define CM_NEWFILE                      3305
+#define CM_CLOSEALLFILES                3325
+#define CM_CLOSEALLBUTTHIS              3326
+#define CM_PAGESETUP                    3360
+#define CM_EXIT                         3370
+#define CM_OLDERFILES                   3380
+#define CM_FILEBREAK                    3385
+#define CM_DELETE                       3430
+#define CM_SELECTALL                    3440
+#define CM_SHOWWHITESPACE               3530
+#define CM_SETREPEATCOUNT               3535
+#define CM_SETTABSIZE                   3540
+#define CM_AUTOLOADERRORFILE            3620
+#define CM_SHOWPARSEMESSAGES            3625
+#define CM_AUTOSAVE                     3630
+#define CM_CREATEBACKUPS                3640
+#define CM_UNDOAFTERSAVE                3645
+#define CM_CURSORBEYONDEOL              3650
+#define CM_CONSTRAINCARET               3655
+#define CM_OVERLAYKEYWORDEXPANSION      3660
+#define CM_CUSTOMCOLOURS                3715
+#define CM_BLACKONWHITE                 3720
+#define CM_WHITEONBLACK                 3725
+#define CM_RECORDMACRO                  3735
+#define CM_PLAYMACRO1                   3740
+#define CM_PLAYMACRO2                   3745
+#define CM_PLAYMACRO3                   3750
+#define CM_PLAYMACRO4                   3755
+#define CM_PLAYMACRO5                   3760
+#define CM_PLAYMACRO6                   3765
+#define CM_PLAYMACRO7                   3770
+#define CM_PLAYMACRO8                   3775
+#define CM_PLAYMACRO9                   3780
+#define CM_PLAYMACRO10                  3785
+#define CM_EDITINSERTMENU               3805
+#define CM_INDENTSTYLENONE              3900
+#define CM_INDENTSTYLEFIRST             3900
+#define CM_INDENTSTYLELANGUAGE          3901
+#define CM_INDENTSTYLELAST              3902
+#define CM_INDENTSTYLECOPY              3902
+#define CM_SCROLLNONE                   3910
+#define CM_SCROLLFIRST                  3910
+#define CM_SCROLLHORIZONTAL             3911
+#define CM_SCROLLVERTICAL               3912
+#define CM_SCROLLLAST                   3913
+#define CM_SCROLLBOTH                   3913
+#define CM_AUTORELOADNEVER              3920
+#define CM_AUTORELOADFIRST              3920
+#define CM_AUTORELOADASK                3921
+#define CM_AUTORELOADLAST               3922
+#define CM_AUTORELOADALWAYS             3922
+#define CM_FIRSTRECENTFILE              3930
+#define CM_LASTRECENTFILE               3939
+#define CM_FIRSTOLDERFILE               3940
+#define CM_LASTOLDERFILE                3979
+#define CM_SHIFTLEFT                    3990
+#define CM_SHIFTRIGHT                   3991
+#define CM_FIRSTWINDOW                  6000
+#define CM_LASTWINDOW                   6099
+#define CM_FIRSTINSERTMENUITEM          21000
+#define CM_LASTINSERTMENUITEM           29999
+
+// the editor: Find and Replace
+#define IDD_SCIFIND                     1600
+#define IDC_SCIFIND_WHAT                1601
+#define IDC_SCIFIND_WITHLABEL           1602
+#define IDC_SCIFIND_WITH                1603
+#define IDC_SCIFIND_CASE                1604
+#define IDC_SCIFIND_WORD                1605
+#define IDC_SCIFIND_REGEXP              1606
+#define IDC_SCIFIND_REPLACE             1607
+#define IDC_SCIFIND_REPLACEALL          1608
+
+// key bindings and macros (commands 4000-4029, dialogs and controls 1620-1649)
+#define CM_KEYBINDINGS                  4000
+#define CM_PLAYLASTMACRO                4001
+
+#define IDD_KEYBINDINGS                 1620
+#define IDC_KEYS_FILTER                 1621
+#define IDC_KEYS_LIST                   1622
+#define IDC_KEYS_CURRENT                1623
+#define IDC_KEYS_REMOVE                 1624
+#define IDC_KEYS_RESETONE               1625
+#define IDC_KEYS_CAPTURE                1626
+#define IDC_KEYS_ASSIGN                 1627
+#define IDC_KEYS_CLEAR                  1628
+#define IDC_KEYS_STATUS                 1629
+#define IDC_KEYS_PROBLEMS               1630
+#define IDC_KEYS_RESETALL               1631
+#define IDC_KEYS_EDITFILE               1632
+#define IDC_KEYS_HELP                   1633
+
+#define IDD_SAVEMACRO                   1640
+#define IDC_SAVEMACRO_SLOT              1641
+#define IDC_SAVEMACRO_NAME              1642
+#define IDC_SAVEMACRO_STEPS             1643
+
+// display toggles, zoom and folding (commands 4040-4089; dialog ids 1670-1699 unused)
+#define CM_BRACEHIGHLIGHT               4040
+#define CM_SHOWERRORTEXT                4041
+#define CM_LINENUMBERS                  4042
+#define CM_FOLDMARGIN                   4043
+#define CM_HIGHLIGHTLINE                4044
+#define CM_INDENTGUIDES                 4045
+#define CM_WORDWRAP                     4046
+#define CM_HIGHLIGHTOCCURRENCES         4047
+#define CM_CHANGEHISTORY                4048
+#define CM_SHOWLINEENDS                 4049
+#define CM_COMPLETEIDENTIFIERS          4050
+#define CM_FIRSTDISPLAYTOGGLE           CM_BRACEHIGHLIGHT
+#define CM_LASTDISPLAYTOGGLE            CM_COMPLETEIDENTIFIERS
+#define CM_ZOOMIN                       4060
+#define CM_ZOOMOUT                      4061
+#define CM_ZOOMRESET                    4062
+#define CM_FOLDALL                      4063
+#define CM_UNFOLDALL                    4064
+
+// tab commands (4090-4099) and controls (1700-1709)
+#define CM_MULTILINETABS                4090
+#define IDC_KEYS_WINDOWSKEYS            1700
+
+// edit commands (4100-4189, editcmds.cpp) and the Options dialog (dialogs and controls 1710-1899,
+// options.cpp). Every new menu command is a row of the command table (keymap.cpp).
+#define CM_LINEDUPLICATE                4100
+#define CM_LINEDELETE                   4101
+#define CM_LINEMOVEUP                   4102
+#define CM_LINEMOVEDOWN                 4103
+#define CM_LINETRANSPOSE                4104
+#define CM_LINEJOIN                     4105
+#define CM_LINEBLANKABOVE               4106
+#define CM_LINEBLANKBELOW               4107
+#define CM_LINESORTASC                  4108
+#define CM_LINESORTDESC                 4109
+#define CM_LINEDEDUP                    4110
+#define CM_LINEREMOVEBLANK              4111
+#define CM_LINETRIMTRAILING             4112
+#define CM_TITLECASE                    4113
+#define CM_INVERTCASE                   4114
+#define CM_COMMENTTOGGLE                4115
+#define CM_COMMENTBLOCK                 4116
+#define CM_UNCOMMENT                    4117
+#define CM_SELECTWORD                   4118
+#define CM_SELECTLINE                   4119
+#define CM_SELECTTOBRACE                4120
+#define CM_SELECTBLOCK                  4121
+#define CM_FINDPREVIOUS                 4122
+#define CM_FINDWORDNEXT                 4123
+#define CM_FINDWORDPREV                 4124
+#define CM_MARKALL                      4125
+#define CM_CLEARMARKS                   4126
+#define CM_TOGGLEFOLD                   4127
+#define CM_FOLDLEVEL1                   4128
+#define CM_FOLDLEVEL2                   4129
+#define CM_FOLDLEVEL3                   4130
+#define CM_INSERTDATETIME               4131
+#define CM_INSERTFILENAME               4132
+#define CM_INSERTFILEPATH               4133
+#define CM_EOLCRLF                      4134
+#define CM_EOLLF                        4135
+#define CM_SYNTAXHIGHLIGHT              4136
+#define CM_BOOKMARKMARGIN               4137
+#define CM_PREFERENCESDIALOG            4190    // Options > Preferences, on the page shown last
+#define CM_FIRSTEDITCMD                 CM_LINEDUPLICATE
+#define CM_LASTEDITCMD                  CM_BOOKMARKMARGIN
+
+#define IDD_OPTIONS                     1710
+#define IDC_OPT_PAGES                   1711
+#define IDC_OPT_FRAME                   1712
+#define IDC_OPT_RESTORE                 1713
+#define IDC_OPT_TITLE                   1714
+#define IDD_OPTPAGE_GENERAL             1720
+#define IDD_OPTPAGE_EDITING             1721
+#define IDD_OPTPAGE_DISPLAY             1722
+#define IDD_OPTPAGE_COLOURS             1723
+#define IDD_OPTPAGE_KEYS                1724
+#define IDD_OPTPAGE_MACROS              1725
+#define IDD_OPTPAGE_PRINT               1726
+#define IDD_OPTPAGE_FILES               1727
+#define IDD_OPTPAGE_MESSAGES            1728
+// General
+#define IDC_OPT_AUTORELOAD              1730
+#define IDC_OPT_AUTOSAVE                1731
+#define IDC_OPT_AUTOSAVESPIN            1732
+#define IDC_OPT_BACKUPS                 1733
+#define IDC_OPT_UNDOAFTERSAVE           1734
+#define IDC_OPT_PARSEMESSAGES           1735
+#define IDC_OPT_ERRORFILE               1736
+#define IDC_OPT_PANEHEIGHT              1737
+#define IDC_OPT_PANEHEIGHTSPIN          1738
+#define IDC_OPT_CLEARHISTORY            1739
+// Editing
+#define IDC_OPT_TABSIZE                 1740
+#define IDC_OPT_TABSIZESPIN             1741
+#define IDC_OPT_TABEXPAND               1742
+#define IDC_OPT_AUTOINDENT              1743
+#define IDC_OPT_BEYONDEOL               1744
+#define IDC_OPT_CONSTRAIN               1745
+#define IDC_OPT_OVERTYPECARET           1746
+#define IDC_OPT_COLUMNSEL               1747
+#define IDC_OPT_DRAGDROP                1748
+#define IDC_OPT_TABKEYWORD              1749
+#define IDC_OPT_WORDWRAP                1750
+#define IDC_OPT_DECLAREDNAMES           1751
+#define IDC_OPT_REGEXSYNTAX             1752
+#define IDC_OPT_FINDCASE                1753
+#define IDC_OPT_FINDWORD                1754
+#define IDC_OPT_FINDREGEXP              1755
+// Display
+#define IDC_OPT_LINENUMBERS             1760
+#define IDC_OPT_FOLDMARGIN              1761
+#define IDC_OPT_BOOKMARKMARGIN          1762
+#define IDC_OPT_CHANGEHISTORY           1763
+#define IDC_OPT_CURRENTLINE             1764
+#define IDC_OPT_INDENTGUIDES            1765
+#define IDC_OPT_OCCURRENCES             1766
+#define IDC_OPT_BRACES                  1767
+#define IDC_OPT_ERRORTEXT               1768
+#define IDC_OPT_WHITESPACE              1769
+#define IDC_OPT_LINEENDS                1770
+#define IDC_OPT_SYNTAX                  1771
+#define IDC_OPT_ZOOM                    1772
+#define IDC_OPT_ZOOMSPIN                1773
+#define IDC_OPT_TECHNOLOGY              1774
+#define IDC_OPT_SCROLLBARS              1775
+#define IDC_OPT_MULTILINETABS           1776
+// Fonts and Colors
+#define IDC_OPT_FONTTEXT                1780
+#define IDC_OPT_FONT                    1781
+#define IDC_OPT_COLOURLIST              1782
+#define IDC_OPT_COLOURCHANGE            1783
+#define IDC_OPT_COLOURDEFAULT           1784
+#define IDC_OPT_STYLE                   1785
+#define IDC_OPT_SAMPLE                  1786
+#define IDC_OPT_BLACKONWHITE            1787
+#define IDC_OPT_WHITEONBLACK            1788
+#define IDC_OPT_COLOURTEXT              1789
+// Keyboard (the Key Bindings logic; the controls IDC_KEYS_* above are reused on the page)
+#define IDC_KEYS_SETKEY                 1790
+// Macros
+#define IDC_OPT_MACROLIST               1800
+#define IDC_OPT_MACRONAME               1801
+#define IDC_OPT_MACRORENAME             1802
+#define IDC_OPT_MACRODELETE             1803
+#define IDC_OPT_MACROKEY                1804
+#define IDC_OPT_MACROPLAY               1805
+#define IDC_OPT_MACRONOTE               1806
+// Printing
+#define IDC_OPT_PRINTSIZE               1810
+#define IDC_OPT_PRINTSIZESPIN           1811
+#define IDC_OPT_PRINTBORDER             1812
+#define IDC_OPT_PRINTCOLOUR             1813
+#define IDC_OPT_PRINTFANCY              1814
+#define IDC_OPT_PRINTPAGENUMBERS        1815
+#define IDC_OPT_PRINTDATETIME           1816
+#define IDC_OPT_PRINTFILENAME           1817
+#define IDC_OPT_PRINTMARGINS            1818
+#define IDC_OPT_PAGESETUP               1819
+// Files
+#define IDC_OPT_INIPATH                 1830
+#define IDC_OPT_OPENINI                 1831
+#define IDC_OPT_KEYSPATH                1832
+#define IDC_OPT_OPENKEYS                1833
+#define IDC_OPT_MACROSPATH              1834
+#define IDC_OPT_OPENMACROS              1835
+#define IDC_OPT_OPENFOLDER              1836
+#define IDC_OPT_INITIALDIR              1837
+#define IDC_OPT_FILESNOTE               1838
+// Messages (msgoptions.cpp); the rows of the colour table are the pane's kinds of line, then header lines
+#define IDC_MSG_FONTTEXT                1840
+#define IDC_MSG_FONT                    1841
+#define IDC_MSG_EDITORFONT              1842
+#define IDC_MSG_WRAP                    1843
+#define IDC_MSG_INDENT                  1844
+#define IDC_MSG_INDENTSPIN              1845
+#define IDC_MSG_MAXLINES                1846
+#define IDC_MSG_REMEMBER                1847
+#define IDC_MSG_OPENLABEL               1848
+#define IDC_MSG_WRAPWIDTH               1849
+#define IDC_MSG_WRAPLABEL               1839
+#define IDC_MSG_LABEL                   1850    // to 1855
+#define IDC_MSG_OWN                     1856    // to 1861
+#define IDC_MSG_SWATCH                  1862    // to 1867
+#define IDC_MSG_WEIGHT                  1868    // to 1873
+#define IDC_MSG_BLOCKFIRST              1874    // the block switches, made at run time
+#define IDC_MSG_BLOCKLAST               1899
+// Keyboard: the key set list; the first-start question about the key set (keydialog.cpp)
+#define IDC_KEYS_SET                    1900
+#define IDD_KEYSET                      1901
+#define IDC_KEYSET_TEXT                 1902
+#define IDC_KEYSET_CLASSIC              1903
+#define IDC_KEYSET_STANDARD             1904
+#define IDC_KEYSET_SHOW                 1905
+#define IDC_KEYSET_LIST                 1906
+// the list of the built-in files (builtin.cpp)
+#define IDD_BUILTINFILES                2651
+#define IDC_BUILTIN_WORDS               2652
+#define IDC_BUILTIN_COUNT               2653
+#define IDC_BUILTIN_LIST                2654
+
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
@@ -305,7 +672,7 @@
 #define _APS_NO_MFC                     1
 #define _APS_NEXT_RESOURCE_VALUE        117
 #define _APS_NEXT_COMMAND_VALUE         30055
-#define _APS_NEXT_CONTROL_VALUE         1011
+#define _APS_NEXT_CONTROL_VALUE         1910
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

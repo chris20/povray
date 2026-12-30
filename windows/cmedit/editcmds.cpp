@@ -48,7 +48,6 @@
 #include "eventhandlers.h"
 #include "..\pvcommands.h"
 #include "..\pvedit.h"
-#include "cscintilla_res.h"
 #include "keymap.h"
 #include "editcmds.h"
 

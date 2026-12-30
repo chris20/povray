@@ -47,7 +47,6 @@
 #include "..\pvedit.h"
 #include "..\pvdpi.h"
 #include "..\pvunderlaygui.h"
-#include "cscintilla_res.h"
 
 #include <string>
 #include <vector>

@@ -43,8 +43,6 @@
 #include "editorinterface.h"
 #include "..\pvcommands.h"
 #include "..\pvedit.h"
-#include "..\resource.h"
-#include "cscintilla_res.h"
 #include "keymap.h"
 #include "editcmds.h"
 #include "msgpane.h"

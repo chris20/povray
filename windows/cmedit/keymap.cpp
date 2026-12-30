@@ -36,13 +36,11 @@
 
 #include "cmedit.h"
 #include "cscintilla.h"
-#include "cscintilla_res.h"
 #include "keymap.h"
 #include "menusupport.h"
 #include "editorinterface.h"
 #include "settings.h"
 #include "..\pvedit.h"
-#include "..\resource.h"
 #include "..\pvcommands.h"
 
 #include <string>

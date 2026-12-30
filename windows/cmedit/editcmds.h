@@ -44,7 +44,7 @@
 class CScintilla ;
 
 // The edit commands added to the Edit, Search, Text and Editor menus (CM_LINEDUPLICATE .. CM_BOOKMARKMARGIN,
-// cscintilla_res.h). Each is a row of the command table (keymap.cpp), so it can have a key and be recorded in a
+// resource.h). Each is a row of the command table (keymap.cpp), so it can have a key and be recorded in a
 // macro. The functions below work on one editor, so that tests can call them.
 
 bool EditCmdHandle (WORD Id) ;                         // HandleCommand: one of ours (or a menu item of a Scintilla row)

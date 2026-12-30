@@ -40,7 +40,7 @@
 //
 // A page is a dialog within the window. It is made when it is shown for the first time, from the table of settings
 // (pvprefsdata.h) with a template in memory; where everything stands is worked out by pvprefslayout.h, and again when the
-// window is made wider. Lists with their buttons are dialogs of their own within the page (cmedit\options.h). What a control
+// window is made wider. Lists with their buttons are dialogs of their own within the page (pvprefsparts.h). What a control
 // shows and sets is in pvprefsvalues.h, so that nothing here knows a setting by its name. While a page is shown it follows
 // what happens elsewhere: a command of a menu, a settings file that is saved in the editor.
 
@@ -70,6 +70,7 @@
 #include "pvprefs.h"
 #include "pvprefsdata.h"
 #include "pvprefslayout.h"
+#include "pvprefsparts.h"
 #include "pvprefsvalues.h"
 #include "pvsearch.h"
 #include "pvunderlaygui.h"
@@ -901,7 +902,7 @@ void MakePage (int number)
 
       case pePart :
            // (Tab comes to it where it stands)
-           control = OptionsCreatePart (PrefPartDialog (row.Id), page.Dialog) ;
+           control = PreferencesPart (PrefPartDialog (row.Id), page.Dialog) ;
            SetWindowPos (control, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) ;
            page.Parts [p.Id] = control ;
            break ;

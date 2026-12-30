@@ -230,6 +230,8 @@
 #define IDC_PREFS_SEARCH                5005
 #define IDC_PREFS_HITS                  5006
 #define IDC_PREFS_NOTHING               5007
+// the lists with their buttons on its pages (pvprefsparts.cpp)
+#define IDC_PART_LIST                   5015
 // Find a Command or Setting (pvfind.cpp)
 #define IDC_FIND_LABEL                  5010
 #define IDC_FIND_TEXT                   5011
@@ -243,6 +245,7 @@
 #define IDD_PREFSPANECOLORS             6074
 #define IDD_PREFSPANEBLOCKS             6075
 #define IDD_FINDCOMMAND                 6076
+#define IDD_PREFSEXTENSIONS             6077
 #define IDI_PVENGINE_XP                 6500
 #define IDI_RENDERWINDOW_XP             6505
 #define IDI_PVENGINE                    6510

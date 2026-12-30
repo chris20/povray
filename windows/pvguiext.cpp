@@ -464,6 +464,21 @@ bool ValidateMenu (HMENU hMenu, int first, int last)
   return (true) ;
 }
 
+// (a text that was too long for its field has no zero at the end)
+template <size_t Size> static std::string field_text (const char (&text) [Size])
+{
+  return (std::string (text, strnlen (text, Size))) ;
+}
+
+std::vector<LoadedExtension> LoadedExtensions (void)
+{
+  std::vector<LoadedExtension> found ;
+
+  for (const RealGuiPointerBlock *p = GuiPointerBlocks ; p != NULL ; p = p->Next)
+    found.push_back ({ field_text (p->Name), field_text (p->Author), field_text (p->FileName) }) ;
+  return (found) ;
+}
+
 void LoadGUIExtensions (void)
 {
   int                   i ;

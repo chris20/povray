@@ -183,7 +183,7 @@ const Designed          Design [] =
   { ppPermissions,  "Scenes may use a camera (webcam)", pcCameraAllowed },
   { ppPermissions,  "Camera", pcCamera },
   { ppTools,        "Use extensions", pcExtensions },
-  { ppTools,        "Extensions that are loaded", 0 },
+  { ppTools,        "Extensions that are loaded", pcExtensionList },
   { ppTools,        "Edit the list of tools", pcToolList },
   { ppTools,        "Only print the commands of tools, for testing", pcToolsPrint },
 } ;
@@ -196,7 +196,6 @@ const struct
 {
   { "Scenes find include files, pictures and fonts in these folders", "the program cannot read and write the list yet" },
   { "Permitted folders: Add, Remove", "the program cannot take a folder out of the list yet" },
-  { "Extensions that are loaded", "the program does not list them yet" },
 } ;
 
 // The entries of the menus with a tick or a bullet that are no lasting settings, and so are not in the Preferences.

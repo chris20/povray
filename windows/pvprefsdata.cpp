@@ -418,6 +418,7 @@ const PrefRow           PrefRows [] =
   { 0,                  ppTools, pkGroup, "Extensions" },
   { pcExtensions,       ppTools, pkCheck, "&Use extensions", NULL, pfToggle, "GUIExtensions/UseExtensions", 0, 1, NULL, { CM_USEEXTENSIONS }, "",
     "A change counts from the next start of POV-Ray." },
+  { pcExtensionList,    ppTools, pkPart, "Extensions that are loaded", NULL, pfNone, NULL, 0, 0, NULL, { 0 }, "plug-in plugin add-on dll" },
   { 0,                  ppTools, pkGroup, "Tools" },
   { pcToolList,         ppTools, pkButton, "Edit the List of &Tools ...", NULL, pfNone, NULL, 0, 0, NULL, { 0 }, "pvtools.ini external program add",
     "The file pvtools.ini opens in the editor, and this window closes." },
@@ -444,6 +445,7 @@ const struct
   { pcMacros,           IDD_PREFSMACROS },
   { pcPaneColors,       IDD_PREFSPANECOLORS },
   { pcPaneBlocks,       IDD_PREFSPANEBLOCKS },
+  { pcExtensionList,    IDD_PREFSEXTENSIONS },
 } ;
 
 // what the help calls the subject of each page

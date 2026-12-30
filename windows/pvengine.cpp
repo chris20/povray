@@ -2861,6 +2861,23 @@ void WIN_Debug_Log (unsigned int from, const char *msg)
 }
 
 #if !POV_RAY_IS_OFFICIAL
+// The libraries of the editor, for the start-up text; those of the renderer are listed by each render. Each brings its
+// version along in a file: 569 stands for 5.6.9.
+static std::string EditorLibraries (void)
+{
+  static const int      scintilla =
+#include "../libraries/scintilla/version.txt"
+  ;
+  static const int      lexilla =
+#include "../libraries/lexilla/version.txt"
+  ;
+  char                  str [128] ;
+
+  sprintf (str, "Scintilla %d.%d.%d and Lexilla %d.%d.%d, Copyright 1998-2021 Neil Hodgson", scintilla / 100, scintilla / 10 % 10, scintilla % 10,
+           lexilla / 100, lexilla / 10 % 10, lexilla % 10) ;
+  return (str) ;
+}
+
 void WIN_PrintOtherCredits (void)
 {
   char        *s = DISTRIBUTION_MESSAGE_2 ;
@@ -6156,6 +6173,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   buffer_message (mIDE, "  Select Help|About (or press Alt+B) for more information and a copy of the license.\n") ;
   buffer_message (mIDE, "The terms POV-Ray and Persistence of Vision Raytracer are trademarks of\n") ;
   buffer_message (mIDE, "  Persistence of Vision Raytracer Pty. Ltd.\n") ;
+  buffer_message (mIDE, ("The editor uses " + EditorLibraries () + ".\n").c_str ()) ;
+  buffer_message (mIDE, "  The licenses of all libraries are in the program's help folder, in third-party-licenses.txt.\n") ;
   if (render_bitmap_depth != 24)
   {
     buffer_message (mIDE, "\n") ;

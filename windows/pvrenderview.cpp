@@ -336,6 +336,13 @@ RenderPlace PlaceZoomed (unsigned Width, unsigned Height, const RenderPart& Part
   return (place) ;
 }
 
+// whether a window has more room for the picture than another, in one direction at least
+static bool ShowsMore (const RenderPlace& a, const RenderPlace& b, const RenderRoom& Room)
+{
+  return ((a.Window.right - a.Window.left) - (a.Down ? Room.BarWidth : 0) > (b.Window.right - b.Window.left) - (b.Down ? Room.BarWidth : 0) ||
+          (a.Window.bottom - a.Window.top) - (a.Across ? Room.BarHeight : 0) > (b.Window.bottom - b.Window.top) - (b.Across ? Room.BarHeight : 0)) ;
+}
+
 static bool SamePlace (const RenderPlace& a, const RenderPlace& b)
 {
   return (a.Zoom == b.Zoom && EqualRect (&a.Window, &b.Window) && a.XOffset == b.XOffset && a.YOffset == b.YOffset &&
@@ -372,6 +379,13 @@ RenderPlace ZoomPath::Next (unsigned Width, unsigned Height, const RenderPlace& 
     int                 x = -1 ;
     int                 y = -1 ;
 
+    m_Moved = false ;
+    if (m_Begun && !Maximized && Now.Zoom == m_Last.Zoom && !EqualRect (&Now.Window, &m_Last.Window))
+    {
+      RECT there = m_Last.Window ;
+      OffsetRect (&there, Now.Window.left - there.left, Now.Window.top - there.top) ;
+      m_Moved = EqualRect (&Now.Window, &there) != 0 ;
+    }
     m_Begun = true ;
     m_First = Now ;
     m_Part = Now.Part ;
@@ -398,9 +412,10 @@ RenderPlace ZoomPath::Next (unsigned Width, unsigned Height, const RenderPlace& 
     BeginSide (x, width, view.Left, view.Width, Width, &m_Point.X, &m_Part.X, m_Part.Width) ;
     BeginSide (y, height, view.Top, view.Height, Height, &m_Point.Y, &m_Part.Y, m_Part.Height) ;
   }
-  if (Zoom == m_First.Zoom)
+  const RenderPlace     place = PlaceZoomed (Width, Height, m_Part, Zoom, m_Point, Room) ;
+  if (Zoom == m_First.Zoom && !(m_Moved && ShowsMore (place, m_First, Room)))
     return (m_First) ;
-  return (PlaceZoomed (Width, Height, m_Part, Zoom, m_Point, Room)) ;
+  return (place) ;
 }
 
 }

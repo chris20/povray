@@ -155,11 +155,12 @@ RenderPlace PlaceZoomed (unsigned Width, unsigned Height, const RenderPart& Part
 
 // One change of the zoom after the other. As long as the pointer has not moved, and the window is as the last one left it, the
 // next one keeps the same exact point of the picture in its place, and a zoom that was there before brings back the window
-// as it was then: in and out again ends where it began.
+// as it was then: in and out again ends where it began. Only a window that a zoom had to cut off at an edge of the screen, and
+// that has been moved away from there, comes back with all that there is room for.
 class ZoomPath
 {
   public:
-    ZoomPath (void) : m_Begun (false) {}
+    ZoomPath (void) : m_Begun (false), m_Moved (false) {}
     // The window for the next zoom, from how it is now. Client is its client area on the screen, Pointer the mouse there or
     // NULL. A maximized window shows all of the picture, and goes back to a normal size with all of it.
     RenderPlace Next (unsigned Width, unsigned Height, const RenderPlace& Now, bool Maximized, const RECT& Client, const POINT *Pointer, double Zoom, const RenderRoom& Room) ;
@@ -169,6 +170,7 @@ class ZoomPath
 
   private:
     bool                  m_Begun ;
+    bool                  m_Moved ;                 // m_First is as large as an earlier change made it, in another place
     POINT                 m_Pointer ;
     ZoomPoint             m_Point ;
     RenderPart            m_Part ;

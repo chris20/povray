@@ -549,6 +549,41 @@ TEST_GROUP (ZoomPlaces)
   }
 
   {
+    // At the top of the screen, with the pointer at the pixel 200, 100: twice as large, 101 rows are cut off there
+    const POINT pointer = At (508 + 200, 31 + 100) ;
+    const RenderPlace top = Place (1.0, Rectangle (500, 0, 916, 264), 0, 0, false, false, whole) ;
+    const RenderPlace cut = Place (2.0, Rectangle (299, 0, 1132, 388), 0, 101, false, true, whole) ;
+    ZoomPath path ;
+    CHECK_EQ (Text (Zoomed (path, small, top, FullHd, 2.0, &pointer)), Text (cut)) ;
+    // where it is, the keys bring it back as it was
+    ZoomPath stay = path ;
+    CHECK_EQ (Text (Zoomed (stay, small, cut, FullHd, 1.0, NULL)), Text (Place (1.0, Rectangle (299, 0, 715, 264), 0, 0, false, false, whole))) ;
+    CHECK_EQ (Text (Zoomed (stay, small, Place (1.0, Rectangle (299, 0, 715, 264), 0, 0, false, false, whole), FullHd, 2.0, NULL)), Text (cut)) ;
+    // Moved to where there is room, it stays as it is until the next zoom; out and in again shows all of it, with the keys and with the
+    // pointer (at the pixel 50, 75).
+    RenderPlace moved = cut ;
+    OffsetRect (&moved.Window, 100, 400) ;
+    ZoomPath keys = path ;
+    RenderPlace p = Zoomed (keys, small, moved, FullHd, 1.0, NULL) ;
+    CHECK_EQ (Text (p), Text (Place (1.0, Rectangle (399, 400, 815, 664), 0, 0, false, false, whole))) ;
+    CHECK_EQ (Text (Zoomed (keys, small, p, FullHd, 2.0, NULL)), Text (Place (2.0, Rectangle (399, 400, 1215, 889), 0, 0, false, false, whole))) ;
+    const POINT there = At (407 + 100, 431 + 50) ;
+    p = Zoomed (path, small, moved, FullHd, 1.0, &there) ;
+    CHECK_EQ (Text (p), Text (Place (1.0, Rectangle (449, 375, 865, 639), 0, 0, false, false, whole))) ;
+    CHECK_EQ (Text (Zoomed (path, small, p, FullHd, 2.0, &there)), Text (Place (2.0, Rectangle (399, 299, 1215, 788), 0, 0, false, false, whole))) ;
+  }
+
+  {
+    // All of it is there, and the user has moved it half off the screen since: in and out again brings it back to that place
+    ZoomPath path ;
+    RenderPlace p = Zoomed (path, small, now, FullHd, 1.5, NULL) ;
+    OffsetRect (&p.Window, 1200, 0) ;
+    const RenderPlace over = p ;
+    p = Zoomed (path, small, p, FullHd, 2.0, NULL) ;
+    CHECK_EQ (Text (Zoomed (path, small, p, FullHd, 1.5, NULL)), Text (over)) ;
+  }
+
+  {
     // From a maximized window, where the picture is 1808 x 1017 pixels large, 56 from the left. The pointer is at 904, 508 of them: that
     // is in the picture's pixel 200, 112.
     const RECT client = { 0, 23, 1920, 1040 } ;
@@ -725,6 +760,35 @@ void InAndOut (Sweep& sweep, const Size& s, const RenderRoom& room, const Render
   }
 }
 
+// Three steps in, which cut the window off where it meets the edges of the work area; then it is moved to the middle of that. Out and in again,
+// with the keys or with the pointer in the middle of what is seen, shows the part, as much of it as there is room for.
+void MovedAway (Sweep& sweep, const Size& s, const RenderRoom& room, const RenderPlace& start, const POINT& pointer)
+{
+  ZoomPath path ;
+  RenderPlace now = start ;
+
+  for (int i = 0 ; i < 3 ; i++)
+    now = Zoomed (path, s, now, room, NextZoom (now.Zoom, true), &pointer) ;
+  const RECT cut = now.Window ;
+  OffsetRect (&now.Window, (room.Work.left + room.Work.right - cut.left - cut.right) / 2, (room.Work.top + room.Work.bottom - cut.top - cut.bottom) / 2) ;
+  if (EqualRect (&now.Window, &cut))
+    return ;
+  const RenderPlace moved = now ;
+  const RECT client = ClientOf (s, moved, room) ;
+  const RenderView view = ScrolledView (ZoomedSize (s.Width, moved.Zoom), ZoomedSize (s.Height, moved.Zoom), moved.XOffset, moved.YOffset) ;
+  const POINT middle = At (client.left + std::min ((int) (client.right - client.left), view.Left + view.Width) / 2,
+                           client.top + std::min ((int) (client.bottom - client.top), view.Top + view.Height) / 2) ;
+  POINT pixel ;
+  ViewPixel (view, s.Width, s.Height, At (middle.x - client.left, middle.y - client.top), &pixel) ;
+  for (const POINT *at : { (const POINT *) NULL, &middle })
+  {
+    ZoomPath next = path ;
+    now = Zoomed (next, s, moved, room, NextZoom (moved.Zoom, false), at) ;
+    now = Zoomed (next, s, now, room, moved.Zoom, at) ;
+    CheckStep (sweep, s, room, moved, pixel, at, middle, now) ;
+  }
+}
+
 // monitors as they stand: the main one, one of 4K at 175 percent, one to the left, one above, one with the taskbar at its left, a small one
 const RenderRoom Rooms [] =
 {
@@ -748,11 +812,13 @@ const Size Pictures [] = { { 400, 225 }, { 3000, 1700 }, { 6000, 2500 }, { 101, 
 // - the window lies in the work area
 // - nothing of the picture is shown twice or left out: what does not show can be scrolled to
 // - the window shows the part it is there for, which grows and shrinks with the zoom: all of it, or as much as the screen has room for
-// - the same zoom brings the same window, the first one with it.
+// - the same zoom brings the same window, the first one with it
+// - and one that was cut off, and then moved to the middle, comes back with all that there is room for.
 TEST_GROUP (ZoomSweep)
 {
   Sweep pointed ;
   Sweep keys ;
+  Sweep moved ;
 
   for (const RenderRoom& room : Rooms)
   {
@@ -808,22 +874,26 @@ TEST_GROUP (ZoomSweep)
             const POINT pointer = At (client.left + (client.right - client.left - 1) * (i % 3) * 13 / 26, client.top + (client.bottom - client.top - 1) * (i / 3) * 17 / 34) ;
             // (only where the pointer can be on the window: what lies beyond the monitor or under the taskbar cannot be pointed at)
             if (PtInRect (&room.Work, pointer))
+            {
               InAndOut (pointed, s, room, p, &pointer) ;
+              MovedAway (moved, s, room, p, pointer) ;
+            }
           }
         }
       }
     }
   }
 
-  printf ("       %d steps with the pointer (%d of them far from the edges), %d with the keys; near the edges the pixel could not stay in %d\n",
-          pointed.Steps, pointed.Far, keys.Steps, pointed.Moved) ;
+  printf ("       %d steps with the pointer (%d of them far from the edges), %d with the keys; near the edges the pixel could not stay in %d; %d after a move\n",
+          pointed.Steps, pointed.Far, keys.Steps, pointed.Moved, moved.Steps) ;
   CHECK (pointed.Far > 100000) ;
   CHECK (keys.Steps > 10000) ;
-  CHECK_CONTEXT ("the pixel: %s", pointed.Pixel.First.c_str ()) ;
-  CHECK_EQ (pointed.Pixel.Count, 0) ;
-  for (int i = 0 ; i < 2 ; i++)
+  CHECK (moved.Steps > 10000) ;
+  for (int i = 0 ; i < 3 ; i++)
   {
-    const Sweep& sweep = i == 0 ? pointed : keys ;
+    const Sweep& sweep = i == 0 ? pointed : i == 1 ? keys : moved ;
+    CHECK_CONTEXT ("the pixel: %s", sweep.Pixel.First.c_str ()) ;
+    CHECK_EQ (sweep.Pixel.Count, 0) ;
     CHECK_CONTEXT ("the work area: %s", sweep.Work.First.c_str ()) ;
     CHECK_EQ (sweep.Work.Count, 0) ;
     CHECK_CONTEXT ("twice or left out: %s", sweep.Whole.First.c_str ()) ;

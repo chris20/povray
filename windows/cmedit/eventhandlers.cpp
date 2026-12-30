@@ -154,43 +154,47 @@ void ConstrainCaretClick (WPARAM wParam, LPARAM lParam)
 
 void FindClick ()
 {
-  Editor->Find () ;
-  EditConfig.WholeWordEnabled = Editor->IsWholeWordEnabled () ;
-  EditConfig.CaseSensitive = Editor->IsCaseSensitiveEnabled () ;
-  EditConfig.RegexpEnabled = Editor->IsRegExpEnabled () ;
+  CCodeMax              *e = Editor ;
+
+  e->Find () ;
+  EditConfig.WholeWordEnabled = e->IsWholeWordEnabled () ;
+  EditConfig.CaseSensitive = e->IsCaseSensitiveEnabled () ;
+  EditConfig.RegexpEnabled = e->IsRegExpEnabled () ;
 }
 
 void ReplaceClick ()
 {
-  Editor->Replace () ;
-  EditConfig.WholeWordEnabled = Editor->IsWholeWordEnabled () ;
-  EditConfig.CaseSensitive = Editor->IsCaseSensitiveEnabled () ;
-  EditConfig.RegexpEnabled = Editor->IsRegExpEnabled () ;
+  CCodeMax              *e = Editor ;
+
+  e->Replace () ;
+  EditConfig.WholeWordEnabled = e->IsWholeWordEnabled () ;
+  EditConfig.CaseSensitive = e->IsCaseSensitiveEnabled () ;
+  EditConfig.RegexpEnabled = e->IsRegExpEnabled () ;
 }
 
-// saves the file in front under another name, which its tab has from then on
-void SaveFileAs (EditTagStruct tag)
+// saves the text of e under another name, which its tab has from then on
+void SaveFileAs (CCodeMax *e, const EditTagStruct &tag)
 {
   char                  oldName [_MAX_PATH] ;
   TCITEM                item ;
 
-  strcpy (oldName, Editor->m_Tag.LongName) ;
-  if (Editor->SaveFile (tag.LongName, !UndoAfterSave) == CODEMAX_SUCCESS)
+  strcpy (oldName, e->m_Tag.LongName) ;
+  if (e->SaveFile (tag.LongName, !UndoAfterSave) == CODEMAX_SUCCESS)
   {
-    Editor->m_Tag = tag ;
-    Editor->UnderlayFileNamed () ;
-    Editor->UpdateFileTime () ;
+    e->m_Tag = tag ;
+    e->UnderlayFileNamed () ;
+    e->UpdateFileTime () ;
     // a built-in file that has been saved is an ordinary one from now on
     if (IsBuiltinName (oldName))
-      Editor->SetReadOnly (false) ;
+      e->SetReadOnly (false) ;
     if (strcmp (tag.LongName, oldName) != 0)
     {
       item.mask = TCIF_TEXT ;
       item.dwState = item.dwStateMask = 0 ;
-      item.pszText = tag.ShortName ;
-      TabCtrl_SetItem (hTabWindow, Editor->m_Index + 1, &item) ;
+      item.pszText = (LPSTR) tag.ShortName ;
+      TabCtrl_SetItem (hTabWindow, e->m_Index + 1, &item) ;
       UpdateRecent () ;
-      Editor->SetLanguageBasedOnFileType () ;
+      e->SetLanguageBasedOnFileType () ;
       AddToRecent (EncodeFilename(tag.LongName)) ;
     }
     // pretend the tab has changed so the window caption is updated
@@ -202,10 +206,11 @@ void SaveFileAs (EditTagStruct tag)
 
 void SaveAsClick (WPARAM wParam, LPARAM lParam)
 {
-  EditTagStruct         tag = Editor->m_Tag ;
+  CCodeMax              *e = Editor ;               // another file can come to the front while the dialog is open
+  EditTagStruct         tag = e->m_Tag ;
 
-  if (Editor->AskFileName (&tag))
-    SaveFileAs (tag) ;
+  if (e->AskFileName (&tag))
+    SaveFileAs (e, tag) ;
 }
 
 int MetricToInchThousandths (int Hundredths)
@@ -218,9 +223,10 @@ void PrintClick (void)
   CodemaxRange    range ;
   PRINTDLG        pd ;
   CodemaxPrintEx  cmpex ;
+  CCodeMax        *e = Editor ;
 
   memset (&range, 0, sizeof (CodemaxRange)) ;
-  Editor->GetSel (&range) ;
+  e->GetSel (&range) ;
 
   ZeroMemory (&pd, sizeof (pd)) ;
   pd.lStructSize = sizeof (pd) ;
@@ -245,7 +251,7 @@ void PrintClick (void)
 
     ZeroMemory (&cmpex, sizeof (cmpex)) ;
 
-    // Editor->Print() will delete the DC for us
+    // e->Print() will delete the DC for us
     cmpex.DC = pd.hDC ;
     cmpex.Flags = CODEMAX_PRINT_HDC ;
 
@@ -263,7 +269,7 @@ void PrintClick (void)
     if (PrintUseFileName)
     {
       cmpex.Flags |= CODEMAX_PRINT_FILENAME ;
-      cmpex.FileName = Editor->m_Tag.ShortName ;
+      cmpex.FileName = e->m_Tag.ShortName ;
     }
 
     if ((pd.Flags & PD_SELECTION) != 0)
@@ -297,7 +303,7 @@ void PrintClick (void)
       }
     }
 
-    Editor->Print (&cmpex) ;
+    e->Print (&cmpex) ;
   }
 }
 
@@ -350,11 +356,13 @@ void ScrollBarsClick (WPARAM wParam, LPARAM lParam)
 
 void SetTabSizeClick (WPARAM wParam, LPARAM lParam)
 {
-  if (Editor != NULL)
+  CCodeMax              *e = Editor ;
+
+  if (e != NULL)
   {
-    int result = ShowEnterValueDialog ("Enter New Tab Size", 1, 16, Editor->GetTabSize ()) ;
+    int result = ShowEnterValueDialog ("Enter New Tab Size", 1, 16, e->GetTabSize ()) ;
     if (result >= 1 && result <= 16)
-      Editor->SetTabSize (EditConfig.TabSize = result) ;
+      e->SetTabSize (EditConfig.TabSize = result) ;
   }
 }
 

@@ -1118,7 +1118,7 @@ TEST_GROUP (EditorSaveBuiltinAs)
     MakeFileNames (&tag, copy.c_str ()) ;
     RecentFiles.Clear () ;
     Editor = e ;
-    SaveFileAs (tag) ;
+    SaveFileAs (e, tag) ;
     Editor = NULL ;
     CHECK_EQ (std::string (e->m_Tag.LongName), copy) ;
     CHECK_EQ (tabs.Names (), std::string ("Messages | ") + cases [i].Copy) ;
@@ -1142,6 +1142,33 @@ TEST_GROUP (EditorSaveBuiltinAs)
   }
   RecentFiles.Clear () ;
   SetBuiltinFiles (NULL) ;
+}
+
+// While the "Save As" dialog is open another file can come to the front: a second start of the program hands it over. What is
+// saved is still the text that the dialog was opened for.
+
+TEST_GROUP (EditorSaveAsNotTheFront)
+{
+  TempTree      tree ;
+  HiddenTabs    tabs ;
+  EditTagStruct tag ;
+  CCodeMax      *asked = CreateNewEditor (tree.File ("asked.pov", "asked\r\n").c_str (), false, false, false) ;
+  CCodeMax      *front = CreateNewEditor (tree.File ("front.pov", "front\r\n").c_str (), false, false, false) ;
+  std::string   copy = tree.File ("copy.inc", "an older file\r\n") ;
+
+  CHECK (asked != NULL && front != NULL) ;
+  if (asked == NULL || front == NULL)
+    return ;
+  MakeFileNames (&tag, copy.c_str ()) ;
+  Editor = front ;
+  SaveFileAs (asked, tag) ;
+  Editor = NULL ;
+  CHECK_EQ (tree.Read ("copy.inc"), std::string ("asked\r\n")) ;
+  CHECK_EQ (tree.Read ("front.pov"), std::string ("front\r\n")) ;
+  CHECK_EQ (tabs.Names (), std::string ("Messages | copy.inc | front.pov")) ;
+  CHECK_EQ (std::string (asked->m_Tag.LongName), copy) ;
+  CHECK_EQ (std::string (front->m_Tag.LongName), tree.Name ("front.pov")) ;
+  RecentFiles.Clear () ;
 }
 
 // A text that cannot be changed, as that of a built-in file: a command that would change it is gray, and its key does

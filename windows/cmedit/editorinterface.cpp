@@ -1637,6 +1637,16 @@ bool ExternalLoadFile (char *ParamString)
   return (true) ;
 }
 
+// Takes the editor at index out of the list, and its tab out of the strip. The tab in front keeps its file; if that is
+// the file which goes (Editor is NULL then), the caller chooses another.
+static void RemoveEditor (int index)
+{
+  EditorListRemove (Editors, EditorCount, index) ;
+  DeleteTab (index + 1) ;
+  if (Editor != NULL)
+    TabIndex = Editor->m_Index + 1 ;
+}
+
 bool CloseAll (CCodeMax *except /* = NULL */)
 {
   bool                  saveAll = false ;
@@ -1701,8 +1711,7 @@ bool CloseAll (CCodeMax *except /* = NULL */)
     if (e == Editor)
       Editor = NULL ;
     delete e ;
-    memcpy (Editors + i, Editors + i + 1, (--EditorCount - i) * sizeof (e)) ;
-    DeleteTab (i + 1) ;
+    RemoveEditor (i) ;
   }
   if (Editor == NULL)
   {
@@ -1826,10 +1835,7 @@ bool CloseFile (int index)
   RemoveFromWindowList(e->m_Tag.LongName);
   if (e == Editor)
     Editor = NULL ;
-  memcpy (Editors + index, Editors + index + 1, (--EditorCount - index) * sizeof (CCodeMax *)) ;
-  for (int i = 0 ; i < EditorCount ; i++)
-    Editors [i]->m_Index = i ;
-  DeleteTab (index + 1) ;
+  RemoveEditor (index) ;
   if (Editor == NULL)
   {
     TabCtrl_SetCurSel (hTabWindow, TabIndex = index + 1) ;
@@ -1883,10 +1889,7 @@ bool CloseFile (char *FileName)
   RemoveFromWindowList(e->m_Tag.LongName);
   if (e == Editor)
     Editor = NULL ;
-  memcpy (Editors + index, Editors + index + 1, (--EditorCount - index) * sizeof (CCodeMax *)) ;
-  for (int i = 0 ; i < EditorCount ; i++)
-    Editors [i]->m_Index = i ;
-  DeleteTab (index + 1) ;
+  RemoveEditor (index) ;
   TabCtrl_SetCurSel (hTabWindow, TabIndex = index + 1) ;
   TabIndexChanged () ;
   delete e ;

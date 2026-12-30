@@ -128,6 +128,32 @@ void Fill (int *Items, int Count)
     Items [i] = i ;
 }
 
+// what EditorListRemove needs of an editor: its place in the list
+struct Numbered
+{
+  int         m_Index ;
+  char        Name ;
+} ;
+
+void Fill (Numbered *Items, Numbered **List, int Count)
+{
+  for (int i = 0 ; i < Count ; i++)
+  {
+    Items [i].m_Index = i ;
+    Items [i].Name = (char) ('a' + i) ;
+    List [i] = Items + i ;
+  }
+}
+
+// the editors that are left, each as its name and the number it has
+std::string Numbers (Numbered * const *Items, int Count)
+{
+  std::string s ;
+  for (int i = 0 ; i < Count ; i++)
+    s += (i > 0 ? " " : "") + std::string (1, Items [i]->Name) + std::to_string (Items [i]->m_Index) ;
+  return (s) ;
+}
+
 } // namespace
 
 TEST_GROUP (TabMoveValid)
@@ -199,4 +225,42 @@ TEST_GROUP (TabModelMove)
   CHECK_CONTEXT ("all moves of 6 tabs and back, first that fails %d to %d", badFrom, badTo) ;
   CHECK_EQ (moves, 20) ;
   CHECK_EQ (bad, 0) ;
+}
+
+// EditorListRemove (tabdrag.h) takes one editor out of the list: those after it move up by one, and every editor that is
+// left has its own place as its number. An index outside the list, or no list, changes nothing and returns false.
+
+TEST_GROUP (EditorListRemove)
+{
+  static const struct { int Index ; bool Expected ; const char *Left ; } cases [] =
+  {
+    {  0, true,  "b0 c1 d2 e3" },
+    {  2, true,  "a0 b1 d2 e3" },
+    {  4, true,  "a0 b1 c2 d3" },
+    {  5, false, "a0 b1 c2 d3 e4" },
+    { -1, false, "a0 b1 c2 d3 e4" },
+  } ;
+  Numbered    editors [5] ;
+  Numbered    *list [5] ;
+  int         count ;
+
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    Fill (editors, list, count = 5) ;
+    CHECK_CONTEXT ("EditorListRemove of %d", cases [i].Index) ;
+    CHECK_EQ (EditorListRemove (list, count, cases [i].Index), cases [i].Expected) ;
+    CHECK_EQ (Numbers (list, count), std::string (cases [i].Left)) ;
+  }
+
+  // every file but one closed, the last one first: the one that is left is the first
+  Fill (editors, list, count = 5) ;
+  for (int i = count - 1 ; i >= 0 ; i--)
+    if (list [i]->Name != 'c')
+      EditorListRemove (list, count, i) ;
+  CHECK_CONTEXT ("all but one closed") ;
+  CHECK_EQ (Numbers (list, count), std::string ("c0")) ;
+  CHECK_EQ (EditorListRemove (list, count, 0), true) ;
+  CHECK_EQ (count, 0) ;
+  CHECK_EQ (EditorListRemove (list, count, 0), false) ;
+  CHECK_EQ (EditorListRemove ((Numbered **) NULL, count, 0), false) ;
 }

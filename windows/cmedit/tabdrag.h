@@ -61,6 +61,19 @@ template <class T> bool TabModelMove (T *Items, int Count, int Fixed, int From, 
   return (true) ;
 }
 
+// Takes the editor at Index out of the list of Count editors. Each editor holds its own place in the list (m_Index), so
+// those that move up get their numbers again.
+template <class T> bool EditorListRemove (T **Editors, int &Count, int Index)
+{
+  if (Editors == NULL || Index < 0 || Index >= Count)
+    return (false) ;
+  std::copy (Editors + Index + 1, Editors + Count, Editors + Index) ;
+  Count-- ;
+  for (int i = Index ; i < Count ; i++)
+    Editors [i]->m_Index = i ;
+  return (true) ;
+}
+
 //------------------------------------------------------------------------------------------------------------------------
 // Dragging (tabdrag.cpp). TabWndProc calls TabDragTrack on WM_LBUTTONDOWN over a file tab, instead of passing the press
 // to the tab control. It returns when the button is released, Escape is pressed, the right button is pressed or the

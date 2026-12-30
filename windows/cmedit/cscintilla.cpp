@@ -438,6 +438,12 @@ LRESULT CScintilla::WndProc (UINT message, WPARAM wParam, LPARAM lParam)
   {
     EditNoticeKeyPressed () ;                       // a kept start-up notice has been seen by now
     m_SwallowChar = false ;
+    if (TypedWithAltGr ((UINT) wParam))
+    {
+      // its character comes next. Scintilla does not get the key: what it has for Ctrl+Alt and this key would act as well
+      UpdateVirtualSpace () ;
+      return (0) ;
+    }
     if (message == WM_KEYDOWN && wParam == VK_TAB && EditConfig.TabKeywordExpansion && !IsReadOnly () && Call (SCI_AUTOCACTIVE) == 0 &&
         GetKeyState (VK_CONTROL) >= 0 && GetKeyState (VK_MENU) >= 0 && TabExpansion (GetKeyState (VK_SHIFT) < 0))
       m_SwallowChar = true ;

@@ -733,6 +733,43 @@ int KeyValidity (BYTE Mods, UINT Vk)
   return (kvOk) ;
 }
 
+// Windows is asked about all keys at once, and again only when the keyboard is another one. Before Windows 10 the question counts as a key that
+// is pressed (flag 4 says that it does not), so asking at each key would spoil the accents that are typed with AltGr and a letter after it.
+bool KeyboardTypes (UINT Vk)
+{
+  static HKL  asked = NULL ;
+  static bool types [2] [256] ;                     // without Shift and with it
+  const HKL   keyboard = GetKeyboardLayout (0) ;
+
+  if (keyboard != asked)
+  {
+    for (int shift = 0 ; shift < 2 ; shift++)
+    {
+      BYTE        held [256] = { 0 } ;
+      held [VK_CONTROL] = held [VK_LCONTROL] = held [VK_MENU] = held [VK_RMENU] = 0x80 ;
+      held [VK_SHIFT] = shift != 0 ? 0x80 : 0 ;
+      for (UINT vk = 0 ; vk < 256 ; vk++)
+      {
+        const UINT  scan = MapVirtualKeyEx (vk, MAPVK_VK_TO_VSC, keyboard) ;
+        wchar_t     text [8] ;
+        const int   count = ToUnicodeEx (vk, scan, held, text, 8, 1 | 4, keyboard) ;    // (1: no codes from the number pad)
+        types [shift] [vk] = count < 0 || (count > 0 && text [0] >= ' ') ;
+        if (count < 0)
+          ToUnicodeEx (vk, scan, held, text, 8, 1 | 4, keyboard) ;    // an accent: pressed twice it does not wait for a letter
+      }
+    }
+    asked = keyboard ;
+  }
+  return (Vk < 256 && types [GetKeyState (VK_SHIFT) < 0 ? 1 : 0] [Vk]) ;
+}
+
+bool (*AltGrTypes) (UINT Vk) = KeyboardTypes ;
+
+bool TypedWithAltGr (UINT Vk)
+{
+  return (GetKeyState (VK_RMENU) < 0 && GetKeyState (VK_CONTROL) < 0 && AltGrTypes (Vk)) ;
+}
+
 // The key code Scintilla's key map is indexed by (SCI_ASSIGNCMDKEY). ScintillaDoc.html, "Keyboard commands": a key is
 // either one of the SCK_* codes below or a character. Our own table, written from that list: the Windows key for each
 // SCK_* code, in place of a copy of KeyTranslate (ScintillaWin.cxx).
@@ -1083,6 +1120,8 @@ extern "C" bool BesideKey (UINT Vk)
 {
   BYTE        mods = 0 ;
 
+  if (TypedWithAltGr (Vk))
+    return (false) ;
   if (GetKeyState (VK_CONTROL) < 0)
     mods |= HOTKEYF_CONTROL ;
   if (GetKeyState (VK_SHIFT) < 0)

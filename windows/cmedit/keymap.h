@@ -133,6 +133,13 @@ bool SameKeys (const KeyMapVector &a, const KeyMapVector &b, int Command) ;
 enum { kvOk, kvPrintable, kvAltGr, kvSystem } ;
 int KeyValidity (BYTE Mods, UINT Vk) ;
 
+// Whether a key that goes down now types a character because AltGr is held. Windows reports AltGr as Ctrl and Alt, but such a key is no
+// command, whatever is bound to it with Ctrl+Alt: on a Czech or Hungarian keyboard AltGr+B is "{". With Ctrl and the left Alt key it is the
+// command there too.
+extern "C" bool TypedWithAltGr (UINT Vk) ;
+bool KeyboardTypes (UINT Vk) ;                                         // a character, with AltGr (and Shift, if that is held), on the keyboard in use
+extern bool                     (*AltGrTypes) (UINT Vk) ;              // KeyboardTypes; a test has a keyboard of its own here
+
 // keys Windows needs (Alt+F4, Alt+Space, F10 ...) are refused outright
 extern const ReservedKey        SystemKeys [] ;
 extern const int                SystemKeyCount ;

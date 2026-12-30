@@ -144,6 +144,7 @@ const char **EditGetWindowList(void);
 void EditDpiChanged (int Dpi) ;
 void EditForwardMessage (UINT message, WPARAM wParam, LPARAM lParam) ;
 HACCEL EditGetAccelerators (void) ;                 // the main window's keys, from the editor's key map
+bool EditKeyIsTyped (UINT Vk) ;                     // a key that goes down types a character with AltGr, and is no command
 bool EditBesideKey (UINT Vk) ;                      // a key in a window beside the main one: true if it is one of the editor's
                                                     // commands for files, searching, ..., which is posted (KeyBeside)
 const char *EditMenuKeyText (int Id) ;              // "Ctrl+S": the key that a menu shows for a command, "" if none

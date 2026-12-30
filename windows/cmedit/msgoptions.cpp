@@ -528,6 +528,8 @@ bool MessagePaneKey (UINT Vk)
   } ;
   BYTE        mods = 0 ;
 
+  if (TypedWithAltGr (Vk))
+    return (false) ;
   if (GetKeyState (VK_CONTROL) < 0)
     mods |= HOTKEYF_CONTROL ;
   if (GetKeyState (VK_SHIFT) < 0)

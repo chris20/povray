@@ -339,6 +339,9 @@ static WORD CommandOfKey (const MSG& Message)
 // though the render window can be in use then, and nobody says why nothing happens when the entry is gray.
 bool ProgramKey (MSG *Message)
 {
+  if ((Message->message == WM_KEYDOWN || Message->message == WM_SYSKEYDOWN) && EditKeyIsTyped ((UINT) Message->wParam))
+    return (false) ;
+
   const WORD          command = CommandOfKey (*Message) ;
 
   if (command == CM_STARTRENDER || command == CM_STOPRENDER)

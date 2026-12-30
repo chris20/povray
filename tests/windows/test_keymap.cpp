@@ -752,6 +752,98 @@ TEST_GROUP (KeymapValidity)
 // codes or a character. The SCK_* values below are Scintilla.h's, written as numbers; the punctuation rule is
 // keymap.cpp's: the five keys whose US character is / ` [ \ ] are that character, other keys their virtual-key code.
 
+// AltGr is reported as Ctrl and Alt. A key that types a character with it is no command; the same key with Ctrl and the left Alt key is one.
+
+extern "C" bool BesideKey (UINT Vk) ;
+
+namespace
+{
+
+bool TypesWithBAndS (UINT Vk)                       // a keyboard with a character there for AltGr
+{
+  return (Vk == 'B' || Vk == 'S') ;
+}
+
+// the keys that are held, for this thread only; without an argument none is
+void HoldKeys (const std::vector<BYTE> &Keys = std::vector<BYTE> ())
+{
+  BYTE        held [256] = { 0 } ;
+
+  for (size_t i = 0 ; i < Keys.size () ; i++)
+    held [Keys [i]] = 0x80 ;
+  SetKeyboardState (held) ;
+}
+
+const std::vector<BYTE> AltGr = { VK_CONTROL, VK_LCONTROL, VK_MENU, VK_RMENU } ;
+const std::vector<BYTE> CtrlAlt = { VK_CONTROL, VK_LCONTROL, VK_MENU, VK_LMENU } ;
+
+} // namespace
+
+TEST_GROUP (KeymapAltGr)
+{
+  static const struct { const char *Name ; std::vector<BYTE> Held ; UINT Vk ; bool Typed ; } cases [] =
+  {
+    { "AltGr",                                            AltGr,                                                  'B', true },
+    { "AltGr and Shift",                                  { VK_CONTROL, VK_LCONTROL, VK_MENU, VK_RMENU, VK_SHIFT },  'B', true },
+    { "AltGr with a key that types nothing",              AltGr,                                                  'F', false },
+    { "Ctrl and the left Alt key",                        CtrlAlt,                                                'B', false },
+    { "the right Alt key of a keyboard without AltGr",    { VK_MENU, VK_RMENU },                                  'B', false },
+    { "Ctrl",                                             { VK_CONTROL, VK_LCONTROL },                            'B', false },
+    { "nothing held",                                     { },                                                    'B', false },
+  } ;
+  bool          (*types) (UINT) = AltGrTypes ;
+  KeyMapVector  keys = ActiveKeys ;
+  MSG           msg ;
+
+  AltGrTypes = TypesWithBAndS ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    CHECK_CONTEXT ("%s", cases [i].Name) ;
+    HoldKeys (cases [i].Held) ;
+    CHECK_EQ (TypedWithAltGr (cases [i].Vk), cases [i].Typed) ;
+  }
+
+  // in a window beside the main one: Ctrl+Alt+S is Save As in this set
+  KeymapSetDefaultsFor (ksNotepadPlusPlus, ActiveKeys) ;
+  CHECK_CONTEXT ("AltGr+S in a small window") ;
+  HoldKeys (AltGr) ;
+  CHECK (!BesideKey ('S')) ;
+  CHECK (!PeekMessage (&msg, NULL, WM_COMMAND, WM_COMMAND, PM_REMOVE)) ;
+  CHECK_CONTEXT ("Ctrl and the left Alt key with S in a small window") ;
+  HoldKeys (CtrlAlt) ;
+  CHECK (BesideKey ('S')) ;
+  CHECK (PeekMessage (&msg, NULL, WM_COMMAND, WM_COMMAND, PM_REMOVE) && LOWORD (msg.wParam) == CM_SAVEAS) ;
+
+  HoldKeys () ;
+  ActiveKeys = keys ;
+  AltGrTypes = types ;
+}
+
+// the keyboard of whoever runs this
+TEST_GROUP (KeymapAltGrHere)
+{
+  const HKL     keyboard = GetKeyboardLayout (0) ;
+  int           characters = 0 ;
+
+  for (int c = ' ' ; c < 0x2500 ; c++)              // (Windows names one key for each character: the first that types it)
+  {
+    const SHORT key = VkKeyScanExW ((wchar_t) c, keyboard) ;
+    if (key == -1 || (HIBYTE (key) & 6) != 6)
+      continue ;
+    CHECK_CONTEXT ("character %#x, key %#x", c, key) ;
+    characters++ ;
+    HoldKeys ((HIBYTE (key) & 1) != 0 ? std::vector<BYTE> { VK_SHIFT } : std::vector<BYTE> ()) ;
+    CHECK (KeyboardTypes (LOBYTE (key))) ;
+  }
+  HoldKeys () ;
+  CHECK_CONTEXT ("a keyboard without AltGr") ;
+  for (UINT vk = '0' ; vk <= 'Z' && characters == 0 ; vk++)
+    CHECK (!KeyboardTypes (vk)) ;
+  CHECK_CONTEXT ("keys that type nothing") ;
+  CHECK (!KeyboardTypes (VK_F3)) ;
+  CHECK (!KeyboardTypes (VK_LEFT)) ;
+}
+
 TEST_GROUP (KeymapSciKeys)
 {
   static const struct { UINT Vk ; int Sci ; } Cases [] =

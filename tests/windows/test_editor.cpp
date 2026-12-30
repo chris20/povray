@@ -1713,6 +1713,74 @@ TEST_GROUP (EditorReadOnlyKeys)
   SetBuiltinFiles (NULL) ;
 }
 
+// A key that types a character with AltGr does that in the text, though its set has a command for Ctrl+Alt and this key: one that the editor
+// carries out itself, or one that Scintilla does.
+
+namespace
+{
+
+bool TypesWithBAndY (UINT Vk)
+{
+  return (Vk == 'B' || Vk == 'Y') ;
+}
+
+void PressWithAlt (CCodeMax *e, UINT Vk, BYTE Alt, char Character)
+{
+  BYTE        held [256] = { 0 } ;
+  static BYTE none [256] ;
+
+  held [VK_CONTROL] = held [VK_LCONTROL] = held [VK_MENU] = held [Alt] = 0x80 ;
+  SetKeyboardState (held) ;
+  SendMessage (e->m_hWnd, WM_KEYDOWN, Vk, 1) ;
+  SendMessage (e->m_hWnd, WM_CHAR, (BYTE) Character, 1) ;         // (Windows sends it for Ctrl and the left Alt key too)
+  SetKeyboardState (none) ;
+}
+
+} // namespace
+
+TEST_GROUP (EditorAltGr)
+{
+  HiddenTabs    tabs ;
+  KeyMapVector  keys = ActiveKeys ;
+  bool          (*types) (UINT) = AltGrTypes ;
+  MSG           msg ;
+
+  AltGrTypes = TypesWithBAndY ;
+  KeymapSetDefaultsFor (ksNotepadPlusPlus, ActiveKeys) ;
+  KeyBinding right = { HOTKEYF_CONTROL | HOTKEYF_ALT, 'Y', FindCommandByName ("WordRight") } ;
+  ActiveKeys.push_back (right) ;
+  tabs.Subclass () ;
+  Editor = CreateNewEditor (NULL, false, false, false) ;
+  CHECK (Editor != NULL) ;
+  if (Editor == NULL)
+    return ;
+  while (PeekMessage (&msg, NULL, WM_COMMAND, WM_COMMAND, PM_REMOVE))
+    ;
+
+  CHECK_CONTEXT ("a command of the program") ;
+  CHECK (FindKey (ActiveKeys, HOTKEYF_CONTROL | HOTKEYF_ALT, 'B') >= 0) ;
+  PressWithAlt (Editor, 'B', VK_RMENU, '{') ;
+  CHECK_EQ (TextOf (Editor), std::string ("{")) ;
+  CHECK (!PeekMessage (&msg, NULL, WM_COMMAND, WM_COMMAND, PM_REMOVE)) ;
+  PressWithAlt (Editor, 'B', VK_LMENU, '{') ;
+  CHECK_EQ (TextOf (Editor), std::string ("{")) ;
+  CHECK (PeekMessage (&msg, NULL, WM_COMMAND, WM_COMMAND, PM_REMOVE) && LOWORD (msg.wParam) == CM_SELECTTOBRACE) ;
+
+  CHECK_CONTEXT ("a command of Scintilla") ;
+  SendMessage (Editor->m_hWnd, SCI_SETTEXT, 0, (LPARAM) "one two") ;
+  SendMessage (Editor->m_hWnd, SCI_GOTOPOS, 0, 0) ;
+  PressWithAlt (Editor, 'Y', VK_RMENU, '>') ;
+  CHECK_EQ (TextOf (Editor), std::string (">one two")) ;
+  CHECK_EQ ((int) SendMessage (Editor->m_hWnd, SCI_GETCURRENTPOS, 0, 0), 1) ;
+  SendMessage (Editor->m_hWnd, SCI_GOTOPOS, 1, 0) ;
+  PressWithAlt (Editor, 'Y', VK_LMENU, '\0') ;
+  CHECK_EQ ((int) SendMessage (Editor->m_hWnd, SCI_GETCURRENTPOS, 0, 0), 5) ;
+
+  Editor = NULL ;
+  ActiveKeys = keys ;
+  AltGrTypes = types ;
+}
+
 // Their entries in the menu bar and in the right-click menu of the text: gray while the text in front cannot be changed, and as
 // they were when it can. Every entry must have a row in the command table or belong to a list, so that a new one is not forgotten.
 

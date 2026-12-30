@@ -120,6 +120,7 @@ extern "C"
   const char *GetMenuKeyText (int Id) ;
   void AskKeySet (void) ;
   bool BesideKey (UINT Vk) ;
+  bool TypedWithAltGr (UINT Vk) ;
 }
 
 void EditInitialise (HINSTANCE hInst)
@@ -510,6 +511,11 @@ void EditForwardMessage (UINT message, WPARAM wParam, LPARAM lParam)
 HACCEL EditGetAccelerators (void)
 {
   return (GetAccelerators ()) ;
+}
+
+bool EditKeyIsTyped (UINT Vk)
+{
+  return (TypedWithAltGr (Vk)) ;
 }
 
 bool EditBesideKey (UINT Vk)

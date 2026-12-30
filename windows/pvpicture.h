@@ -55,6 +55,7 @@ struct PictureHeader
   unsigned long long    Width ;
   unsigned long long    Height ;
   bool                  ByColumns ;                 // each line of pixels in the file is a column of the picture (only Radiance files)
+  bool                  Gray8 ;                     // gray, with up to 8 bits for a pixel and no alpha channel (only PNG files)
 } ;
 
 // The kind and the size an OpenEXR, a Radiance HDR or a PNG file claims, from its start. False when it is none of them

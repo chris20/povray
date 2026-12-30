@@ -223,13 +223,21 @@ TEST_GROUP (PictureHeaderPng)
     CHECK_EQ (h.Width, 640ull) ;
     CHECK_EQ (h.Height, 480ull) ;
   }
+  // the gray ones of up to 8 bits: bits for each channel, kind of color (0 gray, 2 color, 3 with a palette, 4 gray and 6 color with alpha)
+  for (int bits : { 1, 2, 4, 8, 16 })
+    for (int color : { 0, 2, 3, 4, 6 })
+    {
+      CHECK_CONTEXT ("%d bits, color %d", bits, color) ;
+      if (CHECK (Read (start + std::string ("\0\0\0\x0dIHDR\0\0\x02\x80\0\0\x01\xe0", 16) + (char) bits + (char) color + rest.substr (2), &h)))
+        CHECK_EQ (h.Gray8, bits <= 8 && color == 0) ;
+    }
   CHECK_CONTEXT ("the largest number there is") ;
   if (CHECK (Read (start + std::string ("\0\0\0\x0dIHDR\xff\xff\xff\xff\x80\0\0\0", 16) + rest, &h)))
   {
     CHECK_EQ (h.Width, 4294967295ull) ;
     CHECK_EQ (h.Height, 2147483648ull) ;
   }
-  for (size_t n = 8 ; n < 24 ; n++)
+  for (size_t n = 8 ; n < 26 ; n++)
   {
     CHECK_CONTEXT ("cut after %u bytes", (unsigned) n) ;
     CHECK (!Read (whole.substr (0, n), &h)) ;

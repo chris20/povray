@@ -401,6 +401,10 @@ static std::unique_ptr<PictureStore> ReadPicture (const wchar_t *Path, std::wstr
       // a PNG file's values are encoded, in the way it says or else as sRGB; those of the other two are light as it is
       options.gammacorrect = true ;
       options.defaultGamma = pov_base::SRGBGammaCurve::Get () ;
+      // The reader decodes such a gray picture at once, and would keep the light in 8 bits: too coarse for its dark levels. (All other
+      // kinds it keeps as they are in the file. As floats they would take twice the time and more memory, for the same picture.)
+      if (header.Gray8)
+        options.itype = pov_base::Image::RGBFT_Float ;
     }
     std::unique_ptr<pov_base::Image> image (pov_base::Image::Read (header.Kind == pkOpenExr ? pov_base::Image::EXR :
                                                                    header.Kind == pkRadiance ? pov_base::Image::HDR : pov_base::Image::PNG, &in, options)) ;

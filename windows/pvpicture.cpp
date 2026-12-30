@@ -157,10 +157,11 @@ static bool ReadRadianceHeader (std::istream& file, PictureHeader *header)
   return (false) ;
 }
 
-// PNG, after the first four bytes: the rest of the signature, then the chunk IHDR, which begins with the size
+// PNG, after the first four bytes: the rest of the signature, then the chunk IHDR, which begins with the size, the number of bits for each
+// channel and the kind of color (0: gray)
 static bool ReadPngHeader (std::istream& file, PictureHeader *header)
 {
-  unsigned char         b [20] ;
+  unsigned char         b [22] ;
 
   if (!file.read ((char *) b, sizeof (b)))
     return (false) ;
@@ -168,6 +169,7 @@ static bool ReadPngHeader (std::istream& file, PictureHeader *header)
     return (false) ;
   header->Width = (unsigned long long) b [12] << 24 | b [13] << 16 | b [14] << 8 | b [15] ;
   header->Height = (unsigned long long) b [16] << 24 | b [17] << 16 | b [18] << 8 | b [19] ;
+  header->Gray8 = b [20] <= 8 && b [21] == 0 ;
   return (true) ;
 }
 
@@ -177,7 +179,7 @@ bool ReadPictureHeader (std::istream& file, PictureHeader *header)
 
   header->Kind = pkUnknown ;
   header->Width = header->Height = 0 ;
-  header->ByColumns = false ;
+  header->ByColumns = header->Gray8 = false ;
   if (!file.read (start, 4))
     return (false) ;
   if (memcmp (start, "\x76\x2f\x31\x01", 4) == 0)

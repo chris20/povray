@@ -73,6 +73,10 @@ const PrefRow           PrefRows [] =
   { 0,                  ppGeneral, pkNote, "This build of POV-Ray does not look for updates.", NULL, pfNone, NULL, 0, 0, NULL, { 0 }, NULL, NULL,
     prNoUpdates },
 
+  { 0,                  ppGeneral, pkGroup, "Notices" },
+  { pcNotices,          ppGeneral, pkButton, "Show the &Notices Again That I Have Switched Off ...", "Notices that I have switched off",
+    pfProgram, "DontShowAgain/*", 0, 0, NULL, { 0 }, "show again hints boxes dialogs questions" },
+
   { 0,                  ppKeyboard, pkGroup, "Keys" },
   { pcKeys,             ppKeyboard, pkPart, "Keys of all commands", NULL, pfNone, NULL, 0, 0, NULL, { CM_KEYBINDINGS },
     "keyboard shortcuts hotkeys change key assign F7" },

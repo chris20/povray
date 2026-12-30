@@ -49,6 +49,7 @@
 #include "pvcommands.h"
 #include "pvdialog.h"
 #include "pvdisplay.h"
+#include "pvedit.h"
 #include "pvfolder.h"
 #include "pvhdr.h"
 #include "pvprefsvalues.h"
@@ -325,6 +326,32 @@ void SetSoundFile (int i, const std::string &name)
   PutHKCU ("Sounds", Sounds [i].NameKey, Sounds [i].Name) ;
 }
 
+// the notices that the user has switched off: each has a key in [DontShowAgain], which is not 0 then
+std::vector<std::string> NoticesOff (void)
+{
+  std::vector<char>     names (8192) ;              // one behind the other
+  std::vector<std::string> off ;
+
+  GetHKCU ("DontShowAgain", NULL, "", &names [0], (unsigned) names.size ()) ;
+  for (const char *name = &names [0] ; *name != '\0' ; name += strlen (name) + 1)
+    if (GetDontShowAgain (name))
+      off.push_back (name) ;
+  return (off) ;
+}
+
+void ShowNoticesAgain (void)
+{
+  std::vector<std::string> off = NoticesOff () ;
+  std::string which = off.size () == 1 ? "Show the notice again that you have switched off?" :
+                                         "Show the " + std::to_string (off.size ()) + " notices again that you have switched off?" ;
+
+  if (off.empty () || !PreferencesQuestion (which, "Preferences"))
+    return ;
+  for (const std::string &name : off)
+    PutHKCU ("DontShowAgain", name.c_str (), (const char *) NULL) ;     // (takes the key out)
+  status_printf (StatusMessage, off.size () == 1 ? "The notice is shown again." : "The notices are shown again.") ;
+}
+
 std::string DefaultSoundFile (int i)
 {
   return (std::string (BinariesPath) + Sounds [i].Default) ;
@@ -460,6 +487,9 @@ bool PrefEnabled (const PrefRow &Row)
     case pcSendInfo :
          return (POV_RAY_HAS_UPDATE_CHECK != 0) ;
 
+    case pcNotices :
+         return (!NoticesOff ().empty ()) ;
+
     // the file appears when the first macro is saved
     case pcFileMacros :
          return (GetFileAttributes (OptionsFile (ofMacros).c_str ()) != INVALID_FILE_ATTRIBUTES) ;
@@ -566,6 +596,10 @@ std::string PrefPress (const PrefRow &Row, HWND Owner)
     }
   switch (Row.Id)
   {
+    case pcNotices :
+         ShowNoticesAgain () ;
+         break ;
+
     case pcOpenFolder :
          OpenFolder (Owner, SettingsPath) ;
          break ;

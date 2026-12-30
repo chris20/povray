@@ -76,7 +76,7 @@ const Designed          Design [] =
   { ppGeneral,      "When minimized: only an icon beside the clock (system tray)", 0 },
   { ppGeneral,      "Check for updates regularly", pcUpdates },
   { ppGeneral,      "Send information about the computer with the check", pcSendInfo },
-  { ppGeneral,      "Show the notices again that I have switched off", 0 },
+  { ppGeneral,      "Show the notices again that I have switched off", pcNotices },
   { ppKeyboard,     "Key set", IDC_KEYS_SET },
   { ppKeyboard,     "List of all commands with their keys: Press New Key, Assign, Remove, Reset", IDC_KEYS_FILTER },
   { ppFiles,        "Folder with the settings files", pcSettingsFolder },
@@ -195,7 +195,6 @@ const struct
 }                       Missing [] =
 {
   { "When minimized: only an icon beside the clock (system tray)", "the program cannot do it yet" },
-  { "Show the notices again that I have switched off", "the program cannot do it yet" },
   { "Daily backup copies to keep", "no function sets it yet" },
   { "Scenes find include files, pictures and fonts in these folders", "the program cannot read and write the list yet" },
   { "Permitted folders: Add, Remove", "the program cannot take a folder out of the list yet" },

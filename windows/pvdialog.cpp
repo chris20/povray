@@ -69,19 +69,12 @@ const char              *otaHelpString ;
 
 
 extern int              listbox_ychar ;
-extern int              tb_combo_sel ;
 extern char             engineHelpPath [_MAX_PATH] ;
 extern char             lastRenderName [_MAX_PATH] ;
 extern char             lastRenderPath [_MAX_PATH] ;
 extern char             lastQueuePath [_MAX_PATH] ;
-extern char             lastSecondaryIniFilePath [_MAX_PATH] ;
-extern char             DefaultRenderIniFileName [_MAX_PATH] ;
-extern char             SecondaryRenderIniFileName [_MAX_PATH] ;
 extern char             RegionStr [128] ;
-extern char             TempRegionStr [128] ;
 extern char             command_line [_MAX_PATH * 3] ;
-extern char             old_command_line [_MAX_PATH * 3] ;
-extern char             SecondaryRenderIniFileSection [64] ;
 extern char             source_file_name [_MAX_PATH] ;
 extern char             render_complete_sound [_MAX_PATH] ;
 extern char             parse_error_sound [_MAX_PATH] ;
@@ -95,7 +88,6 @@ extern HWND             render_window ;
 extern HWND             toolbar_window ;
 extern HWND             aux_toolbar_window ;
 extern HWND             window_list [MAX_WINDOWS] ;
-extern HWND             toolbar_combobox ;
 extern HWND             rebar_window ;
 extern HWND             StatusWindow ;
 extern HWND             toolbar_cmdline ;
@@ -111,23 +103,6 @@ extern HH_AKLINK        hh_aklink ;
 
 // include prototype here to avoid the need to include commdlg.h in all files
 extern void init_ofn (OPENFILENAME *ofn, HWND hWnd, char *title, char *name, int maxlen, char *lastPath, char *defaultExt);
-
-char *GetINIFile (HWND hWnd, char *path)
-{
-  int           result ;
-  OPENFILENAME  ofnTemp ;
-  static char   name [_MAX_PATH] ;
-
-  validatePath (path) ;
-  init_ofn (&ofnTemp, hWnd, "Choose INI File", name, sizeof (name), path, "ini") ;
-  ofnTemp.lpstrFilter = "INI files (*.ini)\0*.ini\0Text Files (*.txt)\0*.txt\0All Files (*.*)\0*.*\0" ;
-  if ((result = GetOpenFileName (&ofnTemp)) != 0)
-  {
-    strcpy (path, name) ;
-    path [ofnTemp.nFileOffset - 1] = '\0' ;
-  }
-  return (result ? name : NULL) ;
-}
 
 static void AddQueue (HWND hWnd)
 {
@@ -255,284 +230,6 @@ void NudgeChildWindow (HWND hDlg, int idItem, int pixels)
   SetWindowPos (hWnd, NULL, rect.left + pixels, rect.top, 0, 0, SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER) ;
 }
 
-INT_PTR CALLBACK PovCommandLineDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
-{
-  char        *s ;
-  char        str [_MAX_PATH * 2] ;
-  char        str1 [_MAX_PATH] ;
-  char        str2 [_MAX_PATH] ;
-  static char editINIname [_MAX_PATH] ;
-  static char editFilename [_MAX_PATH] ;
-  static char lastIniFilename [_MAX_PATH] ;
-  static bool had_region = false ;
-  static struct stat statbuf1 ;
-  static struct stat statbuf2 ;
-
-  switch (message)
-  {
-    case WM_INITDIALOG :
-         had_region = false ;
-         hh_aklink.pszKeywords = "command-line options" ;
-         if ((EditGetFlags () & EDIT_MSG_SELECTED) == 0)
-         {
-           if ((s = EditGetFilename(false)) != NULL && !pov_base::IsBuiltinFilePath (pov_base::ASCIItoUCS2String (s)))
-           {
-             EnableWindow (GetDlgItem (hDlg, IDC_PRESETSOURCEPATH), false) ;
-             EnableWindow (GetDlgItem (hDlg, IDC_PRESETSOURCENAME), false) ;
-             EnableWindow (GetDlgItem (hDlg, IDC_SOURCEDEFAULT), false) ;
-             EnableWindow (GetDlgItem (hDlg, IDC_BROWSESOURCEFILE), false) ;
-             EnableWindow (GetDlgItem (hDlg, IDC_EDITRENDER), false) ;
-             splitpath (s, lastRenderPath, lastRenderName) ;
-             EnableWindow (GetDlgItem (hDlg, IDC_EDITRENDER), false) ;
-           }
-         }
-         SetDlgItemText (hDlg, IDC_PRESETSOURCEPATH, lastRenderPath) ;
-         SetDlgItemText (hDlg, IDC_PRESETSOURCENAME, lastRenderName) ;
-         SendDlgItemMessage (hDlg, IDC_PRESETSOURCENAME, EM_LIMITTEXT, 64, 0L) ;
-         SendDlgItemMessage (hDlg, IDC_INIFILENAME, EM_LIMITTEXT, 64, 0L) ;
-         _strupr (SecondaryRenderIniFileName) ;
-         validatePath (lastRenderPath) ;
-         CenterWindowRelative ((HWND) lParam, hDlg, true, true) ;
-         FitWindowInWindow (NULL, hDlg) ;
-         if (strlen (TempRegionStr))
-         {
-           if (strlen (command_line))
-           {
-             strcpy (str, command_line) ;
-             strcat (str, TempRegionStr) ;
-           }
-           else
-             strcpy (str, TempRegionStr + 1) ;
-           strcpy (RegionStr, TempRegionStr) ;
-           TempRegionStr [0] = '\0' ;
-           SetDlgItemText (hDlg, IDC_COMMANDLINE, str) ;
-         }
-         else
-         {
-           SetDlgItemText (hDlg, IDC_COMMANDLINE, command_line) ;
-           if (RegionStr [0])
-             if (strstr (command_line, RegionStr + 1) != NULL)
-               had_region = true ;
-         }
-         if (SecondaryRenderIniFileName [0] != '\0')
-         {
-           if (!hasTrailingPathSeparator(SecondaryRenderIniFileName))
-           {
-             splitpath (SecondaryRenderIniFileName, str1, str2) ;
-             validatePath (str1) ;
-             strcpy (editINIname, str2) ;
-             SetDlgItemText (hDlg, IDC_INIFILEPATH, str1) ;
-             SetDlgItemText (hDlg, IDC_INIFILENAME, str2) ;
-             extract_ini_sections (SecondaryRenderIniFileName, GetDlgItem (hDlg, IDC_INIFILESECTION)) ;
-             SendMessage (toolbar_combobox, CB_GETLBTEXT, SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0), (LPARAM) SecondaryRenderIniFileSection) ;
-             SendDlgItemMessage (hDlg, IDC_INIFILESECTION, CB_SELECTSTRING, -1, (LPARAM) SecondaryRenderIniFileSection) ;
-             strcpy (lastIniFilename, SecondaryRenderIniFileName) ;
-             stat (SecondaryRenderIniFileName, &statbuf1) ;
-           }
-           else
-             SetDlgItemText (hDlg, IDC_INIFILEPATH, SecondaryRenderIniFileName) ;
-         }
-         SetFocus (GetDlgItem (hDlg, IDC_COMMANDLINE)) ;
-         return (false) ;
-
-    case WM_CTLCOLORBTN:
-    case WM_CTLCOLORDLG:
-    case WM_CTLCOLOREDIT:
-    case WM_CTLCOLORLISTBOX:
-    case WM_CTLCOLORSCROLLBAR:
-    case WM_CTLCOLORSTATIC:
-         return (DefWindowProc (hDlg, message, wParam, lParam)) ;
-
-    case WM_COMMAND :
-         switch (LOWORD (wParam))
-         {
-           case IDC_INIFILESECTION :
-                if (HIWORD (wParam) == CBN_SETFOCUS)
-                {
-                  stat (lastIniFilename, &statbuf2) ;
-                  if (statbuf1.st_atime != statbuf2.st_atime)
-                  {
-                    statbuf1 = statbuf2 ;
-                    GetDlgItemText (hDlg, IDC_INIFILESECTION, str, sizeof (str)) ;
-                    extract_ini_sections (lastIniFilename, GetDlgItem (hDlg, IDC_INIFILESECTION)) ;
-                    SendDlgItemMessage (hDlg, IDC_INIFILESECTION, CB_SELECTSTRING, -1, (LPARAM) str) ;
-                  }
-                  return (true) ;
-                }
-                return (false) ;
-
-           case IDC_EDITRENDER :
-                GetDlgItemText (hDlg, IDC_PRESETSOURCEPATH, str1, sizeof (str1)) ;
-                GetDlgItemText (hDlg, IDC_PRESETSOURCENAME, str2, sizeof (str2)) ;
-                validatePath (str1) ;
-                strcat (str1, "\\") ;
-                strcat (str1, str2) ;
-                if (EditOpenFile (str1))
-                {
-                  EndDialog (hDlg, false) ;
-                  return (true) ;
-                }
-                return (true) ;
-
-           case IDC_EDITINI :
-                GetDlgItemText (hDlg, IDC_INIFILEPATH, str1, sizeof (str1)) ;
-                GetDlgItemText (hDlg, IDC_INIFILENAME, str2, sizeof (str2)) ;
-                validatePath (str1) ;
-                strcat (str1, "\\") ;
-                strcat (str1, str2) ;
-                if (EditOpenFile (str1))
-                {
-                  EndDialog (hDlg, false) ;
-                  return (true) ;
-                }
-                return (true) ;
-
-           case IDC_BROWSEINIFILE :
-                if ((s = GetINIFile (hDlg, lastSecondaryIniFilePath)) != NULL)
-                {
-                  _strupr (s) ;
-                  splitpath (s, str1, str2) ;
-                  validatePath (str1) ;
-                  SetDlgItemText (hDlg, IDC_INIFILEPATH, str1) ;
-                  SetDlgItemText (hDlg, IDC_INIFILENAME, str2) ;
-                  if (strcmp (s, lastIniFilename))
-                  {
-                    extract_ini_sections (s, GetDlgItem (hDlg, IDC_INIFILESECTION)) ;
-                    strcpy (lastIniFilename, s) ;
-                    stat (lastIniFilename, &statbuf1) ;
-                  }
-                }
-                return (true) ;
-
-           case IDC_INIFILENAME :
-                if (HIWORD (wParam) == EN_KILLFOCUS)
-                {
-                  GetDlgItemText (hDlg, IDC_INIFILEPATH, str1, sizeof (str1)) ;
-                  GetDlgItemText (hDlg, IDC_INIFILENAME, str2, sizeof (str2)) ;
-                  validatePath (str1) ;
-                  joinPath (str, str1, str2) ;
-                  if (_stricmp (str, lastIniFilename))
-                  {
-                    extract_ini_sections (str, GetDlgItem (hDlg, IDC_INIFILESECTION)) ;
-                    strcpy (lastIniFilename, str) ;
-                  }
-                  return (true) ;
-                }
-                if (HIWORD (wParam) == EN_UPDATE)
-                {
-                  GetDlgItemText (hDlg, IDC_INIFILENAME, str, sizeof (str)) ;
-                  if (strchr (str, '\\') != NULL) // TODO FIXME - shouldn't we also reject '/' and strings starting drive letter?
-                    SetDlgItemText (hDlg, IDC_INIFILENAME, editINIname) ;
-                  else
-                    strcpy (editINIname, str) ;
-                }
-                return (true) ;
-
-           case IDC_RESETINI :
-                SetDlgItemText (hDlg, IDC_INIFILENAME, "") ;
-                GetDlgItemText (hDlg, IDC_INIFILEPATH, lastIniFilename, sizeof (lastIniFilename)) ;
-                SendMessage (GetDlgItem (hDlg, IDC_INIFILESECTION), CB_RESETCONTENT, 0, 0L) ;
-                return (true) ;
-
-           case IDC_INIDEFAULT :
-                sprintf (str, "%s", SettingsPath) ;
-                trimTrailingPathSeparator (str) ;
-                SetDlgItemText (hDlg, IDC_INIFILEPATH, str) ;
-                SetDlgItemText (hDlg, IDC_INIFILENAME, "quickres.ini") ;
-                SendMessage (hDlg, WM_COMMAND, (EN_KILLFOCUS << 16) | IDC_INIFILENAME, 0L) ;
-                return (true) ;
-
-           case IDC_PRESETSOURCENAME :
-                if (HIWORD (wParam) == EN_UPDATE)
-                {
-                  GetDlgItemText (hDlg, IDC_PRESETSOURCENAME, str, sizeof (str)) ;
-                  if (strchr (str, '\\') != NULL) // TODO FIXME - shouldn't we also reject '/' and strings starting drive letter?
-                    SetDlgItemText (hDlg, IDC_PRESETSOURCENAME, editFilename) ;
-                  else
-                    strcpy (editFilename, str) ;
-                }
-                return (true) ;
-
-           case IDC_BROWSESOURCEFILE :
-                if ((s = file_open (hDlg)) != NULL)
-                {
-                  splitpath (s, str1, str2) ;
-                  validatePath (str1) ;
-                  SetDlgItemText (hDlg, IDC_PRESETSOURCEPATH, str1) ;
-                  SetDlgItemText (hDlg, IDC_PRESETSOURCENAME, str2) ;
-                }
-                return (true) ;
-
-           case IDC_SOURCEDEFAULT :
-                sprintf (str, "%sScenes\\advanced", DocumentsPath) ;
-                SetDlgItemText (hDlg, IDC_PRESETSOURCEPATH, str) ;
-                SetDlgItemText (hDlg, IDC_PRESETSOURCENAME, "Biscuit.pov") ;
-                return (true) ;
-
-           case IDC_SET :
-           case IDC_RENDER :
-           case IDC_RENDERa:    // IDC_RENDERa is defined because the render dialog
-                                // has 2 render buttons on it, and VC++ complains
-                if (!running_demo)
-                {
-                  GetDlgItemText (hDlg, IDC_PRESETSOURCEPATH, lastRenderPath, sizeof (lastRenderPath)) ;
-                  GetDlgItemText (hDlg, IDC_PRESETSOURCENAME, lastRenderName, sizeof (lastRenderName)) ;
-                  validatePath (lastRenderPath) ;
-//                _strupr (lastRenderPath) ;
-//                _strupr (lastRenderName) ;
-                  joinPath (source_file_name, lastRenderPath, lastRenderName) ;
-                }
-                GetDlgItemText (hDlg, IDC_INIFILEPATH, str1, sizeof (str1)) ;
-                GetDlgItemText (hDlg, IDC_INIFILENAME, str2, sizeof (str2)) ;
-                validatePath (str1) ;
-                strcpy (lastSecondaryIniFilePath, str1) ;
-                joinPath (SecondaryRenderIniFileName, str1, str2) ;
-                _strupr (SecondaryRenderIniFileName) ;
-                GetDlgItemText (hDlg, IDC_INIFILESECTION, SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)) ;
-                GetDlgItemText (hDlg, IDC_COMMANDLINE, command_line, sizeof (command_line)) ;
-                SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
-                extract_ini_sections_ex (SecondaryRenderIniFileName, toolbar_combobox) ;
-                SendMessage (toolbar_combobox, CB_ADDSTRING, 0, (LPARAM) "More Resolutions ...") ;
-                tb_combo_sel = select_combo_item_ex (toolbar_combobox, SecondaryRenderIniFileSection) ;
-                if (tb_combo_sel == -1)
-                  tb_combo_sel = 0 ;
-
-                // was there a region string on the command line before it was edited ?
-                if (had_region)
-                {
-                  // if so, is it still there now, in an unchanged form ?
-                  // (we look at RegionStr + 1 since they always start with a space).
-                  if (strstr (command_line, RegionStr + 1) == NULL)
-                  {
-                    // it's not, so we remove the region string.
-                    RegionStr [0] = '\0' ;
-                  }
-                }
-
-                if (LOWORD (wParam) == IDC_RENDER || LOWORD(wParam) == IDC_RENDERa)
-                {
-                  if (EditSaveModified (NULL) == 0)
-                    return (true) ;
-                  EndDialog (hDlg, true) ;
-                }
-                else
-                  EndDialog (hDlg, false) ;
-                return (true) ;
-
-           case IDC_COMMANDHELP :
-                hh_aklink.pszKeywords = "command-line dialog" ;
-                HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
-                return (true) ;
-
-           case IDCANCEL :
-                EndDialog (hDlg, false) ;
-                return (true) ;
-         }
-         break ;
-  }
-  return (false) ;
-}
-
 INT_PTR CALLBACK PovShortCommandLineDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
   static bool had_region = false ;
@@ -562,7 +259,6 @@ INT_PTR CALLBACK PovShortCommandLineDialogProc (HWND hDlg, UINT message, WPARAM 
          switch (LOWORD (wParam))
          {
            case IDC_RENDER :
-           case IDC_RENDERa:
                 GetDlgItemText (hDlg, IDC_COMMANDLINE, command_line, sizeof (command_line) - 1) ;
                 SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
 
@@ -578,15 +274,8 @@ INT_PTR CALLBACK PovShortCommandLineDialogProc (HWND hDlg, UINT message, WPARAM 
                   }
                 }
 
-                if (LOWORD (wParam) == IDC_RENDER || LOWORD(wParam) == IDC_RENDERa)
-                {
-                  if (EditSaveModified (NULL) == 0)
-                    return (true) ;
+                if (EditSaveModified (NULL) != 0)
                   EndDialog (hDlg, true) ;
-                }
-                else
-                  EndDialog (hDlg, false) ;
-
                 return (true) ;
 
            case IDCANCEL :

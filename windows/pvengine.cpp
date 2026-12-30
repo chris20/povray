@@ -83,6 +83,8 @@
 #include "resource.h"
 #include "pvdialog.h"
 #include "pvqueue.h"
+#include "pvoptline.h"
+#include "pvpicsettings.h"
 #include "pvguiext.h"
 #include "pvedit.h"
 #include "pvdpi.h"
@@ -2081,10 +2083,13 @@ bool start_rendering (bool ignore_source_file)
     // set up render options
     vfeRenderOptions opts ;
 
+    // the same files as the window Picture Settings reads
+    const RenderFiles files = FilesOfRender (DefaultRenderIniFileName, SecondaryRenderIniFileName, SecondaryRenderIniFileSection, source_file_name) ;
+
     opts.SetThreadCount (threadCount);
     // a settings folder without povray.ini (a new one given with /INIDIR, say): POV-Ray's built-in defaults hold
-    if (fileExists (DefaultRenderIniFileName))
-      opts.AddINI (DefaultRenderIniFileName) ;
+    if (!files.Defaults.empty ())
+      opts.AddINI (files.Defaults) ;
     else
       wrapped_printf ("No povray.ini in the settings folder: the built-in defaults are used.") ;
 
@@ -2099,23 +2104,15 @@ bool start_rendering (bool ignore_source_file)
     {
       if (running_demo == 0)
       {
-        if (SecondaryRenderIniFileName [0] != '\0')
+        if (!files.Preset.empty ())
         {
-          if (!hasTrailingPathSeparator(SecondaryRenderIniFileName))
-          {
-            splitpath (SecondaryRenderIniFileName, NULL, str) ;
-            if (str [0] != '\0')
-            {
-              if (UsingBuiltinPresets ())
-                wrapped_printf ("No quickres.ini in the settings folder: the built-in preset '%s' is used.", SecondaryRenderIniFileSection) ;
-              else if (SecondaryRenderIniFileSection [0] == '\0')
-                wrapped_printf ("Preset INI file is '%s'.", SecondaryRenderIniFileName) ;
-              else
-                wrapped_printf ("Preset INI file is '%s', section is '%s'.", SecondaryRenderIniFileName, SecondaryRenderIniFileSection) ;
-              sprintf (str, "%s%s", SecondaryRenderIniFileName, SecondaryRenderIniFileSection) ;
-              opts.AddINI (str);
-            }
-          }
+          if (UsingBuiltinPresets ())
+            wrapped_printf ("No quickres.ini in the settings folder: the built-in preset '%s' is used.", SecondaryRenderIniFileSection) ;
+          else if (SecondaryRenderIniFileSection [0] == '\0')
+            wrapped_printf ("Preset INI file is '%s'.", SecondaryRenderIniFileName) ;
+          else
+            wrapped_printf ("Preset INI file is '%s', section is '%s'.", SecondaryRenderIniFileName, SecondaryRenderIniFileSection) ;
+          opts.AddINI (files.Preset) ;
         }
 
         if (!ignore_source_file && strlen (source_file_name) != 0)
@@ -2123,11 +2120,10 @@ bool start_rendering (bool ignore_source_file)
           wrapped_printf ("Preset source file is '%s'.", source_file_name) ;
           splitpath (source_file_name, dir, NULL) ;
           SetCurrentDirectory (dir) ;
-          sprintf (str, "%s\\povray.ini", dir) ;
-          if (fileExists (str))
+          if (!files.Beside.empty ())
           {
-            wrapped_printf ("File '%s' exists - merging it.", str) ;
-            opts.AddINI (str);
+            wrapped_printf ("File '%s' exists - merging it.", files.Beside.c_str ()) ;
+            opts.AddINI (files.Beside) ;
           }
           // the render's block names the scene from here on, also if the render fails to start
           switch (get_file_type (source_file_name))
@@ -3694,17 +3690,10 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_COMMANDLINE :
-         if (!rendering)
+         if (!rendering && PictureSettings (main_window, psLast))
          {
-           if (DialogBoxParam (hInstance,
-                               MAKEINTRESOURCE (IDD_COMMANDLINE),
-                               main_window,
-                               (DLGPROC) PovCommandLineDialogProc,
-                               (LPARAM) main_window))
-           {
-             if (!ExternalDragFunction (source_file_name, dfRenderCommandLine))
-               start_rendering (false) ;
-           }
+           if (!ExternalDragFunction (source_file_name, dfRenderCommandLine))
+             start_rendering (false) ;
          }
          return (true) ;
 

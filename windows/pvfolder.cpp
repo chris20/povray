@@ -40,6 +40,7 @@
 #include <process.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <shobjidl.h>
 
 #include <algorithm>
 #include <memory>
@@ -153,6 +154,43 @@ void ShowFileInFolder (HWND Owner, const char *File, DWORD Wait)
 
   if (!folder.empty ())
     Send (Owner, folder, name, Wait) ;
+}
+
+std::string ChooseFolder (HWND Owner, const wchar_t *Title, const std::string& Start)
+{
+  const HRESULT         com = CoInitializeEx (NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) ;
+  std::string           chosen ;
+  IFileOpenDialog       *dialog = NULL ;
+  IShellItem            *item = NULL ;
+  FILEOPENDIALOGOPTIONS options = 0 ;
+  wchar_t               *name = NULL ;
+  char                  narrow [MAX_PATH * 2] ;
+
+  if (SUCCEEDED (CoCreateInstance (__uuidof (FileOpenDialog), NULL, CLSCTX_INPROC_SERVER, IID_PPV_ARGS (&dialog))))
+  {
+    dialog->GetOptions (&options) ;
+    dialog->SetOptions (options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR) ;
+    dialog->SetTitle (Title) ;
+    if (SUCCEEDED (SHCreateItemFromParsingName (WithBackslashes (Wide (Start.c_str ())).c_str (), NULL, IID_PPV_ARGS (&item))))
+    {
+      dialog->SetFolder (item) ;
+      item->Release () ;
+    }
+    if (SUCCEEDED (dialog->Show (Owner)) && SUCCEEDED (dialog->GetResult (&item)))
+    {
+      if (SUCCEEDED (item->GetDisplayName (SIGDN_FILESYSPATH, &name)))
+      {
+        if (WideCharToMultiByte (CP_ACP, 0, FolderForShell (name).c_str (), -1, narrow, sizeof (narrow), NULL, NULL) != 0)
+          chosen = narrow ;
+        CoTaskMemFree (name) ;
+      }
+      item->Release () ;
+    }
+    dialog->Release () ;
+  }
+  if (SUCCEEDED (com))
+    CoUninitialize () ;
+  return (chosen) ;
 }
 
 std::wstring FolderForShell (const std::wstring& Folder)

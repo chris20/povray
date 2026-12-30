@@ -62,6 +62,10 @@ void OpenFolder (HWND Owner, const char *Folder, DWORD Wait = 0) ;
 // Opens the folder that a file is in, with the file selected; when that fails (the file is gone, say), only the folder.
 void ShowFileInFolder (HWND Owner, const char *File, DWORD Wait = 0) ;
 
+// Lets the user choose a folder, beginning with Start if there is such a folder. The name comes with a backslash at its end; it is
+// empty when the user has chosen none.
+std::string ChooseFolder (HWND Owner, const wchar_t *Title, const std::string& Start) ;
+
 // The name of a folder with backslashes only and one at the end: without it "C:\Scenes" could be taken for a
 // C:\Scenes.exe that lies beside it. An empty name stays empty.
 std::wstring FolderForShell (const std::wstring& Folder) ;

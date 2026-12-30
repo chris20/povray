@@ -176,7 +176,7 @@
       <LinkLibraryDependencies>true</LinkLibraryDependencies>
     </ProjectReference>
     <Link>
-      <AdditionalDependencies>imm32.lib;comctl32.lib;gdi32.lib;user32.lib;kernel32.lib;advapi32.lib;shell32.lib;mfplat.lib;mf.lib;mfreadwrite.lib;mfuuid.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>imm32.lib;comctl32.lib;uxtheme.lib;gdi32.lib;user32.lib;kernel32.lib;advapi32.lib;shell32.lib;mfplat.lib;mf.lib;mfreadwrite.lib;mfuuid.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <DelayLoadDLLs>mfplat.dll;mf.dll;mfreadwrite.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <ShowProgress>NotSet</ShowProgress>
       <SuppressStartupBanner>true</SuppressStartupBanner>
@@ -239,7 +239,7 @@
       <LinkLibraryDependencies>true</LinkLibraryDependencies>
     </ProjectReference>
     <Link>
-      <AdditionalDependencies>imm32.lib;comctl32.lib;gdi32.lib;user32.lib;kernel32.lib;advapi32.lib;shell32.lib;mfplat.lib;mf.lib;mfreadwrite.lib;mfuuid.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>imm32.lib;comctl32.lib;uxtheme.lib;gdi32.lib;user32.lib;kernel32.lib;advapi32.lib;shell32.lib;mfplat.lib;mf.lib;mfreadwrite.lib;mfuuid.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <DelayLoadDLLs>mfplat.dll;mf.dll;mfreadwrite.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <SuppressStartupBanner>true</SuppressStartupBanner>
       <IgnoreAllDefaultLibraries>false</IgnoreAllDefaultLibraries>
@@ -302,7 +302,7 @@
       <Culture>0x0409</Culture>
     </ResourceCompile>
     <Link>
-      <AdditionalDependencies>imm32.lib;comctl32.lib;gdi32.lib;user32.lib;kernel32.lib;advapi32.lib;shell32.lib;mfplat.lib;mf.lib;mfreadwrite.lib;mfuuid.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>imm32.lib;comctl32.lib;uxtheme.lib;gdi32.lib;user32.lib;kernel32.lib;advapi32.lib;shell32.lib;mfplat.lib;mf.lib;mfreadwrite.lib;mfuuid.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <DelayLoadDLLs>mfplat.dll;mf.dll;mfreadwrite.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <SuppressStartupBanner>true</SuppressStartupBanner>
       <IgnoreSpecificDefaultLibraries>%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
@@ -364,7 +364,7 @@
       <Culture>0x0409</Culture>
     </ResourceCompile>
     <Link>
-      <AdditionalDependencies>imm32.lib;comctl32.lib;gdi32.lib;user32.lib;kernel32.lib;advapi32.lib;shell32.lib;mfplat.lib;mf.lib;mfreadwrite.lib;mfuuid.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>imm32.lib;comctl32.lib;uxtheme.lib;gdi32.lib;user32.lib;kernel32.lib;advapi32.lib;shell32.lib;mfplat.lib;mf.lib;mfreadwrite.lib;mfuuid.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <DelayLoadDLLs>mfplat.dll;mf.dll;mfreadwrite.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <SuppressStartupBanner>true</SuppressStartupBanner>
       <IgnoreSpecificDefaultLibraries>%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
@@ -425,7 +425,7 @@
       <Culture>0x0409</Culture>
     </ResourceCompile>
     <Link>
-      <AdditionalDependencies>imm32.lib;comctl32.lib;gdi32.lib;user32.lib;kernel32.lib;advapi32.lib;shell32.lib;mfplat.lib;mf.lib;mfreadwrite.lib;mfuuid.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>imm32.lib;comctl32.lib;uxtheme.lib;gdi32.lib;user32.lib;kernel32.lib;advapi32.lib;shell32.lib;mfplat.lib;mf.lib;mfreadwrite.lib;mfuuid.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <DelayLoadDLLs>mfplat.dll;mf.dll;mfreadwrite.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <ShowProgress>NotSet</ShowProgress>
       <SuppressStartupBanner>true</SuppressStartupBanner>
@@ -488,7 +488,7 @@
       <Culture>0x0409</Culture>
     </ResourceCompile>
     <Link>
-      <AdditionalDependencies>imm32.lib;comctl32.lib;gdi32.lib;user32.lib;kernel32.lib;advapi32.lib;shell32.lib;mfplat.lib;mf.lib;mfreadwrite.lib;mfuuid.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>imm32.lib;comctl32.lib;uxtheme.lib;gdi32.lib;user32.lib;kernel32.lib;advapi32.lib;shell32.lib;mfplat.lib;mf.lib;mfreadwrite.lib;mfuuid.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <DelayLoadDLLs>mfplat.dll;mf.dll;mfreadwrite.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <SuppressStartupBanner>true</SuppressStartupBanner>
       <IgnoreSpecificDefaultLibraries>%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
@@ -561,6 +561,8 @@
     <ClInclude Include="..\pvhdr.h" />
     <ClInclude Include="..\pvqueue.h" />
     <ClInclude Include="..\pvcamera.h" />
+    <ClInclude Include="..\pvoptline.h" />
+    <ClInclude Include="..\pvpicsettings.h" />
     <ClInclude Include="..\pvabout.h" />
     <ClInclude Include="..\pvunderlay.h" />
     <ClInclude Include="..\pvunderlaygui.h" />
@@ -585,6 +587,7 @@
     <ClCompile Include="..\pvbitmap.cpp" />
     <ClCompile Include="..\pvdialog.cpp" />
     <ClCompile Include="..\pvunderlaydlg.cpp" />
+    <ClCompile Include="..\pvpicsettings.cpp" />
     <ClCompile Include="..\pvdisplay.cpp" />
     <ClCompile Include="..\pvedit.cpp" />
     <ClCompile Include="..\pvengine.cpp" />
@@ -621,6 +624,10 @@
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\pvcamera.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="..\pvoptline.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>

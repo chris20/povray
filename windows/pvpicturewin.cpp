@@ -107,7 +107,6 @@ class WinPictureDisplay : public WinLegacyDisplay
     void ScrollTo (int x, int y) ;
     double ScreenZoom (void) ;
     double ZoomNow (void) ;
-    bool PixelAt (int x, int y, unsigned *px, unsigned *py) ;
     void ContextMenu (POINT pt) ;
 
     std::unique_ptr<PictureStore> m_Picture ;
@@ -258,29 +257,6 @@ void WinPictureDisplay::SetExposure (int HalfStops)
   Title () ;
 }
 
-// the pixel of the picture that is at this place of the window; false beside the picture
-bool WinPictureDisplay::PixelAt (int x, int y, unsigned *px, unsigned *py)
-{
-  RECT                  rect ;
-  double                zoom = ZoomNow () ;
-  int                   left = -renderwin_xoffset ;
-  int                   top = -renderwin_yoffset ;
-
-  if (IsZoomed (m_Handle))
-  {
-    GetClientRect (m_Handle, &rect) ;
-    left = (rect.right - (int) (GetWidth () * zoom)) / 2 ;
-    top = (rect.bottom - (int) (GetHeight () * zoom)) / 2 ;
-  }
-  double fx = (x - left + 0.5) / zoom ;
-  double fy = (y - top + 0.5) / zoom ;
-  if (fx < 0 || fy < 0 || fx >= GetWidth () || fy >= GetHeight ())
-    return (false) ;
-  *px = (unsigned) fx ;
-  *py = (unsigned) fy ;
-  return (true) ;
-}
-
 void WinPictureDisplay::Command (int id)
 {
   if (m_Handle == NULL)
@@ -362,8 +338,7 @@ LRESULT WinPictureDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lPara
 {
   RECT                  rect ;
   POINT                 pt = { GET_X_LPARAM (lParam), GET_Y_LPARAM (lParam) } ;
-  unsigned              x ;
-  unsigned              y ;
+  POINT                 at ;
   float                 pixel [4] ;
 
   switch (message)
@@ -388,12 +363,12 @@ LRESULT WinPictureDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lPara
          }
          if (GetCapture () == m_Handle)
            break ;                                  // a drag that moves the window
-         if (PixelAt (pt.x, pt.y, &x, &y))
+         if (ViewPixel (View (), GetWidth (), GetHeight (), pt, &at))
          {
            TRACKMOUSEEVENT track = { sizeof (track), TME_LEAVE, m_Handle, 0 } ;
            TrackMouseEvent (&track) ;
-           m_Picture->Get (x, y, pixel) ;
-           SetTitle (m_Name + L" - " + PixelTitle (x, y, pixel, m_Picture->HasAlpha ())) ;
+           m_Picture->Get (at.x, at.y, pixel) ;
+           SetTitle (m_Name + L" - " + PixelTitle (at.x, at.y, pixel, m_Picture->HasAlpha ())) ;
            m_PixelShown = true ;
          }
          else if (m_PixelShown)

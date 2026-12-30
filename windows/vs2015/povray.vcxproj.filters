@@ -118,6 +118,9 @@
     <ClInclude Include="..\pvhdr.h">
       <Filter>Headers</Filter>
     </ClInclude>
+    <ClInclude Include="..\pvrenderview.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
     <ClInclude Include="..\pvabout.h">
       <Filter>Headers</Filter>
     </ClInclude>
@@ -173,6 +176,9 @@
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvhdr.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvrenderview.cpp">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvabout.cpp">

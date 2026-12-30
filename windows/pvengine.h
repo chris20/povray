@@ -265,11 +265,6 @@ private:
   LPCRITICAL_SECTION m_CriticalSection ;
 };
 
-inline int MulDivNoRound (int value, int mul_by, int div_by)
-{
-  return ((int) ((__int64) value * mul_by / div_by)) ;
-}
-
 extern int              delay_next_status ;
 extern char             EngineIniFileName[];
 extern char             BinariesPath[];

@@ -39,6 +39,7 @@
 #include <windows.h>
 
 #include <windows.h>
+#include <windowsx.h>
 #include <shellapi.h>
 
 #include <mutex>
@@ -940,63 +941,10 @@ void WinLegacyDisplay::DrawPixelBlock(unsigned int x1, unsigned int y1, unsigned
   PictureChanges++ ;
   if (m_Session->GetRealTimeRaytracing() == true)
   {
-    // TODO: move painting code into common routine shared with message handler
-    RECT rect;
-    int dest_width ;
-    int dest_height ;
-    int dest_xoffset ;
-    int dest_yoffset ;
     HDC hdc = GetDC (m_Handle);
     if (hdc == NULL)
       return ;
-    int oldMode = SetStretchBltMode (hdc, STRETCH_DELETESCANS) ;
-    if (hPalApp)
-    {
-      SelectPalette (hdc, hPalApp, false) ;
-      RealizePalette (hdc) ;
-    }
-    GetClientRect (m_Handle, &rect) ;
-    if (IsZoomed(m_Handle))
-    {
-      double aspect_ratio = (double) GetWidth() / GetHeight() ;
-      double screen_aspect = (double) rect.right / rect.bottom ;
-      if (aspect_ratio >= screen_aspect)
-      {
-        dest_width = rect.right ;
-        dest_height = (int) ((double) rect.right / aspect_ratio) ;
-      }
-      else
-      {
-        dest_width = (int) ((double) rect.bottom * aspect_ratio) ;
-        dest_height = rect.bottom ;
-      }
-      dest_xoffset = (rect.right - dest_width) / 2 ;
-      dest_yoffset = (rect.bottom - dest_height) / 2 ;
-      if (dest_width < rect.right)
-      {
-        BitBlt (hdc, 0, 0, dest_xoffset + 1, rect.bottom, NULL, 0, 0, BLACKNESS) ;
-        BitBlt (hdc, dest_width + dest_xoffset, 0, dest_xoffset + 1, rect.bottom + 1, NULL, 0, 0, BLACKNESS) ;
-      }
-      if (dest_height < rect.bottom)
-      {
-        BitBlt (hdc, 0, 0, rect.right, dest_yoffset + 1, NULL, 0, 0, BLACKNESS) ;
-        BitBlt (hdc, 0, dest_height + dest_yoffset, rect.right, dest_yoffset + 1, NULL, 0, 0, BLACKNESS) ;
-      }
-    }
-    else
-    {
-      dest_xoffset = -renderwin_xoffset ;
-      dest_yoffset = -renderwin_yoffset ;
-      dest_width = GetWidth() ;
-      dest_height = GetHeight() ;
-      GetClientRect (m_Handle, &rect) ;
-      if (rect.right > dest_width)
-        BitBlt (hdc, dest_width, 0, rect.right - dest_width, rect.bottom, NULL, 0, 0, BLACKNESS) ;
-      if (rect.bottom > dest_height)
-        BitBlt (hdc, 0, dest_height, rect.right, rect.bottom - dest_height, NULL, 0, 0, BLACKNESS) ;
-    }
-    StretchDIBits (hdc, dest_xoffset, dest_yoffset, dest_width, dest_height, 0, 0, m_Bitmap.header.biWidth, m_Bitmap.header.biHeight, m_BitmapSurface, (LPBITMAPINFO) &m_Bitmap, DIB_RGB_COLORS, SRCCOPY);
-    SetStretchBltMode (hdc, oldMode) ;
+    PaintPicture (hdc) ;
     ReleaseDC (m_Handle, hdc);
     // the HDR presenter's window, when there is one, covers what was drawn here: it shows the frame when painted
     if (m_Floats != nullptr)
@@ -1004,6 +952,68 @@ void WinLegacyDisplay::DrawPixelBlock(unsigned int x1, unsigned int y1, unsigned
   }
   else
     InvalidatePixelBlock (x1, y1, x2, y2) ;
+}
+
+RenderView WinLegacyDisplay::View (void)
+{
+  RECT                  rect ;
+
+  if (IsZoomed (m_Handle) && GetClientRect (m_Handle, &rect))
+    return (MaximizedView (GetWidth(), GetHeight(), rect.right, rect.bottom)) ;
+  return (ScrolledView (ShownWidth(), ShownHeight(), renderwin_xoffset, renderwin_yoffset)) ;
+}
+
+// the picture where it is in the window, and black where the window has room beside it
+void WinLegacyDisplay::PaintPicture (HDC hdc)
+{
+  const RenderView      view = View () ;
+  RECT                  rect ;
+
+  GetClientRect (m_Handle, &rect) ;
+  int oldMode = SetStretchBltMode (hdc, STRETCH_DELETESCANS) ;
+  if (hPalApp)
+  {
+    SelectPalette (hdc, hPalApp, false) ;
+    RealizePalette (hdc) ;
+  }
+  if (view.Left > 0)
+    BitBlt (hdc, 0, 0, view.Left, rect.bottom, NULL, 0, 0, BLACKNESS) ;
+  if (view.Left + view.Width < rect.right)
+    BitBlt (hdc, view.Left + view.Width, 0, rect.right - view.Left - view.Width, rect.bottom, NULL, 0, 0, BLACKNESS) ;
+  if (view.Top > 0)
+    BitBlt (hdc, 0, 0, rect.right, view.Top, NULL, 0, 0, BLACKNESS) ;
+  if (view.Top + view.Height < rect.bottom)
+    BitBlt (hdc, 0, view.Top + view.Height, rect.right, rect.bottom - view.Top - view.Height, NULL, 0, 0, BLACKNESS) ;
+  if (StretchDIBits (hdc,
+                     view.Left,
+                     view.Top,
+                     view.Width,
+                     view.Height,
+                     0,
+                     0,
+                     m_Bitmap.header.biWidth,
+                     m_Bitmap.header.biHeight,
+                     m_BitmapSurface,
+                     (LPBITMAPINFO) &m_Bitmap,
+                     DIB_RGB_COLORS,
+                     SRCCOPY) <= 0)
+  {
+    // hmmmm ... it seems we've run into a Windows bug of some form. When rendering a
+    // large scene file (it used some 200mb of swap plus 80+mb of real memory on a 128mb
+    // box) at a resolution of 1280x1024 (same as screen resolution) on Windows NT 4.0,
+    // StretchDIBits () was observed to return zero (which is not failure, but not success
+    // either :).
+
+    BitBlt (hdc, 0, 0, view.Width, view.Height, NULL, 0, 0, WHITENESS) ;
+    if (m_ErrorBitmap == NULL)
+      m_ErrorBitmap = LoadBitmap (hInstance, MAKEINTRESOURCE (BMP_STRETCHDIBITS)) ;
+    HDC hdcMemory = CreateCompatibleDC (hdc) ;
+    HBITMAP oldBmp = (HBITMAP) SelectObject (hdcMemory, m_ErrorBitmap) ;
+    BitBlt (hdc, rect.right / 2 - 157, rect.bottom / 2 - 10, 315, 21, hdcMemory, 0, 0, SRCCOPY) ;
+    SelectObject (hdcMemory, oldBmp) ;
+    DeleteDC (hdcMemory) ;
+  }
+  SetStretchBltMode (hdc, oldMode) ;
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -1095,44 +1105,23 @@ void WinLegacyDisplay::ClearFloats(void)
   m_Floats = floats ;
 }
 
-// WM_PAINT: the HDR presenter shows the float picture where the GDI path puts the bitmap (zoomed: as large as fits,
-// in the middle; else at the scroll position), with the selection being dragged. False when GDI is to paint: no
-// float picture, HDR off or not available on the window's monitor, or presenting failed.
-bool WinLegacyDisplay::PaintHdr(bool Zoomed)
+// WM_PAINT: the HDR presenter shows the float picture where the GDI path puts the bitmap, with the selection being
+// dragged. False when GDI is to paint: no float picture, HDR off or not available on the window's monitor, or presenting
+// failed.
+bool WinLegacyDisplay::PaintHdr(void)
 {
   std::shared_ptr<HdrPicture> floats ;
+  const RenderView      where = View () ;
   HdrView               view ;
-  RECT                  rect ;
 
   {
     std::lock_guard<std::mutex> lock (PictureLock) ;
     floats = m_Floats ;
   }
-  GetClientRect (m_Handle, &rect) ;
-  if (Zoomed && rect.right > 0 && rect.bottom > 0 && GetHeight () > 0)
-  {
-    double aspect_ratio = (double) GetWidth() / GetHeight() ;
-    double screen_aspect = (double) rect.right / rect.bottom ;
-    if (aspect_ratio >= screen_aspect)
-    {
-      view.Width = rect.right ;
-      view.Height = (int) ((double) rect.right / aspect_ratio) ;
-    }
-    else
-    {
-      view.Width = (int) ((double) rect.bottom * aspect_ratio) ;
-      view.Height = rect.bottom ;
-    }
-    view.Left = (rect.right - view.Width) / 2 ;
-    view.Top = (rect.bottom - view.Height) / 2 ;
-  }
-  else
-  {
-    view.Left = -renderwin_xoffset ;
-    view.Top = -renderwin_yoffset ;
-    view.Width = ShownWidth () ;
-    view.Height = ShownHeight () ;
-  }
+  view.Left = where.Left ;
+  view.Top = where.Top ;
+  view.Width = where.Width ;
+  view.Height = where.Height ;
   view.Band = m_RBand != 0 && m_BandShown ;
   SetRect (&view.BandRect, m_RB1.x, m_RB1.y, m_RB2.x, m_RB2.y) ;
   bool painted = HdrPaint (m_Handle, floats, view) ;
@@ -1526,44 +1515,8 @@ void WinLegacyDisplay::InvalidatePixelBlock(unsigned int x1, unsigned int y1, un
   PictureChanges++ ;
   if (m_Handle != NULL && !IsIconic (m_Handle))
   {
-    RECT        rect ;
+    const RECT  rect = ViewBlock (View (), GetWidth(), GetHeight(), x1, y1, x2, y2) ;
 
-    if (IsZoomed (m_Handle))
-    {
-      int dest_width ;
-      int dest_height ;
-
-      GetClientRect  (m_Handle, &rect) ;
-      double aspect_ratio = (double) GetWidth() / GetHeight() ;
-      double screen_aspect = (double) rect.right / rect.bottom ;
-      if (aspect_ratio >= screen_aspect)
-      {
-        dest_width = rect.right ;
-        dest_height = (int) ((double) rect.right / aspect_ratio) ;
-      }
-      else
-      {
-        dest_width = (int) ((double) rect.bottom * aspect_ratio) ;
-        dest_height = rect.bottom ;
-      }
-      int x = dest_width * x1 / GetWidth() ;
-      int y = dest_height * y1 / GetHeight() ;
-      int width = (dest_width * (x2 - x1 + 1) + GetWidth() - 1) / GetWidth() ;
-      int height = (dest_height * (y2 - y1 + 1) + GetHeight() - 1) / GetHeight() ;
-      int dest_xoffset = (rect.right - dest_width) / 2 ;
-      int dest_yoffset = (rect.bottom - dest_height) / 2 ;
-      rect.left = x + dest_xoffset ;
-      rect.top = y + dest_yoffset ;
-      rect.right = rect.left + width + 1 ;
-      rect.bottom = rect.top + height + 1 ;
-    }
-    else
-    {
-      rect.left = x1 - renderwin_xoffset ;
-      rect.top = y1 - renderwin_yoffset ;
-      rect.right = x2 + 1 ;
-      rect.bottom = y2 + 1 ;
-    }
     InvalidateRect (m_Handle, &rect, false) ;
   }
 }
@@ -1704,27 +1657,23 @@ bool WinLegacyDisplay::DragWouldSelect (bool shift)
 
 LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam)
 {
-  int                   dest_width ;
-  int                   dest_height ;
-  int                   dest_xoffset ;
-  int                   dest_yoffset ;
   int                   oldMode ;
   int                   width;
   int                   height;
   HDC                   hdc ;
-  HDC                   hdcMemory ;
   RECT                  rect ;
+  RECT                  pixels ;
+  RenderView            view ;
   HPEN                  hpen ;
   char                  str [512] ;
   char                  *s ;
   bool                  zoomed = IsZoomed (m_Handle) != 0 ;
   POINT                 pt ;
   POINT                 pts [5] ;
-  short                 x1 ;
-  short                 y1 ;
-  short                 x2 ;
-  short                 y2 ;
-  HBITMAP               oldBmp ;
+  int                   x1 ;
+  int                   y1 ;
+  int                   x2 ;
+  int                   y2 ;
   MINMAXINFO            *pInfo ;
   PAINTSTRUCT           ps ;
 
@@ -1734,31 +1683,10 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
     case WM_LBUTTONDOWN :
     case WM_LBUTTONUP :
     case WM_MOUSEMOVE :
-    case WM_PAINT :
          GetClientRect (m_Handle, &rect) ;
-         if (zoomed)
-         {
-           double aspect_ratio = (double) GetWidth() / GetHeight() ;
-           double screen_aspect = (double) rect.right / rect.bottom ;
-           if (aspect_ratio >= screen_aspect)
-           {
-             dest_width = rect.right ;
-             dest_height = (int) ((double) rect.right / aspect_ratio) ;
-           }
-           else
-           {
-             dest_width = (int) ((double) rect.bottom * aspect_ratio) ;
-             dest_height = rect.bottom ;
-           }
-           dest_xoffset = (rect.right - dest_width) / 2 ;
-           dest_yoffset = (rect.bottom - dest_height) / 2 ;
-         }
-         else
-         {
-           dest_xoffset = dest_yoffset = 0 ;
-           dest_width = rect.right ;
-           dest_height = rect.bottom ;
-         }
+         view = View () ;
+         pt.x = GET_X_LPARAM (lParam) ;
+         pt.y = GET_Y_LPARAM (lParam) ;
   }
 
   switch (message)
@@ -1842,17 +1770,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          m_BandShown = false ;
          if ((wParam & MK_CONTROL) != 0)
            m_RBand++ ;
-         if (zoomed)
-         {
-           m_RB1.x = MAX (MIN (LOWORD (lParam), dest_xoffset + dest_width - 1), dest_xoffset) ;
-           m_RB1.y = MAX (MIN (HIWORD (lParam), dest_yoffset + dest_height - 1), dest_yoffset) ;
-         }
-         else
-         {
-           m_RB1.x = LOWORD (lParam) ;
-           m_RB1.y = HIWORD (lParam) ;
-         }
-         m_RB2 = m_RB1 ;
+         m_RB1 = m_RB2 = ViewPoint (view, rect, pt) ;
          SetCapture (m_Handle) ;
          return (0) ;
 
@@ -1897,13 +1815,11 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
                             true) ;
            return (0) ;
          }
-         x2 = LOWORD (lParam) ;
-         y2 = HIWORD (lParam) ;
          if (message == WM_MOUSEMOVE)
-           if (x2 == m_LastMouseX && y2 == m_LastMouseY)
+           if (pt.x == m_LastMouseX && pt.y == m_LastMouseY)
              return (0) ;
-         m_LastMouseX = x2 ;
-         m_LastMouseY = y2 ;
+         m_LastMouseX = pt.x ;
+         m_LastMouseY = pt.y ;
          if (m_RBand)
          {
            // with HDR the presenter draws the outline (GDI's drawing would be under its window); without, it is drawn
@@ -1927,35 +1843,12 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
              oldMode = SetROP2 (hdc, R2_XORPEN) ;
              Polyline (hdc, pts, 5) ;
            }
-           if (zoomed)
-           {
-             m_RB2.x = x2 = MAX (MIN (x2, dest_xoffset + dest_width - 1), dest_xoffset) ;
-             m_RB2.y = y2 = MAX (MIN (y2, dest_yoffset + dest_height - 1), dest_yoffset) ;
-
-             x2 -= dest_xoffset ;
-             y2 -= dest_yoffset ;
-             x2 = MulDivNoRound (x2, GetWidth(), dest_width) ;
-             y2 = MulDivNoRound (y2, GetHeight(), dest_height) ;
-
-             // the values in m_RB1 have already been clipped
-             x1 = m_RB1.x - dest_xoffset ;
-             y1 = m_RB1.y - dest_yoffset ;
-             x1 = MulDivNoRound (x1, GetWidth(), dest_width) ;
-             y1 = MulDivNoRound (y1, GetHeight(), dest_height) ;
-           }
-           else
-           {
-             m_RB2.x = x2 = MAX (MIN (x2, dest_width - 1), 0) ;
-             m_RB2.y = y2 = MAX (MIN (y2, dest_height - 1), 0) ;
-             x2 += renderwin_xoffset ;
-             y2 += renderwin_yoffset ;
-             x1 = m_RB1.x + renderwin_xoffset ;
-             y1 = m_RB1.y + renderwin_yoffset ;
-           }
-           if (x1 > x2)
-             x1 ^= x2 ^= x1 ^= x2 ;
-           if (y1 > y2)
-             y1 ^= y2 ^= y1 ^= y2 ;
+           m_RB2 = ViewPoint (view, rect, pt) ;
+           pixels = ViewSelection (view, GetWidth(), GetHeight(), m_RB1, m_RB2) ;
+           x1 = pixels.left ;
+           y1 = pixels.top ;
+           x2 = pixels.right ;
+           y2 = pixels.bottom ;
            if (message != WM_LBUTTONUP)
            {
              sprintf (str, "%d,%d - %d,%d", x1, y1, x2, y2) ;
@@ -2068,16 +1961,8 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
              height = GetHeight();
              if (width > 1 && height > 1)
              {
-               x2 += renderwin_xoffset - dest_xoffset ;
-               y2 += renderwin_yoffset - dest_yoffset ;
-               if (zoomed)
-               {
-                 x2 = MulDivNoRound (x2, width, dest_width) ;
-                 y2 = MulDivNoRound (y2, height, dest_height) ;
-                 x2 = MAX (MIN (x2, width - 1), 0) ;
-                 y2 = MAX (MIN (y2, height - 1), 0) ;
-               }
-               sprintf (str, "%d,%d [%.3f,%.3f]", x2, y2, (float) x2 / (width - 1), (float) y2 / (height - 1)) ;
+               ViewPixel (view, width, height, pt, &pt) ;
+               sprintf (str, "%d,%d [%.3f,%.3f]", pt.x, pt.y, (float) pt.x / (width - 1), (float) pt.y / (height - 1)) ;
                SetWindowText (m_Handle, str) ;
              }
            }
@@ -2308,7 +2193,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
 
     case WM_PAINT :
          // in HDR, when the window's monitor is in HDR mode and the picture was kept as floats (pvhdr.cpp)
-         if (!IsIconic (m_Handle) && PaintHdr (zoomed))
+         if (!IsIconic (m_Handle) && PaintHdr ())
            return (0) ;
          hdc = BeginPaint (m_Handle, &ps) ;
          if (IsIconic (m_Handle))
@@ -2316,69 +2201,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
            EndPaint (m_Handle, &ps) ;
            return (0) ;
          }
-         oldMode = SetStretchBltMode (hdc, STRETCH_DELETESCANS) ;
-         if (hPalApp)
-         {
-           SelectPalette (hdc, hPalApp, false) ;
-           RealizePalette (hdc) ;
-         }
-         if (zoomed)
-         {
-           GetClientRect (m_Handle, &rect) ;
-           if (dest_width < rect.right)
-           {
-             BitBlt (hdc, 0, 0, dest_xoffset + 1, rect.bottom, NULL, 0, 0, BLACKNESS) ;
-             BitBlt (hdc, dest_width + dest_xoffset, 0, dest_xoffset + 1, rect.bottom + 1, NULL, 0, 0, BLACKNESS) ;
-           }
-           if (dest_height < rect.bottom)
-           {
-             BitBlt (hdc, 0, 0, rect.right, dest_yoffset + 1, NULL, 0, 0, BLACKNESS) ;
-             BitBlt (hdc, 0, dest_height + dest_yoffset, rect.right, dest_yoffset + 1, NULL, 0, 0, BLACKNESS) ;
-           }
-         }
-         else
-         {
-           dest_xoffset = -renderwin_xoffset ;
-           dest_yoffset = -renderwin_yoffset ;
-           dest_width = ShownWidth() ;
-           dest_height = ShownHeight() ;
-           GetClientRect (m_Handle, &rect) ;
-           if (rect.right > dest_width)
-             BitBlt (hdc, dest_width, 0, rect.right - dest_width, rect.bottom, NULL, 0, 0, BLACKNESS) ;
-           if (rect.bottom > dest_height)
-             BitBlt (hdc, 0, dest_height, rect.right, rect.bottom - dest_height, NULL, 0, 0, BLACKNESS) ;
-         }
-         if (StretchDIBits (hdc,
-                            dest_xoffset,
-                            dest_yoffset,
-                            dest_width,
-                            dest_height,
-                            0,
-                            0,
-                            m_Bitmap.header.biWidth,
-                            m_Bitmap.header.biHeight,
-                            m_BitmapSurface,
-                            (LPBITMAPINFO) &m_Bitmap,
-                            DIB_RGB_COLORS,
-                            SRCCOPY) <= 0)
-         {
-           // hmmmm ... it seems we've run into a Windows bug of some form. When rendering a
-           // large scene file (it used some 200mb of swap plus 80+mb of real memory on a 128mb
-           // box) at a resolution of 1280x1024 (same as screen resolution) on Windows NT 4.0,
-           // StretchDIBits () was observed to return zero (which is not failure, but not success
-           // either :).
-
-           GetClientRect (m_Handle, &rect) ;
-           BitBlt (hdc, 0, 0, dest_width, dest_height, NULL, 0, 0, WHITENESS) ;
-           if (m_ErrorBitmap == NULL)
-             m_ErrorBitmap = LoadBitmap (hInstance, MAKEINTRESOURCE (BMP_STRETCHDIBITS)) ;
-           hdcMemory = CreateCompatibleDC (hdc) ;
-           oldBmp = (HBITMAP)SelectObject (hdcMemory, m_ErrorBitmap) ;
-           BitBlt (hdc, rect.right / 2 - 157, rect.bottom / 2 - 10, 315, 21, hdcMemory, 0, 0, SRCCOPY) ;
-           SelectObject (hdcMemory, oldBmp) ;
-           DeleteDC (hdcMemory) ;
-         }
-         SetStretchBltMode (hdc, oldMode) ;
+         PaintPicture (hdc) ;
          if (m_RBand != 0 && m_BandShown)
          {
            // a selection is being dragged: its outline goes back over what was just painted (the same XOR drawing as

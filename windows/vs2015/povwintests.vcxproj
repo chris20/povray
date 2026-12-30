@@ -244,6 +244,7 @@
     <ClCompile Include="..\pvunderlay.cpp" />
     <ClCompile Include="..\pvpicture.cpp" />
     <ClCompile Include="..\pvmsgparts.cpp" />
+    <ClCompile Include="..\pvrenderview.cpp" />
   </ItemGroup>
   <!-- The tests: main.cpp, the host stubs, then one entry per test file, each added at the end of this group. A test
        file that includes cmedit headers carries the cmedit block above, so that it sees those headers as the cmedit
@@ -300,6 +301,7 @@
       <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="..\..\tests\windows\test_picture.cpp" />
+    <ClCompile Include="..\..\tests\windows\test_renderview.cpp" />
   </ItemGroup>
   <!-- The editor's Scintilla and Lexilla, as static libraries, the way povray.vcxproj links them -->
   <ItemGroup>

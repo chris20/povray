@@ -43,6 +43,7 @@
 #include "vfe.h"
 #include "pvengine.h"
 #include "pvhdr.h"
+#include "pvrenderview.h"
 
 // posted to the main window when a real-time render (+RTR) has finished a frame for the render window to show
 #define RENDER_FRAME_MESSAGE (WM_USER + 1060)
@@ -183,7 +184,9 @@ namespace pov_frontend
       void DetachFrameMailbox (void) ;
       void EndFrames (void) ;
       void ClearFloats (void) ;
-      bool PaintHdr (bool Zoomed) ;
+      RenderView View (void) ;                      // where the picture is in the window (any thread)
+      void PaintPicture (HDC hdc) ;
+      bool PaintHdr (void) ;
       void ScrollPicture (int dx, int dy) ;
       unsigned char *m_BitmapSurface ;
       BitmapInfo m_Bitmap ;

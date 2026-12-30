@@ -38,6 +38,7 @@
 #include "cmedit/editorinterface.h"
 #include "cmedit/eventhandlers.h"
 #include "cmedit/menusupport.h"
+#include "cmedit/settings.h"
 #include "pvedit.h"
 
 #include <stdio.h>
@@ -51,6 +52,13 @@ extern int              ExpansionAnchorCol ;        // where the keyword expansi
 extern HMENU            hInsertMenu ;
 extern CStdString       InsertPath ;                // the folder that the Insert menu shows
 extern CStdStringList   InsertMenuItems ;
+extern CCodeMax         *Editors [] ;
+extern int              EditorCount ;
+extern HWND             hTabWindow ;
+extern HWND             hStatusWindow ;
+extern EditConfigStruct EditConfig ;
+void InsertTab (LPCSTR title) ;
+void RemoveFromWindowList (LPCSTR FileName) ;
 bool KeywordExpansion (CCodeMax *e, bool Reverse, bool OverlayCommand) ;
 void BuildDirList (HMENU hMenu, CStdString Path) ;
 DWORD InsertThread (LPDWORD lpdwParam) ;
@@ -92,14 +100,6 @@ public:
     }
   }
 
-  std::string Text (void) const
-  {
-    std::string s ((size_t) Edit->Send (SCI_GETLENGTH), '\0') ;
-    for (size_t i = 0 ; i < s.size () ; i++)
-      s [i] = (char) Edit->Send (SCI_GETCHARAT, i) ;
-    return (s) ;
-  }
-
   // the caret's line and column and the first line shown, all from 1
   std::string Place (void) const
   {
@@ -111,6 +111,76 @@ public:
 private:
   HWND        Container ;
 } ;
+
+// the strip of tabs and the status line, in a window that is never shown. The files that are opened there are closed again
+class HiddenTabs
+{
+public:
+  HiddenTabs ()
+  {
+    Config = EditConfig ;
+    InitCommonControls () ;
+    Scintilla_RegisterClasses (GetModuleHandle (NULL)) ;
+    Container = CreateWindowEx (0, "STATIC", "", WS_POPUP, 0, 0, 500, 300, NULL, NULL, GetModuleHandle (NULL), NULL) ;
+    hTabWindow = CreateWindowEx (0, WC_TABCONTROL, "", WS_CHILD, 0, 0, 500, 280, Container, NULL, GetModuleHandle (NULL), NULL) ;
+    hStatusWindow = CreateWindowEx (0, STATUSCLASSNAME, "", WS_CHILD, 0, 280, 500, 20, Container, NULL, GetModuleHandle (NULL), NULL) ;
+    CHECK (hTabWindow != NULL && hStatusWindow != NULL) ;
+    InsertTab ("Messages") ;
+  }
+
+  ~HiddenTabs ()
+  {
+    for (int i = 0 ; i < EditorCount ; i++)
+    {
+      RemoveFromWindowList (Editors [i]->m_Tag.LongName) ;
+      delete Editors [i] ;
+    }
+    EditorCount = 0 ;
+    hTabWindow = hStatusWindow = NULL ;
+    DestroyWindow (Container) ;
+    EditConfig = Config ;
+  }
+
+  // the names on the tabs
+  std::string Names (void) const
+  {
+    std::string s ;
+    char        str [_MAX_PATH] ;
+    TCITEM      item ;
+
+    for (int i = 0 ; i < TabCtrl_GetItemCount (hTabWindow) ; i++)
+    {
+      item.mask = TCIF_TEXT ;
+      item.pszText = str ;
+      item.cchTextMax = sizeof (str) ;
+      CHECK (TabCtrl_GetItem (hTabWindow, i, &item)) ;
+      s += (i > 0 ? " | " : "") + std::string (str) ;
+    }
+    return (s) ;
+  }
+
+  // what the status line says
+  std::string Status (void) const
+  {
+    char        str [512] = "" ;
+
+    SendMessage (hStatusWindow, SB_GETTEXT, 0, (LPARAM) str) ;
+    return (str) ;
+  }
+
+private:
+  EditConfigStruct Config ;
+  HWND             Container ;
+} ;
+
+std::string TextOf (CCodeMax *e)
+{
+  std::string s ((size_t) e->Send (SCI_GETLENGTH), '\0') ;
+
+  for (size_t i = 0 ; i < s.size () ; i++)
+    s [i] = (char) e->Send (SCI_GETCHARAT, i) ;
+  return (s) ;
+}
 
 std::string Lines (const char *Word, int Count)
 {
@@ -180,7 +250,7 @@ TEST_GROUP (EditorReloadPlace)
   CHECK_CONTEXT ("another text with as many lines") ;
   window.Write (Lines ("other line", 200)) ;
   CHECK (e->ReloadFile ()) ;
-  CHECK_EQ (window.Text (), Lines ("other line", 200)) ;
+  CHECK_EQ (TextOf (e), Lines ("other line", 200)) ;
   CHECK_EQ (window.Place (), std::string ("120,5 top 110")) ;
   CHECK (!e->IsModified () && !e->CanUndo ()) ;
 
@@ -224,7 +294,7 @@ TEST_GROUP (EditorReloadPlace)
   e->SetTopLine (110) ;
   remove (e->m_Tag.LongName) ;
   CHECK (!e->ReloadFile ()) ;
-  CHECK_EQ (window.Text (), Lines ("line", 200)) ;
+  CHECK_EQ (TextOf (e), Lines ("line", 200)) ;
   CHECK_EQ (window.Place (), std::string ("120,5 top 110")) ;
 }
 
@@ -308,7 +378,7 @@ TEST_GROUP (EditorCaretBeyondLine)
   ExpansionAnchorCol = -1 ;
   CHECK (!KeywordExpansion (e, false, true)) ;
   CHECK_EQ (ExpansionAnchorCol, -1) ;
-  CHECK_EQ (window.Text (), std::string ("spher\r\nx\r\n")) ;
+  CHECK_EQ (TextOf (e), std::string ("spher\r\nx\r\n")) ;
 }
 
 // The Insert menu shows the files of a folder. The thread that watches the folder may only note that it has changed: the
@@ -463,4 +533,126 @@ TEST_GROUP (EditorSubMenuWith)
   InsertMenu (menu, 0, MF_BYPOSITION | MF_STRING, 105, "e") ;
   CHECK (SubMenuWith (menu, 102) == second) ;
   DestroyMenu (menu) ;
+}
+
+// The files that are built into the program (builtin.h), here a few that the test gives. Their names are matched in
+// any letter case after <builtin>/, and the name comes back as the program writes it.
+
+namespace
+{
+
+bool TestBuiltinRead (std::string &Name, std::string &Text)
+{
+  if (_stricmp (Name.c_str (), "<builtin>/colors.inc") == 0)
+  {
+    Name = "<builtin>/colors.inc" ;
+    Text = "#declare Red = rgb 1;\r\n" ;
+    return (true) ;
+  }
+  if (Name == "<builtin>/ash.map")
+  {
+    Text = "#declare M_Ash = color_map { [0 rgb 0] [1 rgb 1] }\r\n" ;
+    return (true) ;
+  }
+  if (Name == "<builtin>/changes.txt")
+  {
+    Text = "changes\r\n" ;
+    return (true) ;
+  }
+  return (false) ;
+}
+
+std::vector<std::string> TestBuiltinList (void)
+{
+  static const char * const names [] = { "ash.map", "colors.inc" } ;
+  return (std::vector<std::string> (names, names + 2)) ;
+}
+
+const BuiltinFiles TestBuiltin = { TestBuiltinRead, TestBuiltinList } ;
+
+} // namespace
+
+TEST_GROUP (EditorBuiltinNames)
+{
+  std::string   name ;
+  std::string   text ;
+
+  CHECK (IsBuiltinName ("<builtin>/colors.inc")) ;
+  CHECK (IsBuiltinName ("<builtin>/no such file")) ;
+  CHECK (!IsBuiltinName ("<BUILTIN>/colors.inc")) ;
+  CHECK (!IsBuiltinName ("C:\\<builtin>/colors.inc")) ;
+  CHECK (!IsBuiltinName ("colors.inc")) ;
+  CHECK (!IsBuiltinName ("")) ;
+  CHECK_EQ (BuiltinName ("colors.inc"), std::string ("<builtin>/colors.inc")) ;
+  // the name is not relative to the current folder
+  CHECK_EQ (std::string (GetFullPath ("<builtin>/colors.inc")), std::string ("<builtin>/colors.inc")) ;
+
+  CHECK_CONTEXT ("before the program has said how to read them") ;
+  CHECK (!ReadBuiltinFile (name = "<builtin>/colors.inc", text)) ;
+  CHECK (!FileExists ("<builtin>/colors.inc")) ;
+
+  CHECK_CONTEXT ("with some files") ;
+  SetBuiltinFiles (&TestBuiltin) ;
+  CHECK (ReadBuiltinFile (name = "<builtin>/COLORS.INC", text)) ;
+  CHECK_EQ (name, std::string ("<builtin>/colors.inc")) ;
+  CHECK_EQ (text, std::string ("#declare Red = rgb 1;\r\n")) ;
+  CHECK (FileExists ("<builtin>/colors.inc") && FileExists ("<builtin>/Colors.inc") && FileExists ("<builtin>/changes.txt")) ;
+  CHECK (!FileExists ("<builtin>/shapes.inc") && !FileExists ("<builtin>/")) ;
+  CHECK (!ReadBuiltinFile (name = "colors.inc", text)) ;
+  // the list of changes is no include file
+  CHECK (IsBuiltinInclude ("<builtin>/colors.inc") && IsBuiltinInclude ("<builtin>/Colors.inc")) ;
+  CHECK (!IsBuiltinInclude ("<builtin>/changes.txt") && !IsBuiltinInclude ("<builtin>/shapes.inc") && !IsBuiltinInclude ("colors.inc")) ;
+
+  // a file without a place on the disk has no time there
+  FILETIME      time = { 1, 1 } ;
+  GetFileTimeFromDisk ("<builtin>/colors.inc", time) ;
+  CHECK (time.dwLowDateTime == 0 && time.dwHighDateTime == 0) ;
+  SetBuiltinFiles (NULL) ;
+}
+
+TEST_GROUP (EditorBuiltinTabs)
+{
+  HiddenTabs    tabs ;
+  CCodeMax      *e ;
+
+  SetBuiltinFiles (&TestBuiltin) ;
+  CHECK_CONTEXT ("a scene language file") ;
+  e = CreateNewEditor ("<builtin>/Colors.inc", false, false, false) ;
+  CHECK (e != NULL) ;
+  if (e == NULL)
+    return ;
+  CHECK_EQ (std::string (e->m_Tag.LongName), std::string ("<builtin>/colors.inc")) ;
+  CHECK_EQ (tabs.Names (), std::string ("Messages | colors.inc")) ;
+  CHECK_EQ (TextOf (e), std::string ("#declare Red = rgb 1;\r\n")) ;
+  CHECK (e->IsReadOnly () && !e->IsModified () && !e->CanUndo ()) ;
+  CHECK_EQ ((int) e->GetLanguage (), (int) tlPOVRay) ;
+  CHECK (e->m_Tag.TimeSaved.dwLowDateTime == 0 && e->m_Tag.TimeSaved.dwHighDateTime == 0) ;
+  CHECK (FindEditor ("<builtin>/COLORS.inc") == e) ;
+
+  CHECK_CONTEXT ("a color map, which is in the scene language too; elsewhere the type is used for other things") ;
+  e = CreateNewEditor ("<builtin>/ash.map", false, false, true) ;
+  CHECK (e != NULL && e->IsReadOnly () && e->GetLanguage () == tlPOVRay) ;
+  if (e != NULL)
+  {
+    strcpy (e->m_Tag.LongName, "C:\\no such folder\\ash.map") ;
+    e->SetLanguageBasedOnFileType () ;
+    CHECK_EQ ((int) e->GetLanguage (), (int) tlNone) ;
+    strcpy (e->m_Tag.LongName, "<builtin>/ash.map") ;
+  }
+
+  CHECK_CONTEXT ("a plain text") ;
+  e = CreateNewEditor ("<builtin>/changes.txt", false, false, false) ;
+  CHECK (e != NULL && e->IsReadOnly () && e->GetLanguage () == tlNone) ;
+  CHECK_EQ (tabs.Names (), std::string ("Messages | colors.inc | ash.map | changes.txt")) ;
+
+  CHECK_CONTEXT ("no such file") ;
+  CHECK (CreateNewEditor ("<builtin>/shapes.inc", false, false, false) == NULL) ;
+  CHECK_EQ (tabs.Status (), std::string ("")) ;
+  EditQuietOpenErrors (true) ;                      // the message goes to the status line then
+  CHECK (CreateNewEditor ("<builtin>/shapes.inc", false, false, true) == NULL) ;
+  EditQuietOpenErrors (false) ;
+  CHECK_EQ (tabs.Status (), std::string ("This version of POV-Ray has no built-in text file 'shapes.inc'.")) ;
+  CHECK_EQ (tabs.Names (), std::string ("Messages | colors.inc | ash.map | changes.txt")) ;
+  EditNoticeKeyPressed () ;
+  SetBuiltinFiles (NULL) ;
 }

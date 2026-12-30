@@ -47,6 +47,7 @@
 #include "pvengine.h"
 #include "pvedit.h"
 #include "pvstartupfiles.h"
+#include "cmedit/builtin.h"
 #include "base/builtinfiles.h"
 #include "parser/reservedwords.h"
 
@@ -79,7 +80,7 @@ extern "C"
   void RestoreState (int RestoreFiles) ;
   void SaveState (void) ;
   bool SelectFile (const char *FileName) ;
-  bool ShowBuiltinText (const char *Name, const char *Text) ;
+  bool ShowBuiltinFile (const char *Name) ;
   bool BrowseFile (bool CreateNewWindow) ;
   bool LoadFile (char *FileName) ;
   bool CloseFile (char *FileName) ;
@@ -233,6 +234,45 @@ static std::vector<std::string> unwanted_files (const char *DocumentsPath)
 #endif
 }
 
+// what the editor asks for the files that are built into the program (cmedit/builtin.h)
+
+static bool read_builtin_file (std::string &Name, std::string &Text)
+{
+  std::string           text ;
+
+  try
+  {
+    std::unique_ptr<pov_base::IMemStream> stream (pov_base::OpenBuiltinFile (pov_base::ASCIItoUCS2String (Name.c_str ()))) ;
+    if (stream == nullptr)
+      return (false) ;
+    std::string name = pov_base::UCS2toASCIIString (stream->Name ()) ;
+    if (!IsTextFileName (name))
+      return (false) ;
+    for (int c = stream->Read_Byte () ; c != EOF ; c = stream->Read_Byte ())
+      text += (char) c ;
+    Name = name ;
+  }
+  catch (pov_base::Exception&)
+  {
+    // the built-in file is damaged
+    return (false) ;
+  }
+  Text = WithWindowsLineEnds (text.data (), text.size ()) ;
+  return (true) ;
+}
+
+static std::vector<std::string> list_builtin_files (void)
+{
+  std::vector<std::string>  names ;
+
+  for (size_t i = 0 ; i < pov_base::kBuiltinFileCount ; i++)
+    if (IsTextFileName (pov_base::kBuiltinFiles [i].name))
+      names.push_back (pov_base::kBuiltinFiles [i].name) ;
+  return (names) ;
+}
+
+static const BuiltinFiles builtin_files = { read_builtin_file, list_builtin_files } ;
+
 HWND InitialiseEditor (HWND ParentWindow, HWND StatusWindow, const char *BinariesPath, const char *DocumentsPath)
 {
   HWND        hwnd ;
@@ -247,6 +287,7 @@ HWND InitialiseEditor (HWND ParentWindow, HWND StatusWindow, const char *Binarie
   // the earlier versions whose registry settings the editor may migrate once into pvedit.ini
   SetInheritVersions (CanInheritFromVersions) ;
   SetUnwantedFiles (unwanted_files (DocumentsPath)) ;
+  SetBuiltinFiles (&builtin_files) ;
   // the folder of its settings files; one given with /INIDIR has no earlier installation to take anything from
   SetSettingsFolder (SettingsPath, SettingsDirGiven) ;
   // NULL is a critical start-up error, reported by WinMain
@@ -281,24 +322,7 @@ void EditSaveState (void)
 // there, but it can be saved under another name. the file must be a text.
 bool EditShowBuiltinFile (const char *Path)
 {
-  std::string           text ;
-
-  if (!EditorInitialised)
-    return (false) ;
-  try
-  {
-    std::unique_ptr<pov_base::IMemStream> stream (pov_base::OpenBuiltinFile (pov_base::ASCIItoUCS2String (Path))) ;
-    if (stream == nullptr)
-      return (false) ;
-    for (int c = stream->Read_Byte () ; c != EOF ; c = stream->Read_Byte ())
-      text += (char) c ;
-  }
-  catch (pov_base::Exception&)
-  {
-    // the built-in file is damaged
-    return (false) ;
-  }
-  return (ShowBuiltinText (Path, WithWindowsLineEnds (text.data (), text.size ()).c_str ())) ;
+  return (EditorInitialised && ShowBuiltinFile (Path)) ;
 }
 
 bool EditSelectFile (char *FileName)

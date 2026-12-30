@@ -39,6 +39,8 @@
 ///
 //******************************************************************************
 
+#include <cstdio>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -48,6 +50,7 @@
 #include "base/configbase.h"
 #include "tests.h"
 
+#include "base/builtinfiles.h"
 #include "../../windows/pvstartupfiles.h"
 
 // this must be the last file included
@@ -92,6 +95,30 @@ BOOST_AUTO_TEST_CASE( LineEndsBecomeThoseOfWindows )
     BOOST_CHECK_EQUAL(Convert(""), "");
     // the text is as long as it is said to be, whatever comes after it: a resource has no end mark
     BOOST_CHECK_EQUAL(WithWindowsLineEnds("one\ntwo\n", 4), "one\r\n");
+}
+
+BOOST_AUTO_TEST_CASE( BuiltinTextsAreKnownByTheirTypes )
+{
+    // all files that are built into the program: those with a zero byte in them are no texts, all others are
+    int texts = 0;
+    for (size_t i = 0; i < pov_base::kBuiltinFileCount; ++i)
+    {
+        const pov_base::BuiltinFileEntry& entry = pov_base::kBuiltinFiles[i];
+        std::unique_ptr<pov_base::IMemStream> stream(pov_base::OpenBuiltinFile(entry));
+        bool text = true;
+        for (int c = stream->Read_Byte(); c != EOF; c = stream->Read_Byte())
+            text = text && (c != 0);
+        BOOST_CHECK_MESSAGE(IsTextFileName(entry.name) == text, entry.name << " is " << (text ? "a text" : "no text"));
+        texts += text ? 1 : 0;
+    }
+    BOOST_CHECK(texts > 0 && texts < int(pov_base::kBuiltinFileCount));
+
+    BOOST_CHECK(IsTextFileName("changes.txt"));
+    BOOST_CHECK(IsTextFileName("<builtin>/COLORS.INC"));
+    BOOST_CHECK(!IsTextFileName(".inc"));
+    BOOST_CHECK(!IsTextFileName("inc"));
+    BOOST_CHECK(!IsTextFileName("colors.inc.png"));
+    BOOST_CHECK(!IsTextFileName(""));
 }
 
 BOOST_AUTO_TEST_CASE( OldFilesAreTakenOutOfTheList )

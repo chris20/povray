@@ -154,6 +154,9 @@
     <ClInclude Include="..\cmedit\msgpane.h">
       <Filter>Headers</Filter>
     </ClInclude>
+    <ClInclude Include="..\cmedit\builtin.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
     <ClInclude Include="..\cmedit\msgsettings.h">
       <Filter>Headers</Filter>
     </ClInclude>
@@ -218,6 +221,9 @@
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\cmedit\msgpane.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\builtin.cpp">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\cmedit\msgsettings.cpp">

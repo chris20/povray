@@ -2180,6 +2180,8 @@ void CCodeMax::SetLanguageBasedOnFileType (void)
     m_Language = tlSGML ;
   else if (ext == "POV" || ext == "INC" || ext == "MAC" || ext == "MCR")
     m_Language = tlPOVRay ;
+  else if (ext == "MAP" && IsBuiltinName (m_Tag.LongName))
+    m_Language = tlPOVRay ;                         // a color map; elsewhere the type is used for other things
   else if (ext == "INI")
     m_Language = tlINI ;
   SetLanguage (m_Language) ;

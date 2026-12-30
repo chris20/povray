@@ -40,6 +40,7 @@
 
 #include <string>
 #include <vector>
+#include "builtin.h"
 
 extern "C" HWND CreateTabWindow (HWND mainWindow, HWND StatusWindow, const char *BinariesPath, const char *DocumentsPath) ;
 extern "C" void SetWindowPosition (int x, int y, int w, int h) ;
@@ -47,7 +48,7 @@ extern "C" void SetMessageWindow (HWND MsgWindow) ;
 extern "C" void RestoreState (int RestoreFiles) ;
 extern "C" void SaveState (void) ;
 extern "C" bool SelectFile (const char *FileName) ;
-extern "C" bool ShowBuiltinText (const char *Name, const char *Text) ;
+extern "C" bool ShowBuiltinFile (const char *Name) ;
 extern "C" bool ShowParseError (char *FileName, char *Message, int Line, int Col) ;
 extern "C" bool GotoFilePosition (const char *FileName, int Line, int Col) ;
 // the message pane's settings and commands (msgoptions.cpp)
@@ -95,7 +96,7 @@ void TabIndexChanged (void) ;
 void ShowMessage (LPCSTR str, int type = 0) ;
 void ShowErrorMessage (CStdString Title, const char *Msg, int ErrorCode = 0) ;
 void GetFileTimeFromDisk (LPCSTR Filename, FILETIME& time) ;
-bool FileExists (LPCSTR FileName) ;
+bool FileExists (LPCSTR FileName) ;                // on the disk, or built into the program
 void MakeFileNames (EditTagStruct *t, LPCSTR str) ;
 CStdString GetFilePath (LPCSTR str) ;
 CStdString GetFileExt (LPCSTR str) ;
@@ -109,7 +110,6 @@ void AddToRecent (LPCSTR FileName) ;
 void UpdateRecent (void) ;
 void ShiftTab(bool left, int index);
 CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool IgnoreMissing) ;
-bool IsBuiltinName (LPCSTR FileName) ;
 bool CloseAll (CCodeMax *except = NULL) ;
 bool CloseFile (char *FileName) ;
 bool SaveAllFiles (bool IncludeUntitled) ;

@@ -63,6 +63,18 @@ inline std::string WithWindowsLineEnds (const char *text, size_t length)
   return result ;
 }
 
+/// Whether a file that is built into the program is a text, which the editor can show, by the type its name ends in: a
+/// picture, a font or the data of a density file is none.
+inline bool IsTextFileName (const std::string& name)
+{
+  static const char     *types [] = { ".inc", ".map", ".cat", ".pov", ".ini", ".txt" } ;
+
+  for (size_t i = 0 ; i < sizeof (types) / sizeof (types [0]) ; i++)
+    if (name.size () > strlen (types [i]) && _stricmp (name.c_str () + name.size () - strlen (types [i]), types [i]) == 0)
+      return true ;
+  return false ;
+}
+
 /// The name of the file that an entry of one of the editor's lists stands for.
 inline std::string FileOfListEntry (const std::string& entry)
 {

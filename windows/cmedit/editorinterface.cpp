@@ -468,13 +468,6 @@ CStdString GetFileExt (LPCSTR str)
 
 //------------------------------------------------------------------------------------------------------------------------
 
-// whether a name is that of a file which is built into the program, such as <builtin>/changes.txt. no such file is on disk
-// (Windows allows no '<' in a file name), and the name is not relative to anything.
-bool IsBuiltinName (LPCSTR FileName)
-{
-  return (strncmp (FileName, "<builtin>/", 10) == 0) ;
-}
-
 CStdString GetFullPath (LPCSTR str)
 {
   char        path [_MAX_PATH] ;
@@ -522,13 +515,13 @@ CStdString UnquotePath (CStdString Name)
 
 //------------------------------------------------------------------------------------------------------------------------
 // simple function to get the FILETIME for the underlying file on disk.
-// If there is no file, then this function will set the time to 'zero'.
+// If there is no file, or if it is built into the program, then this function will set the time to 'zero'.
 void GetFileTimeFromDisk (LPCSTR FileName, FILETIME& time)
 {
   HANDLE      hFile ;
 
   time.dwLowDateTime = time.dwHighDateTime = 0 ;
-  if (FileName [0] != '\0')
+  if (FileName [0] != '\0' && !IsBuiltinName (FileName))
   {
     hFile = CreateFile (FileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL) ;
     if (hFile != INVALID_HANDLE_VALUE)
@@ -545,6 +538,12 @@ bool FileExists (LPCSTR FileName)
 {
   struct stat st ;
 
+  if (IsBuiltinName (FileName))
+  {
+    std::string name (FileName) ;
+    std::string text ;
+    return (ReadBuiltinFile (name, text)) ;
+  }
   return (stat (FileName, &st) == 0 && (st.st_mode & _S_IFREG) != 0) ;
 }
 
@@ -799,9 +798,15 @@ CCodeMax *FindEditor (LPCSTR FileName)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+// Opens a file, or a new one without a name (FileName is NULL), in a tab of its own. If it is open, its tab comes to the
+// front and NULL is returned. IgnoreMissing: a name on the disk that has no file yet is a new file, and it is said if there
+// is no built-in file of this name; otherwise NULL is returned for both.
 CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool IgnoreMissing)
 {
   int                   lastError ;
+  bool                  builtin = FileName != NULL && IsBuiltinName (FileName) ;
+  std::string           builtinName ;
+  std::string           builtinText ;
   CCodeMax              *c ;
   CStdString            fullname ;
   struct stat           st ;
@@ -821,9 +826,30 @@ CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool 
       SelectFile (fullname) ;
       return (NULL) ;
     }
-    MakeFileNames (&tag, FileName) ;
-    if (!IgnoreMissing && !FileExists (tag.LongName))
-      return (NULL) ;
+    if (builtin)
+    {
+      builtinName = FileName ;
+      if (!ReadBuiltinFile (builtinName, builtinText))
+      {
+        if (IgnoreMissing)
+        {
+          std::string message = "This version of POV-Ray has no built-in text file '" + std::string (GetBaseName (FileName)) + "'." ;
+          if (QuietOpenErrors)
+            EditNotice (message.c_str (), std::vector<std::string> ()) ;
+          else
+            ShowMessage (message.c_str (), MB_ICONEXCLAMATION) ;
+        }
+        return (NULL) ;
+      }
+      strcpy (tag.LongName, builtinName.c_str ()) ;
+      strcpy (tag.ShortName, GetBaseName (builtinName.c_str ())) ;
+    }
+    else
+    {
+      MakeFileNames (&tag, FileName) ;
+      if (!IgnoreMissing && !FileExists (tag.LongName))
+        return (NULL) ;
+    }
   }
   if (EditorCount == MAX_EDITORS)
   {
@@ -835,13 +861,15 @@ CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool 
   }
 
   c = new CCodeMax (hTabWindow) ;
-  c->SetReadOnly (ReadOnly) ;
+  c->SetReadOnly (ReadOnly || builtin) ;
   c->EnableGlobalProps (false) ;
 
   if (FileName != NULL)
   {
     c->m_Tag = tag ;
-    if (c->OpenFile (c->m_Tag.LongName) != CODEMAX_SUCCESS)
+    if (builtin)
+      c->LoadText (builtinText) ;
+    else if (c->OpenFile (c->m_Tag.LongName) != CODEMAX_SUCCESS)
     {
       lastError = GetLastError () ;
       // CodeMax doesn't seem to like opening zero-length files.
@@ -1389,37 +1417,14 @@ bool SelectFile (const char *FileName)
   return (true) ;
 }
 
-// shows a text that is built into the program in a tab of its own, under the name of a built-in file (<builtin>/...). it can
-// be read, searched and saved under another name, but not changed. a tab that has this text already comes to the front.
-bool ShowBuiltinText (const char *Name, const char *Text)
+// shows a file that is built into the program, in a tab of its own. it can be read, searched and saved under another name,
+// but not changed. a tab that has this file already comes to the front. false if there is no such file.
+bool ShowBuiltinFile (const char *Name)
 {
-  CCodeMax    *c ;
-  TCITEM      item ;
-
-  debug ("ShowBuiltinText: %s\n", Name) ;
+  debug ("ShowBuiltinFile: %s\n", Name) ;
   if (hMainWindow == NULL || hTabWindow == NULL)
     return (false) ;
-  if (SelectFile (Name))
-    return (true) ;
-  if (!IsBuiltinName (Name) || strlen (Name) >= _MAX_PATH)
-    return (false) ;
-  if ((c = CreateNewEditor (NULL, false, false, false)) == NULL)
-    return (false) ;
-
-  strcpy (c->m_Tag.LongName, Name) ;
-  strcpy (c->m_Tag.ShortName, strrchr (Name, '/') + 1) ;
-  c->UpdateFileTime () ;
-  c->SetLanguageBasedOnFileType () ;
-  c->LoadText (Text) ;
-  c->SetReadOnly (true) ;
-
-  item.mask = TCIF_TEXT ;
-  item.dwState = item.dwStateMask = 0 ;
-  item.pszText = c->m_Tag.ShortName ;
-  TabCtrl_SetItem (hTabWindow, c->m_Index + 1, &item) ;
-  TabCtrl_SetCurSel (hTabWindow, c->m_Index + 1) ;
-  TabIndexChanged () ;
-  return (true) ;
+  return (SelectFile (Name) || CreateNewEditor (Name, false, true, false) != NULL) ;
 }
 
 TReloadStep ReloadStep (int Setting, const FILETIME &Known, const FILETIME &OnDisk, bool Modified)

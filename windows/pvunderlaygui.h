@@ -121,6 +121,9 @@ void UnderlaySystemChanged (void) ;
 // the picture is (the owner changes when the picture is replaced, UnderlayFollowOwner).
 void UnderlayRenderStarted (const char *Scene) ;
 void UnderlayRenderStopped (void) ;
+// The render window shows other pixels without a render: a picture file has been opened, or its exposure changed
+// (pvpicturewin.cpp). The panes and Peek show them.
+void UnderlayPictureReplaced (void) ;
 // The owner of the picture brought up to date (pvunderlay.h, UnderlayOwnerFollow) with the picture's generation (that
 // of the copy the panes show while one is held, else the render window's as it is now: so the owner never changes
 // before the picture shown does), the job in hand and a copy of the session's set of files read, taken now when needed; each window's membership follows,

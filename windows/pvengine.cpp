@@ -92,6 +92,7 @@
 #include "pvdisplay.h"
 #include "renderpos.h"
 #include "pvunderlaygui.h"
+#include "pvpicturewin.h"
 #include "pvstartupfiles.h"
 #include "base/builtinfiles.h"
 #include "base/version_build.h"
@@ -1890,7 +1891,7 @@ void display_cleanup (bool unconditional)
   WinDisplay *wd = dynamic_cast<WinDisplay *>(d);
   if (wd == NULL)
     return;
-  if (wd->GetWidth() != render_width || wd->GetHeight() != render_height)
+  if (wd->GetWidth() != render_width || wd->GetHeight() != render_height || !wd->IsRender())
   {
     gDisplay.reset();
     return;
@@ -2166,7 +2167,8 @@ bool start_rendering (bool ignore_source_file)
     // clear the previous render's display (or drop it, if the size has changed) before the render
     // is started, not after: once StartRender() has been called, the VFE worker thread can take
     // the display over or replace it at any moment, and display_cleanup() must not run beside it.
-    if (!StartInsertRender)
+    // (the renders of the Insert menu leave the window of the render before alone, but a picture file's window goes.)
+    if (!StartInsertRender || (GetRenderWindow () != NULL && !GetRenderWindow ()->IsRender ()))
       display_cleanup (false) ;
 
     result = Session.StartRender();
@@ -2766,6 +2768,7 @@ void DragFunction (HDROP handle)
   int         i ;
   char        szFile [_MAX_PATH] ;
   bool        calc = 0 ;
+  std::wstring picture ;
 
   cFiles = DragQueryFile (handle, -1, NULL, 0) ;
   if (rendering)
@@ -2773,6 +2776,14 @@ void DragFunction (HDROP handle)
   for (i = 0 ; i < cFiles ; i++)
   {
     DragQueryFile (handle, i, szFile, sizeof (szFile)) ;
+    if (IsPictureFile (szFile))
+    {
+      // for the render window, the first of them (its name in full: the code page may lack characters of it)
+      wchar_t wide [1024] ;
+      if (picture.empty () && DragQueryFileW (handle, i, wide, sizeof (wide) / sizeof (wide [0])) != 0)
+        picture = wide ;
+      continue ;
+    }
     switch (get_file_type (szFile))
     {
       case filePOV :
@@ -2821,6 +2832,12 @@ void DragFunction (HDROP handle)
   if (rendering)
     message_printf ("\n") ;
   DragFinish (handle) ;
+  if (!picture.empty ())
+  {
+    ShowPictureFile (picture.c_str (), main_window) ;
+    if (cFiles == 1)
+      return ;                                      // nothing for the queue, and the note below is about scenes
+  }
   update_queue_status (true) ;
   if (calc)
     CalculateClientWindows (true) ;
@@ -3344,6 +3361,18 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_UNDERLAYSETTINGS :
          // Options > Render Window > Render Underlay (pvunderlaydlg.cpp)
          UnderlayCommand (LOWORD (wParam)) ;
+         return (true) ;
+
+    case CM_OPENPICTURE :
+    case CM_PICTUREBRIGHTER :
+    case CM_PICTUREDARKER :
+    case CM_PICTUREEXPOSURE0 :
+    case CM_PICTUREZOOMIN :
+    case CM_PICTUREZOOMOUT :
+    case CM_PICTUREACTUALSIZE :
+    case CM_PICTUREFIT :
+         // Render > Open Picture, and the right-click menu of the picture's window (pvpicturewin.cpp)
+         PictureCommand (LOWORD (wParam)) ;
          return (true) ;
 
     case CM_RENDERPEEK :

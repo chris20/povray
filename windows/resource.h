@@ -132,6 +132,14 @@
 #define CM_UNDERLAYSETTINGS             2587
 // Render > Peek at Render: the whole picture in place of the text while its key is held (pvunderlaygui.cpp)
 #define CM_RENDERPEEK                   2588
+#define CM_OPENPICTURE                  2600
+#define CM_PICTUREBRIGHTER              2601
+#define CM_PICTUREDARKER                2602
+#define CM_PICTUREEXPOSURE0             2603
+#define CM_PICTUREZOOMIN                2604
+#define CM_PICTUREZOOMOUT               2605
+#define CM_PICTUREACTUALSIZE            2606
+#define CM_PICTUREFIT                   2607
 #define IDC_UNDERLAYDEFAULTS            2589
 #define IDD_UNDERLAY                    2590
 #define IDC_UNDERLAYPANES               2591

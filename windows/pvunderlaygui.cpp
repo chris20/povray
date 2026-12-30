@@ -1468,6 +1468,14 @@ void UnderlayRenderStopped (void)
   StatusUpdate () ;
 }
 
+void UnderlayPictureReplaced (void)
+{
+  if (AnyShown () || Peek.Window != NULL)
+    Rebuild () ;
+  UnderlayFollowOwner () ;
+  StatusUpdate () ;
+}
+
 void UnderlayFollowOwner (void)
 {
   // the generation of the picture shown: the copy held while a pane shows the picture (a new render's picture becomes

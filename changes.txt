@@ -510,6 +510,14 @@ New Features
     extension or none. With `/dev/null`, no settings file is read. A pipe is
     refused, as in `POVINI=<(echo Width=100)`.
 
+  - POV-Ray for Windows: OpenEXR and Radiance HDR pictures can be shown in the
+    render window, with `Open Picture ...` in the `Render` menu or by dropping
+    the file on the window. On a monitor in HDR mode they are shown in HDR. The
+    exposure can be changed and the picture zoomed: from the window's
+    right-click menu, with the keys `E` and `Shift+E`, or with `Ctrl` and the
+    mouse wheel. The title shows the values of the pixel under the mouse. The
+    file is not changed.
+
   - File names in INI files can contain environment variables, as `$NAME` or
     `${NAME}`, on Windows also as `%NAME%`, and start with `~/` for the user's
     home folder. On Unix, `~name/` is the home folder of another user, and

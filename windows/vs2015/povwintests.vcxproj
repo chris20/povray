@@ -239,6 +239,7 @@
       <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="..\pvunderlay.cpp" />
+    <ClCompile Include="..\pvpicture.cpp" />
     <ClCompile Include="..\pvmsgparts.cpp" />
   </ItemGroup>
   <!-- The tests: main.cpp, the host stubs, then one entry per test file, each added at the end of this group. A test
@@ -291,6 +292,7 @@
       <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;$(ScintillaRoot)lexilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
+    <ClCompile Include="..\..\tests\windows\test_picture.cpp" />
   </ItemGroup>
   <!-- The editor's Scintilla and Lexilla, as static libraries, the way povray.vcxproj links them -->
   <ItemGroup>

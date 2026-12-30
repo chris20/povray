@@ -95,6 +95,8 @@ namespace pov_frontend
       virtual HWND GetHandle() { return m_Handle; }
       virtual void SetCaption(LPCTSTR Caption) { if (m_Handle != NULL) SetWindowText (m_Handle, Caption); }
       virtual void SetRenderState(bool IsRendering) = 0 ;
+      // false for a picture file (pvpicturewin.cpp): a render never takes over its window
+      virtual bool IsRender() const { return true; }
 
     protected:
       virtual LRESULT WindowProc (UINT message, WPARAM wParam, LPARAM lParam) = 0;
@@ -156,6 +158,12 @@ namespace pov_frontend
 
     protected:
       LRESULT WindowProc (UINT message, WPARAM wParam, LPARAM lParam);
+      // the size the picture is shown at when the window is not maximized, and scrolled over: that of the picture, except
+      // for a picture file that is zoomed
+      virtual unsigned ShownWidth (void) { return (GetWidth ()) ; }
+      virtual unsigned ShownHeight (void) { return (GetHeight ()) ; }
+      // a row of the bitmap, as blue, green, red (y from the top)
+      void PutRow (unsigned y, const unsigned char *bgr) ;
       bool DragWouldSelect (bool shift);
       void InvalidatePixelBlock(unsigned int x1, unsigned int y1, unsigned int x2, unsigned int y2);
       inline void SetPixel (unsigned int x, unsigned int y, uchar colour);
@@ -225,6 +233,7 @@ namespace pov_frontend
       void DrawnLocked(void);                       // the first pixels drawn (the frame lock held)
       void Drawn(void);                             // the same, taking the frame lock when they are the first
       void BecomeRenderWindow(void);                // gDisplay becomes this display's (Show(), DrawPixelBlock())
+      void BecomeRenderWindow(const shared_ptr<Display>& mine) ;    // the same, for a display that belongs to no session
   };
 
   inline HWND GetRenderwinHandle (void)

@@ -38,6 +38,9 @@
 
 #include <windows.h>
 
+#include <windows.h>
+#include <shellapi.h>
+
 #include <mutex>
 #include <vector>
 
@@ -451,9 +454,14 @@ void WinLegacyDisplay::Drawn(void)
 
 void WinLegacyDisplay::BecomeRenderWindow(void)
 {
+  if (m_Session != NULL)
+    BecomeRenderWindow (m_Session->GetDisplay ()) ;
+}
+
+void WinLegacyDisplay::BecomeRenderWindow(const shared_ptr<Display>& mine)
+{
   // the display gDisplay held is kept alive until after the lock: its going may take the lock (Close())
   shared_ptr<Display> before = gDisplay;
-  shared_ptr<Display> mine = m_Session->GetDisplay();
   {
     std::lock_guard<std::mutex> lock (FrameLock);
     gDisplay = mine;
@@ -474,7 +482,7 @@ WinLegacyDisplay::~WinLegacyDisplay()
 bool WinLegacyDisplay::TakeOver(WinDisplay *display)
 {
   WinLegacyDisplay *p = dynamic_cast<WinLegacyDisplay *>(display);
-  if (p == NULL)
+  if (p == NULL || !p->IsRender ())
     return (false);
   if (m_Initialised == true)
     return (false);
@@ -538,8 +546,8 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   renderwin_flags = 0 ;
   rect.left = 0 ;
   rect.top = 0 ;
-  rect.right = GetWidth() ;
-  rect.bottom = GetHeight() ;
+  rect.right = ShownWidth() ;
+  rect.bottom = ShownHeight() ;
   flags = WS_OVERLAPPEDWINDOW ;
   AdjustWindowRectEx (&rect, flags, false, 0) ;
 
@@ -621,6 +629,9 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   // store a pointer to this instance for the window procedure
   SetWindowLongPtr (m_Handle, 0, LONG_PTR (this));
 
+  // a file dropped here is taken as one dropped on the main window: a picture is shown in this window
+  DragAcceptFiles (m_Handle, TRUE) ;
+
   // HDR follows the window's monitor: looked at now, and again from time to time (WatchMonitors ())
   HdrTimerInterval = 0 ;
   WatchMonitors (m_Handle) ;
@@ -634,13 +645,13 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
 
   if (width < m_MaxWidth)
   {
-    SetScrollRange (m_Handle, SB_HORZ, 0, GetWidth() - width, false) ;
+    SetScrollRange (m_Handle, SB_HORZ, 0, ShownWidth() - width, false) ;
     SetScrollPos (m_Handle, SB_HORZ, 0, true) ;
   }
 
   if (height < m_MaxHeight)
   {
-    SetScrollRange (m_Handle, SB_VERT, 0, GetHeight() - height, false) ;
+    SetScrollRange (m_Handle, SB_VERT, 0, ShownHeight() - height, false) ;
     SetScrollPos (m_Handle, SB_VERT, 0, true) ;
   }
 
@@ -805,6 +816,26 @@ inline void WinLegacyDisplay::SetPixel (unsigned int x, unsigned int y, unsigned
     *p++ = colour ;
     *p++ = colour ;
     *p++ = colour ;
+  }
+}
+
+void WinLegacyDisplay::PutRow (unsigned y, const unsigned char *bgr)
+{
+  if (m_BitmapSurface == NULL || y >= GetHeight ())
+    return ;
+  if (!m_Depth8Bit)
+  {
+    memcpy (m_BitmapSurface + (size_t) (GetHeight () - 1 - y) * m_BytesPerLine, bgr, (size_t) GetWidth () * 3) ;
+    return ;
+  }
+  for (unsigned x = 0 ; x < GetWidth () ; x++, bgr += 3)
+  {
+    RGBA8 colour ;
+    colour.red = bgr [2] ;
+    colour.green = bgr [1] ;
+    colour.blue = bgr [0] ;
+    colour.alpha = 255 ;
+    SetPixel (x, y, &colour) ;
   }
 }
 
@@ -1099,8 +1130,8 @@ bool WinLegacyDisplay::PaintHdr(bool Zoomed)
   {
     view.Left = -renderwin_xoffset ;
     view.Top = -renderwin_yoffset ;
-    view.Width = GetWidth () ;
-    view.Height = GetHeight () ;
+    view.Width = ShownWidth () ;
+    view.Height = ShownHeight () ;
   }
   view.Band = m_RBand != 0 && m_BandShown ;
   SetRect (&view.BandRect, m_RB1.x, m_RB1.y, m_RB2.x, m_RB2.y) ;
@@ -2057,6 +2088,11 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          }
          break ;
 
+    case WM_DROPFILES :
+         // (posted: a picture shown takes the place of this window, which must have left its procedure by then)
+         PostMessage (main_window, WM_DROPFILES, wParam, lParam) ;
+         return (0) ;
+
     case WM_RBUTTONDOWN :
          if (hPopupMenus != NULL)
          {
@@ -2152,14 +2188,14 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          // some of the Y client area). therefore we should create a scroll bar for that direction also.
          if (width < m_MaxWidth || height < m_MaxHeight)
          {
-           if (renderwin_xoffset >= GetWidth() - LOWORD (lParam))
-             renderwin_xoffset = GetWidth() - LOWORD (lParam) ;
-           SetScrollRange (m_Handle, SB_HORZ, 0, GetWidth() - LOWORD (lParam), false) ;
+           if (renderwin_xoffset >= ShownWidth() - LOWORD (lParam))
+             renderwin_xoffset = ShownWidth() - LOWORD (lParam) ;
+           SetScrollRange (m_Handle, SB_HORZ, 0, ShownWidth() - LOWORD (lParam), false) ;
            SetScrollPos (m_Handle, SB_HORZ, renderwin_xoffset, true) ;
 
-           if (renderwin_yoffset >= GetHeight() - HIWORD (lParam))
-             renderwin_yoffset = GetHeight() - HIWORD (lParam) ;
-           SetScrollRange (m_Handle, SB_VERT, 0, GetHeight() - HIWORD (lParam), false) ;
+           if (renderwin_yoffset >= ShownHeight() - HIWORD (lParam))
+             renderwin_yoffset = ShownHeight() - HIWORD (lParam) ;
+           SetScrollRange (m_Handle, SB_VERT, 0, ShownHeight() - HIWORD (lParam), false) ;
            SetScrollPos (m_Handle, SB_VERT, renderwin_yoffset, true) ;
          }
          else
@@ -2176,23 +2212,23 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          switch (LOWORD (wParam))
          {
            case SB_LINEDOWN :
-                if (renderwin_yoffset >= GetHeight() - rect.bottom) break ;
-                SetScrollRange (m_Handle, SB_VERT, 0, GetHeight() - rect.bottom, false) ;
+                if (renderwin_yoffset >= ShownHeight() - rect.bottom) break ;
+                SetScrollRange (m_Handle, SB_VERT, 0, ShownHeight() - rect.bottom, false) ;
                 SetScrollPos (m_Handle, SB_VERT, ++renderwin_yoffset, true) ;
                 ScrollPicture (0, -1) ;
                 break ;
 
            case SB_LINEUP :
                 if (renderwin_yoffset == 0) break ;
-                SetScrollRange (m_Handle, SB_VERT, 0, GetHeight() - rect.bottom, false) ;
+                SetScrollRange (m_Handle, SB_VERT, 0, ShownHeight() - rect.bottom, false) ;
                 SetScrollPos (m_Handle, SB_VERT, --renderwin_yoffset, true) ;
                 ScrollPicture (0, 1) ;
                 break ;
 
            case SB_PAGEDOWN :
                 renderwin_yoffset += rect.bottom ;
-                if (renderwin_yoffset > GetHeight() - rect.bottom)
-                  renderwin_yoffset = GetHeight() - rect.bottom ;
+                if (renderwin_yoffset > ShownHeight() - rect.bottom)
+                  renderwin_yoffset = ShownHeight() - rect.bottom ;
                 SetScrollPos (m_Handle, SB_VERT, renderwin_yoffset, true) ;
                 PovInvalidateRect (m_Handle, NULL, false) ;
                 break ;
@@ -2219,23 +2255,23 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          switch (LOWORD (wParam))
          {
            case SB_LINERIGHT :
-                if (renderwin_xoffset >= GetWidth() - rect.right) break ;
-                SetScrollRange (m_Handle, SB_HORZ, 0, GetWidth() - rect.right, false) ;
+                if (renderwin_xoffset >= ShownWidth() - rect.right) break ;
+                SetScrollRange (m_Handle, SB_HORZ, 0, ShownWidth() - rect.right, false) ;
                 SetScrollPos (m_Handle, SB_HORZ, ++renderwin_xoffset, true) ;
                 ScrollPicture (-1, 0) ;
                 break ;
 
              case SB_LINELEFT :
                 if (renderwin_xoffset == 0) break ;
-                SetScrollRange (m_Handle, SB_HORZ, 0, GetWidth() - rect.right, false) ;
+                SetScrollRange (m_Handle, SB_HORZ, 0, ShownWidth() - rect.right, false) ;
                 SetScrollPos (m_Handle, SB_HORZ, --renderwin_xoffset, true) ;
                 ScrollPicture (1, 0) ;
                 break ;
 
            case SB_PAGERIGHT :
                 renderwin_xoffset += rect.right ;
-                if (renderwin_xoffset > GetWidth() - rect.right)
-                  renderwin_xoffset = GetWidth() - rect.right ;
+                if (renderwin_xoffset > ShownWidth() - rect.right)
+                  renderwin_xoffset = ShownWidth() - rect.right ;
                 SetScrollPos (m_Handle, SB_HORZ, renderwin_xoffset, true) ;
                 PovInvalidateRect (m_Handle, NULL, false) ;
                 break ;
@@ -2291,8 +2327,8 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          {
            dest_xoffset = -renderwin_xoffset ;
            dest_yoffset = -renderwin_yoffset ;
-           dest_width = GetWidth() ;
-           dest_height = GetHeight() ;
+           dest_width = ShownWidth() ;
+           dest_height = ShownHeight() ;
            GetClientRect (m_Handle, &rect) ;
            if (rect.right > dest_width)
              BitBlt (hdc, dest_width, 0, rect.right - dest_width, rect.bottom, NULL, 0, 0, BLACKNESS) ;

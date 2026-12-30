@@ -477,6 +477,7 @@ BEGIN
         MENUITEM "&Select File and Render\tAlt+S", CM_SOURCEFILE
         MENUITEM "Start Rendering (Go!)\tAlt+G", CM_FILERENDER
         MENUITEM "Pee&k at Render\tF9",       CM_RENDERPEEK
+        MENUITEM "Open P&icture ...",           CM_OPENPICTURE
         MENUITEM SEPARATOR
         MENUITEM "Run &Demo",                   CM_DEMO
         MENUITEM "Run &Benchmark (All CPU's)",  CM_BENCHMARK
@@ -819,6 +820,14 @@ BEGIN
     CM_UNDERLAYBOTH         "Show the render behind both panes."
     CM_UNDERLAYHIDEWINDOW   "Do not open the render window by itself while the picture shows behind the text."
     CM_UNDERLAYSETTINGS     "Change the picture's placement, strength and the current line's opacity."
+    CM_OPENPICTURE          "Show an OpenEXR or Radiance HDR picture in the render window, in HDR if the monitor is in HDR mode."
+    CM_PICTUREBRIGHTER      "Show the picture half a stop brighter. The file is not changed."
+    CM_PICTUREDARKER        "Show the picture half a stop darker. The file is not changed."
+    CM_PICTUREEXPOSURE0     "Show the picture as bright as it is in the file."
+    CM_PICTUREZOOMIN        "Show the picture larger."
+    CM_PICTUREZOOMOUT       "Show the picture smaller."
+    CM_PICTUREACTUALSIZE    "Show each pixel of the picture as one pixel of the screen."
+    CM_PICTUREFIT           "Show the whole picture, as large as the screen allows but not enlarged."
     CM_RENDERPEEK           "Show the whole picture in place of the text for a moment. Hold the command's key to look, release to return."
     IDS_PANEMENU_GOTO       "Open the file in the editor at this line."
     IDS_PANEMENU_FOLDER     "Open the folder that holds the file, in the file manager Windows uses."

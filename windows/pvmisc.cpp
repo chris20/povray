@@ -1146,6 +1146,7 @@ void update_menu_for_render (bool rendering)
     PVEnableMenuItem (CM_COMMANDLINE, MF_GRAYED) ;
     PVEnableMenuItem (CM_RENDERINSERT, MF_GRAYED) ;
     PVEnableMenuItem (CM_SOURCEFILE, MF_GRAYED) ;
+    PVEnableMenuItem (CM_OPENPICTURE, MF_GRAYED) ;
     PVEnableMenuItem (CM_DEMO, MF_GRAYED) ;
     PVEnableMenuItem (CM_BENCHMARK, MF_GRAYED) ;
     PVEnableMenuItem (CM_FORCE8BITS, MF_GRAYED) ;
@@ -1158,6 +1159,7 @@ void update_menu_for_render (bool rendering)
   else
   {
     PVEnableMenuItem (CM_SOURCEFILE, MF_ENABLED) ;
+    PVEnableMenuItem (CM_OPENPICTURE, MF_ENABLED) ;
     PVEnableMenuItem (CM_COMMANDLINE, MF_ENABLED) ;
     PVEnableMenuItem (CM_RENDERINSERT, MF_ENABLED) ;
     PVEnableMenuItem (CM_DEMO, MF_ENABLED) ;

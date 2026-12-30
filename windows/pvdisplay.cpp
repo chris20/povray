@@ -91,6 +91,7 @@ extern bool             rendering_animation ;
 extern bool             preserve_bitmap ;
 extern bool             first_frame ;
 extern bool             RenderwinIsChild ;
+extern bool             HideRenderWithMain ;
 extern bool             main_window_hidden ;
 extern bool             running_demo ;
 extern bool             demo_mode ;
@@ -106,7 +107,6 @@ extern unsigned         screen_width ;
 extern unsigned         screen_height ;
 extern HPALETTE         hPalApp ;
 extern HPALETTE         hPalBitmap ;
-extern WINDOWPLACEMENT  mainwin_placement ;
 
 int                     RenderwinPlacement = rpBesideAtFirstRender ;
 int                     RenderwinSide = rsMostRoom ;
@@ -141,12 +141,16 @@ void RenderPlacementPending (void)
   InterlockedExchange (&PlacementPending, 1) ;
 }
 
+// whether the settings put the next render's window beside the main window
+static bool PutsBeside (void)
+{
+  return (RenderwinPlacement == rpBesideAtEveryRender || (RenderwinPlacement == rpBesideAtFirstRender && !PlacedThisSession)) ;
+}
+
 // once per render, the first time its window is made or taken over: not between the frames of an animation
 bool TakeRenderPlacement (void)
 {
-  if (InterlockedExchange (&PlacementPending, 0) == 0)
-    return (false) ;
-  return (RenderwinPlacement == rpBesideAtEveryRender || (RenderwinPlacement == rpBesideAtFirstRender && !PlacedThisSession)) ;
+  return (InterlockedExchange (&PlacementPending, 0) != 0 && PutsBeside ()) ;
 }
 
 static BOOL CALLBACK AddMonitor (HMONITOR monitor, HDC, LPRECT, LPARAM data)
@@ -263,14 +267,18 @@ static void PlaceWindowBeside (PictureWindow& w, HWND hWnd)
     return ;
   int x = p.x - b.Insets.left ;
   int y = p.y - b.Insets.top ;
-  PlacedThisSession = true ;
+  const bool moves = x != b.Outer.left || y != b.Outer.top ;
   w.Attached = true ;
   w.AttachedRight = right ;
-  if (x == b.Outer.left && y == b.Outer.top)
-    return ;
-  if (RenderwinPlacement == rpBesideAtFirstRender && RenderwinPositionStored)
-    RenderwinPlacementAdvice = true ;
-  MoveWindowTo (w, hWnd, b, x, y) ;
+  // (where a picture file's window is says nothing about the render window)
+  if (&w == &TheRenderWindow)
+  {
+    PlacedThisSession = true ;
+    if (moves && RenderwinPlacement == rpBesideAtFirstRender && RenderwinPositionStored)
+      RenderwinPlacementAdvice = true ;
+  }
+  if (moves)
+    MoveWindowTo (w, hWnd, b, x, y) ;
 }
 
 void PlaceRenderWindow (HWND hWnd)
@@ -306,11 +314,6 @@ static void Follow (PictureWindow& w, HWND hWnd, bool final)
   int y = p.y - b.Insets.top ;
   if (x != b.Outer.left || y != b.Outer.top)
     MoveWindowTo (w, hWnd, b, x, y) ;
-}
-
-void FollowMainWindow (HWND hWnd, bool final)
-{
-  Follow (TheRenderWindow, hWnd, final) ;
 }
 
 static void MoveWindowTo (PictureWindow& w, HWND hWnd, const Beside &b, int x, int y)
@@ -469,6 +472,14 @@ static bool WatchMonitors (PictureWindow& w, HWND hwnd)
 }
 
 shared_ptr<Display> gDisplay;
+RenderWindows<Display> gWindows;
+
+// what belongs to a window that shows a picture (the UI thread)
+static PictureWindow& StateOf (HWND hWnd)
+{
+  WinLegacyDisplay *p = dynamic_cast<WinLegacyDisplay *> (gWindows.Picture ()) ;
+  return (p != NULL && p->GetHandle () == hWnd ? p->GetWindow () : TheRenderWindow) ;
+}
 
 BitmapInfo WinLegacyDisplay::m_BitmapTemplate;
 
@@ -526,12 +537,7 @@ void WinLegacyDisplay::Drawn(void)
 
 void WinLegacyDisplay::BecomeRenderWindow(void)
 {
-  if (m_Session != NULL)
-    BecomeRenderWindow (m_Session->GetDisplay ()) ;
-}
-
-void WinLegacyDisplay::BecomeRenderWindow(const shared_ptr<Display>& mine)
-{
+  const shared_ptr<Display> mine = m_Session->GetDisplay ();
   // the display gDisplay held is kept alive until after the lock: its going may take the lock (Close())
   shared_ptr<Display> before = gDisplay;
   {
@@ -554,7 +560,7 @@ WinLegacyDisplay::~WinLegacyDisplay()
 bool WinLegacyDisplay::TakeOver(WinDisplay *display)
 {
   WinLegacyDisplay *p = dynamic_cast<WinLegacyDisplay *>(display);
-  if (p == NULL || !p->IsRender ())
+  if (p == NULL)
     return (false);
   if (m_Initialised == true)
     return (false);
@@ -598,12 +604,28 @@ bool WinLegacyDisplay::TakeOver(WinDisplay *display)
   return (true) ;
 }
 
+// Whether the window that is being made goes beside the main window. For that of a picture file also where it goes otherwise:
+// where the window in front is, or with none there where the next render's would be. What is remembered for the render window
+// stays as it is.
+bool WinLegacyDisplay::OpensBeside (void)
+{
+  if (IsRender ())
+    return (TakeRenderPlacement ()) ;
+  const PictureWindow&  at = StateOf (GetRenderwinHandle ()) ;
+  m_Window.Left = at.Left ;
+  m_Window.Top = at.Top ;
+  m_Window.Attached = at.Attached ;
+  m_Window.AttachedRight = at.AttachedRight ;
+  return (gWindows.Picture () == NULL && PutsBeside ()) ;
+}
+
 bool WinLegacyDisplay::CreateRenderWindow (void)
 {
   int                   width ;
   int                   height ;
   RECT                  rect ;
   unsigned              flags ;
+  const bool            beside = OpensBeside () ;
 
   if (m_Handle != NULL)
     DestroyWindow (m_Handle) ;
@@ -612,7 +634,8 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   // whether a monitor is in HDR mode now: Clear() below keeps a float picture if one is
   HdrWatch (NULL) ;
 
-  renderwin_flags = 0 ;
+  if (IsRender ())
+    renderwin_flags = 0 ;
   m_Window.XOffset = m_Window.YOffset = 0 ;
   m_Window.Zoom = OpeningZoom() ;
   m_Window.Part = WholePart (GetWidth(), GetHeight()) ;
@@ -689,7 +712,7 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   if ((m_Handle = CreateWindowEx (0,
                                   PovLegacyRenderWinClass,
                                   m_Window.Caption.c_str (),
-                                  flags | renderwin_flags | WS_CLIPCHILDREN,
+                                  flags | WS_CLIPCHILDREN,
                                   m_Window.Left,
                                   m_Window.Top,
                                   width,
@@ -714,31 +737,13 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
 
   // beside the main window, before it is shown, if this render is one that puts it there; else, if it is attached,
   // beside the main window where that is now
-  if (TakeRenderPlacement ())
+  if (beside)
     PlaceWindowBeside (m_Window, m_Handle) ;
   else
     Follow (m_Window, m_Handle, true) ;
 
   SizeChanged (m_Window, m_Handle) ;
   SetBars (m_Handle) ;
-
-  if (!main_window_hidden)
-  {
-    mainwin_placement.length = sizeof (WINDOWPLACEMENT) ;
-    GetWindowPlacement (main_window, &mainwin_placement) ;
-    if (mainwin_placement.showCmd != SW_SHOWMINIMIZED)
-    {
-      // we don't set SWP_SHOWWINDOW at this point
-      flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOCOPYBITS | SWP_NOACTIVATE ;
-      if ((GetForegroundWindow () == main_window) && RenderwinIsChild)
-        flags &= ~SWP_NOACTIVATE ;
-      if (MakeRenderwinActive)
-        flags &= ~SWP_NOACTIVATE ;
-      SetWindowPos (m_Handle, main_window, 0, 0, 0, 0, flags) ;
-    }
-    else
-      renderwin_flags = WS_MINIMIZE ;
-  }
 
   SetClassLongPtr (m_Handle, GCLP_HCURSOR, (LONG_PTR) LoadCursor (NULL, m_Rendering ? IDC_ARROW : IDC_CROSS)) ;
 
@@ -775,19 +780,14 @@ void WinLegacyDisplay::Close()
     // we can't destroy the window ourselves as we most likely aren't the owning thread
     SendMessage (main_window, WM_COMMAND, CM_RENDERDESTROY, (LPARAM) m_Handle);
     m_Handle = NULL ;
-    PVEnableMenuItem (CM_RENDERSHOW, MF_ENABLED) ;
-    PVEnableMenuItem (CM_RENDERCLOSE, MF_GRAYED) ;
   }
   if (m_BitmapSurface != NULL)
   {
-    {
-      // the UI thread may be copying the picture (CopyPicture())
-      std::lock_guard<std::mutex> lock (FrameLock) ;
-      delete[] m_BitmapSurface ;
-      m_BitmapSurface = NULL ;
-      PictureChanges++ ;
-    }
-    PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
+    // the UI thread may be copying the picture (CopyPicture())
+    std::lock_guard<std::mutex> lock (FrameLock) ;
+    delete[] m_BitmapSurface ;
+    m_BitmapSurface = NULL ;
+    PictureChanged () ;
   }
   if (m_ErrorBitmap != NULL)
   {
@@ -798,44 +798,13 @@ void WinLegacyDisplay::Close()
   m_Floats.reset () ;
 }
 
+// The render asks for its window: once the scene has been parsed, in an animation for every frame. That is on a thread of its
+// own: whether the window comes, and how, is the UI thread's to say (RenderWindowAsked()).
 void WinLegacyDisplay::Show()
 {
   if (gDisplay.get() != this)
     BecomeRenderWindow () ;
-  // A render that starts asks for its window from the worker thread (Initialise(), and vfe once parsing has ended);
-  // every request of the user's (Show Render Window, the main window restored) comes on the UI thread. While the
-  // picture may be shown under the text of a pane instead ([RenderWindow] UnderlayHideRenderWindow), the render's own
-  // request is not carried out here: it is handed to the UI thread (UNDERLAY_SHOW_MESSAGE), which keeps the window as
-  // it is when the picture is on show there, and else shows it as this function does on the UI thread. Meanwhile the
-  // window stays as it is, and Show Render Window is offered when it is hidden.
-  if (m_Handle != NULL && UnderlayHidesRenderWindow () && GetWindowThreadProcessId (main_window, NULL) != GetCurrentThreadId ())
-  {
-    if (!IsWindowVisible (m_Handle))
-    {
-      PVEnableMenuItem (CM_RENDERSHOW, MF_ENABLED) ;
-      PVEnableMenuItem (CM_RENDERCLOSE, MF_GRAYED) ;
-    }
-    PostMessage (main_window, UNDERLAY_SHOW_MESSAGE, 0, 0) ;
-    return ;
-  }
-  if (m_Handle != NULL)
-  {
-    ShowWindow (m_Handle, SW_SHOW) ;
-    PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
-    PVEnableMenuItem (CM_RENDERCLOSE, MF_ENABLED) ;
-    UnderlayRenderWindowShownOrHidden () ;
-  }
-}
-
-void WinLegacyDisplay::Hide()
-{
-  if (m_Handle != NULL)
-  {
-    UnderlayRenderWindowShownOrHidden () ;
-    ShowWindow (m_Handle, SW_HIDE) ;
-    PVEnableMenuItem (CM_RENDERSHOW, MF_ENABLED) ;
-    PVEnableMenuItem (CM_RENDERCLOSE, MF_GRAYED) ;
-  }
+  PostMessage (main_window, RENDER_SHOW_MESSAGE, 0, 0) ;
 }
 
 inline void WinLegacyDisplay::SetPixel (unsigned int x, unsigned int y, const pov_frontend::Display::RGBA8 *colour)
@@ -1106,7 +1075,7 @@ void WinLegacyDisplay::DisplayChanged(void)
     HdrWatch (NULL) ;
     return ;
   }
-  if (WatchMonitors (TheRenderWindow, hwnd))
+  if (WatchMonitors (StateOf (hwnd), hwnd))
     PovInvalidateRect (hwnd, NULL, false) ;
 }
 
@@ -1856,6 +1825,13 @@ void WinLegacyDisplay::InvalidatePixelBlock(unsigned int x1, unsigned int y1, un
   }
 }
 
+// the picture has changed, for the text that it is shown behind: a render's (that of a file is never shown there)
+void WinLegacyDisplay::PictureChanged (void)
+{
+  if (IsRender ())
+    PictureChanges++ ;
+}
+
 void WinLegacyDisplay::Clear()
 {
   {
@@ -1904,7 +1880,7 @@ void WinLegacyDisplay::Clear()
       }
     }
   }
-  PictureChanges++ ;
+  PictureChanged () ;
   if (m_Handle != NULL)
     InvalidateRect (m_Handle, NULL, false) ;
 }
@@ -1912,7 +1888,7 @@ void WinLegacyDisplay::Clear()
 bool WinLegacyDisplay::CopyPicture (std::vector<unsigned char> *Bits, int *Width, int *Height, unsigned *Generation)
 {
   std::lock_guard<std::mutex> lock (FrameLock) ;
-  WinLegacyDisplay *p = dynamic_cast<WinLegacyDisplay *> (GetRenderWindow ()) ;
+  WinLegacyDisplay *p = dynamic_cast<WinLegacyDisplay *> (GetLastRender ()) ;
 
   if (Generation != NULL)
     *Generation = (unsigned) PictureGeneration ;
@@ -2069,6 +2045,13 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
                           true) ;
          SendMessage (main_window, WM_COMMAND, CM_RENDERCLOSE, 0L) ;
          return (0) ;
+
+    case WM_SHOWWINDOW :
+         // The main window comes back, and Windows shows what had gone with it: but not a window that has been closed or kept
+         // hidden meanwhile. (Any other comes by RenderWindowWithMain () in any case.)
+         if (wParam && lParam == SW_PARENTOPENING && !(IsRender () ? gWindows.RenderOnScreen () : gWindows.PictureOnScreen ()))
+           return (0) ;
+         break ;
 
     case WM_COMMAND :
          if (handle_main_command (wParam, lParam))
@@ -2413,7 +2396,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          if (m_Handle == NULL)
            break ;
          // on another monitor: HDR as that one has it, at once
-         if (HdrWindowMoved (m_Handle))
+         if (!Behind () && HdrWindowMoved (m_Handle))
          {
            FollowWatchInterval (m_Window, m_Handle) ;
            PovInvalidateRect (m_Handle, NULL, false) ;
@@ -2435,11 +2418,10 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
            break ;
          // the HDR presenter's window covers the client area
          HdrWindowSized (m_Handle) ;
-         if (wParam == SIZE_MINIMIZED)
-           renderwin_flags = WS_MINIMIZE ;
+         if (IsRender () && (wParam == SIZE_MINIMIZED || wParam == SIZE_MAXIMIZED || wParam == SIZE_RESTORED))
+           renderwin_flags = wParam == SIZE_MINIMIZED ? WS_MINIMIZE : wParam == SIZE_MAXIMIZED ? WS_MAXIMIZE : 0 ;
          if (wParam != SIZE_MAXIMIZED && wParam != SIZE_RESTORED)
            return (0) ;
-         renderwin_flags = wParam == SIZE_MAXIMIZED ? WS_MAXIMIZE : 0 ;
          if (m_Window.Placing)
            return (0) ;
          if (wParam == SIZE_MAXIMIZED)
@@ -2539,8 +2521,9 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
     case WM_TIMER :
          if (wParam != HdrTimer)
            break ;
-         // HDR switched on or off, another monitor, a new white level or peak: the picture is painted again
-         if (WatchMonitors (m_Window, m_Handle))
+         // HDR switched on or off, another monitor, a new white level or peak: the picture is painted again. (The monitors are
+         // looked at for the window in front only: what the presenter does follows from the last look.)
+         if (!Behind () && WatchMonitors (m_Window, m_Handle))
            PovInvalidateRect (m_Handle, NULL, false) ;
          return (0) ;
 
@@ -2548,9 +2531,12 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          KillTimer (m_Handle, HdrTimer) ;
          // the HDR presenter goes with the window (its swap chain before its window)
          HdrWindowGone (m_Handle) ;
+         // (another display's window can be the render window by now)
+         if (IsRender () && (GetLastRender () == NULL || GetLastRender ()->GetHandle () == NULL || GetLastRender ()->GetHandle () == m_Handle))
+           gWindows.RenderWindowGone () ;
+         // what still comes for the window is not for this display any more
+         SetWindowLongPtr (m_Handle, 0, 0) ;
          m_Handle = NULL ;
-         PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
-         PVEnableMenuItem (CM_RENDERCLOSE, MF_GRAYED) ;
          return (0) ;
   }
   return (DefWindowProc (m_Handle, message, wParam, lParam)) ;
@@ -2628,10 +2614,191 @@ HPALETTE WinLegacyDisplay::CreatePalette (RGBQUAD *rgb, int entries, bool use8bp
 
 }
 
+////////////////////////////////////////////////////////////////////////////////////////
+//
+// The render window and the window of a picture file, on the screen and off it. Why one of them is not on the screen is kept in
+// gWindows (pvrenderwin.h); here the windows are shown and hidden as it says. All this is for the UI thread.
+//
+////////////////////////////////////////////////////////////////////////////////////////
+
 namespace povwin
 {
 
-// the render shown under the text of a pane (pvunderlaygui.h): the render window's picture
+using namespace pov_frontend ;
+
+// how a window comes onto the screen
+enum
+{
+  scKeyboard,                                       // in front of all others, and it has the keyboard
+  scInFront,                                        // in front of all others, but the keyboard stays where it is
+  scBack                                            // where it was among the others, and the keyboard stays
+} ;
+
+void FollowMainWindow (HWND hWnd, bool final)
+{
+  Follow (StateOf (hWnd), hWnd, final) ;
+}
+
+void RenderWindowMenus (void)
+{
+  HWND                  hWnd = GetRenderwinHandle () ;
+  const bool            there = IsWindow (hWnd) != 0 ;
+  const bool            visible = there && IsWindowVisible (hWnd) ;
+
+  PVEnableMenuItem (CM_RENDERSHOW, there && !visible ? MF_ENABLED : MF_GRAYED) ;
+  PVEnableMenuItem (CM_RENDERCLOSE, visible ? MF_ENABLED : MF_GRAYED) ;
+}
+
+static void ShowOrHide (WinDisplay *Display, bool OnScreen, int How)
+{
+  HWND                  hWnd = Display != NULL ? Display->GetHandle () : NULL ;
+
+  if (hWnd == NULL || OnScreen == (IsWindowVisible (hWnd) != 0))
+    return ;
+  if (!OnScreen)
+    ShowWindow (hWnd, SW_HIDE) ;
+  else if (How == scInFront)
+    SetWindowPos (hWnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW) ;
+  else
+    ShowWindow (hWnd, How == scKeyboard ? SW_SHOW : SW_SHOWNA) ;
+}
+
+// Both windows are shown or hidden as the rules say, one that comes as How says. (The picture file's first: when it is opened,
+// it is there before the render window behind it goes.)
+static void ApplyWindows (int How)
+{
+  ShowOrHide (dynamic_cast<WinDisplay *> (gWindows.Picture ()), gWindows.PictureOnScreen (), How) ;
+  ShowOrHide (GetLastRender (), gWindows.RenderOnScreen (), How) ;
+  RenderWindowMenus () ;
+}
+
+void RenderWindowStarts (void)
+{
+  ClosePictureFile () ;
+  gWindows.RenderStarts () ;
+  RenderWindowMenus () ;
+}
+
+void RenderWindowAsked (void)
+{
+  if (GetLastRender () == NULL)
+    return ;
+  gWindows.RenderAsks (UnderlayHidesRenderWindow () && UnderlayPictureOnShow ()) ;
+  ApplyWindows (MakeRenderwinActive || (RenderwinIsChild && GetForegroundWindow () == main_window) ? scKeyboard : scInFront) ;
+}
+
+void ShowRenderWindow (void)
+{
+  if (GetRenderWindow () == NULL)
+    return ;
+  gWindows.Show () ;
+  ApplyWindows (scKeyboard) ;
+  // one that was on the screen already comes to the front as well
+  ShowWindow (GetRenderwinHandle (), SW_SHOW) ;
+}
+
+void CloseRenderWindow (void)
+{
+  if (gWindows.Picture () != NULL)
+  {
+    ClosePictureFile () ;
+    return ;
+  }
+  if (GetLastRender () == NULL)
+    return ;
+  if (RenderwinIsChild && GetForegroundWindow () == GetRenderwinHandle ())
+    SetForegroundWindow (main_window) ;
+  gWindows.Close () ;
+  ApplyWindows (scBack) ;
+}
+
+void RenderWindowWithMain (bool Away)
+{
+  // Windows takes along what the main window owns, and the program the others if it is to (Hide When Main Minimized). Whether a
+  // window that is not there yet will go along follows from the settings.
+  if (Away && !RenderwinIsChild && !HideRenderWithMain && (GetRenderwinHandle () == NULL || GetWindow (GetRenderwinHandle (), GW_OWNER) == NULL))
+    return ;
+  if (Away == gWindows.Away ())
+    return ;
+  gWindows.MainWindowAway (Away) ;
+  ApplyWindows (scBack) ;
+}
+
+// The window of a picture file is there, with the picture in it: it comes in front, with the keyboard, whatever the settings say
+// about the window of a render. One that was open before it goes.
+void PictureFileOpened (const shared_ptr<Display>& Picture)
+{
+  const shared_ptr<Display> before = gWindows.OpenPicture (Picture) ;
+
+  gWindows.Show () ;
+  ApplyWindows (scKeyboard) ;
+  UpdateWindow (GetRenderwinHandle ()) ;
+}
+
+void ClosePictureFile (void)
+{
+  const shared_ptr<Display> picture = gWindows.ClosePicture () ;        // (it goes when this function ends)
+
+  if (picture == nullptr)
+    return ;
+  HWND                  closing = dynamic_cast<WinDisplay&> (*picture).GetHandle () ;
+  HWND                  render = GetRenderwinHandle () ;
+  const bool            comes = render != NULL && gWindows.RenderOnScreen () ;
+
+  if (render != NULL)
+  {
+    // Meanwhile the main window can have been moved, and HDR switched on or off; and what could not be shown in HDR may have
+    // been the file's picture.
+    FollowMainWindow (render, true) ;
+    HdrRenderStarts () ;
+    WatchMonitors (StateOf (render), render) ;
+    InvalidateRect (render, NULL, false) ;
+  }
+  // behind the window that goes, so that nothing else is seen in between
+  if (comes)
+    SetWindowPos (render, closing, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW) ;
+  if (closing != NULL && GetActiveWindow () == closing)
+  {
+    // The keyboard goes back to the main window; but not if that would come over the render window then, or is not there itself
+    const bool over = !comes || GetWindow (render, GW_OWNER) == main_window ;
+    const bool there = IsWindowVisible (main_window) && !IsIconic (main_window) ;
+    if (over && there)
+      SetActiveWindow (main_window) ;
+    else if (comes)
+      SetActiveWindow (render) ;
+  }
+  if (closing != NULL)
+    ShowWindow (closing, SW_HIDE) ;
+  RenderWindowMenus () ;
+}
+
+// The render window for the picture behind the text (pvunderlaygui.h): what is asked and said is about the render window, also
+// while a picture file is open.
+void UnderlayShowRenderWindow (void)
+{
+  if (GetLastRender () == NULL)
+    return ;
+  gWindows.Keep (false) ;
+  ApplyWindows (scInFront) ;
+}
+
+void UnderlayHideRenderWindow (void)
+{
+  gWindows.Keep (true) ;
+  ApplyWindows (scBack) ;
+}
+
+bool UnderlayRenderWindowVisible (void)
+{
+  return (gWindows.RenderShown ()) ;
+}
+
+bool UnderlayRenderWindowKept (void)
+{
+  return (gWindows.RenderKept ()) ;
+}
+
+// the render shown under the text of a pane (pvunderlaygui.h): the last render's picture
 bool UnderlayCopyPicture (std::vector<unsigned char> *Bits, int *Width, int *Height, unsigned *Generation)
 {
   return (pov_frontend::WinLegacyDisplay::CopyPicture (Bits, Width, Height, Generation)) ;

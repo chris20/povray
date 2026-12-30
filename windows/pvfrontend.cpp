@@ -91,7 +91,7 @@ vfeDisplay *WinDisplayCreator (unsigned int width, unsigned int height, vfeSessi
   // by checking to see if the previous window (if any) had the same dimensions. if it
   // did then we effectively re-use it by taking over its resources. the actual instance
   // is however automatically destroyed once the global display shared pointer is reset.
-  WinDisplay *display = GetRenderWindow () ;
+  WinDisplay *display = GetLastRender () ;
   if (display != NULL && display->GetWidth() == width && display->GetHeight() == height)
   {
     WinDisplay *p ;

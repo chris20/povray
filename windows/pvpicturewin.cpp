@@ -74,19 +74,21 @@ namespace pov_frontend
 {
 
 // The window of a picture file. It is the render window's display with another source: the pixels come from the file, at an
-// exposure, and there is no session behind it. A render that starts makes a window of its own (IsRender ()).
+// exposure, and there is no session behind it. It has a window of its own, beside that of the last render (gWindows).
 class WinPictureDisplay : public WinLegacyDisplay
 {
   public:
     WinPictureDisplay (std::unique_ptr<PictureStore>& Picture, const std::wstring& Name) :
-      WinLegacyDisplay (Picture->Width, Picture->Height, NULL, true),
+      WinLegacyDisplay (Picture->Width, Picture->Height, NULL, true, &m_Own), m_Left (0), m_Top (0), m_Own (m_Left, m_Top),
       m_Picture (std::move (Picture)), m_Name (Name), m_Exposure (0), m_Panning (false), m_PixelShown (false)
     {
       m_Rendering = false ;
     }
+    // (the window goes here, while it is still a picture file's)
+    ~WinPictureDisplay () { Close () ; }
 
     bool IsRender (void) const { return (false) ; }
-    bool Open (const shared_ptr<Display>& Self) ;
+    bool Open (void) ;
     void Command (int id) ;
 
   protected:
@@ -100,6 +102,9 @@ class WinPictureDisplay : public WinLegacyDisplay
     void SetTitle (const std::wstring& Text) ;
     void SetExposure (int HalfStops) ;
 
+    int                   m_Left ;                        // m_Own's place
+    int                   m_Top ;
+    PictureWindow         m_Own ;
     std::unique_ptr<PictureStore> m_Picture ;
     std::wstring          m_Name ;
     int                   m_Exposure ;                    // in half stops
@@ -129,24 +134,19 @@ void WinPictureDisplay::Draw (void)
       m_Floats->PutBlock (0, y, GetWidth () - 1, y, &floats [0], m_Picture->HasAlpha ()) ;
     }
   }
-  Drawn () ;
-  InvalidatePixelBlock (0, 0, GetWidth () - 1, GetHeight () - 1) ;
   if (m_Handle != NULL)
     InvalidateRect (m_Handle, NULL, false) ;
-  UnderlayPictureReplaced () ;
 }
 
-// the UI thread: makes the window and shows the picture in it, in place of the last render
-bool WinPictureDisplay::Open (const shared_ptr<Display>& Self)
+// Makes the window, with the picture in it. It is not on the screen yet, and if this fails nothing else has changed.
+bool WinPictureDisplay::Open (void)
 {
   m_Initialised = true ;
-  RenderPlacementPending () ;                       // beside the main window, if the settings put a render's there
-  if (!CreateRenderWindow ())
+  // (for test tools: with this property on the main window the window cannot be made)
+  if (GetPropA (main_window, "PovPicture.NoWindow") != NULL || !CreateRenderWindow ())
     return (false) ;
-  BecomeRenderWindow (Self) ;
   Draw () ;
   Title () ;
-  Show () ;
   return (true) ;
 }
 
@@ -218,6 +218,11 @@ LRESULT WinPictureDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lPara
 
   switch (message)
   {
+    case WM_CLOSE :
+         // (this display is gone when the call returns)
+         CloseRenderWindow () ;
+         return (0) ;
+
     case WM_LBUTTONDOWN :
          // the drag that selects an area of a render moves the picture in its window: there is nothing to render here
          if (RenderwinDragSelects == ((wParam & MK_SHIFT) != 0))
@@ -444,24 +449,25 @@ bool ShowPictureFile (const wchar_t *Path, HWND Owner)
     return (false) ;
   }
 
-  // the window of the last render (or of the last picture) goes. The session keeps a render's display until the next
-  // render starts: so it is closed, not only let go.
-  if (pov_frontend::GetRenderWindow () != NULL)
-    pov_frontend::GetRenderWindow ()->Close () ;
-  bool shown = false ;
+  // the window is made and has its picture before it takes the place of another: if that fails, all is as it was
+  shared_ptr<pov_frontend::Display> display ;
   try
   {
     WinPictureDisplay *window = new WinPictureDisplay (picture, name) ;
-    shared_ptr<pov_frontend::Display> display (window) ;
-    shown = window->Open (display) ;
+    display.reset (window) ;
+    if (!window->Open ())
+      display.reset () ;
   }
   catch (std::exception&)
   {
+    display.reset () ;
   }
+  if (display != nullptr)
+    PictureFileOpened (display) ;
   SetCursor (before) ;
-  if (!shown)
+  if (display == nullptr)
     PictureError (Owner, name, L"There is not enough free memory for its window.") ;
-  return (shown) ;
+  return (display != nullptr) ;
 }
 
 bool IsPictureFile (const char *Name)

@@ -34,8 +34,7 @@
 ///
 //******************************************************************************
 
-// Everything here runs on the UI thread, except UnderlayHidesRenderWindow (the worker thread asks it when a render's
-// window is to be shown), which only reads three settings.
+// Everything here runs on the UI thread.
 //
 // Each Scintilla window of the editor (one a file) and of the message pane is known here from its making to its going
 // (UnderlayPaneOpened, UnderlayPaneClosing). While the underlay is on for its kind (and Windows' high contrast is off)
@@ -197,7 +196,6 @@ int                   PictureWidth ;
 int                   PictureHeight ;
 bool                  PictureValid ;
 unsigned              PictureGeneration ;           // the generation of the copy held
-volatile bool         KeptBack ;                    // a render's window was kept hidden (UnderlayKeptRenderWindowBack)
 unsigned              PictureSeen ;                 // UnderlayPictureChanges () when it was copied
 UINT_PTR              Timer ;
 UINT                  TimerInterval ;
@@ -913,11 +911,10 @@ bool OnShow (const std::set<std::string> &read)
 // come here)
 void ShowKeptWindow (void)
 {
-  if (!KeptBack)
+  if (!UnderlayRenderWindowKept ())
     return ;
   if (UnderlayHidesRenderWindow () && UnderlayPictureOnShow ())
     return ;
-  KeptBack = false ;
   UnderlayShowRenderWindow () ;
 }
 
@@ -928,16 +925,14 @@ void FollowRenderWindow (const UnderlaySettings &Old)
   // many times a second)
   if (Old.Panes == Settings.Panes && Old.HideRenderWindow == Settings.HideRenderWindow)
     return ;
-  switch (UnderlayRenderWindowStep (Old, Settings, UnderlayPictureOnShow (), UnderlayRenderWindowVisible (), KeptBack))
+  switch (UnderlayRenderWindowStep (Old, Settings, UnderlayPictureOnShow (), UnderlayRenderWindowVisible (), UnderlayRenderWindowKept ()))
   {
     case uwsShow :
-         KeptBack = false ;
          UnderlayShowRenderWindow () ;
          break ;
 
     case uwsHide :
          UnderlayHideRenderWindow () ;
-         KeptBack = true ;
          break ;
 
     case uwsNone :
@@ -1506,7 +1501,6 @@ void UnderlayRenderStarted (const char *Scene)
   JobName = FilePart (Scene) ;
   Job.Changed.clear () ;
   Job.Running = true ;
-  KeptBack = false ;
   // a file open with unsaved changes is read by the render as it is on disk: changed from the start
   for (std::list<Pane>::iterator i = Panes.begin () ; i != Panes.end () ; ++i)
     if (i->Kind == upkEditor && !i->Key.empty () && SendMessage (i->Window, SCI_GETMODIFY, 0, 0) != 0)
@@ -1525,14 +1519,6 @@ void UnderlayRenderStopped (void)
     Rebuild () ;
   UnderlayFollowOwner () ;
   Job.Running = false ;
-  StatusUpdate () ;
-}
-
-void UnderlayPictureReplaced (void)
-{
-  if (AnyShown () || Peek.Window != NULL)
-    Rebuild () ;
-  UnderlayFollowOwner () ;
   StatusUpdate () ;
 }
 
@@ -1556,16 +1542,6 @@ bool UnderlayPictureOnShow (void)
     return (false) ;
   UnderlayReadFiles (&read) ;
   return (OnShow (read)) ;
-}
-
-void UnderlayKeptRenderWindowBack (void)
-{
-  KeptBack = true ;
-}
-
-void UnderlayRenderWindowShownOrHidden (void)
-{
-  KeptBack = false ;
 }
 
 void UnderlayStatusTick (void)

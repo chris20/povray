@@ -123,9 +123,6 @@ void UnderlaySystemChanged (void) ;
 // the picture is (the owner changes when the picture is replaced, UnderlayFollowOwner).
 void UnderlayRenderStarted (const char *Scene) ;
 void UnderlayRenderStopped (void) ;
-// The render window shows other pixels without a render: a picture file has been opened, or its exposure changed
-// (pvpicturewin.cpp). The panes and Peek show them.
-void UnderlayPictureReplaced (void) ;
 // The owner of the picture brought up to date (pvunderlay.h, UnderlayOwnerFollow) with the picture's generation (that
 // of the copy the panes show while one is held, else the render window's as it is now: so the owner never changes
 // before the picture shown does), the job in hand and a copy of the session's set of files read, taken now when needed; each window's membership follows,
@@ -133,23 +130,15 @@ void UnderlayPictureReplaced (void) ;
 // picture changed), from UnderlayRenderStopped, when the underlay is switched on, and before Peek decides whether it
 // may show.
 void UnderlayFollowOwner (void) ;
-// whether a render's request to show its window may be kept back ([RenderWindow] UnderlayHideRenderWindow, the
-// underlay on and Windows' high contrast off); any thread. The request is then handed to the UI thread, which asks
-// UnderlayPictureOnShow.
+// whether the render window is to be kept hidden while its picture is on show ([RenderWindow] UnderlayHideRenderWindow, the
+// underlay on and Windows' high contrast off)
 bool UnderlayHidesRenderWindow (void) ;
-// The UI thread, for a render's request to show its window, which comes before the render's first pixels (the owner
+// For a render's request to show its window (RenderWindowAsked), which comes before the render's first pixels (the owner
 // is still the previous picture's, and is not changed here): true when the picture of the render in hand will be on
 // show, so that the window stays hidden: the message pane is visible and shows the picture, or the current editor tab
 // (the visible editor window) belongs to the job in hand (UnderlayJobHas, with the session's files read as they are
 // now) and the editor shows the picture.
 bool UnderlayPictureOnShow (void) ;
-// The UI thread kept a render's window hidden (UnderlayPictureOnShow was true). Remembered until the window is shown
-// or hidden by any means (UnderlayRenderWindowShownOrHidden) or a render starts. While remembered, a change of
-// settings that leaves the picture no longer on show, or turns UnderlayHideRenderWindow off, shows the window as Show
-// Render Window does (UnderlayShowRenderWindow). A change of tab does not.
-void UnderlayKeptRenderWindowBack (void) ;
-// pvdisplay.cpp calls this when the render window is shown or hidden (any thread)
-void UnderlayRenderWindowShownOrHidden (void) ;
 // the main window's timer (every 250 ms): the status line's text about an earlier picture is put up again when
 // something cleared it, and taken down when it no longer applies; and the small window's line of text follows
 void UnderlayStatusTick (void) ;
@@ -205,12 +194,16 @@ unsigned UnderlayPictureGeneration (void) ;
 // pvengine.cpp: a copy of the set of files the render session has read (vfeWinSession::CopyReadFiles), taken under its
 // lock
 void UnderlayReadFiles (std::set<std::string> *Files) ;
-// pvengine.cpp: the render window as Show Render Window shows it, when there is one and it is hidden, but for the keyboard,
-// which stays where the settings are changed; whether a render's window is on the screen (one with an opened picture is
-// not a render's); and that window hidden as Hide Render Window hides it
+// pvdisplay.cpp: the render window as Show Render Window shows it, when there is one and it is hidden, but for the keyboard,
+// which stays where the settings are changed; that window hidden because its picture is behind the text; whether it is on the
+// screen (behind the window of a picture file, or gone with the main window, it counts as being there); and whether it is kept
+// hidden because its picture is behind the text. That is remembered until the user shows or closes the window or a render
+// starts: a change of the settings that leaves the picture no longer on show, or turns UnderlayHideRenderWindow off, brings the
+// window back then. A change of tab does not.
 void UnderlayShowRenderWindow (void) ;
-bool UnderlayRenderWindowVisible (void) ;
 void UnderlayHideRenderWindow (void) ;
+bool UnderlayRenderWindowVisible (void) ;
+bool UnderlayRenderWindowKept (void) ;
 // pvengine.cpp: the status line's message part: its text, and a new text
 std::string UnderlayStatusText (void) ;
 void UnderlaySetStatusText (const char *Text) ;

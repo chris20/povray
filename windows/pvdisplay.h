@@ -45,14 +45,14 @@
 #include "pvengine.h"
 #include "pvhdr.h"
 #include "pvrenderview.h"
+#include "pvrenderwin.h"
 
 // posted to the main window when a real-time render (+RTR) has finished a frame for the render window to show
 #define RENDER_FRAME_MESSAGE (WM_USER + 1060)
 // posted to the main window the first time the render window has shown a picture in HDR (pvhdr.cpp)
 #define RENDER_HDR_MESSAGE (WM_USER + 1065)
-// posted to the main window when a render asks for its window to be shown while the picture may be shown under the
-// text of a pane instead ([RenderWindow] UnderlayHideRenderWindow): the UI thread decides (pvunderlaygui.h)
-#define UNDERLAY_SHOW_MESSAGE (WM_USER + 1070)
+// posted to the main window when a render asks for its window to be shown: the UI thread decides (RenderWindowAsked())
+#define RENDER_SHOW_MESSAGE (WM_USER + 1070)
 
 namespace povwin
 {
@@ -71,8 +71,20 @@ namespace povwin
   bool TakeRenderPlacement (void) ;                 // whether to place it now (once per render)
   void PlaceRenderWindow (HWND RenderWindow) ;      // beside the main window, as the settings say (the UI thread)
   // the main window moved or changed size (Final: the move has ended, or it was not the user's drag): an attached render
-  // window keeps its place beside it
+  // window, or that of a picture file, keeps its place beside it
   void FollowMainWindow (HWND RenderWindow, bool Final) ;
+
+  // The two windows that show a picture come and go by these calls: the render window, and that of a picture file, which is in
+  // front of it while one is open (the rules are in pvrenderwin.h). All are for the UI thread; a render's own thread only asks
+  // for its window (WinLegacyDisplay::Show()).
+  void RenderWindowStarts (void) ;                  // a render starts: a picture file that is open is closed
+  void RenderWindowAsked (void) ;                   // RENDER_SHOW_MESSAGE
+  void ShowRenderWindow (void) ;                    // CM_RENDERSHOW: the one in front, with the keyboard
+  void CloseRenderWindow (void) ;                   // CM_RENDERCLOSE: the render window is hidden, a picture file is closed
+  void PictureFileOpened (const std::shared_ptr<pov_frontend::Display>& Picture) ;
+  void ClosePictureFile (void) ;                    // the render window comes back as it was, or stays away as it was
+  void RenderWindowWithMain (bool Away) ;           // the main window is minimized or goes into the tray, or it is back
+  void RenderWindowMenus (void) ;                   // what the menus offer: to show the one in front, or to close it
 
   // What belongs to one window, the render window or that of a picture file, and not to the render or the file whose picture is
   // in it: where the window is, and how it shows the picture. Only the UI thread changes it, and has the whole window painted
@@ -121,7 +133,10 @@ namespace pov_frontend
   using namespace vfe;
   using namespace povwin;
 
+  // The display of the last render, or of the one that is running. Its window is the render window.
   extern shared_ptr<Display> gDisplay;
+  // the picture file that is open, and which of the two windows is on the screen: the UI thread
+  extern RenderWindows<Display> gWindows;
 
   class WinDisplay : public vfeDisplay
   {
@@ -132,13 +147,12 @@ namespace pov_frontend
       virtual bool CreateRenderWindow (void) = 0;
       virtual void Close() = 0;
       virtual void Show() = 0;
-      virtual void Hide() = 0;
       virtual bool TakeOver(WinDisplay *display) = 0;
       virtual bool IsVisible() { return (m_Handle != NULL) && (IsWindowVisible (m_Handle)) ; }
       virtual HWND GetHandle() { return m_Handle; }
       virtual void SetCaption(LPCTSTR Caption) { if (m_Handle != NULL) SetWindowText (m_Handle, Caption); }
       virtual void SetRenderState(bool IsRendering) = 0 ;
-      // false for a picture file (pvpicturewin.cpp): a render never takes over its window
+      // false for a picture file (pvpicturewin.cpp)
       virtual bool IsRender() const { return true; }
 
     protected:
@@ -157,7 +171,6 @@ namespace pov_frontend
       void Initialise();
       void Close();
       void Show();
-      void Hide();
       bool TakeOver(WinDisplay *display);
       void DrawPixel(unsigned int x, unsigned int y, const RGBA8& colour);
       void DrawRectangleFrame(unsigned int x1, unsigned int y1, unsigned int x2, unsigned int y2, const RGBA8& colour);
@@ -171,6 +184,7 @@ namespace pov_frontend
       void SelectArea(bool On);
       bool SelectsArea() const { return m_SelectArea; }
       bool CreateRenderWindow (void);
+      PictureWindow& GetWindow(void) { return m_Window; }
       // the zoom commands of the render window (CM_PICTUREZOOMIN and the three after it)
       virtual void Command (int id);
       static LRESULT CALLBACK StaticWindowProc (HWND handle, UINT message, WPARAM wParam, LPARAM lParam);
@@ -251,6 +265,10 @@ namespace pov_frontend
       void PlaceWindow (HWND hWnd, const RenderPlace& Place) ;
       void SetBars (HWND hWnd) ;
       POINT LargestSize (HWND hWnd) ;
+      bool OpensBeside (void) ;
+      void PictureChanged (void) ;
+      // whether the window of a picture file is in front of this one, which waits behind it
+      bool Behind (void) const { return (IsRender () && gWindows.Picture () != NULL) ; }
       PictureWindow& m_Window ;
       unsigned char *m_BitmapSurface ;
       BitmapInfo m_Bitmap ;
@@ -299,26 +317,24 @@ namespace pov_frontend
       void DrawnLocked(void);                       // the first pixels drawn (the frame lock held)
       void Drawn(void);                             // the same, taking the frame lock when they are the first
       void BecomeRenderWindow(void);                // gDisplay becomes this display's (Show(), DrawPixelBlock())
-      void BecomeRenderWindow(const shared_ptr<Display>& mine) ;    // the same, for a display that belongs to no session
   };
+
+  // the last render's display (gDisplay)
+  inline WinDisplay *GetLastRender (void)
+  {
+    return dynamic_cast<WinDisplay *>(gDisplay.get()) ;
+  }
+
+  // the display whose window is in front: the picture file's while one is open, else the last render's (the UI thread)
+  inline WinDisplay *GetRenderWindow (void)
+  {
+    return dynamic_cast<WinDisplay *>(gWindows.Front (gDisplay)) ;
+  }
 
   inline HWND GetRenderwinHandle (void)
   {
-    Display *p = gDisplay.get();
-    if (p == NULL)
-      return 0;
-    WinDisplay *wd = dynamic_cast<WinDisplay *>(p) ;
-    if (wd == NULL)
-      return 0;
-    return wd->GetHandle();
-  }
-
-  inline WinDisplay *GetRenderWindow (void)
-  {
-    Display *p = gDisplay.get();
-    if (p == NULL)
-      return NULL;
-    return dynamic_cast<WinDisplay *>(p) ;
+    WinDisplay *wd = GetRenderWindow () ;
+    return wd != NULL ? wd->GetHandle() : NULL ;
   }
 }
 

@@ -1920,7 +1920,6 @@ void RenderInsertMenu (void)
                 "Once the render has started you can press the 'Stop Rendering' button to cancel the render job.", (unsigned int) InsertMenuSections.size()) ;
   if (MessageBox (main_window, str, "Insert Menu Images", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK)
     return ;
-  PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
   update_menu_for_render (true) ;
   rendering_insert_menu = was_insert_render = no_status_output = true ;
   EditShowMessages (true) ;
@@ -2012,7 +2011,7 @@ void display_cleanup (bool unconditional)
   WinDisplay *wd = dynamic_cast<WinDisplay *>(d);
   if (wd == NULL)
     return;
-  if (wd->GetWidth() != render_width || wd->GetHeight() != render_height || !wd->IsRender())
+  if (wd->GetWidth() != render_width || wd->GetHeight() != render_height)
   {
     gDisplay.reset();
     return;
@@ -2218,7 +2217,6 @@ bool start_rendering (bool ignore_source_file, bool go_on)
 
   say_status_message (StatusMessage, "") ;
 
-  PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
   update_menu_for_render (true) ;
   ChosenText (toolbar_combobox, SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)) ;
 
@@ -2383,7 +2381,7 @@ bool start_rendering (bool ignore_source_file, bool go_on)
       if (!ToContinue (left) && !UnattendedStart ())
       {
         // the picture and the unfinished render stay as they are, and so does what the render window shows
-        PVEnableMenuItem (CM_RENDERSHOW, MF_ENABLED) ;
+        RenderWindowMenus () ;
         update_menu_for_render (false) ;
         EditShowMessages (true) ;
         say_status_message (StatusMessage, text.c_str ()) ;
@@ -2424,9 +2422,10 @@ bool start_rendering (bool ignore_source_file, bool go_on)
     // clear the previous render's display (or drop it, if the size has changed) before the render
     // is started, not after: once StartRender() has been called, the VFE worker thread can take
     // the display over or replace it at any moment, and display_cleanup() must not run beside it.
-    // (the renders of the Insert menu leave the window of the render before alone, but a picture file's window goes.)
-    if (!StartInsertRender || (GetRenderWindow () != NULL && !GetRenderWindow ()->IsRender ()))
+    // (the renders of the Insert menu leave the window of the render before alone.)
+    if (!StartInsertRender)
       display_cleanup (false) ;
+    RenderWindowStarts () ;
 
     result = Session.StartRender();
     if (result < 0)
@@ -2445,7 +2444,7 @@ bool start_rendering (bool ignore_source_file, bool go_on)
     if (povray_return_code == 0)
       povray_return_code = -1 ;
     ErrorOccurred = true ;
-    PVEnableMenuItem (CM_RENDERSHOW, MF_ENABLED) ;
+    RenderWindowMenus () ;
     update_menu_for_render (false) ;
     restore_own_options () ;
 
@@ -2675,29 +2674,6 @@ void UnderlayReadFiles (std::set<std::string> *Files)
     Files->insert (std::string (it->c_str ())) ;
 }
 
-void UnderlayShowRenderWindow (void)
-{
-  if (GetRenderWindow () != NULL && !IsWindowVisible (GetRenderwinHandle ()))
-  {
-    // in front of the others, but the keyboard stays where it is
-    SetWindowPos (GetRenderwinHandle (), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW) ;
-    UnderlayRenderWindowShownOrHidden () ;
-    PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
-    PVEnableMenuItem (CM_RENDERCLOSE, MF_ENABLED) ;
-  }
-}
-
-bool UnderlayRenderWindowVisible (void)
-{
-  return (GetRenderWindow () != NULL && GetRenderWindow ()->IsRender () && IsWindowVisible (GetRenderwinHandle ())) ;
-}
-
-void UnderlayHideRenderWindow (void)
-{
-  if (GetRenderWindow () != NULL)
-    GetRenderWindow ()->Hide () ;
-}
-
 std::string UnderlayStatusText (void)
 {
   char        str [512] ;
@@ -2833,7 +2809,7 @@ void render_stopped (void)
     rw->SetCaption ("POV-Ray Render Window");
     rw->SetRenderState (false);
     if (render_auto_close)
-      rw->Hide();
+      CloseRenderWindow () ;
   }
   if (main_window_hidden)
     TaskBarModifyIcon (main_window, 0, "POV-Ray (Restore: DblClk ; Menu: Mouse2)") ;
@@ -3545,9 +3521,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            }
            ShowWindow (main_window, SW_SHOW) ;
            ShowWindow (main_window, SW_RESTORE) ;
-           if (RenderwinIsChild == false && HideRenderWithMain == true)
-             if (GetRenderWindow() != NULL)
-               GetRenderWindow()->Show();
+           RenderWindowWithMain (false) ;
            main_window_hidden = 0 ;
            TaskBarDeleteIcon (main_window, 0) ;
          }
@@ -3562,9 +3536,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
              {
                ShowWindow (main_window, SW_MINIMIZE) ;
                ShowWindow (main_window, SW_HIDE) ;
-               if (RenderwinIsChild == false && HideRenderWithMain == true)
-                 if (GetRenderWindow() != NULL)
-                   GetRenderWindow()->Hide();
+               RenderWindowWithMain (true) ;
                main_window_hidden = true ;
              }
            }
@@ -3934,31 +3906,19 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return (handle_main_command (GetRenderWindow () != NULL && IsWindowVisible (GetRenderwinHandle ()) ? CM_RENDERCLOSE : CM_RENDERSHOW, 0)) ;
 
     case CM_RENDERSHOW :
-         if (GetRenderWindow() != NULL)
-         {
-           GetRenderWindow()->Show();
-           PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
-           PVEnableMenuItem (CM_RENDERCLOSE, MF_ENABLED) ;
-         }
+         ShowRenderWindow () ;
          return (true) ;
 
     case CM_RENDERCLOSE :
          EndSelectArea () ;
-         if (GetRenderWindow() != NULL)
-         {
-           if (GetForegroundWindow () == GetRenderwinHandle())
-             if (RenderwinIsChild)
-               SetForegroundWindow (main_window) ;
-           GetRenderWindow()->Hide();
-           PVEnableMenuItem (CM_RENDERSHOW, MF_ENABLED) ;
-           PVEnableMenuItem (CM_RENDERCLOSE, MF_GRAYED) ;
-         }
+         CloseRenderWindow () ;
          return (true) ;
 
     case CM_RENDERDESTROY :
          if (GetForegroundWindow () == (HWND) lParam)
            SetForegroundWindow (main_window) ;
          DestroyWindow ((HWND) lParam) ;
+         RenderWindowMenus () ;
          return (true) ;
 
     case CM_CLEARQUEUE :
@@ -4262,9 +4222,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            }
            ShowWindow (main_window, SW_SHOW) ;
            ShowWindow (main_window, SW_RESTORE) ;
-           if (RenderwinIsChild == false && HideRenderWithMain == true)
-             if (GetRenderWindow() != NULL)
-               GetRenderWindow()->Show();
+           RenderWindowWithMain (false) ;
            main_window_hidden = 0 ;
            TaskBarDeleteIcon (main_window, 0) ;
            return (0) ;
@@ -4471,20 +4429,8 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          hdr_messages () ;
          return (0) ;
 
-    case UNDERLAY_SHOW_MESSAGE :
-         // a render asked for its window while the picture may be shown under the text of a pane instead
-         // (WinLegacyDisplay::Show ()): it stays as it is while the picture is on show, else it is shown as a render
-         // without [RenderWindow] UnderlayHideRenderWindow shows it
-         if (GetRenderWindow () == NULL)
-           return (0) ;
-         if (UnderlayPictureOnShow ())
-         {
-           // remembered: a change of settings that takes the picture off show shows the window then
-           if (!IsWindowVisible (GetRenderwinHandle ()))
-             UnderlayKeptRenderWindowBack () ;
-         }
-         else
-           GetRenderWindow ()->Show () ;
+    case RENDER_SHOW_MESSAGE :
+         RenderWindowAsked () ;
          return (0) ;
 
     case RENDER_MESSAGE :
@@ -4498,9 +4444,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          {
            ShowWindow (main_window, SW_SHOW) ;
            ShowWindow (main_window, SW_RESTORE) ;
-           if (RenderwinIsChild == false && HideRenderWithMain == true)
-             if (GetRenderWindow() != NULL)
-               GetRenderWindow()->Show();
+           RenderWindowWithMain (false) ;
            main_window_hidden = 0 ;
            TaskBarDeleteIcon (main_window, 0) ;
            return (0) ;
@@ -4745,9 +4689,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          if (main_window_hidden)
          {
            // perhaps another process has sent us a SIZE_RESTORED or something
-           if (GetRenderWindow() != NULL)
-             if (RenderwinIsChild == false && HideRenderWithMain == true)
-               GetRenderWindow()->Show();
+           RenderWindowWithMain (false) ;
            main_window_hidden = 0 ;
            TaskBarDeleteIcon (main_window, 0) ;
          }
@@ -4760,9 +4702,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          {
            case SIZE_MINIMIZED :
                 SetCaption (rendersleep ? "POV-Ray for Windows (paused)" : "POV-Ray for Windows") ;
-                if (GetRenderWindow() != NULL)
-                  if (RenderwinIsChild == false && HideRenderWithMain == true)
-                    GetRenderWindow()->Hide();
+                RenderWindowWithMain (true) ;
                 ExternalEvent (EventSize, wParam) ;
                 return (0) ;
 
@@ -4779,9 +4719,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
                 // ***** fall through *****
 
            case SIZE_MAXIMIZED :
-                if (GetRenderwinHandle() != NULL)
-                  if (RenderwinIsChild == false && HideRenderWithMain == true)
-                    ShowWindow (GetRenderwinHandle(), MakeRenderwinActive ? SW_SHOW : SW_SHOWNA) ;
+                RenderWindowWithMain (false) ;
                 SendMessage (toolbar_window, TB_AUTOSIZE, 0, 0) ;
                 if (use_toolbar && rebar_window != NULL)
                 {
@@ -5259,6 +5197,7 @@ void cleanup_all (void)
     TaskBarDeleteIcon (main_window, 0) ;
   clear_messages (false) ;
   clear_dir_restrictions () ;
+  gWindows.ClosePicture () ;
   display_cleanup (true) ;
   if (hBmpRendering != NULL)
     DeleteObject (hBmpRendering) ;

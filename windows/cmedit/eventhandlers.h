@@ -39,6 +39,7 @@
 #define __EVENTHANDLERS_H__
 
 bool HandleCommand (WPARAM wParam, LPARAM lParam) ;
+void SaveFileAs (EditTagStruct Tag) ;
 void PageSetupClick (HWND Owner = NULL) ;            // Owner, so the Options dialog can own it
 int MetricToInchThousandths (int Hundredths) ;       // hundredths of a millimeter in thousandths of an inch
 CStdString FindIncludeFile (LPCSTR Name, LPCSTR Current) ;    // the file that Name in an #include in the file Current leads to

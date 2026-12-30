@@ -59,6 +59,7 @@ extern HWND             hTabWindow ;
 extern HWND             hStatusWindow ;
 extern CStdString       POVRayIniPath ;
 extern CStdString       DocumentsPath ;
+extern CStdStringList   RecentFiles ;
 extern EditConfigStruct EditConfig ;
 void InsertTab (LPCSTR title) ;
 void RemoveFromWindowList (LPCSTR FileName) ;
@@ -632,16 +633,9 @@ TEST_GROUP (EditorBuiltinTabs)
   CHECK (e->m_Tag.TimeSaved.dwLowDateTime == 0 && e->m_Tag.TimeSaved.dwHighDateTime == 0) ;
   CHECK (FindEditor ("<builtin>/COLORS.inc") == e) ;
 
-  CHECK_CONTEXT ("a color map, which is in the scene language too; elsewhere the type is used for other things") ;
+  CHECK_CONTEXT ("a color map, which is in the scene language too") ;
   e = CreateNewEditor ("<builtin>/ash.map", false, false, true) ;
   CHECK (e != NULL && e->IsReadOnly () && e->GetLanguage () == tlPOVRay) ;
-  if (e != NULL)
-  {
-    strcpy (e->m_Tag.LongName, "C:\\no such folder\\ash.map") ;
-    e->SetLanguageBasedOnFileType () ;
-    CHECK_EQ ((int) e->GetLanguage (), (int) tlNone) ;
-    strcpy (e->m_Tag.LongName, "<builtin>/ash.map") ;
-  }
 
   CHECK_CONTEXT ("a plain text") ;
   e = CreateNewEditor ("<builtin>/changes.txt", false, false, false) ;
@@ -923,5 +917,61 @@ TEST_GROUP (EditorOpenFilesList)
     if ((e = FindEditor (first.c_str ())) != NULL)
       CHECK (!e->IsReadOnly () && e->GetLineNo () == 70 && e->GetColNo () == 3 && e->GetTopLine () == 65) ;
   }
+  SetBuiltinFiles (NULL) ;
+}
+
+// Save As with a built-in file: the tab shows the copy from then on, and the copy can be changed.
+
+TEST_GROUP (EditorSaveBuiltinAs)
+{
+  static const struct
+  {
+    const char  *Builtin ;
+    const char  *Copy ;
+    const char  *Text ;
+  } cases [] =
+  {
+    { "<builtin>/colors.inc", "my colors.inc", "#declare Red = rgb 1;\r\n" },
+    { "<builtin>/ash.map",    "ash.map",       "#declare M_Ash = color_map { [0 rgb 0] [1 rgb 1] }\r\n" },
+  } ;
+
+  SetBuiltinFiles (&TestBuiltin) ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    TempTree      tree ;
+    HiddenTabs    tabs ;
+    EditTagStruct tag ;
+    CHECK_CONTEXT ("%s", cases [i].Builtin) ;
+    CCodeMax *e = CreateNewEditor (cases [i].Builtin, false, false, false) ;
+    CHECK (e != NULL) ;
+    if (e == NULL)
+      continue ;
+    std::string copy = tree.File (cases [i].Copy, "an older file\r\n") ;
+    MakeFileNames (&tag, copy.c_str ()) ;
+    RecentFiles.Clear () ;
+    Editor = e ;
+    SaveFileAs (tag) ;
+    Editor = NULL ;
+    CHECK_EQ (std::string (e->m_Tag.LongName), copy) ;
+    CHECK_EQ (tabs.Names (), std::string ("Messages | ") + cases [i].Copy) ;
+    CHECK (!e->IsReadOnly () && !e->IsModified () && e->GetLanguage () == tlPOVRay) ;
+    CHECK (e->m_Tag.TimeSaved.dwLowDateTime != 0) ;
+    CHECK_EQ (RecentFiles.ItemCount (), 1) ;
+    CHECK_EQ (std::string (RecentFiles [0]).substr (0, copy.size ()), copy) ;
+    e->ReplaceText ("// mine\r\n") ;
+    CHECK (e->IsModified ()) ;
+    CHECK_EQ (TextOf (e), "// mine\r\n" + std::string (cases [i].Text)) ;
+
+    // what is on the disk
+    std::string text ;
+    FILE        *f = fopen (copy.c_str (), "rb") ;
+    CHECK (f != NULL) ;
+    for (int c ; f != NULL && (c = fgetc (f)) != EOF ; )
+      text += (char) c ;
+    if (f != NULL)
+      fclose (f) ;
+    CHECK_EQ (text, std::string (cases [i].Text)) ;
+  }
+  RecentFiles.Clear () ;
   SetBuiltinFiles (NULL) ;
 }

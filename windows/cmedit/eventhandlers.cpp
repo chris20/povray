@@ -168,16 +168,13 @@ void ReplaceClick ()
   EditConfig.RegexpEnabled = Editor->IsRegExpEnabled () ;
 }
 
-void SaveAsClick (WPARAM wParam, LPARAM lParam)
+// saves the file in front under another name, which its tab has from then on
+void SaveFileAs (EditTagStruct tag)
 {
   char                  oldName [_MAX_PATH] ;
   TCITEM                item ;
-  EditTagStruct         tag ;
 
-  tag = Editor->m_Tag ;
-  strcpy (oldName, tag.LongName) ;
-  if (!Editor->AskFileName (&tag))
-    return ;
+  strcpy (oldName, Editor->m_Tag.LongName) ;
   if (Editor->SaveFile (tag.LongName, !UndoAfterSave) == CODEMAX_SUCCESS)
   {
     Editor->m_Tag = tag ;
@@ -201,6 +198,14 @@ void SaveAsClick (WPARAM wParam, LPARAM lParam)
   }
   else
     ShowErrorMessage (tag.ShortName, "Failed to save file") ;
+}
+
+void SaveAsClick (WPARAM wParam, LPARAM lParam)
+{
+  EditTagStruct         tag = Editor->m_Tag ;
+
+  if (Editor->AskFileName (&tag))
+    SaveFileAs (tag) ;
 }
 
 int MetricToInchThousandths (int Hundredths)

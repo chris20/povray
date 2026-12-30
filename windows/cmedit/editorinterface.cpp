@@ -683,9 +683,35 @@ void BuildDirList (HMENU hMenu, CStdString Path)
 
 //------------------------------------------------------------------------------------------------------------------------
 
-DWORD InsertThread (LPDWORD lpdwParam)
+volatile LONG InsertMenuStale ;
+
+static bool MenuIsOpen (void)
+{
+  GUITHREADINFO         info ;
+
+  info.cbSize = sizeof (info) ;
+  return (GetGUIThreadInfo (GetCurrentThreadId (), &info) != 0 &&
+          (info.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE)) != 0) ;
+}
+
+bool RefreshInsertMenu (void)
 {
   int         index ;
+
+  // not under the hand of a user who is about to choose an entry: it stays noted until the menu is closed
+  if (InsertMenuStale == 0 || MenuIsOpen ())
+    return (false) ;
+  InterlockedExchange (&InsertMenuStale, 0) ;       // before the folder is read: what changes meanwhile is noted again
+  InsertMenuItems.Clear () ;
+  index = GetMenuItemID (hInsertMenu, 0) == CM_INSERTMENUHELP ? 3 : 2 ;
+  while (DeleteMenu (hInsertMenu, index, MF_BYPOSITION) != 0)
+    { /* do nothing */ }
+  BuildDirList (hInsertMenu, InsertPath) ;
+  return (true) ;
+}
+
+DWORD InsertThread (LPDWORD lpdwParam)
+{
   HANDLE      handle ;
 
   // The Windows API documentation -claims- that if this function fails it
@@ -712,13 +738,8 @@ DWORD InsertThread (LPDWORD lpdwParam)
       Sleep (10000) ;
       continue ;
     }
-    InsertMenuItems.Clear () ;
-    index = GetMenuItemID (hInsertMenu, 0) == CM_INSERTMENUHELP ? 3 : 2 ;
-    // should consider sending a WM_CANCELMODE message here.
-    while (DeleteMenu (hInsertMenu, index, MF_BYPOSITION) != 0)
-      { /* do nothing */ }
-
-    BuildDirList (hInsertMenu, InsertPath) ;
+    // the menu belongs to the program's own thread, which builds it again
+    InterlockedExchange (&InsertMenuStale, 1) ;
     Sleep (5000) ;
   }
   FindCloseChangeNotification (handle) ;
@@ -2613,6 +2634,7 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
   {
     case WM_TIMER :
          EditNoticeTimer () ;                       // a kept notice, and lines for the message window
+         RefreshInsertMenu () ;                     // if its folder has changed
          if (count++ % 4 != 3)
            break ;
          if (AutoSaveDelay != 0)

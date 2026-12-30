@@ -42,8 +42,14 @@
 
 #include "check.h"
 
-extern int ExpansionAnchorCol ;                     // editorinterface.cpp: where the keyword expansion stands, -1 none
+// editorinterface.cpp
+extern int              ExpansionAnchorCol ;        // where the keyword expansion stands, -1 none
+extern HMENU            hInsertMenu ;
+extern CStdString       InsertPath ;                // the folder that the Insert menu shows
+extern CStdStringList   InsertMenuItems ;
 bool KeywordExpansion (CCodeMax *e, bool Reverse, bool OverlayCommand) ;
+void BuildDirList (HMENU hMenu, CStdString Path) ;
+DWORD InsertThread (LPDWORD lpdwParam) ;
 
 namespace
 {
@@ -299,4 +305,90 @@ TEST_GROUP (EditorCaretBeyondLine)
   CHECK (!KeywordExpansion (e, false, true)) ;
   CHECK_EQ (ExpansionAnchorCol, -1) ;
   CHECK_EQ (window.Text (), std::string ("spher\r\nx\r\n")) ;
+}
+
+// The Insert menu shows the files of a folder. The thread that watches the folder may only note that it has changed: the
+// menu, and the list of files that its entries stand for, are built again by RefreshInsertMenu, which the program calls on
+// its own thread. (The thread has no end of its own: it stops with this program.)
+
+namespace
+{
+
+// the entries of a menu from the third on (the first two stay), each with its text; a submenu with its entries in brackets
+std::string MenuTexts (HMENU Menu, int First)
+{
+  std::string s ;
+  char        text [100] ;
+
+  for (int i = First ; i < GetMenuItemCount (Menu) ; i++)
+  {
+    GetMenuString (Menu, i, text, sizeof (text), MF_BYPOSITION) ;
+    s += (i > First ? "," : "") + std::string (text) ;
+    if (GetSubMenu (Menu, i) != NULL)
+      s += "(" + MenuTexts (GetSubMenu (Menu, i), 0) + ")" ;
+  }
+  return (s) ;
+}
+
+void Touch (const std::string &Name)
+{
+  FILE        *f = fopen (Name.c_str (), "wb") ;
+
+  if (f != NULL)
+    fclose (f) ;
+}
+
+} // namespace
+
+TEST_GROUP (EditorInsertMenu)
+{
+  char        folder [MAX_PATH] ;
+  const char  *names [] = { "\\10 - Shapes\\10 - Sphere.txt", "\\20 - Camera.txt", "\\30 - Torus.txt" } ;
+  HMENU       menu = CreatePopupMenu () ;
+  int         waited ;
+
+  CHECK (GetTempPath (sizeof (folder), folder) != 0) ;
+  sprintf (folder + strlen (folder), "povwintests-insert-%lu", (unsigned long) GetCurrentProcessId ()) ;
+  CHECK (CreateDirectory (folder, NULL) && CreateDirectory ((std::string (folder) + "\\10 - Shapes").c_str (), NULL)) ;
+  Touch (std::string (folder) + names [0]) ;
+  Touch (std::string (folder) + names [1]) ;
+
+  AppendMenu (menu, MF_STRING, 1, "one") ;
+  AppendMenu (menu, MF_STRING, 2, "two") ;
+  hInsertMenu = menu ;
+  InsertPath = folder ;
+  InsertMenuItems.Clear () ;
+  BuildDirList (menu, InsertPath) ;
+  CHECK_EQ (MenuTexts (menu, 2), std::string ("Shapes(Sphere),Camera")) ;
+  CHECK (!RefreshInsertMenu ()) ;
+
+  // the thread needs a moment until it watches the folder: the file is made again until it is noticed
+  CloseHandle (CreateThread (NULL, 0, (LPTHREAD_START_ROUTINE) InsertThread, NULL, 0, NULL)) ;
+  for (waited = 0 ; InsertMenuStale == 0 && waited < 500 ; waited++)
+  {
+    remove ((std::string (folder) + names [2]).c_str ()) ;
+    Touch (std::string (folder) + names [2]) ;
+    Sleep (10) ;
+  }
+  CHECK (InsertMenuStale != 0) ;
+  Sleep (100) ;
+  CHECK_CONTEXT ("noticed by the thread, not built again yet") ;
+  CHECK_EQ (MenuTexts (menu, 2), std::string ("Shapes(Sphere),Camera")) ;
+  CHECK_EQ (InsertMenuItems.ItemCount (), 2) ;
+
+  CHECK_CONTEXT ("built again") ;
+  CHECK (RefreshInsertMenu ()) ;
+  CHECK_EQ (MenuTexts (menu, 0), std::string ("one,two,Shapes(Sphere),Camera,Torus")) ;
+  CHECK_EQ (InsertMenuItems.ItemCount (), 3) ;
+  // an entry's number is its place in the list, which has the file's name without ".txt"
+  CHECK_EQ ((int) GetMenuItemID (menu, 4), CM_FIRSTINSERTMENUITEM + 2) ;
+  CHECK_EQ (std::string (InsertMenuItems [2]) + ".txt", std::string (folder) + names [2]) ;
+  CHECK (!RefreshInsertMenu ()) ;
+
+  hInsertMenu = NULL ;
+  InsertMenuItems.Clear () ;
+  DestroyMenu (menu) ;
+  for (int i = 0 ; i < 3 ; i++)
+    remove ((std::string (folder) + names [i]).c_str ()) ;
+  CHECK (RemoveDirectory ((std::string (folder) + "\\10 - Shapes").c_str ()) && RemoveDirectory (folder)) ;
 }

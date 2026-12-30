@@ -143,6 +143,12 @@ void EditCheckSettingsFilesWritable (void) ;          // at start-up: pvedit.ini
 void EditResetWriteFailures (void) ;                  // for tests: forget which files were reported
 void EditQuietOpenErrors (bool Quiet) ;               // an unattended start's files: an open error is a notice, no box
 
+// The Insert menu shows the files of a folder. A thread watches the folder and notes here that something in it was added,
+// removed or renamed; the menu and the list of its files are built again on the program's own thread, by RefreshInsertMenu
+// (on the 250 ms timer). It returns false if there was nothing to do, or if a menu is open.
+extern volatile LONG InsertMenuStale ;
+bool RefreshInsertMenu (void) ;
+
 // the editor tabs. Tab 0 is the Messages tab; file tab i + 1 shows Editors [i].
 bool MoveEditorTab (int FromTab, int ToTab) ;         // tab indices; false if not a move between file tabs
 void SetMultiLineTabs (bool MultiLine) ;

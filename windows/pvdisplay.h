@@ -38,6 +38,7 @@
 
 #include <windows.h>
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -295,6 +296,8 @@ namespace pov_frontend
       bool m_Depth8Bit;
       bool m_Rendering;
       bool m_Initialised;
+      // The next display has the window now (TakeOver()). m_Handle stays, for what this one's window procedure is still doing.
+      std::atomic<bool> m_GivenUp;
 
       // the frames of a real-time render (see AttachFrameMailbox() in pvdisplay.cpp); all but m_FrameSignalled are
       // used under the frame lock there

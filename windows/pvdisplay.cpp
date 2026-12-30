@@ -509,6 +509,7 @@ WinLegacyDisplay::WinLegacyDisplay(unsigned int w, unsigned int h, vfeSession *s
   m_Depth8Bit = render_bitmap_depth <= 8 ;
   m_Rendering = true;
   m_Initialised = false;
+  m_GivenUp = false;
   m_FrameSignalled = 0;
   m_FramesEnded = false;
   m_SharedBufferGoing = false;
@@ -594,7 +595,7 @@ bool WinLegacyDisplay::TakeOver(WinDisplay *display)
   if ((GetWidth() != p->GetWidth()) || (GetHeight() != p->GetHeight()))
     return (false);
   // one whose window could not be made has nothing to give: this one makes its own
-  if ((p->m_Handle == NULL) || (p->m_BitmapSurface == NULL))
+  if (p->m_GivenUp || (p->m_Handle == NULL) || (p->m_BitmapSurface == NULL))
     return (false);
 
   // the UI thread may be putting a real-time render's frame into the picture: that is finished first, and the display
@@ -602,7 +603,8 @@ bool WinLegacyDisplay::TakeOver(WinDisplay *display)
   std::lock_guard<std::mutex> lock (FrameLock);
 
   // (The window procedure of the other display may be at work just now. The picture that it reads lives on with this display, and
-  // the display itself until the UI thread lets it go: LetDisplaysGo ().)
+  // the display itself until the UI thread lets it go: LetDisplaysGo (). It keeps the window's handle too: what has been begun for
+  // the window, such as painting it, must be ended for the same one.)
   m_Bitmap = p->m_Bitmap;
   m_BitmapSurface = p->m_BitmapSurface;
   m_Handle = p->m_Handle;
@@ -626,7 +628,7 @@ bool WinLegacyDisplay::TakeOver(WinDisplay *display)
   }
 
   SetWindowLongPtr (m_Handle, 0, LONG_PTR (this));
-  p->m_Handle = NULL ;
+  p->m_GivenUp = true;
   p->m_BitmapSurface = NULL;
   PictureChanges++ ;
 
@@ -822,7 +824,7 @@ void WinLegacyDisplay::Initialise()
 
 void WinLegacyDisplay::Close()
 {
-  if (m_Handle != NULL)
+  if (m_Handle != NULL && !m_GivenUp)
   {
     // we can't destroy the window ourselves as we most likely aren't the owning thread
     SendMessage (main_window, WM_COMMAND, CM_RENDERDESTROY, (LPARAM) m_Handle);
@@ -1023,11 +1025,12 @@ void WinLegacyDisplay::DrawPixelBlock(unsigned int x1, unsigned int y1, unsigned
   PictureChanges++ ;
   if (m_Session->GetRealTimeRaytracing() == true)
   {
-    HDC hdc = GetDC (m_Handle);
+    const HWND hWnd = m_Handle ;                    // (NULL once the window has gone: that would be the whole screen)
+    HDC hdc = hWnd != NULL ? GetDC (hWnd) : NULL ;
     if (hdc == NULL)
       return ;
     PaintPicture (hdc) ;
-    ReleaseDC (m_Handle, hdc);
+    ReleaseDC (hWnd, hdc);
     // the HDR presenter's window, when there is one, covers what was drawn here: it shows the frame when painted
     if (m_Floats != nullptr)
       InvalidatePixelBlock (x1, y1, x2, y2) ;
@@ -1049,8 +1052,16 @@ RenderView WinLegacyDisplay::View (void)
 void WinLegacyDisplay::PaintPicture (HDC hdc)
 {
   const RenderView      view = View () ;
+  const unsigned char   *surface = m_BitmapSurface ;            // (it can go to the next frame's display while this is painted)
   RECT                  rect ;
 
+  if (surface == NULL)
+  {
+    // it has gone there already, and the window with it: that display paints
+    if (m_GivenUp)
+      InvalidateRect (m_Handle, NULL, false) ;
+    return ;
+  }
   GetClientRect (m_Handle, &rect) ;
   int oldMode = SetStretchBltMode (hdc, STRETCH_DELETESCANS) ;
   if (hPalApp)
@@ -1075,7 +1086,7 @@ void WinLegacyDisplay::PaintPicture (HDC hdc)
                      0,
                      m_Bitmap.header.biWidth,
                      m_Bitmap.header.biHeight,
-                     m_BitmapSurface,
+                     surface,
                      (LPBITMAPINFO) &m_Bitmap,
                      DIB_RGB_COLORS,
                      SRCCOPY) <= 0)
@@ -2697,7 +2708,7 @@ LRESULT CALLBACK WinLegacyDisplay::StaticWindowProc (HWND handle, UINT message, 
 #pragma warning(pop)
 
   // the render's thread may have given the window to the next frame's display just now (TakeOver ())
-  if (p != NULL && p->m_Handle == NULL)
+  if (p != NULL && p->m_GivenUp)
     p = reinterpret_cast<WinLegacyDisplay *> (GetWindowLongPtr (handle, 0)) ;
   if (p == NULL || p->m_Handle == NULL)
   {

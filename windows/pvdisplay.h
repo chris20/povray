@@ -113,6 +113,7 @@ namespace povwin
     RECT                ZoomedTo ;                  // where a zoom has put it: not the place that the next window is to have
 
     SIZE                Size ;                      // its size when the program last looked: any other is the user's doing
+    int                 Dpi ;                       // the scale that this size and its frame are for, that of its monitor
     POINT               Largest ;                   // how large the user can make it
     bool                Placing ;                   // the program changes its size or its bars, and paints it when that is done
     bool                SizeMove ;                  // the user is moving or sizing it
@@ -267,6 +268,7 @@ namespace pov_frontend
       void PlaceWindow (HWND hWnd, const RenderPlace& Place) ;
       void SetBars (HWND hWnd) ;
       POINT LargestSize (HWND hWnd) ;
+      void OpeningPlace (int Dpi, int *Width, int *Height) ;
       bool OpensBeside (void) ;
       void PictureChanged (void) ;
       // whether the window of a picture file is in front of this one, which waits behind it

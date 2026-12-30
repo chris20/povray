@@ -130,6 +130,7 @@ PictureWindow::PictureWindow (int& left, int& top) :
 {
   SetRectEmpty (&ZoomedTo) ;
   Size.cx = Size.cy = 0 ;
+  Dpi = DpiForSystem () ;
   Largest.x = Largest.y = DragFrom.x = DragFrom.y = 0 ;
 }
 
@@ -370,11 +371,10 @@ static RenderPlace PlaceNow (const PictureWindow& w, HWND hWnd)
   return (place) ;
 }
 
-// The room for the render window on the monitor where At is, or without it on the monitor that the window is on, or before it
+// The room for a window at this scale, on the monitor where At is, or without it on the monitor that the window is on, or before it
 // is made, the main window.
-static RenderRoom RoomFor (HWND hWnd, const POINT *At)
+static RenderRoom RoomFor (HWND hWnd, int dpi, const POINT *At)
 {
-  const int             dpi = DpiForWindowOrSystem (hWnd) ;
   MONITORINFO           info = { sizeof (info) } ;
   RenderRoom            room ;
 
@@ -623,12 +623,37 @@ bool WinLegacyDisplay::OpensBeside (void)
   return (gWindows.Picture () == NULL && PutsBeside ()) ;
 }
 
+// How large a new window is with the frame of this scale: for all of the picture, but not larger than the screen. And its place
+// (m_Window.Left, m_Window.Top) moved to where all of it can be seen.
+void WinLegacyDisplay::OpeningPlace (int Dpi, int *Width, int *Height)
+{
+  RECT                  frame ;
+
+  WindowFrameForDpi (&frame, WS_OVERLAPPEDWINDOW, Dpi) ;
+  const int width = *Width = MIN (ShownWidth () + (int) (frame.left + frame.right), (int) screen_width - 64) ;
+  const int height = *Height = MIN (ShownHeight () + (int) (frame.top + frame.bottom), (int) screen_height - 48) ;
+  if (m_Window.Left < screen_origin_x)
+    m_Window.Left = screen_origin_x ;
+  if (m_Window.Top < screen_origin_y)
+    m_Window.Top = screen_origin_y ;
+  if (m_Window.Left + width > virtual_screen_width + screen_origin_x)
+    m_Window.Left = virtual_screen_width - width + screen_origin_x ;
+  if (m_Window.Top + height > virtual_screen_height + screen_origin_y)
+    m_Window.Top = virtual_screen_height - height + screen_origin_y ;
+  // the rectangle of all monitors can hold space that no monitor shows: a window there goes onto the nearest monitor
+  std::vector<RenderMonitor> monitors = AllMonitors () ;
+  RECT where = { m_Window.Left, m_Window.Top, m_Window.Left + width, m_Window.Top + height } ;
+  if (!monitors.empty () && OntoAMonitor (&where, &monitors [0], (int) monitors.size ()))
+  {
+    m_Window.Left = where.left ;
+    m_Window.Top = where.top ;
+  }
+}
+
 bool WinLegacyDisplay::CreateRenderWindow (void)
 {
   int                   width ;
   int                   height ;
-  RECT                  rect ;
-  unsigned              flags ;
   const bool            beside = OpensBeside () ;
 
   if (m_Handle != NULL)
@@ -650,39 +675,9 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   m_Window.SizeMove = m_Window.DragPending = false ;
   m_Window.WheelTurns = m_Window.WheelPixels = 0 ;
   m_Window.Caption = "POV-Ray" ;
-  rect.left = 0 ;
-  rect.top = 0 ;
-  rect.right = ShownWidth() ;
-  rect.bottom = ShownHeight() ;
-  flags = WS_OVERLAPPEDWINDOW ;
-  AdjustWindowRectEx (&rect, flags, false, 0) ;
-
-  // left and top will probably be negative
-  width = rect.right - rect.left ;
-  height = rect.bottom - rect.top ;
-
-  if (width > screen_width - 64)
-    width = screen_width - 64 ;
-  if (height > screen_height - 48)
-    height = screen_height - 48 ;
-  if (m_Window.Left < screen_origin_x)
-    m_Window.Left = screen_origin_x ;
-  if (m_Window.Top < screen_origin_y)
-    m_Window.Top = screen_origin_y ;
-  if (m_Window.Left + width > virtual_screen_width + screen_origin_x)
-    m_Window.Left = virtual_screen_width - width + screen_origin_x ;
-  if (m_Window.Top + height > virtual_screen_height + screen_origin_y)
-    m_Window.Top = virtual_screen_height - height + screen_origin_y ;
-  // the rectangle of all monitors can hold space that no monitor shows: a window there goes onto the nearest monitor
-  {
-    std::vector<RenderMonitor> monitors = AllMonitors () ;
-    RECT where = { m_Window.Left, m_Window.Top, m_Window.Left + width, m_Window.Top + height } ;
-    if (!monitors.empty () && OntoAMonitor (&where, &monitors [0], (int) monitors.size ()))
-    {
-      m_Window.Left = where.left ;
-      m_Window.Top = where.top ;
-    }
-  }
+  // (most windows are on the main window's monitor: if this one is not, its scale is known when it is there)
+  m_Window.Dpi = DpiForWindowOrSystem (main_window) ;
+  OpeningPlace (m_Window.Dpi, &width, &height) ;
 
   delete[] m_BitmapSurface ;
   m_BitmapSurface = NULL ;
@@ -718,7 +713,7 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   if ((m_Handle = CreateWindowEx (0,
                                   PovLegacyRenderWinClass,
                                   m_Window.Caption.c_str (),
-                                  flags | WS_CLIPCHILDREN,
+                                  WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                                   m_Window.Left,
                                   m_Window.Top,
                                   width,
@@ -733,6 +728,15 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
 
   // store a pointer to this instance for the window procedure
   SetWindowLongPtr (m_Handle, 0, LONG_PTR (this));
+
+  if (m_Window.Dpi != DpiForWindowOrSystem (m_Handle))
+  {
+    m_Window.Dpi = DpiForWindowOrSystem (m_Handle) ;
+    OpeningPlace (m_Window.Dpi, &width, &height) ;
+    m_Window.Placing = true ;
+    SetWindowPos (m_Handle, NULL, m_Window.Left, m_Window.Top, width, height, SWP_NOZORDER | SWP_NOACTIVATE) ;
+    m_Window.Placing = false ;
+  }
 
   // a file dropped here is taken as one dropped on the main window: a picture is shown in this window
   DragAcceptFiles (m_Handle, TRUE) ;
@@ -1190,7 +1194,7 @@ int WinLegacyDisplay::ShownHeight (void)
 // the zoom that shows the whole picture, with the room at the edges of the screen that CreateRenderWindow () leaves
 double WinLegacyDisplay::ScreenZoom (void)
 {
-  const RenderRoom      room = RoomFor (m_Handle, NULL) ;
+  const RenderRoom      room = RoomFor (m_Handle, m_Window.Dpi, NULL) ;
 
   return (FitZoom (GetWidth (), GetHeight (),
                    MIN ((int) (room.Work.right - room.Work.left), (int) screen_width) - 64 - (room.Frame.left + room.Frame.right),
@@ -1214,7 +1218,7 @@ bool WinLegacyDisplay::Dragging (void)
 // The scroll bars that the window needs at its size, with the picture as far scrolled as there is something to show
 void WinLegacyDisplay::SetBars (HWND hWnd)
 {
-  const RenderRoom      room = RoomFor (hWnd, NULL) ;
+  const RenderRoom      room = RoomFor (hWnd, m_Window.Dpi, NULL) ;
   const bool            placing = m_Window.Placing ;
   RECT                  rect ;
 
@@ -1273,7 +1277,7 @@ void WinLegacyDisplay::ScrollTo (int x, int y)
 // other direction
 POINT WinLegacyDisplay::LargestSize (HWND hWnd)
 {
-  const RenderRoom      room = RoomFor (hWnd, NULL) ;
+  const RenderRoom      room = RoomFor (hWnd, m_Window.Dpi, NULL) ;
   POINT                 size ;
 
   size.x = ShownWidth () + room.Frame.left + room.Frame.right + (m_Window.Down ? room.BarWidth : 0) ;
@@ -1331,7 +1335,7 @@ void WinLegacyDisplay::SetZoom (double Zoom, const POINT *At)
     At = NULL ;
   GetClientRect (hWnd, &rect) ;
   MapWindowPoints (hWnd, NULL, reinterpret_cast<POINT *> (&rect), 2) ;
-  PlaceWindow (hWnd, m_Window.Zooms.Next (GetWidth (), GetHeight (), PlaceNow (m_Window, hWnd), IsZoomed (hWnd) != 0, rect, At, Zoom, RoomFor (hWnd, At))) ;
+  PlaceWindow (hWnd, m_Window.Zooms.Next (GetWidth (), GetHeight (), PlaceNow (m_Window, hWnd), IsZoomed (hWnd) != 0, rect, At, Zoom, RoomFor (hWnd, m_Window.Dpi, At))) ;
   m_Window.Zooms.Done (PlaceNow (m_Window, hWnd)) ;
   Title () ;
 }
@@ -1452,7 +1456,7 @@ void WinLegacyDisplay::ShowWhole (void)
     return ;
   const RenderPlace now = PlaceNow (m_Window, hWnd) ;
   const ZoomPoint middle = { false, { now.Window.left, now.Window.top }, GetWidth () / 2.0, GetHeight () / 2.0 } ;
-  PlaceWindow (hWnd, PlaceZoomed (GetWidth (), GetHeight (), WholePart (GetWidth (), GetHeight ()), ScreenZoom (), middle, RoomFor (hWnd, NULL))) ;
+  PlaceWindow (hWnd, PlaceZoomed (GetWidth (), GetHeight (), WholePart (GetWidth (), GetHeight ()), ScreenZoom (), middle, RoomFor (hWnd, m_Window.Dpi, NULL))) ;
   m_Window.Zooms.Forget () ;
   Title () ;
 }

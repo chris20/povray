@@ -76,7 +76,7 @@ int                     EditorCount ;
 int                     TabIndex ;
 int                     NotifyBase ;
 int                     KeywordCount ;
-int                     ExpansionAnchorCol ;
+int                     ExpansionAnchorCol = -1 ;   // where the word begins that a keyword is offered for; -1: none
 int                     ExpansionAnchorLine ;
 int                     ExpansionIndex ;
 int                     ExpansionLastCol ;

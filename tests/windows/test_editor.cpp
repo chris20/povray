@@ -56,6 +56,10 @@
 // editorinterface.cpp
 extern CCodeMax         *Editor ;                   // the editor in front
 extern int              ExpansionAnchorCol ;        // where the keyword expansion stands, -1 none
+extern int              ExpansionIndex ;
+extern CStdString       ExpansionWord ;
+extern int              KeywordCount ;
+extern char             *Keywords [] ;
 extern HMENU            hMainMenu ;
 extern HMENU            hPopupMenu ;
 extern HMENU            hInsertMenu ;
@@ -83,6 +87,9 @@ LRESULT CALLBACK TabWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
 
 namespace
 {
+
+// how it is when the program starts: this is read before anything here runs
+const int               FirstAnchorCol = ExpansionAnchorCol ;
 
 // one editor window with its own file, in a container that is never shown
 class HiddenEditor
@@ -492,6 +499,30 @@ TEST_GROUP (EditorCaretBeyondLine)
   CHECK (!KeywordExpansion (e, false, true)) ;
   CHECK_EQ (ExpansionAnchorCol, -1) ;
   CHECK_EQ (TextOf (e), std::string ("spher\r\nx\r\n")) ;
+}
+
+// Tab as the first key of all after the start, in an empty file: there is no word to complete.
+
+TEST_GROUP (EditorFirstTab)
+{
+  static char   box [] = "box", sphere [] = "sphere" ;
+  HiddenEditor  window ;
+  const int     count = KeywordCount ;
+  char          *words [] = { Keywords [0], Keywords [1] } ;
+
+  KeywordCount = 2 ;
+  Keywords [0] = box ;
+  Keywords [1] = sphere ;
+  window.Edit->LoadText ("") ;
+  ExpansionAnchorCol = FirstAnchorCol ;
+  ExpansionIndex = 0 ;
+  ExpansionWord = "" ;
+  CHECK (!KeywordExpansion (window.Edit, false, true)) ;
+  CHECK_EQ (TextOf (window.Edit), std::string ("")) ;
+  ExpansionAnchorCol = -1 ;
+  Keywords [0] = words [0] ;
+  Keywords [1] = words [1] ;
+  KeywordCount = count ;
 }
 
 // The Insert menu shows the files of a folder. The thread that watches the folder may only note that it has changed: the

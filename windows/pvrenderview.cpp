@@ -356,6 +356,55 @@ RenderPlace PlaceZoomed (unsigned Width, unsigned Height, const RenderPart& Part
   return (place) ;
 }
 
+// One direction of what a window is to show at another scale. Window: its size there now, Frame: what the frame and a scroll bar
+// take of that, Least: the smallest window.
+static PlaceSide SideKept (unsigned Size, double PartFrom, double PartSize, double Zoom, int Offset, int Window, int Frame, int Least)
+{
+  const int             shown = ZoomedSize (Size, Zoom) ;
+  const int             part = Within (1, Round (PartSize * shown / Size), shown) ;
+  PlaceSide             side = { 0, Window - Frame, Offset, false } ;
+
+  if (Window <= Least && side.Size > part)
+  {
+    side.Size = part ;
+    side.Offset = Round (PartFrom * shown / Size) ;
+  }
+  return (side) ;
+}
+
+RenderPlace PlaceScaled (unsigned Width, unsigned Height, const RenderPlace& Now, const RenderRoom& From, const RenderRoom& To)
+{
+  const int             shownWidth = ZoomedSize (Width, Now.Zoom) ;
+  const int             shownHeight = ZoomedSize (Height, Now.Zoom) ;
+  const int             frameWidth = To.Frame.left + To.Frame.right ;
+  const int             frameHeight = To.Frame.top + To.Frame.bottom ;
+  const PlaceSide       across = SideKept (Width, Now.Part.X, Now.Part.Width, Now.Zoom, Now.XOffset, Now.Window.right - Now.Window.left,
+                                           From.Frame.left + From.Frame.right + (Now.Down ? From.BarWidth : 0), From.MinWidth) ;
+  const PlaceSide       down = SideKept (Height, Now.Part.Y, Now.Part.Height, Now.Zoom, Now.YOffset, Now.Window.bottom - Now.Window.top,
+                                         From.Frame.top + From.Frame.bottom + (Now.Across ? From.BarHeight : 0), From.MinHeight) ;
+  int                   width = across.Size ;
+  int                   height = down.Size ;
+  int                   barWidth = 0 ;
+  int                   barHeight = 0 ;
+  RenderPlace           place = Now ;
+
+  // (as in PlaceZoomed (): a scroll bar in one direction can make one necessary in the other)
+  for (int i = 0 ; i < 3 ; i++)
+  {
+    width = std::max (across.Size, To.MinWidth - frameWidth - barWidth) ;
+    height = std::max (down.Size, To.MinHeight - frameHeight - barHeight) ;
+    place.Across = width < shownWidth ;
+    place.Down = height < shownHeight ;
+    barWidth = place.Down ? To.BarWidth : 0 ;
+    barHeight = place.Across ? To.BarHeight : 0 ;
+  }
+  place.Window.right = place.Window.left + frameWidth + width + barWidth ;
+  place.Window.bottom = place.Window.top + frameHeight + height + barHeight ;
+  place.XOffset = Within (0, across.Offset, std::max (0, shownWidth - width)) ;
+  place.YOffset = Within (0, down.Offset, std::max (0, shownHeight - height)) ;
+  return (place) ;
+}
+
 // whether a window has more room for the picture than another, in one direction at least
 static bool ShowsMore (const RenderPlace& a, const RenderPlace& b, const RenderRoom& Room)
 {

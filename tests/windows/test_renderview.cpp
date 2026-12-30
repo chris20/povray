@@ -36,6 +36,7 @@
 //******************************************************************************
 
 #include "pvrenderview.h"
+#include "pvdpi.h"
 
 #include <algorithm>
 #include <map>
@@ -963,4 +964,131 @@ TEST_GROUP (ZoomSweep)
     CHECK_CONTEXT ("in and out: %s", sweep.Back.First.c_str ()) ;
     CHECK_EQ (sweep.Back.Count, 0) ;
   }
+}
+
+// ---- another scale of the screen ---------------------------------------------------------------------------------------
+
+// the room on a Full HD monitor of this scale, as the program asks for it
+static RenderRoom RoomAtScale (int Dpi)
+{
+  RenderRoom            room = FullHd ;
+
+  WindowFrameForDpi (&room.Frame, WS_OVERLAPPEDWINDOW, Dpi) ;
+  room.BarWidth = SystemMetricForDpi (SM_CXVSCROLL, Dpi) ;
+  room.BarHeight = SystemMetricForDpi (SM_CYHSCROLL, Dpi) ;
+  room.MinWidth = SystemMetricForDpi (SM_CXMINTRACK, Dpi) ;
+  room.MinHeight = SystemMetricForDpi (SM_CYMINTRACK, Dpi) ;
+  return (room) ;
+}
+
+// A window with its corner at 300, 200 that is there to show so many pixels of the screen of the picture from this place on, as the
+// program makes it: Windows may make it larger, and it shows more then.
+static RenderPlace WindowAtScale (const Size& Picture, double Zoom, int PartWidth, int PartHeight, int XOffset, int YOffset, const RenderRoom& Room)
+{
+  const int             shownWidth = ZoomedSize (Picture.Width, Zoom) ;
+  const int             shownHeight = ZoomedSize (Picture.Height, Zoom) ;
+  const ZoomPoint       corner = { false, { 300, 200 }, (XOffset + PartWidth / 2.0) * Picture.Width / shownWidth, (YOffset + PartHeight / 2.0) * Picture.Height / shownHeight } ;
+  RenderRoom            large = Room ;
+
+  SetRect (&large.Work, 0, 0, 16000, 16000) ;       // (so that no work area cuts it off)
+  return (PlaceZoomed (Picture.Width, Picture.Height, PartShown (Picture.Width, Picture.Height, Zoom, XOffset, YOffset, PartWidth, PartHeight), Zoom, corner, large)) ;
+}
+
+// the client area of a window
+static SIZE ClientOf (const RenderPlace& Place, const RenderRoom& Room)
+{
+  SIZE                  size ;
+
+  size.cx = Place.Window.right - Place.Window.left - Room.Frame.left - Room.Frame.right - (Place.Down ? Room.BarWidth : 0) ;
+  size.cy = Place.Window.bottom - Place.Window.top - Room.Frame.top - Room.Frame.bottom - (Place.Across ? Room.BarHeight : 0) ;
+  return (size) ;
+}
+
+TEST_GROUP (ScaledPlaces)
+{
+  const bool            every = GetProcAddress (GetModuleHandleA ("user32.dll"), "GetSystemMetricsForDpi") != NULL ;
+  const int             dpis [] = { 96, 120, 144, 168, 192, 240 } ;
+  const Size            pictures [] = { { 400, 225 }, { 1500, 900 }, { 60, 40 }, { 33, 700 }, { 900, 3 }, { 1, 1 } } ;
+  const double          zooms [] = { 0.25, 1.0 / 3, 1.0, 1.5, 3.0 } ;
+
+  if (!every)
+    return ;                                        // (before Windows 10 there is one scale for all monitors)
+
+  {
+    // by hand: 400 x 225 at 100%, in a window with the frame of 96 dpi and then with one that is 5 pixels wider and 22 higher at the top
+    const RenderRoom to = { { 0, 0, 3840, 2076 }, { 13, 53, 13, 13 }, 30, 30, 234, 67 } ;
+    const RenderPart whole = WholePart (400, 225) ;
+    CHECK_EQ (Text (PlaceScaled (400, 225, Place (1.0, Rectangle (500, 300, 916, 564), 0, 0, false, false, whole), FullHd, to)),
+              Text (Place (1.0, Rectangle (500, 300, 926, 591), 0, 0, false, false, whole))) ;
+    // 300 x 100 pixels of it, scrolled by 20, 30: the scroll bars grow too
+    const RenderPart part = PartShown (400, 225, 1.0, 20, 30, 300, 100) ;
+    CHECK_EQ (Text (PlaceScaled (400, 225, Place (1.0, Rectangle (0, 0, 333, 156), 20, 30, true, true, part), FullHd, to)),
+              Text (Place (1.0, Rectangle (0, 0, 356, 196), 20, 30, true, true, part))) ;
+    // 60 x 40: the window is as small as Windows makes it, here 234 pixels wide and there 136, which is still more than it needs
+    const RenderPart tiny = WholePart (60, 40) ;
+    CHECK_EQ (Text (PlaceScaled (60, 40, Place (1.0, Rectangle (0, 0, 234, 106), 0, 0, false, false, tiny), to, FullHd)),
+              Text (Place (1.0, Rectangle (0, 0, 136, 79), 0, 0, false, false, tiny))) ;
+    // 200 x 40: there it is as wide as it needs to be
+    const RenderPart wide = WholePart (200, 40) ;
+    CHECK_EQ (Text (PlaceScaled (200, 40, Place (1.0, Rectangle (0, 0, 234, 106), 0, 0, false, false, wide), to, FullHd)),
+              Text (Place (1.0, Rectangle (0, 0, 216, 79), 0, 0, false, false, wide))) ;
+  }
+
+  // from every scale to every other, for all of a picture and for parts of it
+  int changed = 0 ;
+  int drifted = 0 ;
+  int cases = 0 ;
+  std::string first ;
+  for (const Size& s : pictures)
+  {
+    for (double zoom : zooms)
+    {
+      const int shownWidth = ZoomedSize (s.Width, zoom) ;
+      const int shownHeight = ZoomedSize (s.Height, zoom) ;
+      for (int part = 0 ; part < 4 ; part++)
+      {
+        const int width = (part & 1) != 0 ? shownWidth * 2 / 3 : shownWidth ;
+        const int height = (part & 2) != 0 ? shownHeight * 3 / 5 : shownHeight ;
+        if (width < 1 || height < 1)
+          continue ;
+        for (int from : dpis)
+        {
+          const RenderRoom a = RoomAtScale (from) ;
+          const RenderPlace now = WindowAtScale (s, zoom, width, height, (shownWidth - width) / 2, shownHeight - height, a) ;
+          const SIZE before = ClientOf (now, a) ;
+          // (Windows can have made it larger: what it shows then beside that is not to be kept)
+          const bool least = before.cx != width || before.cy != height ;
+          for (int to : dpis)
+          {
+            const RenderRoom b = RoomAtScale (to) ;
+            const RenderPlace then = PlaceScaled (s.Width, s.Height, now, a, b) ;
+            const SIZE after = ClientOf (then, b) ;
+            const RenderPlace back = PlaceScaled (s.Width, s.Height, then, b, a) ;
+            cases++ ;
+            // it shows the same pixels; one that is as small as Windows makes it, all that it is there to show
+            if (then.Zoom != zoom || then.Window.left != 300 || then.Window.top != 200 || after.cx < width || after.cy < height ||
+                then.Window.right - then.Window.left < b.MinWidth || then.Window.bottom - then.Window.top < b.MinHeight ||
+                (then.Window.right - then.Window.left > b.MinWidth && after.cx != width) ||
+                (then.Window.bottom - then.Window.top > b.MinHeight && after.cy != height) ||
+                (!least && after.cx == width && after.cy == height &&
+                 (then.XOffset != now.XOffset || then.YOffset != now.YOffset || then.Across != now.Across || then.Down != now.Down)))
+            {
+              if (changed++ == 0)
+                first = Text (now) + " from " + std::to_string (from) + " to " + std::to_string (to) + ": " + Text (then) ;
+            }
+            // and back it is what it was
+            if (Text (back) != Text (now))
+            {
+              if (drifted++ == 0 && first.empty ())
+                first = Text (now) + " from " + std::to_string (from) + " to " + std::to_string (to) + " and back: " + Text (back) ;
+            }
+          }
+        }
+      }
+    }
+  }
+  CHECK_CONTEXT ("%s", first.c_str ()) ;
+  CHECK (cases > 3000) ;
+  CHECK_EQ (changed, 0) ;
+  CHECK_EQ (drifted, 0) ;
 }

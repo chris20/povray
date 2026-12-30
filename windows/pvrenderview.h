@@ -160,6 +160,13 @@ struct ZoomPoint
 // of the picture, or black beside it at the right or below; what is to stay is then as near to its place as it can be.
 RenderPlace PlaceZoomed (unsigned Width, unsigned Height, const RenderPart& Part, double Zoom, const ZoomPoint& Point, const RenderRoom& Room) ;
 
+// The window when it comes to a monitor of another scale, or when its own gets another one. From is the room where it was, To the
+// room there; of both only the frame, the scroll bars and the smallest window count, which have another size at each scale. A
+// pixel of the picture does not: the window shows what it showed, at the same zoom and as far scrolled, and its client area
+// keeps its size. Only one that was larger than what it is there to show, because Windows makes no smaller window, is made for
+// that again. Its corner stays.
+RenderPlace PlaceScaled (unsigned Width, unsigned Height, const RenderPlace& Now, const RenderRoom& From, const RenderRoom& To) ;
+
 // One change of the zoom after the other. As long as the pointer has not moved, and the window is as the last one left it, the
 // next one keeps the same exact point of the picture in its place, and a zoom that was there before brings back the window
 // as it was then: in and out again ends where it began. Only a window that a zoom had to cut off at an edge of the screen, and

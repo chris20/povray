@@ -69,6 +69,7 @@ bool MessagePaneCommand (WORD Id) ;               // one of them, if the pane is
 extern "C" void MessagePaneFindDialog (void) ;    // cscintilla.cpp: the Find dialog, searching the pane
 extern "C" void MessagePaneFindNext (bool Reverse) ;
 extern "C" bool BrowseFile (bool CreateNewWindow) ;
+int OpenChosenFiles (const char *Names, int First) ;    // BrowseFile, after its dialog
 extern "C" bool LoadFile (char *FileName) ;
 extern "C" bool ExternalLoadFile (char *ParamString) ;
 extern "C" bool CloseFile (char *FileName) ;

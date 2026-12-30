@@ -1592,14 +1592,38 @@ bool GotoFilePosition (const char *FileName, int Line, int Col)
   return (true) ;
 }
 
+// Opens the files that the "Open" dialog returned: one name with its folder, or a folder and names in it, each with a NUL
+// at the end (First: where the first name begins). For a name without a file the dialog has asked whether to make it: it
+// gets a tab for a new file. Returns how many tabs were opened.
+int OpenChosenFiles (const char *Names, int First)
+{
+  CStdString            fileName ;
+  int                   count = 0 ;
+
+  InitialDir = Names ;
+  if (First == 0 || Names [First - 1] != '\0')
+    InitialDir = GetFilePath (InitialDir) ;
+  for (const char *s = Names + First ; *s != '\0' ; s += strlen (s) + 1)
+  {
+    fileName = InitialDir + "\\" + s ;
+    if (FindEditorIndex (fileName) != -1)
+      SelectFile (fileName) ;
+    else if (CreateNewEditor (fileName, false, false, true) != NULL)
+    {
+      AddToRecent (EncodeFilename(fileName)) ;
+      count++ ;
+    }
+    else if (EditorCount == MAX_EDITORS)
+      break ;                                       // it has been said that there is no room for more
+  }
+  return (count) ;
+}
+
 bool BrowseFile (bool CreateNewWindow)
 {
   int                   ok = 0 ;
-  char                  *s ;
-  CStdString            fileName ;
   OPENFILENAME          ofn ;
   char                  szFile [32768] = "" ;   // the most an ANSI file dialog can return
-  static char           lastDir [_MAX_PATH] ;
 
   debug ("BrowseFile: %d\n", CreateNewWindow) ;
   if (hMainWindow == NULL || hTabWindow == NULL)
@@ -1624,28 +1648,7 @@ bool BrowseFile (bool CreateNewWindow)
   ofn.Flags |= OFN_CREATEPROMPT | OFN_ALLOWMULTISELECT | OFN_EXPLORER ;
 
   if (GetOpenFileName ((struct tagOFNA *) &ofn) != 0)
-  {
-    s = szFile + ofn.nFileOffset ;
-    InitialDir = szFile ;
-    if (!ofn.nFileOffset || szFile [ofn.nFileOffset - 1])
-      InitialDir = GetFilePath (InitialDir) ;
-    strcpy (lastDir, InitialDir) ;
-    while (*s)
-    {
-      fileName = InitialDir + "\\" + s ;
-      // skip up to and over the next '\0'
-      while (*s++) ;
-      if (FindEditorIndex (fileName) != -1)
-      {
-        SelectFile (fileName) ;
-        continue ;
-      }
-      if (CreateNewEditor (fileName, false, false, false) == NULL)
-        break ;
-      AddToRecent (EncodeFilename(fileName)) ;
-      ok++ ;
-    }
-  }
+    ok = OpenChosenFiles (szFile, ofn.nFileOffset) ;
   else if (CommDlgExtendedError () == FNERR_BUFFERTOOSMALL)
     ShowMessage ("Too many files were selected to open in one go.\n\nPlease select fewer files at a time.", MB_ICONEXCLAMATION) ;
   if (ok)

@@ -65,6 +65,7 @@ extern int              EditorCount ;
 extern HWND             hTabWindow ;
 extern HWND             hStatusWindow ;
 extern WNDPROC          OldTabWndProc ;
+extern CStdString       InitialDir ;                // the folder of the file dialogs
 extern CStdString       POVRayIniPath ;
 extern CStdString       DocumentsPath ;
 extern CStdStringList   RecentFiles ;
@@ -1396,4 +1397,55 @@ TEST_GROUP (EditorSaveName)
   CHECK_EQ ((int) FinishSaveName (most + "aaaa", 2, name), (int) snTooLong) ;
   CHECK_CONTEXT ("too long as it is") ;
   CHECK_EQ ((int) FinishSaveName (most + "aaaaa", 6, name), (int) snTooLong) ;
+}
+
+// The names that the "Open" dialog returns: one name with its folder, or a folder and names in it, each with a NUL at the
+// end. Where a name has no file the dialog has asked whether to make it, so that name gets a tab for a new file.
+
+TEST_GROUP (EditorOpenChosen)
+{
+  TempTree      tree ;
+  HiddenTabs    tabs ;
+  CStdString    folder = InitialDir ;
+  std::string   root = tree.Name ("") ;
+  std::string   end (1, '\0') ;
+  std::string   names ;
+
+  tree.File ("one.pov", "one\r\n") ;
+  tree.File ("two.inc", "two\r\n") ;
+  tree.File ("three.pov", "three\r\n") ;
+  RecentFiles.Clear () ;
+
+  CHECK_CONTEXT ("one name, without a file") ;
+  names = tree.Name ("new.pov") + end + end ;
+  CHECK_EQ (OpenChosenFiles (names.data (), (int) root.size ()), 1) ;
+  CHECK_EQ (tabs.Names (), std::string ("Messages | new.pov")) ;
+  if (EditorCount == 1)
+  {
+    CHECK_EQ (std::string (Editors [0]->m_Tag.LongName), tree.Name ("new.pov")) ;
+    CHECK (TextOf (Editors [0]) == "" && !Editors [0]->IsModified () && !Editors [0]->IsReadOnly ()) ;
+  }
+  CHECK (!FileExists (tree.Name ("new.pov").c_str ())) ;       // it is made when it is saved
+
+  CHECK_CONTEXT ("several names, one of them without a file, one of them open already") ;
+  root.pop_back () ;
+  names = root + end + "one.pov" + end + "missing.pov" + end + "new.pov" + end + "two.inc" + end + end ;
+  CHECK_EQ (OpenChosenFiles (names.data (), (int) root.size () + 1), 3) ;
+  CHECK_EQ (tabs.Names (), std::string ("Messages | new.pov | one.pov | missing.pov | two.inc")) ;
+  CHECK_EQ (std::string (InitialDir), root) ;
+  CHECK_EQ (RecentFiles.ItemCount (), 4) ;
+
+  CHECK_CONTEXT ("one that cannot be read does not keep the others from opening") ;
+  HANDLE locked = CreateFile (tree.File ("locked.pov").c_str (), GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL) ;
+  CHECK (locked != INVALID_HANDLE_VALUE) ;
+  names = root + end + "locked.pov" + end + "three.pov" + end + end ;
+  EditQuietOpenErrors (true) ;                      // the message goes to the status line then
+  CHECK_EQ (OpenChosenFiles (names.data (), (int) root.size () + 1), 1) ;
+  EditQuietOpenErrors (false) ;
+  CHECK_EQ (tabs.Names (), std::string ("Messages | new.pov | one.pov | missing.pov | two.inc | three.pov")) ;
+  CloseHandle (locked) ;
+
+  EditNoticeKeyPressed () ;
+  RecentFiles.Clear () ;
+  InitialDir = folder ;
 }

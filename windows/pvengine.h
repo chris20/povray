@@ -384,6 +384,8 @@ std::string LastPictureFile (void) ;
 void FillSizeList (void) ;
 void ChooseSize (int Entry) ;
 void ToggleSmoothEdges (void) ;
+void SelectArea (void) ;
+bool EndSelectArea (void) ;
 void ShowClickMenu (HMENU Menu, POINT Point) ;
 const char *ToolbarTip (int Id) ;
 const char *OpenMenuHelp (const HELPINFO *Info) ;

@@ -218,6 +218,46 @@ void ToggleSmoothEdges (void)
     ChooseSection (SectionOfEntry (SizeMenu [ChosenSizeEntry], !Sizes [ChosenSize].Smooth)) ;
 }
 
+// ---- Select Area to Render: the next drag in the render window marks the part to render
+
+static const char SelectAreaText [] = "Select an area to render: drag over it in the render window. Esc ends this." ;
+
+// what the render window shows, if it is the picture of a render, and large enough to have a part
+static WinLegacyDisplay *RenderedPicture (void)
+{
+  WinLegacyDisplay *display = dynamic_cast<WinLegacyDisplay *> (GetRenderWindow ()) ;
+  const bool        rendered = display != NULL && display->IsRender () && WinLegacyDisplay::CopyPicture (NULL, NULL, NULL, NULL) ;
+
+  return (rendered && display->GetWidth () >= 2 && display->GetHeight () >= 2 ? display : NULL) ;
+}
+
+void SelectArea (void)
+{
+  WinLegacyDisplay *picture = RenderedPicture () ;
+
+  if (picture == NULL || rendering)
+    return ;
+  SendMessage (main_window, WM_COMMAND, CM_RENDERSHOW, 0) ;
+  if (IsIconic (picture->GetHandle ()))
+    ShowWindow (picture->GetHandle (), SW_RESTORE) ;
+  SetForegroundWindow (picture->GetHandle ()) ;
+  picture->SelectArea (true) ;
+  say_status_message (StatusMessage, SelectAreaText) ;
+}
+
+// An area has been marked, or none is wanted any more. True if there was something to end.
+bool EndSelectArea (void)
+{
+  WinLegacyDisplay *display = dynamic_cast<WinLegacyDisplay *> (GetRenderWindow ()) ;
+
+  if (display == NULL || !display->SelectsArea ())
+    return (false) ;
+  display->SelectArea (false) ;
+  if (UnderlayStatusText () == SelectAreaText)
+    say_status_message (StatusMessage, "") ;
+  return (true) ;
+}
+
 // what the states of the program's entries depend on, as it is at this moment
 static MenuFacts FactsNow (void)
 {
@@ -245,6 +285,7 @@ static MenuFacts FactsNow (void)
 
   facts.RenderWindow = GetRenderWindow () != NULL ;
   facts.RenderWindowShown = facts.RenderWindow && IsWindowVisible (GetRenderwinHandle ()) ;
+  facts.FinishedPicture = RenderedPicture () != NULL ;
   facts.LastPicture = !LastPictureFile ().empty () ;
   facts.SampleScenes = (flags & EDIT_CAN_OPEN) != 0 && !SampleScenes (DocumentsPath).empty () ;
   facts.SmoothPair = ChosenSizeEntry >= 0 && SizeMenu [ChosenSizeEntry].Plain >= 0 && SizeMenu [ChosenSizeEntry].Smooth >= 0 ;
@@ -277,6 +318,8 @@ void UpdateMenuBar (void)
 void RenderIsBegun (bool Begun)
 {
   RenderBegun = Begun ;
+  if (Begun)
+    EndSelectArea () ;
   UpdateMenuBar () ;
 }
 

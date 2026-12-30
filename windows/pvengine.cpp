@@ -3895,6 +3895,10 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          picture_settings (psLast) ;
          return (true) ;
 
+    case CM_SELECTAREA :
+         SelectArea () ;
+         return (true) ;
+
     case CM_RENDERWINDOW :
          return (handle_main_command (GetRenderWindow () != NULL && IsWindowVisible (GetRenderwinHandle ()) ? CM_RENDERCLOSE : CM_RENDERSHOW, 0)) ;
 
@@ -3908,6 +3912,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_RENDERCLOSE :
+         EndSelectArea () ;
          if (GetRenderWindow() != NULL)
          {
            if (GetForegroundWindow () == GetRenderwinHandle())
@@ -6399,6 +6404,9 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
         // gets no keys
         int peek = UnderlayPeekFilter (&msg) ;
         if (peek == 1)
+          continue ;
+        // Esc ends Select Area to Render wherever the keyboard is, and does nothing else then
+        if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE && EndSelectArea ())
           continue ;
         // then the two windows that stay open beside this one, the file queue and the settings of the picture behind the text:
         // for Tab, the letters of their labels, ...

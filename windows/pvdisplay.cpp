@@ -505,6 +505,7 @@ WinLegacyDisplay::WinLegacyDisplay(unsigned int w, unsigned int h, vfeSession *s
   m_FrameInterval = 0;
   m_FrameMonitor = NULL;
   m_BandShown = false;
+  m_SelectArea = false;
   m_Drawn = false;
   m_Counted = false;
 }
@@ -2006,7 +2007,14 @@ void WinLegacyDisplay::SetRenderState(bool IsRendering)
 // whether a drag in the render window, with Shift down or not, would select an area (and so the cross for a cursor)
 bool WinLegacyDisplay::DragWouldSelect (bool shift)
 {
-  return (RenderwinDragSelects != shift && !m_Rendering && GetWidth () >= 2 && GetHeight () >= 2) ;
+  return ((m_SelectArea || RenderwinDragSelects != shift) && !m_Rendering && GetWidth () >= 2 && GetHeight () >= 2) ;
+}
+
+void WinLegacyDisplay::SelectArea (bool On)
+{
+  m_SelectArea = On ;
+  if (!On && GetCapture () == m_Handle)
+    ReleaseCapture () ;                         // WM_CAPTURECHANGED gives up the area that is being marked
 }
 
 LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam)
@@ -2103,7 +2111,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          break ;
 
     case WM_LBUTTONDOWN :
-         if (RenderwinDragSelects == ((wParam & MK_SHIFT) != 0))
+         if (!m_SelectArea && RenderwinDragSelects == ((wParam & MK_SHIFT) != 0))
          {
            // a drag that moves the window, once the mouse has gone far enough; a click stays a click
            DragPending = true ;
@@ -2253,6 +2261,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
              height = GetHeight() ;
              if ((x2 - x1 > 2) && (y2 - y1 > 2))
              {
+               EndSelectArea () ;
                sprintf (str, "Selection is %d,%d to %d,%d\n\n", x1, y1, x2, y2) ;
                if (kind == 1)
                {

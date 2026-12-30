@@ -124,6 +124,9 @@ namespace pov_frontend
       void SharedBufferUnmapping();                 // vfe's worker thread: the shared display buffer (+SM) is going
       void SetCaption (LPCTSTR Caption);
       void SetRenderState(bool IsRendering);
+      // the next drag marks a part of the picture to render, whatever a drag does otherwise (Select Area to Render)
+      void SelectArea(bool On);
+      bool SelectsArea() const { return m_SelectArea; }
       bool CreateRenderWindow (void);
       // the zoom commands of the render window (CM_PICTUREZOOMIN and the three after it)
       virtual void Command (int id);
@@ -240,6 +243,7 @@ namespace pov_frontend
       // the picture as floats for HDR, or none (see ClearFloats() in pvdisplay.cpp); set under the picture lock there
       std::shared_ptr<HdrPicture> m_Floats;
       bool m_BandShown;                             // the selection being dragged is on screen (HDR: the presenter draws it)
+      bool m_SelectArea;                            // SelectArea(): until an area has been marked
 
       // For the render shown under the text of a pane (pvunderlaygui.cpp). m_Drawn: the bitmap holds pixels a render
       // drew; false for a new bitmap and after Clear(), true from the first pixel, block, rectangle or real-time frame

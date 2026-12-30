@@ -1219,13 +1219,25 @@ void Rebuild (void)
   GoToPage (page) ;
 }
 
+// what the question of Restore Defaults says besides: what stays, and what somebody may have put work into
+const char *RestoreNote (int Page)
+{
+  switch (Page)
+  {
+    case ppKeyboard :    return (" The key set stays, and the keys that you have assigned or removed yourself are as in the set again.") ;
+    case ppColors :      return (" The font, colors and styles that you have chosen yourself are lost.") ;
+    case ppInclude :
+    case ppPermissions : return (" The list of folders stays as it is.") ;
+  }
+  return ("") ;
+}
+
 void RestorePage (void)
 {
   std::string name = PrefPageName (Current) ;
-  const char *folders = Current == ppInclude || Current == ppPermissions ? " The list of folders stays as it is." : "" ;
 
   FinishPage () ;
-  if (!PreferencesQuestion ("Put every setting on the page " + name + " back to its default?" + folders + "\n\nThis cannot be undone.", "Preferences"))
+  if (!PreferencesQuestion ("Put every setting on the page " + name + " back to its default?" + RestoreNote (Current) + "\n\nThis cannot be undone.", "Preferences"))
     return ;
   PrefRestore (Current) ;
   Fill () ;

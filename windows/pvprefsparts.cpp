@@ -284,6 +284,7 @@ bool ReadSettings (const char *file, std::string& content)
   return (!stream.bad ()) ;
 }
 
+// A longer text gets its room before anything is written over: when the disk is full, the file stays as it was.
 bool WriteSettings (const char *file, const std::string& content)
 {
   HANDLE                f = CreateFile (file, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL) ;
@@ -291,7 +292,12 @@ bool WriteSettings (const char *file, const std::string& content)
 
   if (f == INVALID_HANDLE_VALUE)
     return (false) ;
-  bool done = WriteFile (f, content.data (), (DWORD) content.size (), &written, NULL) && written == content.size () && SetEndOfFile (f) ;
+  const DWORD           before = GetFileSize (f, NULL) ;
+  bool done = before != INVALID_FILE_SIZE ;
+  if (done && content.size () > before)
+    done = SetFilePointer (f, (LONG) content.size (), NULL, FILE_BEGIN) != INVALID_SET_FILE_POINTER && SetEndOfFile (f) &&
+           SetFilePointer (f, 0, NULL, FILE_BEGIN) == 0 ;
+  done = done && WriteFile (f, content.data (), (DWORD) content.size (), &written, NULL) && written == content.size () && SetEndOfFile (f) ;
   return (CloseHandle (f) && done) ;
 }
 
@@ -409,13 +415,14 @@ void ChangeIncludeFolders (HWND part, const std::function<bool (LibraryList&)>& 
     return ;
   }
   ::SettingsFileBackup (file) ;
-  if (!WriteSettings (file, now.Content ()))
+  const bool            written = WriteSettings (file, now.Content ()) ;
+  if (!written)
     Tell (part, "This file cannot be written:\n\n" + std::string (file)) ;
   else
     status_printf (StatusMessage, "%s", done.c_str ()) ;
   OptionsFileWritten (file) ;
   if (IsWindow (part))
-    ShowIncludeFolders (part, choice) ;
+    ShowIncludeFolders (part, written ? choice : -1) ;
 }
 
 void AddIncludeFolder (HWND part)
@@ -668,7 +675,7 @@ void ChangePermitted (HWND part, const std::function<int (PermittedList&)>& chan
   if (written)
     status_printf (StatusMessage, "%s", done.c_str ()) ;
   if (IsWindow (part))
-    ShowPermitted (part, choice) ;
+    ShowPermitted (part, written ? choice : -1) ;
 }
 
 void AddPermitted (HWND part)

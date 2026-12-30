@@ -34,6 +34,8 @@
 ///
 //******************************************************************************
 
+#include <windows.h>
+
 #include "pvmenustate.h"
 #include "pvcommands.h"
 #include "resource.h"
@@ -190,4 +192,27 @@ TEST_GROUP (MenuStateLastPicture)
   // no picture, or one that nobody can find
   CHECK_EQ (LastPicture ("", "C:\\scenes"), std::string ("")) ;
   CHECK_EQ (LastPicture ("a.png", ""), std::string ("")) ;
+}
+
+// the scenes are where the documents are, if they were installed
+TEST_GROUP (MenuStateSampleScenes)
+{
+  char        base [MAX_PATH] = "" ;
+  char        documents [MAX_PATH] = "" ;
+
+  CHECK (GetTempPathA (sizeof (base), base) != 0) ;
+  CHECK (GetTempFileNameA (base, "pov", 0, documents) != 0) ;
+  CHECK (DeleteFileA (documents) && CreateDirectoryA (documents, NULL)) ;
+  const std::string folder = std::string (documents) + "\\" ;
+  const std::string scenes = folder + "scenes" ;
+
+  CHECK_EQ (SampleScenes (folder), std::string ("")) ;
+  // a file with that name is no folder
+  CloseHandle (CreateFileA (scenes.c_str (), GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL)) ;
+  CHECK_EQ (SampleScenes (folder), std::string ("")) ;
+  CHECK (DeleteFileA (scenes.c_str ()) != 0) ;
+  CHECK (CreateDirectoryA (scenes.c_str (), NULL) != 0) ;
+  CHECK_EQ (SampleScenes (folder), scenes) ;
+  CHECK_EQ (SampleScenes (""), std::string ("")) ;
+  CHECK (RemoveDirectoryA (scenes.c_str ()) && RemoveDirectoryA (documents)) ;
 }

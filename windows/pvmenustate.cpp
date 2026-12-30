@@ -33,6 +33,8 @@
 ///
 //******************************************************************************
 
+#include <windows.h>
+
 #include "pvmenustate.h"
 
 #include "pvcommands.h"
@@ -89,6 +91,14 @@ std::string LastPicture (const std::string& Name, const std::string& CurrentDire
   if (CurrentDirectory.empty ())
     return (std::string ()) ;
   return (CurrentDirectory + (CurrentDirectory.back () == '\\' ? "" : "\\") + Name) ;
+}
+
+std::string SampleScenes (const std::string& Documents)
+{
+  const std::string folder = Documents + "scenes" ;
+  const DWORD       kind = Documents.empty () ? INVALID_FILE_ATTRIBUTES : GetFileAttributesA (folder.c_str ()) ;
+
+  return (kind != INVALID_FILE_ATTRIBUTES && (kind & FILE_ATTRIBUTE_DIRECTORY) != 0 ? folder : std::string ()) ;
 }
 
 }

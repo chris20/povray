@@ -200,4 +200,65 @@ std::wstring FolderOfFile (const std::wstring& File)
   return (last == std::wstring::npos ? std::wstring () : name.substr (0, last + 1)) ;
 }
 
+std::vector<std::string> ChooseFiles (HWND Owner, const wchar_t *Title, const std::string& Folder)
+{
+  // the types of the Open dialog
+  static const COMDLG_FILTERSPEC types [] =
+  {
+    { L"POV-Ray Files (*.pov;*.inc;*.ini;*.mac;*.mcr)", L"*.pov;*.inc;*.ini;*.mac;*.mcr" },
+    { L"POV-Ray Source (*.pov)", L"*.pov" },
+    { L"Include Files (*.inc;*.mac;*.mcr)", L"*.inc;*.mac;*.mcr" },
+    { L"INI files (*.ini)", L"*.ini" },
+    { L"Text Files (*.txt)", L"*.txt" },
+    { L"All Files (*.*)", L"*.*" }
+  } ;
+  const HRESULT             com = CoInitializeEx (NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) ;
+  std::vector<std::string>  chosen ;
+  std::vector<std::wstring> not_usable ;
+  IFileOpenDialog           *dialog = NULL ;
+  IShellItem                *item = NULL ;
+  IShellItemArray           *items = NULL ;
+  FILEOPENDIALOGOPTIONS     options = 0 ;
+  DWORD                     count = 0 ;
+
+  if (SUCCEEDED (CoCreateInstance (__uuidof (FileOpenDialog), NULL, CLSCTX_INPROC_SERVER, IID_PPV_ARGS (&dialog))))
+  {
+    dialog->GetOptions (&options) ;
+    dialog->SetOptions (options | FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_NOCHANGEDIR) ;
+    dialog->SetTitle (Title) ;
+    dialog->SetFileTypes (sizeof (types) / sizeof (types [0]), types) ;
+    if (SUCCEEDED (SHCreateItemFromParsingName (WithBackslashes (WideText (Folder.c_str ())).c_str (), NULL, IID_PPV_ARGS (&item))))
+    {
+      dialog->SetFolder (item) ;
+      item->Release () ;
+    }
+    if (SUCCEEDED (dialog->Show (Owner)) && SUCCEEDED (dialog->GetResults (&items)))
+    {
+      items->GetCount (&count) ;
+      for (DWORD i = 0 ; i < count ; i++)
+      {
+        wchar_t     *name = NULL ;
+        std::string usable ;
+        if (FAILED (items->GetItemAt (i, &item)))
+          continue ;
+        if (SUCCEEDED (item->GetDisplayName (SIGDN_FILESYSPATH, &name)))
+        {
+          if (NameInCodePage (name, usable))
+            chosen.push_back (usable) ;
+          else
+            not_usable.push_back (name) ;
+          CoTaskMemFree (name) ;
+        }
+        item->Release () ;
+      }
+      items->Release () ;
+    }
+    dialog->Release () ;
+  }
+  if (SUCCEEDED (com))
+    CoUninitialize () ;
+  SayNotUsable (Owner, not_usable) ;
+  return (chosen) ;
+}
+
 }

@@ -83,6 +83,10 @@ std::vector<MenuEntryState> MenuStates (const MenuFacts& Facts) ;
 // the folder that was the current one. Empty if there is no picture, or if nobody can say where it is.
 std::string LastPicture (const std::string& Name, const std::string& CurrentDirectory) ;
 
+// The folder of the scenes that came with the program, below the one with its documents (which ends with a backslash).
+// Empty if there is none.
+std::string SampleScenes (const std::string& Documents) ;
+
 }
 
 #endif

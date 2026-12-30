@@ -103,6 +103,7 @@
 #include "pvpicturewin.h"
 #include "pvstartupfiles.h"
 #include "pvcommands.h"
+#include "pvmenustate.h"
 #include "pvprefs.h"
 #include "base/builtinfiles.h"
 #include "base/version_build.h"
@@ -3517,6 +3518,12 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
 
     case CM_FILEOPEN :
          EditBrowseFile (true) ;
+         return (0) ;
+
+    case CM_SAMPLESCENE :
+         if (!SampleScenes (DocumentsPath).empty ())
+           for (std::string& name : ChooseFiles (main_window, L"Open Sample Scene", SampleScenes (DocumentsPath)))
+             EditOpenFile (&name [0]) ;
          return (0) ;
 
     case CM_FILESAVE :

@@ -155,6 +155,7 @@ static MenuFacts FactsNow (void)
   facts.RenderWindow = GetRenderWindow () != NULL ;
   facts.RenderWindowShown = facts.RenderWindow && IsWindowVisible (GetRenderwinHandle ()) ;
   facts.LastPicture = !LastPictureFile ().empty () ;
+  facts.SampleScenes = (flags & EDIT_CAN_OPEN) != 0 && !SampleScenes (DocumentsPath).empty () ;
   facts.Messages = !MessagePaneIsEmpty () ;
   facts.Toolbar = rebar_window != NULL ;
   facts.ToolbarShown = use_toolbar ;

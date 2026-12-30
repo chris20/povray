@@ -41,6 +41,7 @@
 #include <windows.h>
 
 #include <string>
+#include <vector>
 
 // Which program shows a folder is the user's choice: Explorer, or a file manager that has taken its place (Directory
 // Opus is one). Such a program adds an action of its own to the class Folder and makes it the default; the action
@@ -72,6 +73,11 @@ std::wstring FolderForShell (const std::wstring& Folder) ;
 
 // The folder that a file is in, with its last backslash; empty when the name has no folder.
 std::wstring FolderOfFile (const std::wstring& File) ;
+
+// Lets the user choose files to be opened in the editor, and begins in this folder whatever was opened last. (GetOpenFileName
+// begins with the folder of the last file when it finds that better.) The names come in full, those that the program can use:
+// the user is told of the others (pvfilename.h). A canceled dialog has none.
+std::vector<std::string> ChooseFiles (HWND Owner, const wchar_t *Title, const std::string& Folder) ;
 
 // What the first two functions ask of the shell and tell the user; a test puts functions of its own here.
 struct FolderShell

@@ -222,6 +222,10 @@ private:
 
 void SetDefaultSettings (EditConfigStruct *ec) ;               // the values GetSettings uses for missing keys
 
+extern bool ShowParseMessages ;                                // the message pane opens when a render starts or fails
+extern bool AutoLoadErrorFile ;                                // and the file with the error is opened
+extern bool CursorBeyondEOL ;                                  // the caret may stand behind a line's end; never with SelBoundsEnabled
+
 // set by RestoreState from the /NORESTORE switch; PutSettings then leaves [Open Files] as it is
 extern bool EditNoRestore ;
 

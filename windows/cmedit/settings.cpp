@@ -146,6 +146,9 @@ int                     PrintRightMargin ;
 bool                    CreateBackups ;
 bool                    LastOverwrite ;
 bool                    UndoAfterSave ;
+bool                    ShowParseMessages ;
+bool                    AutoLoadErrorFile ;
+bool                    CursorBeyondEOL ;
 bool                    PrintUseColor ;
 bool                    PrintUseFancyText ;
 bool                    PrintUsePageNumbers ;
@@ -958,9 +961,9 @@ void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles)
   int pane = t->ReadInt ("SmallMessageWindowSize", 96) ;
   EditStartDragOffset = EditDragOffset = ScaleForDpi (pane, EditCurrentDpi ()) ;
   InitialDir = t->ReadString ("InitialDir", DocumentsPath + "Scenes") ;
-  bool cursorBeyondEOL = t->ReadBool ("CursorBeyondEOL", true) ;
-  bool showParseMessages = t->ReadBool ("ShowParseMessages", true) ;
-  bool autoLoadErrorFile = t->ReadBool ("AutoLoadErrorFile", true) ;
+  CursorBeyondEOL = t->ReadBool ("CursorBeyondEOL", true) && !ec->SelBoundsEnabled ;
+  ShowParseMessages = t->ReadBool ("ShowParseMessages", true) ;
+  AutoLoadErrorFile = t->ReadBool ("AutoLoadErrorFile", true) ;
   AutoSaveDelay = t->ReadInt ("AutoSaveTime", 0) * 60 ;
   SetMultiLineTabs (t->ReadBool ("MultiLineTabs", true)) ;   // Window > Multi-line Tabs
 
@@ -1001,17 +1004,6 @@ void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles)
     RestoreOpenFiles (t) ;
 
   UpdateRecent () ;
-
-  CheckMenuItem (CM_CURSORBEYONDEOL, cursorBeyondEOL) ;
-  CheckMenuItem (CM_CONSTRAINCARET, ec->SelBoundsEnabled) ;
-  if (ec->SelBoundsEnabled)
-  {
-    CheckMenuItem (CM_CURSORBEYONDEOL, false) ;
-    EnableMenuItem (CM_CURSORBEYONDEOL, false) ;
-  }
-  CheckMenuItem (CM_SHOWPARSEMESSAGES, showParseMessages) ;
-  CheckMenuItem (CM_AUTOLOADERRORFILE, autoLoadErrorFile) ;
-  CheckMenuItem (CM_OVERLAYKEYWORDEXPANSION, ec->TabKeywordExpansion) ;
 
   SetMenuState () ;
 }
@@ -1128,7 +1120,7 @@ void PutOptionSettings (CEditIni *t, EditConfigStruct *ec)
   t->WriteBool ("OvertypeCaret", ec->OvertypeCaret) ;
   t->WriteBool ("SelBoundsEnabled", ec->SelBoundsEnabled) ;
   t->WriteBool ("TabKeywordExpansion", ec->TabKeywordExpansion) ;
-  t->WriteBool ("CursorBeyondEOL", IsMenuItemChecked (CM_CURSORBEYONDEOL)) ;
+  t->WriteBool ("CursorBeyondEOL", CursorBeyondEOL) ;
   t->WriteBool ("CaseSensitive", ec->CaseSensitive) ;
   t->WriteBool ("WholeWordEnabled", ec->WholeWordEnabled) ;
   t->WriteBool ("RegexpEnabled", ec->RegexpEnabled) ;
@@ -1137,8 +1129,8 @@ void PutOptionSettings (CEditIni *t, EditConfigStruct *ec)
   t->WriteInt ("AutoReload", AutoReload) ;
   t->WriteBool ("UndoAfterSave", UndoAfterSave) ;
   t->WriteBool ("CreateBackups", CreateBackups) ;
-  t->WriteBool ("ShowParseMessages", IsMenuItemChecked (CM_SHOWPARSEMESSAGES)) ;
-  t->WriteBool ("AutoLoadErrorFile", IsMenuItemChecked (CM_AUTOLOADERRORFILE)) ;
+  t->WriteBool ("ShowParseMessages", ShowParseMessages) ;
+  t->WriteBool ("AutoLoadErrorFile", AutoLoadErrorFile) ;
   t->WriteInt ("SmallMessageWindowSize", UnscaleForDpi (EditDragOffset, EditCurrentDpi ())) ;
   t->WriteString ("InitialDir", InitialDir) ;
   t->WriteString ("FindHistory", EscapeIniText (ec->FindMRUList)) ;

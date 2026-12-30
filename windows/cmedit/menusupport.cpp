@@ -54,6 +54,7 @@ extern int              AutoReload ;
 extern bool             CreateBackups ;
 extern bool             LastOverwrite ;
 extern bool             UndoAfterSave ;
+extern EditConfigStruct EditConfig ;
 extern bool             MessagePaneVisible ;
 extern HWND             hMainWindow ;
 extern HMENU            hMainMenu ;
@@ -274,25 +275,6 @@ void CheckMenuItem (DWORD id, bool state)
   CheckMenuItem (hPopupMenu, id, state ? MF_CHECKED : MF_UNCHECKED) ;
 }
 
-bool IsMenuItemChecked (DWORD id)
-{
-  int val = GetMenuState (hMainMenu, id, MF_BYCOMMAND) ;
-  if (val != -1)
-    return ((val & MF_CHECKED) != 0) ;
-  val = GetMenuState (hPopupMenu, id, MF_BYCOMMAND) ;
-  if (val != -1)
-    return ((val & MF_CHECKED) != 0) ;
-  return (false) ;
-}
-
-bool ToggleMenuItem (DWORD id)
-{
-  bool state = !IsMenuItemChecked (id) ;
-  CheckMenuItem (hMainMenu, id, state ? MF_CHECKED : MF_UNCHECKED) ;
-  CheckMenuItem (hPopupMenu, id, state ? MF_CHECKED : MF_UNCHECKED) ;
-  return (state) ;
-}
-
 void CheckMenuRadioItem (DWORD idItem, DWORD idFirst, DWORD idLast)
 {
   CheckMenuRadioItem (hMainMenu, idFirst, idLast, idItem, MF_BYCOMMAND) ;
@@ -498,9 +480,15 @@ void SetMenuState (void)
   EnableMenuItem (CM_SPACESTOTABS, canCut) ;
   EnableMenuItem (CM_TABSTOSPACES, canCut) ;
 
-  CheckMenuItem (CM_SHOWWHITESPACE, Editor != NULL && Editor->IsWhitespaceDisplayEnabled ()) ;
+  CheckMenuItem (CM_SHOWWHITESPACE, EditConfig.WhiteSpaceDisplay) ;
   CheckMenuItem (CM_UNDOAFTERSAVE, UndoAfterSave) ;
   CheckMenuItem (CM_CREATEBACKUPS, CreateBackups) ;
+  CheckMenuItem (CM_SHOWPARSEMESSAGES, ShowParseMessages) ;
+  CheckMenuItem (CM_AUTOLOADERRORFILE, AutoLoadErrorFile) ;
+  CheckMenuItem (CM_OVERLAYKEYWORDEXPANSION, EditConfig.TabKeywordExpansion) ;
+  CheckMenuItem (CM_CONSTRAINCARET, EditConfig.SelBoundsEnabled) ;
+  CheckMenuItem (CM_CURSORBEYONDEOL, CursorBeyondEOL) ;
+  EnableMenuItem (CM_CURSORBEYONDEOL, !EditConfig.SelBoundsEnabled) ;
   CheckMenuItem (CM_MULTILINETABS, GetMultiLineTabs ()) ;
   DisplayUpdateMenu () ;                            // Editor > Display ticks (display.cpp)
   EditCmdUpdateMenu () ;                            // greying of the newer edit commands, their ticks (editcmds.cpp)

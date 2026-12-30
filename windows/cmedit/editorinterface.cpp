@@ -1580,7 +1580,7 @@ bool ShowParseError (char *FileName, char *Message, int Line, int Col)
       isthis = true ;
   if (!isthis)
   {
-    if (!IsMenuItemChecked (CM_AUTOLOADERRORFILE))
+    if (!AutoLoadErrorFile)
       return (false) ;
     if (!SelectFile (FileName))
       if (CreateNewEditor (FileName, false, true, false) == NULL)
@@ -2281,7 +2281,7 @@ bool SaveModified (char *FileName)
 bool ShowMessages (bool on)
 {
   debug ("ShowMessages: %d\n", on) ;
-  if (!IsMenuItemChecked (CM_SHOWPARSEMESSAGES))
+  if (!ShowParseMessages)
     return (false) ;
   MessagePaneVisible = on ;
   if (Editor != NULL)
@@ -2965,14 +2965,8 @@ void EditorPropertiesChanged (void)
   for (int i = 0 ; i < EditorCount ; i++)
     if (Editors [i] != Editor)
       Editors [i]->SetupEditor (&EditConfig, true, false) ;
-  CheckMenuItem (CM_CONSTRAINCARET, EditConfig.SelBoundsEnabled) ;
   if (EditConfig.SelBoundsEnabled)
-  {
-    CheckMenuItem (CM_CURSORBEYONDEOL, false) ;
-    EnableMenuItem (CM_CURSORBEYONDEOL, false) ;
-  }
-  else
-    EnableMenuItem (CM_CURSORBEYONDEOL, true) ;
+    CursorBeyondEOL = false ;
   SetMenuShortcuts () ;
 }
 

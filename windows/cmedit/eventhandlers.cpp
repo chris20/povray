@@ -140,16 +140,11 @@ void AutoSaveClick (WPARAM wParam, LPARAM lParam)
 
 void ConstrainCaretClick (WPARAM wParam, LPARAM lParam)
 {
-  EditConfig.SelBoundsEnabled = ToggleMenuItem (CM_CONSTRAINCARET) ;
+  EditConfig.SelBoundsEnabled = !EditConfig.SelBoundsEnabled ;
+  if (EditConfig.SelBoundsEnabled)
+    CursorBeyondEOL = false ;
   for (int i = 0 ; i < EditorCount ; i++)
     Editors [i]->EnableSelBounds (EditConfig.SelBoundsEnabled) ;
-  if (IsMenuItemChecked (CM_CONSTRAINCARET))
-  {
-    CheckMenuItem (CM_CURSORBEYONDEOL, false) ;
-    EnableMenuItem (CM_CURSORBEYONDEOL, false) ;
-  }
-  else
-    EnableMenuItem (CM_CURSORBEYONDEOL, true) ;
 }
 
 void FindClick ()
@@ -667,6 +662,76 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
          ShowOptionsDialog (OptionsPageColours) ;
          return (true) ;
 
+    // the settings of all files: they can be changed while the messages are in front, or with no file open
+    case CM_SHOWPARSEMESSAGES:
+         ShowParseMessages = !ShowParseMessages ;
+         return (true) ;
+
+    case CM_AUTOLOADERRORFILE:
+         AutoLoadErrorFile = !AutoLoadErrorFile ;
+         return (true) ;
+
+    case CM_CURSORBEYONDEOL:
+         if (EditConfig.SelBoundsEnabled)           // the caret is kept in the text
+           return (true) ;
+         CursorBeyondEOL = !CursorBeyondEOL ;
+         for (int i = 0 ; i < EditorCount ; i++)
+           Editors [i]->EnableSelBounds (false) ;   // UpdateVirtualSpace reads CursorBeyondEOL
+         return (true) ;
+
+    case CM_SHOWWHITESPACE:
+         EditConfig.WhiteSpaceDisplay = !EditConfig.WhiteSpaceDisplay ;
+         for (int i = 0 ; i < EditorCount ; i++)
+           Editors [i]->EnableWhitespaceDisplay (EditConfig.WhiteSpaceDisplay) ;
+         return (true) ;
+
+    case CM_AUTOSAVE:
+         AutoSaveClick (wParam, lParam) ;
+         return (true) ;
+
+    case CM_CREATEBACKUPS:
+         CreateBackups = !CreateBackups ;
+         return (true) ;
+
+    case CM_UNDOAFTERSAVE:
+         UndoAfterSave = !UndoAfterSave ;
+         return (true) ;
+
+    case CM_CONSTRAINCARET:
+         ConstrainCaretClick (wParam, lParam) ;
+         return (true) ;
+
+    case CM_OVERLAYKEYWORDEXPANSION:
+         EditConfig.TabKeywordExpansion = !EditConfig.TabKeywordExpansion ;
+         return (true) ;
+
+    case CM_AUTORELOADNEVER:
+    case CM_AUTORELOADASK:
+    case CM_AUTORELOADALWAYS:
+         AutoReload = LOWORD (wParam) - CM_AUTORELOADFIRST ;
+         return (true) ;
+
+    case CM_SCROLLNONE:
+    case CM_SCROLLHORIZONTAL:
+    case CM_SCROLLVERTICAL:
+    case CM_SCROLLBOTH:
+         ScrollBarsClick (wParam, lParam) ;
+         return (true) ;
+
+    case CM_BLACKONWHITE:
+         memcpy (&EditConfig.Colours, &DefaultColours, sizeof (CodemaxColors)) ;
+         for (int i = 0 ; i < EditorCount ; i++)
+           Editors [i]->SetColors (&EditConfig.Colours) ;
+         MessageLookChanged () ;
+         return (true) ;
+
+    case CM_WHITEONBLACK:
+         memcpy (&EditConfig.Colours, &CJCColours, sizeof (CodemaxColors)) ;
+         for (int i = 0 ; i < EditorCount ; i++)
+           Editors [i]->SetColors (&EditConfig.Colours) ;
+         MessageLookChanged () ;
+         return (true) ;
+
     case CM_FILEMENUHELP:
          SendMessage (hMainWindow, KEYWORD_LOOKUP_MESSAGE, 0, (LPARAM) "File Menu") ;
          return (true) ;
@@ -699,11 +764,11 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
   if (EditCmdHandle (LOWORD (wParam)))             // the newer edit commands (editcmds.cpp)
     return (true) ;
 
-  if (Editor == NULL)
-    return (false) ;
-
   if (DisplayCommand (LOWORD (wParam)))             // Editor > Display, zoom, fold (display.cpp)
     return (true) ;
+
+  if (Editor == NULL)
+    return (false) ;
 
   if (LOWORD (wParam) >= CM_FIRSTINSERTMENUITEM && LOWORD (wParam) <= CM_LASTINSERTMENUITEM)
   {
@@ -713,19 +778,6 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
 
   switch (LOWORD (wParam))
   {
-    case CM_SHOWPARSEMESSAGES :
-    case CM_AUTOLOADERRORFILE :
-         ToggleMenuItem (LOWORD (wParam)) ;
-         return (true) ;
-
-    case CM_CURSORBEYONDEOL :
-         // the editors read the tick in UpdateVirtualSpace: each is told now, so the change does not wait for the next
-         // file opened or setting applied
-         ToggleMenuItem (LOWORD (wParam)) ;
-         for (int i = 0 ; i < EditorCount ; i++)
-           Editors [i]->EnableSelBounds (Editors [i]->IsSelBoundsEnabled ()) ;
-         return (true) ;
-
     case CM_CUT:
          Editor->Cut () ;
          return (true) ;
@@ -859,10 +911,6 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
          Editor->ExecuteCommand (CODEMAX_CMD_SELECTALL, 0) ;
          return (true) ;
 
-    case CM_SHOWWHITESPACE:
-         Editor->EnableWhitespaceDisplay (ToggleMenuItem (CM_SHOWWHITESPACE)) ;
-         return (true) ;
-
     case CM_SETREPEATCOUNT:
          MacroSetRepeatCount () ;
          return (true) ;
@@ -877,53 +925,6 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
          CheckMenuRadioItem (LOWORD (wParam), CM_INDENTSTYLEFIRST, CM_INDENTSTYLELAST) ;
          EditConfig.AutoIndent = (TAutoIndent) (LOWORD (wParam) - CM_INDENTSTYLEFIRST) ;
          Editor->SetAutoIndent (EditConfig.AutoIndent) ;
-         return (true) ;
-
-    case CM_AUTOSAVE:
-         AutoSaveClick (wParam, lParam) ;
-         return (true) ;
-
-    case CM_CREATEBACKUPS:
-         CreateBackups = ToggleMenuItem (CM_CREATEBACKUPS) ;
-         return (true) ;
-
-    case CM_UNDOAFTERSAVE:
-         UndoAfterSave = ToggleMenuItem (CM_UNDOAFTERSAVE) ;
-         return (true) ;
-
-    case CM_CONSTRAINCARET:
-         ConstrainCaretClick (wParam, lParam) ;
-         return (true) ;
-
-    case CM_OVERLAYKEYWORDEXPANSION:
-         EditConfig.TabKeywordExpansion = ToggleMenuItem (CM_OVERLAYKEYWORDEXPANSION) ;
-         return (true) ;
-
-    case CM_AUTORELOADNEVER:
-    case CM_AUTORELOADASK:
-    case CM_AUTORELOADALWAYS:
-         AutoReload = LOWORD (wParam) - CM_AUTORELOADFIRST ;
-         return (true) ;
-
-    case CM_SCROLLNONE:
-    case CM_SCROLLHORIZONTAL:
-    case CM_SCROLLVERTICAL:
-    case CM_SCROLLBOTH:
-         ScrollBarsClick (wParam, lParam) ;
-         return (true) ;
-
-    case CM_BLACKONWHITE:
-         memcpy (&EditConfig.Colours, &DefaultColours, sizeof (CodemaxColors)) ;
-         for (int i = 0 ; i < EditorCount ; i++)
-           Editors [i]->SetColors (&EditConfig.Colours) ;
-         MessageLookChanged () ;
-         return (true) ;
-
-    case CM_WHITEONBLACK:
-         memcpy (&EditConfig.Colours, &CJCColours, sizeof (CodemaxColors)) ;
-         for (int i = 0 ; i < EditorCount ; i++)
-           Editors [i]->SetColors (&EditConfig.Colours) ;
-         MessageLookChanged () ;
          return (true) ;
 
     case CM_RECORDMACRO:

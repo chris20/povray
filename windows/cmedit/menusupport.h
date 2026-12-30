@@ -43,8 +43,6 @@ void MakeOlderMenus (void) ;
 void SetMenuShortcuts (void) ;
 void EnableMenuItem (DWORD id, bool state) ;
 void CheckMenuItem (DWORD id, bool state) ;
-bool IsMenuItemChecked (DWORD id) ;
-bool ToggleMenuItem (DWORD id) ;
 void CheckMenuRadioItem (DWORD idItem, DWORD idFirst, DWORD idLast) ;
 void SetMenuItemText (DWORD idItem, LPCSTR str) ;
 void SetMenuShortcut (DWORD idItem, WORD Command) ;

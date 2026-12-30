@@ -35,8 +35,11 @@
 
 #include "cmedit/cmedit.h"
 #include "cmedit/cscintilla.h"
+#include "cmedit/cscintilla_res.h"
 #include "cmedit/settings.h"
 #include "cmedit/menusupport.h"
+#include "cmedit/eventhandlers.h"
+#include "cmedit/options.h"
 #include "cmedit/editorinterface.h"
 #include "pvedit.h"
 
@@ -53,8 +56,7 @@
 //   ColoursToIni, the [Display] defaults) and from the format notes in pvedit.ini's own header.
 // - Nothing here opens an editor. GetSettings is always called with RestoreFiles false (true would open the files of
 //   [Open Files] in editor windows), and with no editor open PutSettings writes an [Open Files] of "CurrentTab=0" only.
-//   With no menu, IsMenuItemChecked is false, so the three menu-held [Editor] values (CursorBeyondEOL,
-//   ShowParseMessages, AutoLoadErrorFile) are not checked.
+//   There is no menu either: every setting has to come, change and go without one.
 // - No registry key is written. GetSettings, PutSettings and WriteMigratedSettings read none; MigrateEditorSettings
 //   reads with KEY_READ only, and is called only under a key name that does not exist (EditRegistryBase).
 // - Every file is made in a folder of its own under the system's temporary folder and removed again. A settings file
@@ -62,6 +64,7 @@
 //   folder is emptied and removed as well. EditSettingsFolder points at the test's folder meanwhile.
 
 extern EditConfigStruct  EditConfig ;
+extern HWND              hTabWindow ;
 extern CodemaxColors     DefaultColours ;
 extern CodemaxFontStyles DefaultFontStyles ;
 extern CCodeMax          *Editor ;
@@ -77,6 +80,7 @@ extern bool              PrintUseColor, PrintUseFancyText, PrintUsePageNumbers, 
 extern bool              PrintMarginUnitsMetric ;
 extern CStdString        InitialDir ;
 extern CStdString        DocumentsPath ;
+extern CStdString        EditIniDir ;
 extern CStdStringList    RecentFiles ;
 extern CStdStringList    OlderFiles ;
 
@@ -266,6 +270,7 @@ public:
     m_Config = EditConfig ;
     m_RegistryBase = EditRegistryBase ;
     m_SettingsFolder = EditSettingsFolder ;
+    m_IniDir = EditIniDir ;
     m_Documents = DocumentsPath ;
     m_Initial = InitialDir ;
     m_NoRestore = EditNoRestore ;
@@ -276,6 +281,9 @@ public:
     m_Reload = AutoReload ;
     m_Backups = CreateBackups ;
     m_UndoSave = UndoAfterSave ;
+    m_ParseMessages = ShowParseMessages ;
+    m_ErrorFile = AutoLoadErrorFile ;
+    m_BeyondEOL = CursorBeyondEOL ;
     m_MultiLine = GetMultiLineTabs () ;
     m_PrintInts [0] = PrintPointSize ;
     m_PrintInts [1] = PrintUseBorder ;
@@ -300,6 +308,7 @@ public:
     EditConfig = m_Config ;
     EditRegistryBase = m_RegistryBase ;
     EditSettingsFolder = m_SettingsFolder ;
+    EditIniDir = m_IniDir ;
     DocumentsPath = m_Documents ;
     InitialDir = m_Initial ;
     EditNoRestore = m_NoRestore ;
@@ -310,6 +319,9 @@ public:
     AutoReload = m_Reload ;
     CreateBackups = m_Backups ;
     UndoAfterSave = m_UndoSave ;
+    ShowParseMessages = m_ParseMessages ;
+    AutoLoadErrorFile = m_ErrorFile ;
+    CursorBeyondEOL = m_BeyondEOL ;
     SetMultiLineTabs (m_MultiLine) ;
     PrintPointSize = m_PrintInts [0] ;
     PrintUseBorder = m_PrintInts [1] ;
@@ -333,6 +345,7 @@ private:
   EditConfigStruct         m_Config ;
   CStdString               m_RegistryBase ;
   CStdString               m_SettingsFolder ;
+  CStdString               m_IniDir ;
   CStdString               m_Documents ;
   CStdString               m_Initial ;
   bool                     m_NoRestore ;
@@ -343,6 +356,9 @@ private:
   int                      m_Reload ;
   bool                     m_Backups ;
   bool                     m_UndoSave ;
+  bool                     m_ParseMessages ;
+  bool                     m_ErrorFile ;
+  bool                     m_BeyondEOL ;
   bool                     m_MultiLine ;
   int                      m_PrintInts [6] ;
   bool                     m_PrintBools [6] ;
@@ -1202,6 +1218,7 @@ TEST_GROUP (SettingsReadDefaults)
   got.ReplaceMRUList = "y" ;
   memset (&got.Display, 1, sizeof (got.Display)) ;
   UndoAfterSave = false ;
+  ShowParseMessages = AutoLoadErrorFile = CursorBeyondEOL = false ;
   AutoReload = 7 ;
   CreateBackups = false ;
   EditDragOffset = EditStartDragOffset = 1 ;
@@ -1253,6 +1270,9 @@ TEST_GROUP (SettingsReadDefaults)
   CHECK_EQ (Str (InitialDir), std::string ("C:\\Docs\\Scenes")) ;
   CHECK_EQ (AutoSaveDelay, 0) ;
   CHECK_EQ (GetMultiLineTabs (), true) ;
+  CHECK_EQ (ShowParseMessages, true) ;
+  CHECK_EQ (AutoLoadErrorFile, true) ;
+  CHECK_EQ (CursorBeyondEOL, true) ;
   CHECK_CONTEXT ("GetSettings without a file: [Print] globals") ;
   CHECK_EQ (PrintPointSize, 9) ;
   CHECK_EQ (PrintUseBorder, 0) ;
@@ -1329,6 +1349,7 @@ void SetChangedGlobals (void)
   AutoReload = 2 ;
   CreateBackups = false ;
   UndoAfterSave = false ;
+  ShowParseMessages = AutoLoadErrorFile = CursorBeyondEOL = false ;
   InitialDir = "C:\\Some Dir\\scenes" ;
   EditDragOffset = 123 ;
   SetMultiLineTabs (false) ;
@@ -1413,6 +1434,7 @@ TEST_GROUP (SettingsFileRoundTrip)
   AutoReload = 1 ;
   CreateBackups = true ;
   UndoAfterSave = true ;
+  ShowParseMessages = AutoLoadErrorFile = CursorBeyondEOL = true ;
   InitialDir = "" ;
   EditDragOffset = EditStartDragOffset = 0 ;
   SetMultiLineTabs (true) ;
@@ -1447,6 +1469,9 @@ TEST_GROUP (SettingsFileRoundTrip)
   CHECK_EQ (AutoReload, 2) ;
   CHECK_EQ (CreateBackups, false) ;
   CHECK_EQ (UndoAfterSave, false) ;
+  CHECK_EQ (ShowParseMessages, false) ;
+  CHECK_EQ (AutoLoadErrorFile, false) ;
+  CHECK_EQ (CursorBeyondEOL, false) ;
   CHECK_EQ (Str (InitialDir), std::string ("C:\\Some Dir\\scenes")) ;
   CHECK_EQ (EditDragOffset, 123) ;
   CHECK_EQ (EditStartDragOffset, 123) ;
@@ -1491,6 +1516,123 @@ TEST_GROUP (SettingsFileRoundTrip)
   CHECK_EQ (OlderFiles.ItemCount (), MAX_OLDER_FILES) ;
   if (OlderFiles.ItemCount () == MAX_OLDER_FILES)
     CHECK_EQ (Str (OlderFiles [MAX_OLDER_FILES - 1]), std::string ("C:\\o\\old31.pov,1,1,0,6,4,2")) ;
+  CHECK_CONTEXT ("temporary folder removed") ;
+  CHECK (folder.Remove ()) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// The commands that turn a setting of all files on or off. There is no menu whose tick could hold it and no editor that
+// could show it: the setting is changed all the same, the file has it at once and the next start reads it. The page of
+// the Preferences that has the setting shows it too.
+
+namespace
+{
+
+// the editor's row of tabs: without it a command writes no setting, because the program has ended then
+class TabWindow
+{
+public:
+  TabWindow (void)
+  {
+    hTabWindow = CreateWindowEx (0, WC_TABCONTROL, "", 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, GetModuleHandle (NULL), NULL) ;
+    CHECK (hTabWindow != NULL) ;
+  }
+
+  ~TabWindow (void)
+  {
+    DestroyWindow (hTabWindow) ;
+    hTabWindow = NULL ;
+  }
+} ;
+
+} // namespace
+
+TEST_GROUP (SettingsSwitchedByCommand)
+{
+  static const struct { WORD Id ; const char *Section ; const char *Key ; } Switches [] =
+  {
+    { CM_SHOWPARSEMESSAGES,       "Editor",  "ShowParseMessages" },
+    { CM_AUTOLOADERRORFILE,       "Editor",  "AutoLoadErrorFile" },
+    { CM_CURSORBEYONDEOL,         "Editor",  "CursorBeyondEOL" },
+    { CM_CREATEBACKUPS,           "Editor",  "CreateBackups" },
+    { CM_UNDOAFTERSAVE,           "Editor",  "UndoAfterSave" },
+    { CM_CONSTRAINCARET,          "Editor",  "SelBoundsEnabled" },
+    { CM_OVERLAYKEYWORDEXPANSION, "Editor",  "TabKeywordExpansion" },
+    { CM_SHOWWHITESPACE,          "Editor",  "WhiteSpaceDisplay" },
+    { CM_WORDWRAP,                "Display", "WordWrap" },
+  } ;
+  SavedState saved ;
+  TabWindow  tabs ;
+  if (!NoEditorOpen ())
+    return ;
+  TempFolder folder ("switches") ;
+  if (!CHECK (folder.Ok ()))
+    return ;
+  EditRegistryBase = NoSuchKey ().c_str () ;
+  EditSettingsFolder = EditIniDir = folder.Path ().c_str () ;
+  std::string ini = folder.File ("pvedit.ini") ;
+  {
+    CEditIni t (ini.c_str (), "Editor") ;
+    GetSettings (&t, &EditConfig, false) ;            // no file: the defaults
+    PutOptionSettings (&t, &EditConfig) ;
+  }
+  for (size_t i = 0 ; i < sizeof (Switches) / sizeof (Switches [0]) ; i++)
+  {
+    CHECK_CONTEXT ("%s", Switches [i].Key) ;
+    int option = 0 ;
+    while (option < OptionDefCount && strcmp (OptionDefs [option].Key, Switches [i].Key) != 0)
+      option++ ;
+    if (!CHECK (option < OptionDefCount))
+      continue ;
+    std::string first = RawValue (ini, Switches [i].Section, Switches [i].Key) ;
+    CHECK_EQ (first, std::string (OptionValue (option) ? "1" : "0")) ;
+    CHECK_EQ (OptionValue (option), OptionDefault (option)) ;
+
+    CHECK (HandleCommand (Switches [i].Id, 0)) ;
+    CHECK_EQ (OptionValue (option), OptionDefault (option) ? 0 : 1) ;
+    CHECK_EQ (RawValue (ini, Switches [i].Section, Switches [i].Key), std::string (first == "1" ? "0" : "1")) ;
+
+    // the next start
+    CEditIni t (ini.c_str (), "Editor") ;
+    ShowParseMessages = AutoLoadErrorFile = CursorBeyondEOL = CreateBackups = UndoAfterSave = first == "1" ;
+    SetDefaultSettings (&EditConfig) ;
+    GetSettings (&t, &EditConfig, false) ;
+    CHECK_EQ (OptionValue (option), first == "1" ? 0 : 1) ;
+
+    CHECK (HandleCommand (Switches [i].Id, 0)) ;
+    CHECK_EQ (RawValue (ini, Switches [i].Section, Switches [i].Key), first) ;
+    // Constrain Caret takes Click Beyond EOL away, and turning it off again does not bring it back
+    if (Switches [i].Id == CM_CONSTRAINCARET)
+      OptionApply (option - 1, 1) ;
+
+    // the same from the Preferences
+    CHECK (OptionApply (option, first == "1" ? 0 : 1)) ;
+    CHECK_EQ (OptionValue (option), first == "1" ? 0 : 1) ;
+    CHECK_EQ (RawValue (ini, Switches [i].Section, Switches [i].Key), std::string (first == "1" ? "0" : "1")) ;
+    CHECK (OptionApply (option, first == "1" ? 1 : 0)) ;
+    CHECK_EQ (RawValue (ini, Switches [i].Section, Switches [i].Key), first) ;
+    if (Switches [i].Id == CM_CONSTRAINCARET)
+      OptionApply (option - 1, 1) ;
+  }
+
+  // the caret is kept in the text, or it may stand behind a line's end: never both, whatever a file says
+  CHECK_CONTEXT ("CursorBeyondEOL and SelBoundsEnabled") ;
+  CHECK (CursorBeyondEOL && !EditConfig.SelBoundsEnabled) ;
+  HandleCommand (CM_CONSTRAINCARET, 0) ;
+  CHECK (!CursorBeyondEOL && EditConfig.SelBoundsEnabled) ;
+  CHECK_EQ (RawValue (ini, "Editor", "CursorBeyondEOL"), std::string ("0")) ;
+  HandleCommand (CM_CURSORBEYONDEOL, 0) ;
+  CHECK (!CursorBeyondEOL) ;
+  {
+    CEditIni t (ini.c_str (), "Editor") ;
+    t.WriteBool ("CursorBeyondEOL", true) ;
+    t.WriteBool ("SelBoundsEnabled", true) ;
+    GetSettings (&t, &EditConfig, false) ;
+  }
+  CHECK (!CursorBeyondEOL && EditConfig.SelBoundsEnabled) ;
+  HandleCommand (CM_CONSTRAINCARET, 0) ;
+  HandleCommand (CM_CURSORBEYONDEOL, 0) ;
+  CHECK (CursorBeyondEOL && !EditConfig.SelBoundsEnabled) ;
   CHECK_CONTEXT ("temporary folder removed") ;
   CHECK (folder.Remove ()) ;
 }

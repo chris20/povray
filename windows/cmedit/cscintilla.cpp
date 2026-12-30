@@ -665,7 +665,7 @@ LRESULT CScintilla::GetSelFromPoint (int xClient, int yClient, CodemaxPos *pPos)
 void CScintilla::UpdateVirtualSpace (void)
 {
   // CodeMax: "Constrain Caret" (SelBounds) off and "Click Beyond EOL" on = caret may sit past the end of a line
-  bool beyond = !m_SelBounds && IsMenuItemChecked (CM_CURSORBEYONDEOL) ;
+  bool beyond = !m_SelBounds && CursorBeyondEOL ;
   // a rectangular selection may reach past the line ends while "column selection" is on
   Call (SCI_SETVIRTUALSPACEOPTIONS, (beyond ? SCVS_USERACCESSIBLE : SCVS_NONE) | (m_ColumnSel ? SCVS_RECTANGULARSELECTION : 0)) ;
 }

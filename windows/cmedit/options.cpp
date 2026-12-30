@@ -206,11 +206,6 @@ const char *OptionStateKeys [] = { "Editor/Version", "Messages/OldFontRead", NUL
 //------------------------------------------------------------------------------------------------------------------------
 // values
 
-static bool MenuChecked (DWORD Id)
-{
-  return (IsMenuItemChecked (Id)) ;
-}
-
 int OptionValue (int Index)
 {
   const EditConfigStruct &c = EditConfig ;
@@ -221,13 +216,13 @@ int OptionValue (int Index)
     case oAutoSave :          return (AutoSaveDelay / 60) ;
     case oBackups :           return (CreateBackups) ;
     case oUndoAfterSave :     return (UndoAfterSave) ;
-    case oParseMessages :     return (MenuChecked (CM_SHOWPARSEMESSAGES)) ;
-    case oErrorFile :         return (MenuChecked (CM_AUTOLOADERRORFILE)) ;
+    case oParseMessages :     return (ShowParseMessages) ;
+    case oErrorFile :         return (AutoLoadErrorFile) ;
     case oPaneHeight :        return (UnscaleForDpi (EditDragOffset, EditCurrentDpi ())) ;
     case oTabSize :           return (c.TabSize) ;
     case oTabExpand :         return (c.TabExpand) ;
     case oAutoIndent :        return (c.AutoIndent) ;
-    case oBeyondEOL :         return (MenuChecked (CM_CURSORBEYONDEOL)) ;
+    case oBeyondEOL :         return (CursorBeyondEOL) ;
     case oConstrain :         return (c.SelBoundsEnabled) ;
     case oOvertypeCaret :     return (c.OvertypeCaret) ;
     case oColumnSel :         return (c.ColumnSelEnabled) ;
@@ -344,10 +339,10 @@ static void SetValue (int Index, int v)
          CheckMenuRadioItem (CM_AUTORELOADFIRST + v, CM_AUTORELOADFIRST, CM_AUTORELOADLAST) ;
          break ;
     case oAutoSave :          AutoSaveDelay = v * 60 ; break ;
-    case oBackups :           CreateBackups = v != 0 ; CheckMenuItem (CM_CREATEBACKUPS, v != 0) ; break ;
-    case oUndoAfterSave :     UndoAfterSave = v != 0 ; CheckMenuItem (CM_UNDOAFTERSAVE, v != 0) ; break ;
-    case oParseMessages :     CheckMenuItem (CM_SHOWPARSEMESSAGES, v != 0) ; break ;
-    case oErrorFile :         CheckMenuItem (CM_AUTOLOADERRORFILE, v != 0) ; break ;
+    case oBackups :           CreateBackups = v != 0 ; break ;
+    case oUndoAfterSave :     UndoAfterSave = v != 0 ; break ;
+    case oParseMessages :     ShowParseMessages = v != 0 ; break ;
+    case oErrorFile :         AutoLoadErrorFile = v != 0 ; break ;
     case oPaneHeight :
          EditDragOffset = EditStartDragOffset = ScaleForDpi (v, EditCurrentDpi ()) ;
          if (hTabWindow != NULL)
@@ -370,16 +365,14 @@ static void SetValue (int Index, int v)
          CheckMenuRadioItem (CM_INDENTSTYLEFIRST + v, CM_INDENTSTYLEFIRST, CM_INDENTSTYLELAST) ;
          break ;
     case oBeyondEOL :
-         CheckMenuItem (CM_CURSORBEYONDEOL, v != 0 && !c.SelBoundsEnabled) ;
+         CursorBeyondEOL = v != 0 && !c.SelBoundsEnabled ;
          for (int i = 0 ; i < EditorCount ; i++)
-           Editors [i]->EnableSelBounds (c.SelBoundsEnabled) ;     // UpdateVirtualSpace reads the tick
+           Editors [i]->EnableSelBounds (c.SelBoundsEnabled) ;     // UpdateVirtualSpace reads CursorBeyondEOL
          break ;
     case oConstrain :
          c.SelBoundsEnabled = v != 0 ;
-         CheckMenuItem (CM_CONSTRAINCARET, v != 0) ;
          if (v)
-           CheckMenuItem (CM_CURSORBEYONDEOL, false) ;            // as Editor > Constrain Caret does
-         EnableMenuItem (CM_CURSORBEYONDEOL, v == 0) ;
+           CursorBeyondEOL = false ;                              // as the command does
          for (int i = 0 ; i < EditorCount ; i++)
            Editors [i]->EnableSelBounds (v != 0) ;
          break ;
@@ -400,7 +393,6 @@ static void SetValue (int Index, int v)
          break ;
     case oTabKeyword :
          c.TabKeywordExpansion = v != 0 ;
-         CheckMenuItem (CM_OVERLAYKEYWORDEXPANSION, v != 0) ;
          break ;
     case oFindCase :
          c.CaseSensitive = v != 0 ;

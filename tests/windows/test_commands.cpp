@@ -305,7 +305,6 @@ const struct { int Id ; const char *Name ; const char *Place ; } Former [] =
   { ID (CM_CLOSEALLFILES),              "File > Close All" },
   { ID (CM_PAGESETUP),                  "File > Page Setup" },
   { ID (CM_EXIT),                       "File > Exit" },
-  { ID (CM_OLDERFILES_DUMMYENTRY),      "list: File > Older Files" },
   { ID (CM_DELETE),                     "Edit > Delete" },
   { ID (CM_SELECTWORD),                 "Edit > Select > Word" },
   { ID (CM_SELECTLINE),                 "Edit > Select > Line" },
@@ -429,6 +428,7 @@ const struct { int Id ; const char *Name ; const char *Reason ; } Gone [] =
   { 3300, "CM_WINDOWMENUHELP",        "Help On This Menu: F1 on an open menu shows the same page" },
   { 3390, "CM_SPLITHORIZONTALLY",     "the editor has no split view, and the command did nothing" },
   { 3395, "CM_SPLITVERTICALLY",       "the editor has no split view, and the command did nothing" },
+  { 3980, "CM_OLDERFILES_DUMMYENTRY", "it kept the place of the list of older files, and was never seen" },
 } ;
 
 }

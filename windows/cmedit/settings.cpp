@@ -1179,7 +1179,7 @@ void PutSettings (CEditIni *t, EditConfigStruct *ec)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// A setting changed from a menu (Editor > Display, Auto-Indent Style, Print ..., the Find dialog's options and the
+// A setting changed by a command (the display's switches, the auto-indent, Print ..., the Find dialog's options and the
 // others) is written as soon as the command has run, as the Preferences dialog writes its own, through
 // PutOptionSettings, so that a crash, a killed process or a second instance does not lose it. Only the keys the command
 // changed are written: a choice writes nothing the user did not choose (the open-file lists, the find history and the

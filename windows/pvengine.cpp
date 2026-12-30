@@ -298,7 +298,6 @@ bool                    main_window_hidden ;
 bool                    NoRestore ;
 bool                    IsComCtl5 = false ;
 bool                    IsComCtl6 = false ;
-bool                    allow_rw_source ;
 bool                    no_shell_outs = true ;
 bool                    info_render_complete = false ;
 bool                    no_status_output = false ;
@@ -3467,7 +3466,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_IO_RESTRICT_WRITE :
     case CM_IO_RESTRICT_READWRITE :
          io_restrictions = LOWORD (wParam) - CM_IO_NO_RESTRICTIONS ;
-         PVCheckMenuRadioItem (CM_IO_NO_RESTRICTIONS, CM_IO_RESTRICT_READWRITE, LOWORD (wParam)) ;
          PutHKCU ("Scripting", "IO Restrictions", io_restrictions) ;
          SetupFrontend();
          return (0) ;
@@ -3566,9 +3564,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_RENDERPLACELAST :
          RenderwinPlacement = LOWORD (wParam) - CM_RENDERPLACEFIRST ;
          PutHKCU ("RenderWindow", "Placement", RenderwinPlacement) ;
-         PVCheckMenuRadioItem (CM_RENDERPLACEFIRST, CM_RENDERPLACELAST, LOWORD (wParam)) ;
-         for (int id = CM_RENDERSIDEAUTO ; id <= CM_RENDERFOLLOWNEVER ; id++)
-           PVEnableMenuItem (id, RenderwinPlacement == rpWhereLeft ? MF_GRAYED : MF_ENABLED) ;
          break ;
 
     case CM_RENDERSIDEAUTO :
@@ -3576,13 +3571,11 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_RENDERSIDERIGHT :
          RenderwinSide = LOWORD (wParam) - CM_RENDERSIDEAUTO ;
          PutHKCU ("RenderWindow", "PlacementSide", RenderwinSide) ;
-         PVCheckMenuRadioItem (CM_RENDERSIDEAUTO, CM_RENDERSIDERIGHT, LOWORD (wParam)) ;
          break ;
 
     case CM_RENDERDRAGSELECTS :
          RenderwinDragSelects = !RenderwinDragSelects ;
          PutHKCU ("RenderWindow", "DragSelects", RenderwinDragSelects) ;
-         PVCheckMenuItem (CM_RENDERDRAGSELECTS, RenderwinDragSelects ? MF_CHECKED : MF_UNCHECKED) ;
          break ;
 
     case CM_RENDERFOLLOWMOVING :
@@ -3590,7 +3583,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_RENDERFOLLOWNEVER :
          RenderwinFollow = LOWORD (wParam) - CM_RENDERFOLLOWMOVING ;
          PutHKCU ("RenderWindow", "Follow", RenderwinFollow) ;
-         PVCheckMenuRadioItem (CM_RENDERFOLLOWMOVING, CM_RENDERFOLLOWNEVER, LOWORD (wParam)) ;
          break ;
 
     case CM_RENDERPLACEOFFSET :
@@ -3761,7 +3753,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          dump_pane_to_clipboard () ;
          return (true) ;
 
-    // the message pane's own Edit menu (on the Messages tab) and its context menu
+    // commands of the message pane
     case CM_PANECOPY :
          MessagePaneCopy (false) ;
          return (true) ;
@@ -3840,8 +3832,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            ShowWindow (render_window, SW_SHOW) ;
          }
 #endif
-         PVEnableMenuItem (CM_RENDERHIDE, RenderwinIsChild ? MF_GRAYED : MF_ENABLED) ;
-         PVEnableMenuItem (CM_RENDERACTIVE, RenderwinIsChild ? MF_GRAYED : MF_ENABLED) ;
          return (true) ;
 
     case CM_HELPABOUT :
@@ -4551,22 +4541,20 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          break ;
 
     case WM_ACTIVATEAPP :
-         // Peek at Render ends when the program is left
+         // the picture in place of the text goes when the program is left
          if (!wParam)
            UnderlayPeekEnd () ;
          EditPassOnMessage (hwnd, message, wParam, lParam, &result) ;
          break ;
 
     case WM_ENTERMENULOOP :
-         // a menu opens: the picture in place of the text goes, and its entry is grayed while there is none to show
+         // a menu opens: the picture in place of the text goes, and its entry is gray while there is none to show
          UnderlayPeekEnd () ;
          MenuIsOpen (true) ;
-         UnderlayPeekMenu (true) ;
          break ;
 
     case WM_EXITMENULOOP :
          MenuIsOpen (false) ;
-         UnderlayPeekMenu (false) ;
          break ;
 
     case WM_TIMER :
@@ -6068,19 +6056,11 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   update_message_pane_style () ;
   msgmodel_set_max_lines (EditGetMessageMaxLines ()) ;
 
-  PVEnableMenuItem (CM_RENDERHIDE, RenderwinIsChild ? MF_GRAYED : MF_ENABLED) ;
-  PVEnableMenuItem (CM_RENDERACTIVE, RenderwinIsChild ? MF_GRAYED : MF_ENABLED) ;
   PVCheckMenuItem (on_completion, MF_CHECKED) ;
   PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
   PVEnableMenuItem (CM_RENDERSLEEP, MF_GRAYED) ;
 
   PVCheckMenuRadioItem (CM_RENDERPRIORITY_BACKGROUND, CM_RENDERPRIORITY_HIGH, render_priority) ;
-  PVCheckMenuRadioItem (CM_RENDERPLACEFIRST, CM_RENDERPLACELAST, CM_RENDERPLACEFIRST + RenderwinPlacement) ;
-  PVCheckMenuRadioItem (CM_RENDERSIDEAUTO, CM_RENDERSIDERIGHT, CM_RENDERSIDEAUTO + RenderwinSide) ;
-  PVCheckMenuRadioItem (CM_RENDERFOLLOWMOVING, CM_RENDERFOLLOWNEVER, CM_RENDERFOLLOWMOVING + RenderwinFollow) ;
-  PVCheckMenuItem (CM_RENDERDRAGSELECTS, RenderwinDragSelects ? MF_CHECKED : MF_UNCHECKED) ;
-  for (int id = CM_RENDERSIDEAUTO ; id <= CM_RENDERFOLLOWNEVER ; id++)
-    PVEnableMenuItem (id, RenderwinPlacement == rpWhereLeft ? MF_GRAYED : MF_ENABLED) ;
 
   PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
   PVEnableMenuItem (CM_RENDERCLOSE, MF_GRAYED) ;
@@ -6375,7 +6355,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
             if (HtmlHelp (NULL, NULL, HH_PRETRANSLATEMESSAGE, (DWORD_PTR) &msg))
               continue ;
     #endif
-        // Peek at Render sees each key first: its key going up ends it, and while it shows the editor gets no keys
+        // the picture in place of the text sees each key first: its key going up ends it, and while it shows the editor
+        // gets no keys
         int peek = UnderlayPeekFilter (&msg) ;
         if (peek == 1)
           continue ;

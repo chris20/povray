@@ -500,7 +500,7 @@ static const char * const *SettingKeys (WORD Id)
 {
   static const struct { WORD Id ; const char *Keys [3] ; } Table [] =
   {
-    { CM_BRACEHIGHLIGHT,          { "Display/BraceHighlight" } },          // Editor > Display
+    { CM_BRACEHIGHLIGHT,          { "Display/BraceHighlight" } },
     { CM_SHOWERRORTEXT,           { "Display/ShowErrorText" } },
     { CM_LINENUMBERS,             { "Display/LineNumbers" } },
     { CM_FOLDMARGIN,              { "Display/FoldMargin" } },
@@ -513,7 +513,7 @@ static const char * const *SettingKeys (WORD Id)
     { CM_COMPLETEIDENTIFIERS,     { "Display/CompleteIdentifiers" } },
     { CM_SYNTAXHIGHLIGHT,         { "Editor/SyntaxHighlighting" } },
     { CM_BOOKMARKMARGIN,          { "Editor/LeftMarginVisible" } },
-    { CM_AUTOLOADERRORFILE,       { "Editor/AutoLoadErrorFile" } },         // Editor
+    { CM_AUTOLOADERRORFILE,       { "Editor/AutoLoadErrorFile" } },
     { CM_SHOWPARSEMESSAGES,       { "Editor/ShowParseMessages" } },
     { CM_AUTOSAVE,                { "Editor/AutoSaveTime" } },
     { CM_CREATEBACKUPS,           { "Editor/CreateBackups" } },
@@ -528,11 +528,11 @@ static const char * const *SettingKeys (WORD Id)
     { CM_SCROLLHORIZONTAL,        { "Editor/ScrollBars" } },
     { CM_SCROLLVERTICAL,          { "Editor/ScrollBars" } },
     { CM_SCROLLBOTH,              { "Editor/ScrollBars" } },
-    { CM_BLACKONWHITE,            { "Colours/*" } },                        // Editor > Color Scheme: either of the
+    { CM_BLACKONWHITE,            { "Colours/*" } },                        // View > Color Scheme: either of the
     { CM_WHITEONBLACK,            { "Colours/*" } },                        // two built-in schemes sets all of [Colours]
-    { CM_SHOWWHITESPACE,          { "Editor/WhiteSpaceDisplay" } },         // Text
-    { CM_MULTILINETABS,           { "Editor/MultiLineTabs" } },             // Window
-    { CM_PRINT,                   { "Print/*" } },                          // File: the Print dialog's options
+    { CM_SHOWWHITESPACE,          { "Editor/WhiteSpaceDisplay" } },
+    { CM_MULTILINETABS,           { "Editor/MultiLineTabs" } },
+    { CM_PRINT,                   { "Print/*" } },                          // the Print dialog's options
     { CM_PAGESETUP,               { "Print/*" } },                          // and Page Setup's, with the margins
   } ;
 
@@ -744,7 +744,7 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
   if (EditCmdHandle (LOWORD (wParam)))             // the newer edit commands (editcmds.cpp)
     return (true) ;
 
-  if (DisplayCommand (LOWORD (wParam)))             // Editor > Display, zoom, fold (display.cpp)
+  if (DisplayCommand (LOWORD (wParam)))             // the display's switches, zoom, fold (display.cpp)
     return (true) ;
 
   if (Editor == NULL)
@@ -929,24 +929,6 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
     case CM_PLAYLASTMACRO:
          MacroPlaySlot (MACRO_LAST) ;
          return (true) ;
-
-    case CM_SPLITHORIZONTALLY:
-         if (Editor->IsHSplitterEnabled() && Editor->GetHSplitterPos() == 0)
-         {
-           RECT rect;
-           GetClientRect (hTabWindow, &rect) ;
-           Editor->SetHSplitterPos(rect.right / 2);
-         }
-         return (true);
-
-    case CM_SPLITVERTICALLY:
-         if (Editor->IsVSplitterEnabled() && Editor->GetVSplitterPos() == 0)
-         {
-           RECT rect;
-           GetClientRect (hTabWindow, &rect) ;
-           Editor->SetVSplitterPos(rect.bottom / 2);
-         }
-         return (true);
   }
   return (false) ;
 }

@@ -108,7 +108,7 @@ void CScintilla::SetKeywordLists (LPCSTR SDLKeywordList, LPCSTR INIKeywordList)
 
 //------------------------------------------------------------------------------------------------------------------------
 // key map: the run-time map ActiveKeys (keymap.cpp), in place of an earlier static KeyMap []. It drives the keys and
-// the shortcut text in the menus (GetHotKeysForCmd -> menusupport.cpp). Scintilla's default keymap is cleared first
+// what the menus show of them (KeysForCommand). Scintilla's default keymap is cleared first
 // (SCI_CLEARALLCMDKEYS), so a key not in the map does nothing (Ctrl+L, Ctrl+T, Ctrl+D and the other Scintilla-only
 // bindings are gone unless the user binds them; the Alt+Shift+arrow rectangular selection and the Ctrl + keypad zoom
 // keys are back as defaults).
@@ -116,7 +116,7 @@ void CScintilla::SetKeywordLists (LPCSTR SDLKeywordList, LPCSTR INIKeywordList)
 //               (keymap.h) that runs here
 //   Sci != 0  : the key is given to Scintilla with SCI_ASSIGNCMDKEY (InstallKeyMap) and Scintilla runs that SCI_ command;
 //               the two keys Scintilla cannot tell apart (Num0 and `, see SciKeyDirect) are run by TranslateKey instead
-//   MenuCmd   : menu shortcut text (CODEMAX_CMD_* or CM_* id); 0 = not shown in a menu
+//   MenuCmd   : the CM_* id whose menu entry shows the key, besides Post; 0 = none
 
 void CScintilla::InstallKeyMap (void)
 {
@@ -146,28 +146,6 @@ int CScintilla::KeyMapRows (int *Posted, int *Local, int *Assigned)
       (*Posted)++ ;
   }
   return ((int) ActiveKeys.size ()) ;
-}
-
-int CScintilla::GetHotKeysForCmd (WORD Command, CodemaxHotkey *HotKeys)
-{
-  int count = 0 ;
-
-  if (Command == 0)
-    return (0) ;
-  for (size_t i = 0 ; i < ActiveKeys.size () ; i++)
-  {
-    if (EditCommands [ActiveKeys [i].Command].MenuCmd != Command)
-      continue ;
-    if (HotKeys != NULL)
-    {
-      HotKeys [count].Modifier1 = ActiveKeys [i].Mods ;
-      HotKeys [count].VirtKey1 = ActiveKeys [i].Vk ;
-      HotKeys [count].Modifiers2 = 0 ;
-      HotKeys [count].VirtKey2 = 0 ;
-    }
-    count++ ;
-  }
-  return (count) ;
 }
 
 static bool IsRectangularCommand (int Sci)
@@ -2086,127 +2064,6 @@ void CCodeMax::GetPosition (CodemaxPos *Position)
 
   GetSel (&range, false) ;
   *Position = range.End ;
-}
-
-// ---- ccodemax.cpp:446-564 (GetHotKeyString), verbatim ----
-//---------------------------------------------------------------------------
-CStdString CCodeMax::GetHotKeyString (CodemaxHotkey &cmHotKey)
-{
-  char        str [256] = "" ;
-  UINT        nVirtKey = cmHotKey.VirtKey1 ;
-  BYTE        byModifiers = cmHotKey.Modifier1 ;
-  BYTE        byOrigModifiers = byModifiers ;
-
-  for (int i = 0 ; nVirtKey && (i < 2) ; i++)
-  {
-    if (i == 0 || (i != 0 && byModifiers != byOrigModifiers))
-    {
-      if ((byModifiers & HOTKEYF_CONTROL) == HOTKEYF_CONTROL)
-        strcat (str, "Ctrl + ") ;
-      if ((byModifiers & HOTKEYF_SHIFT) == HOTKEYF_SHIFT)
-        strcat (str, "Shift + ") ;
-      if ((byModifiers & HOTKEYF_ALT) == HOTKEYF_ALT)
-        strcat (str, "Alt + ") ;
-    }
-
-    if (nVirtKey)
-    {
-      char    szTemp [2] ;
-      LPTSTR  pszChar ;
-
-      switch (nVirtKey)
-      {
-        case VK_NUMLOCK:        pszChar = "Lock";           break;
-        case VK_BACK:           pszChar = "Backspace";      break;
-        case VK_INSERT:         pszChar = "Insert";         break;
-        case VK_DELETE:         pszChar = "Delete";         break;
-        case VK_HOME:           pszChar = "Home";           break;
-        case VK_END:            pszChar = "End";            break;
-        case VK_PRIOR:          pszChar = "Page Up";        break;
-        case VK_NEXT:           pszChar = "Page Down";      break;
-        case VK_LEFT:           pszChar = "Left";           break;
-        case VK_RIGHT:          pszChar = "Right";          break;
-        case VK_UP:             pszChar = "Up";             break;
-        case VK_DOWN:           pszChar = "Down";           break;
-        case VK_SCROLL:         pszChar = "Scroll Lock";    break;
-        case VK_TAB:            pszChar = "Tab";            break;
-        case VK_ESCAPE:         pszChar = "Esc";            break;
-        case VK_RETURN:         pszChar = "Enter";          break;
-        case VK_F1:             pszChar = "F1";             break;
-        case VK_F2:             pszChar = "F2";             break;
-        case VK_F3:             pszChar = "F3";             break;
-        case VK_F4:             pszChar = "F4";             break;
-        case VK_F5:             pszChar = "F5";             break;
-        case VK_F6:             pszChar = "F6";             break;
-        case VK_F7:             pszChar = "F7";             break;
-        case VK_F8:             pszChar = "F8";             break;
-        case VK_F9:             pszChar = "F9";             break;
-        case VK_F10:            pszChar = "F10";            break;
-        case VK_F11:            pszChar = "F11";            break;
-        case VK_F12:            pszChar = "F12";            break;
-        case VK_SPACE:          pszChar = "Space";          break;
-        case VK_ADD:            pszChar = "Plus";           break;
-        case 0x3b:              pszChar = "Plus";           break;
-        case 0xbd:              pszChar = "Minus";          break;
-        case VK_SUBTRACT:       pszChar = "Minus";          break;
-        case 0x3d:              pszChar = "Minus";          break;
-
-        default:
-        {
-          if (nVirtKey >= 0x60 && nVirtKey <= 0x6f)
-            strcat (str, "Num ") ;
-          switch (nVirtKey)
-          {
-            case 0xc0:          { nVirtKey = '`'; break; }
-            case 0x30:          { nVirtKey = '0'; break; }
-            case 0x31:          { nVirtKey = '1'; break; }
-            case 0x32:          { nVirtKey = '2'; break; }
-            case 0x33:          { nVirtKey = '3'; break; }
-            case 0x34:          { nVirtKey = '4'; break; }
-            case 0x35:          { nVirtKey = '5'; break; }
-            case 0x36:          { nVirtKey = '6'; break; }
-            case 0x37:          { nVirtKey = '7'; break; }
-            case 0x38:          { nVirtKey = '8'; break; }
-            case 0x39:          { nVirtKey = '9'; break; }
-            case 0xbb:          { nVirtKey = '='; break; }
-            case 0xdb:          { nVirtKey = '['; break; }
-            case 0xdd:          { nVirtKey = ']'; break; }
-            case 0xdc:          { nVirtKey = '\\'; break; }
-            case 0xba:          { nVirtKey = ';'; break; }
-            case 0xde:          { nVirtKey = '\''; break; }
-            case 0xbc:          { nVirtKey = ','; break; }
-            case 0xbe:          { nVirtKey = '.'; break; }
-            case 0xbf:          { nVirtKey = '/'; break; }
-            case VK_NUMPAD0:    { nVirtKey = '0'; break; }
-            case VK_NUMPAD1:    { nVirtKey = '1'; break; }
-            case VK_NUMPAD2:    { nVirtKey = '2'; break; }
-            case VK_NUMPAD3:    { nVirtKey = '3'; break; }
-            case VK_NUMPAD4:    { nVirtKey = '4'; break; }
-            case VK_NUMPAD5:    { nVirtKey = '5'; break; }
-            case VK_NUMPAD6:    { nVirtKey = '6'; break; }
-            case VK_NUMPAD7:    { nVirtKey = '7'; break; }
-            case VK_NUMPAD8:    { nVirtKey = '8'; break; }
-            case VK_NUMPAD9:    { nVirtKey = '9'; break; }
-            case VK_MULTIPLY:   { nVirtKey = '*'; break; }
-            case VK_DECIMAL:    { nVirtKey = '.'; break; }
-            case VK_DIVIDE :    { nVirtKey = '/'; break; }
-          }
-          szTemp [0] = (char) nVirtKey ;
-          szTemp [1] = '\0' ;
-          pszChar = szTemp ;
-        }
-      }
-
-      strcat (str, pszChar) ;
-
-      nVirtKey = cmHotKey.VirtKey2 ;
-      byModifiers = cmHotKey.Modifiers2 ;
-
-      if (nVirtKey && (i == 0))
-        strcat (str, ", ") ;
-    }
-  }
-  return (str) ;
 }
 
 // ---- ccodemax.cpp:566-593 (SetLanguageBasedOnFileType), verbatim ----

@@ -1154,7 +1154,7 @@ std::string PeekRefusal (bool picture)
   if (!picture)
     return ("There is no picture to show yet.") ;
   if (p == NULL || p->Kind != upkEditor)
-    return ("Peek at Render shows the picture in place of a file's text.") ;
+    return ("The picture can be shown in place of a file's text only.") ;
   if (!p->Member)
     return ((p->Name.empty () ? std::string ("This file") : "\"" + p->Name + "\"") + " was not part of the render" +
             (OwnerName.empty () ? std::string (".") : " of \"" + OwnerName + "\".")) ;

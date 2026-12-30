@@ -248,7 +248,7 @@ const EditCommand EditCommands [] =
   { "LineEndRectExtend",        "Rectangular selection: line end",             ccSelect,    0, 0, 0, SCI_LINEENDRECTEXTEND,        "Alt+Shift+End" },
   { "PageUpRectExtend",         "Rectangular selection: page up",              ccSelect,    0, 0, 0, SCI_PAGEUPRECTEXTEND,         "" },
   { "PageDownRectExtend",       "Rectangular selection: page down",            ccSelect,    0, 0, 0, SCI_PAGEDOWNRECTEXTEND,       "" },
-  // Editor > Display toggles and Text > Fold All / Unfold All (no default keys)
+  // the display's switches, Fold All and Unfold All (no default keys)
   { "ToggleBraceHighlight",     "Display: brace highlight",                    ccView,      0, CM_BRACEHIGHLIGHT,                    CM_BRACEHIGHLIGHT,    0, "" },
   { "ToggleErrorText",          "Display: error text beside the error line",   ccView,      0, CM_SHOWERRORTEXT,                     CM_SHOWERRORTEXT,     0, "" },
   { "ToggleLineNumbers",        "Display: line numbers",                       ccView,      0, CM_LINENUMBERS,                       CM_LINENUMBERS,       0, "" },

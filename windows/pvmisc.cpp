@@ -148,7 +148,6 @@ extern unsigned                             drop_choice ;
 extern bool                                 render_auto_close ;
 extern bool                                 ExtensionsEnabled ;
 extern bool                                 use_taskbar ;
-extern bool                                 allow_rw_source ;
 extern bool                                 no_shell_outs ;
 extern bool                                 IsW98 ;
 extern bool                                 IsW2k ;
@@ -210,7 +209,6 @@ toggle_struct toggles [] =
   { CM_USETOOLTIPS,         (bool *) &use_tooltips,         true,  true,  "MainWindow",    "UseTooltips"             , true  },
   { CM_RENDERAUTOCLOSE,     (bool *) &render_auto_close,    true,  true,  "RenderWindow",  "AutoClose"               , false },
   { CM_USEEXTENSIONS,       (bool *) &ExtensionsEnabled,    true,  true,  "GUIExtensions", "UseExtensions"           , true  },
-  { CM_RW_SOURCE,           (bool *) &allow_rw_source,      true,  true,  "Scripting",     "ReadWriteSourceDir"      , true  },
   { CM_NO_SHELLOUTS,        (bool *) &no_shell_outs,        true,  true,  "Scripting",     "NoShellOuts"             , true  },
   { CM_PRESERVERENDERBITMAP,(bool *) &preserve_bitmap,      true,  true,  "RenderWindow",  "PreserveBitmap"          , true  },
   { CM_CHECKNEWVERSION,     (bool *) &check_new_version,    true,  true,  "General",       "CheckNewVersion"         , true  },
@@ -388,7 +386,6 @@ void read_dir_restriction (char *iniSection, char **store)
 void read_dir_restrictions (void)
 {
   io_restrictions = GetHKCU("Scripting", "IO Restrictions", 1) ;
-  PVCheckMenuRadioItem (CM_IO_NO_RESTRICTIONS, CM_IO_RESTRICT_READWRITE, io_restrictions + CM_IO_NO_RESTRICTIONS) ;
   read_dir_restriction ("Permitted Input Paths", ReadDirSpecs) ;
   read_dir_restriction ("Permitted Output Paths", WriteDirSpecs) ;
 }

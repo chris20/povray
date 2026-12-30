@@ -452,7 +452,7 @@ static void SetValue (int Index, int v)
   }
 }
 
-// What every editor shows is the truth (Ctrl + mouse wheel zooms, Text > Show White Space ...): take it into EditConfig
+// What every editor shows is the truth (Ctrl + mouse wheel zooms, View > Spaces and Tabs ...): take it into EditConfig
 // before the dialog reads values or PutOptionSettings writes them
 static void SyncFromEditor (void)
 {

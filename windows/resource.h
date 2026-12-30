@@ -30,7 +30,6 @@
 #define CM_STARTRENDER                  2052
 #define CM_FORCE8BITS                   2055
 #define CM_HELPABOUT                    2060
-#define CM_HELPCONTENTS                 2065
 #define CM_HELPBUGS                     2070
 #define CM_HELPPOVWIN                   2080
 #define CM_HELPSCENE                    2085
@@ -44,23 +43,10 @@
 #define CM_RENDERDESTROY                2197
 #define CM_CLEARMESSAGES                2200
 #define CM_TINYCAPTION                  2220
-#define CM_NONCLIENT                    2225
-#define CM_HELPPOVCD                    2236
-#define CM_HELPIRTCCD                   2237
 #define CM_COMPLETION_EXIT              2240
 #define CM_COMPLETION_MESSAGE           2243
 #define CM_COMPLETION_NOTHING           2245
 #define CM_COMPLETION_HAL               2247
-#define CM_TRANSPARENCY_NONE            2250
-#define CM_TRANSPARENCY_10              2251
-#define CM_TRANSPARENCY_20              2252
-#define CM_TRANSPARENCY_30              2253
-#define CM_TRANSPARENCY_40              2254
-#define CM_TRANSPARENCY_50              2255
-#define CM_TRANSPARENCY_60              2256
-#define CM_TRANSPARENCY_70              2257
-#define CM_TRANSPARENCY_80              2258
-#define CM_TRANSPARENCY_90              2259
 #define CM_RENDERPRIORITY_BACKGROUND    2298
 #define CM_RENDERPRIORITY_LOW           2300
 #define CM_RENDERPRIORITY_NORMAL        2305
@@ -68,7 +54,6 @@
 #define CM_PREVENTSLEEP                 2315
 #define CM_FILEOPEN                     2325
 #define CM_FILENEW                      2330
-#define CM_FILESAVEAS                   2340
 #define CM_FILESAVE                     2345
 #define CM_USETEMPLATE                  2355
 #define CM_POVLEGAL                     2360
@@ -87,12 +72,10 @@
 #define CM_USEEXTENSIONS                2435
 #define CM_SHOWMAINWINDOW               2440
 #define CM_GOPOVRAYORG                  2450
-#define CM_GOIRTC                       2455
 #define CM_FILECLOSE                    2460
 #define CM_IO_NO_RESTRICTIONS           2470
 #define CM_IO_RESTRICT_WRITE            2471
 #define CM_IO_RESTRICT_READWRITE        2472
-#define CM_RW_SOURCE                    2475
 #define CM_NO_SHELLOUTS                 2480
 #define CM_SAVEIMAGE                    2485
 #define CM_RENDERINSERT                 2490
@@ -116,21 +99,21 @@
 #define CM_RENDERFOLLOWAFTER            2568
 #define CM_RENDERFOLLOWNEVER            2569
 #define CM_RENDERDRAGSELECTS            2575
-// Options > Render Window > HDR Display (in this order in the menu)
+// HDR in the render window
 #define CM_RENDERHDRAUTO                2576
 #define CM_RENDERHDROFF                 2577
 #define CM_RENDERHDRMAX                 2578
 #define CM_RENDERHDR8                   2579
 #define CM_RENDERHDR4                   2580
 #define CM_RENDERHDR2                   2581
-// Options > Render Window > Render Underlay (in this order in the menu), and its small window (pvunderlaydlg.cpp)
+// the picture behind the text: CM_UNDERLAYOFF and the panes, and its small window (pvunderlaydlg.cpp)
 #define CM_UNDERLAYOFF                  2582
 #define CM_UNDERLAYEDITOR               2583
 #define CM_UNDERLAYMESSAGES             2584
 #define CM_UNDERLAYBOTH                 2585
 #define CM_UNDERLAYHIDEWINDOW           2586
 #define CM_UNDERLAYSETTINGS             2587
-// Render > Peek at Render: the whole picture in place of the text while its key is held (pvunderlaygui.cpp)
+// the whole picture in place of the text while the key of this command is held (pvunderlaygui.cpp)
 #define CM_RENDERPEEK                   2588
 #define CM_OPENPICTURE                  2600
 #define CM_PICTUREBRIGHTER              2601
@@ -163,26 +146,11 @@
 #define IDC_RENDERGAPSPIN               2572
 #define IDC_RENDERSHIFT                 2573
 #define IDC_RENDERSHIFTSPIN             2574
-// strings: the status-line help of the message pane's context menu items that act on the line's file (in their order)
-#define IDS_PANEMENU_GOTO               2510
-#define IDS_PANEMENU_FOLDER             2511
-#define IDS_PANEMENU_COPYNAME           2512
-#define IDS_PANEMENU_COPYPATH           2513
 #define CM_LOADTOOLMENU                 2800
 #define CM_FIRSTTOOL                    2805
 #define CM_LASTTOOL                     2855
 #define CM_FIRSTEDITNOTIFY              2900
 #define CM_LASTEDITNOTIFY               2925
-#define CM_FIRSTMENUHELP                2930
-#define CM_PANEFILEMENUHELP             2930
-#define CM_PANEEDITMENUHELP             2931
-#define CM_RENDERMENUHELP               2935
-#define CM_OPTIONSMENUHELP              2936
-#define CM_TOOLSMENUHELP                2937
-#define CM_GUIEXTMENUHELP               2938
-#define CM_RENDERWINMENUHELP            2939
-#define CM_LASTMENUHELP                 2942
-#define CM_HIDENEWUSERHELP              2945
 #define CM_PRESERVERENDERBITMAP         2950
 #define INSTANCE_COMMAND_MESSAGE        2955
 #define CM_CHECKNEWVERSION              2970
@@ -294,10 +262,6 @@
 #define IDI_RENDERWINDOW_XP             6505
 #define IDI_PVENGINE                    6510
 #define IDI_RENDERWINDOW                6515
-#define PVENGINE_MENU                   6700
-#define POPUP_MENUS                     6705
-#define PVENGINE_MENU32                 6710
-#define POPUP_MENUS32                   6715
 #define BMP_ICON                        7110
 #define BMP_REBAR                       7115
 #define BMP_TINYBAR                     7121

@@ -144,9 +144,6 @@ typedef struct
 typedef struct { int Line; int Col; } CodemaxPos;
 typedef struct { CodemaxPos Start; CodemaxPos End; BOOL ColumnSel; } CodemaxRange;
 
-// one row of the static keymap (replaces CodeMax's user keymap); Modifier1 uses HOTKEYF_*
-typedef struct { BYTE Modifier1; UINT VirtKey1; BYTE Modifiers2; UINT VirtKey2; } CodemaxHotkey;
-
 // argument of Print(); filled by PrintClick (eventhandlers.cpp:229-283) exactly as today
 typedef struct
 {
@@ -361,20 +358,12 @@ public:
   void EnableGlobalProps (bool) {}
   void EnableHSplitter (bool State) { m_HSplitter = State; }
   void EnableVSplitter (bool State) { m_VSplitter = State; }
-  bool IsHSplitterEnabled (void) { return false; }    // greys "Split" menu items (menusupport.cpp:391-392)
-  bool IsVSplitterEnabled (void) { return false; }
-  int GetHSplitterPos (void) { return 0; }
-  int GetVSplitterPos (void) { return 0; }
-  void SetHSplitterPos (int) {}
-  void SetVSplitterPos (int) {}
 
   // ---- statics: keymap, MRU, macros, start-up ----------------------------------
   static void Initialise (HINSTANCE hInst);           // replaces CMRegisterControl()
   // the key map is ActiveKeys (keymap.cpp, pvedit-keys.ini) and macros are in macros.cpp (pvedit-macros.ini);
   // the CodeMax "KeyBindings" and "Macro*" registry blobs are still read and written back untouched
   static LRESULT RegisterCommand (WORD, LPCTSTR, LPCTSTR) { return CODEMAX_SUCCESS; }   // commands are in EditCommands
-  static int GetHotKeysForCmd (WORD Command, CodemaxHotkey *HotKeys);   // from ActiveKeys, by EditCommand.MenuCmd
-  static CStdString GetHotKeyString (CodemaxHotkey &cmHotKey);          // kept verbatim
   static bool TranslateKey (CScintilla *e, UINT vk);  // ActiveKeys -> WM_COMMAND / local action
   static int KeyMapRows (int *Posted, int *Local, int *Assigned);   // counts, for tests
   // encoding (cscintilla.cpp, before OpenFile)
@@ -494,9 +483,9 @@ private:
 
 typedef CScintilla CCodeMax;    // callers keep "CCodeMax *" declarations
 
-// display.cpp: the Editor > Display toggles, Text > Zoom and the fold commands
+// display.cpp: the display's switches, the zoom and the fold commands
 bool DisplayCommand (WORD Id);                        // HandleCommand: CM_* 4040-4069; false if not one of them
-void DisplayUpdateMenu (void);                        // SetMenuState: the ticks of Editor > Display
+void DisplayUpdateMenu (void);                        // SetMenuState: the ticks of the switches
 void DisplayZoomChanged (void);                       // SCN_ZOOM from the current editor
 
 #endif

@@ -2,7 +2,7 @@
 ///
 /// @file windows/cmedit/keydialog.cpp
 ///
-/// The Key Bindings dialog (Editor > Key Bindings) and its key-capture field.
+/// The key bindings in the Preferences dialog and the key-capture field there.
 ///
 /// @copyright
 /// @parblock
@@ -714,7 +714,7 @@ INT_PTR CALLBACK KeyPageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
   return (FALSE) ;
 }
 
-// Editor > Key Bindings: the Options dialog on its Keyboard page
+// Options > Keyboard: the Options dialog on its Keyboard page
 void ShowKeyBindingsDialog (void)
 {
   ShowOptionsDialog (OptionsPageKeys) ;

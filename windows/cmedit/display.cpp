@@ -7,7 +7,7 @@
 /// line, indentation guides, word wrap, occurrences of the selected word,
 /// change history, line endings, the regular expression syntax and the
 /// drawing technology; the [Display] section of pvedit.ini and the
-/// Editor > Display menu.
+/// commands that change it.
 ///
 /// @copyright
 /// @parblock
@@ -756,7 +756,7 @@ const char *BasicRegexProblem (const std::string &Pattern)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// the menu side: Editor > Display, Text > Zoom, Text > Fold All / Unfold All
+// the commands: the switches, zoom, Fold All and Unfold All
 
 static bool *DisplayFlag (EditDisplay &d, WORD Id)
 {
@@ -821,7 +821,7 @@ bool DisplayCommand (WORD Id)
 }
 
 // one zoom for every file: the current editor's zoom goes to the others and into [Display] Zoom. The zoom is a setting
-// (the Editor Display page has it): a change made here (Text > Zoom, its keys, Ctrl + mouse wheel) is written at once,
+// (the Editor Display page has it): a change made here (View > Zoom In, its keys, Ctrl + mouse wheel) is written at once,
 // one short write of the one key for each step, as the message pane writes its own zoom. A zoom the program sets from
 // the settings (an editor opened, the settings read again, the Preferences dialog) is the value in EditConfig already:
 // nothing is written for it.

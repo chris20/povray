@@ -227,10 +227,6 @@ void UnderlayWindowFill (void) ;
 bool UnderlayWindowMessage (MSG *Message) ;
 // pvunderlaydlg.cpp: the small window's line of text brought up to date (UnderlayStatusTick calls it)
 void UnderlayWindowTick (void) ;
-// pvunderlaydlg.cpp: Peek at Render's item in every menu greyed while a menu is open (InMenuLoop) and Peek may not
-// show, and enabled again when the menu closes: the item's key is an accelerator, which Windows does not send for a
-// greyed item, and the key says itself why Peek does not show
-void UnderlayPeekMenu (bool InMenuLoop) ;
 
 }
 // end of namespace povwin

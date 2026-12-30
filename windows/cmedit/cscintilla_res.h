@@ -28,16 +28,6 @@
 #define IDC_KEYS_EDITFILE               1632
 #define IDC_KEYS_HELP                   1633
 
-// strings: the status-line help of the file tab's context menu (in its order) and of the Window menu's Messages entry
-#define IDS_TABMENU_FOLDER              1690
-#define IDS_TABMENU_COPYNAME            1691
-#define IDS_TABMENU_SAVE                1692
-#define IDS_TABMENU_CLOSE               1693
-#define IDS_TABMENU_CLOSEOTHERS         1694
-#define IDS_TABMENU_LEFT                1695
-#define IDS_TABMENU_RIGHT               1696
-#define IDS_WINDOW_MESSAGES             1697
-
 #define IDD_SAVEMACRO                   1640
 #define IDC_SAVEMACRO_SLOT              1641
 #define IDC_SAVEMACRO_NAME              1642

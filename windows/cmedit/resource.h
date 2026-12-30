@@ -69,8 +69,6 @@
 #define CM_CONTEXTHELP                  3280
 #define CM_SHOWMESSAGES                 3285
 #define CM_PROPERTIES                   3290
-#define CM_FILEMENUHELP                 3295
-#define CM_WINDOWMENUHELP               3300
 #define CM_NEWFILE                      3305
 #define CM_CLOSEALLFILES                3325
 #define CM_CLOSEALLBUTTHIS              3326
@@ -78,17 +76,11 @@
 #define CM_EXIT                         3370
 #define CM_OLDERFILES                   3380
 #define CM_FILEBREAK                    3385
-#define CM_SPLITHORIZONTALLY            3390
-#define CM_SPLITVERTICALLY              3395
 #define CM_DELETE                       3430
 #define CM_SELECTALL                    3440
-#define CM_SEARCHMENUHELP               3480
-#define CM_TEXTMENUHELP                 3520
 #define CM_SHOWWHITESPACE               3530
 #define CM_SETREPEATCOUNT               3535
 #define CM_SETTABSIZE                   3540
-#define CM_EDITORMENUHELP               3610
-#define CM_EDITMENUHELP                 3615
 #define CM_AUTOLOADERRORFILE            3620
 #define CM_SHOWPARSEMESSAGES            3625
 #define CM_AUTOSAVE                     3630
@@ -111,7 +103,6 @@
 #define CM_PLAYMACRO8                   3775
 #define CM_PLAYMACRO9                   3780
 #define CM_PLAYMACRO10                  3785
-#define CM_INSERTMENUHELP               3800
 #define CM_EDITINSERTMENU               3805
 #define CM_INDENTSTYLENONE              3900
 #define CM_INDENTSTYLEFIRST             3900
@@ -133,7 +124,6 @@
 #define CM_LASTRECENTFILE               3939
 #define CM_FIRSTOLDERFILE               3940
 #define CM_LASTOLDERFILE                3979
-#define CM_OLDERFILES_DUMMYENTRY        3980
 #define CM_SHIFTLEFT                    3990
 #define CM_SHIFTRIGHT                   3991
 #define CM_FIRSTWINDOW                  6000

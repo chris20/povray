@@ -413,7 +413,7 @@ bool ShelloutsPermitted(void)
   return !no_shell_outs;
 }
 
-// Render > Animation > No Shellout Wait: a shell-out program is started and left to run
+// CM_SHELLOUTWAIT: a shell-out program is started and left to run
 // on its own, and the render goes on at once
 bool NoShelloutWait(void)
 {

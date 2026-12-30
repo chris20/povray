@@ -2,9 +2,8 @@
 ///
 /// @file windows/pvunderlaydlg.cpp
 ///
-/// The render shown under the text of a pane: its sub-menu (Options > Render
-/// Window > Render Underlay, and the render window's menus) and the small
-/// window with its settings.
+/// The render shown under the text of a pane: its commands and the small
+/// window with its settings (View > Picture Behind the Text).
 ///
 /// @copyright
 /// @parblock
@@ -68,7 +67,6 @@ namespace povwin
 {
 
 extern HWND             main_window ;
-extern HMENU            hMenuBar ;
 
 namespace
 {
@@ -106,51 +104,6 @@ bool                    More ;                      // its lower part is folded 
 POINT                   Home ;                      // where it was opened, or the user left it (its top left corner) ...
 POINT                   Put ;                       // ... and where the program put it last: found elsewhere, the user moved it
 bool                    StrengthDue ;               // the slider was moved, and StrengthTimer runs
-
-// The sub-menu's items in one menu and its sub-menus. Windows' functions that act on an item by its command act on the
-// first such item only, and the popup menus hold this sub-menu twice: so every copy is found here by its first item.
-void MarkMenu (HMENU menu, const UnderlaySettings &s, bool highContrast)
-{
-  int count = GetMenuItemCount (menu) ;
-
-  for (int i = 0 ; i < count ; i++)
-  {
-    HMENU sub = GetSubMenu (menu, i) ;
-    if (sub != NULL)
-    {
-      MarkMenu (sub, s, highContrast) ;
-      continue ;
-    }
-    if (GetMenuItemID (menu, i) != CM_UNDERLAYOFF || i + 6 >= count)
-      continue ;
-    // Off, Editor, Messages, Both, a separator, Keep Render Window Hidden: the radio items follow the panes chosen,
-    // the tick the setting; all are greyed while high contrast is on, the tick also while no pane is chosen
-    CheckMenuRadioItem (menu, i, i + 3, i + s.Panes, MF_BYPOSITION) ;
-    for (int k = 0 ; k < 4 ; k++)
-      EnableMenuItem (menu, i + k, MF_BYPOSITION | (highContrast ? MF_GRAYED : MF_ENABLED)) ;
-    if (GetMenuItemID (menu, i + 5) == CM_UNDERLAYHIDEWINDOW)
-    {
-      CheckMenuItem (menu, i + 5, MF_BYPOSITION | (s.HideRenderWindow ? MF_CHECKED : MF_UNCHECKED)) ;
-      EnableMenuItem (menu, i + 5, MF_BYPOSITION | (highContrast || s.Panes == upOff ? MF_GRAYED : MF_ENABLED)) ;
-    }
-    i += 6 ;
-  }
-}
-
-// every Peek at Render item of a menu and its sub-menus enabled or greyed
-void EnablePeek (HMENU menu, bool enabled)
-{
-  int count = GetMenuItemCount (menu) ;
-
-  for (int i = 0 ; i < count ; i++)
-  {
-    HMENU sub = GetSubMenu (menu, i) ;
-    if (sub != NULL)
-      EnablePeek (sub, enabled) ;
-    else if (GetMenuItemID (menu, i) == CM_RENDERPEEK)
-      EnableMenuItem (menu, i, MF_BYPOSITION | (enabled ? MF_ENABLED : MF_GRAYED)) ;
-  }
-}
 
 // a control's place in the small window's client area
 RECT PlaceOf (HWND control)
@@ -649,24 +602,8 @@ void OpenWindow (void)
 
 void UnderlayWindowFill (void)
 {
-  UnderlaySettings s = UnderlayCurrent () ;
-  bool hc = UnderlayHighContrast () ;
-
-  if (hMenuBar != NULL)
-    MarkMenu (hMenuBar, s, hc) ;
   if (Window != NULL)
     Fill () ;
-}
-
-void UnderlayPeekMenu (bool InMenuLoop)
-{
-  bool enabled = !InMenuLoop || UnderlayPeekAvailable () ;
-  HMENU shown = main_window != NULL ? GetMenu (main_window) : NULL ;
-
-  if (hMenuBar != NULL)
-    EnablePeek (hMenuBar, enabled) ;
-  if (shown != NULL && shown != hMenuBar)
-    EnablePeek (shown, enabled) ;
 }
 
 bool UnderlayWindowMessage (MSG *Message)

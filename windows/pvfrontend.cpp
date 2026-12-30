@@ -169,6 +169,9 @@ void SetupFrontend (void)
     if (io_restrictions > 1)
     {
       gSession->AddReadPath(string(DocumentsPath), true);
+      // the settings folder itself, wherever it is: a render reads its INI files there (povray.ini, quickres.ini), and
+      // the restrictions hold for these as well
+      gSession->AddReadPath(string(SettingsPath), false);
       gSession->AddReadPath(string(FontPath) + "\\", false);
       for (char **dirspec = ReadDirSpecs ; *dirspec != NULL ; dirspec++)
         gSession->AddReadPath (string (*dirspec), true);

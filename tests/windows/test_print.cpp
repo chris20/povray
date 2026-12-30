@@ -513,6 +513,13 @@ TEST_GROUP (PrintReach)
       CHECK (ink.right <= text.Paper.Reach.right && ink.bottom <= text.Paper.Reach.bottom) ;
     }
   }
+
+  CHECK_CONTEXT ("no margins: as far as the printer reaches") ;
+  SetRect (&text.What.Margin, 0, 0, 0, 0) ;
+  CHECK (text.Print () >= 2) ;
+  const RECT            ink = Ink (Sheet::Pages [0]) ;
+  CHECK (ink.left >= text.Paper.Reach.left && ink.left < text.Paper.Reach.left + Sheet::Inch / 8) ;
+  CHECK (ink.top >= text.Paper.Reach.top && ink.top < text.Paper.Reach.top + Sheet::Inch / 8) ;
 }
 
 TEST_GROUP (PrintRefused)

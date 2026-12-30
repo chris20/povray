@@ -333,6 +333,8 @@ void PrintClick (void)
         cmpex.Margin.bottom = PrintBottomMargin ;
       }
     }
+    else
+      SetRect (&cmpex.Margin, 750, 750, 750, 750) ;             // 0.75 inch when no page setup was made
 
     const int     pages = PrintText (e, cmpex, (pd.Flags & PD_PRINTTOFILE) != 0 ? "FILE:" : NULL) ;
     const DWORD   error = GetLastError () ;

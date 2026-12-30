@@ -2004,10 +2004,7 @@ struct PrintPlaces
 {
   PrintPlaces (const CodemaxPrintEx &What, const PrintPaper &Paper)
   {
-    RECT      margin = What.Margin ;
-
-    if (margin.left == 0 && margin.right == 0 && margin.top == 0 && margin.bottom == 0)
-      SetRect (&margin, 750, 750, 750, 750) ;       // 0.75 inch when no page setup was made
+    const RECT &margin = What.Margin ;
     const RECT inner = { Paper.Sheet.left + MulDiv (margin.left, Paper.DpiX, 1000), Paper.Sheet.top + MulDiv (margin.top, Paper.DpiY, 1000),
                          Paper.Sheet.right - MulDiv (margin.right, Paper.DpiX, 1000), Paper.Sheet.bottom - MulDiv (margin.bottom, Paper.DpiY, 1000) } ;
     IntersectRect (&Body, &inner, &Paper.Reach) ;   // (what the printer cannot reach it leaves out, and says nothing; empty if they do not meet)

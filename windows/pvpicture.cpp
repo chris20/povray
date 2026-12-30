@@ -109,17 +109,31 @@ static bool ReadExrHeader (std::istream& file, PictureHeader *header)
   return (false) ;
 }
 
-// Radiance HDR, after its first line: lines of text up to the resolution string, such as "-Y 480 +X 640"
+// A line of a Radiance file as the file's reader takes it (hdr.cpp): it ends with LF or CR, and what is longer goes on as the next line.
+// (The reader takes a pair of the two as one end. Here there is an empty line in between, which says nothing.) False at the end of the file.
+static bool ReadLine (std::istream& file, char *line, size_t size)
+{
+  size_t                length = 0 ;
+  int                   c = 0 ;
+
+  while (length + 1 < size && (c = file.get ()) != EOF && c != '\n' && c != '\r')
+    line [length++] = (char) c ;
+  line [length] = '\0' ;
+  return (length > 0 || c != EOF) ;
+}
+
+// Radiance HDR, from its first line on: lines of text up to the resolution string, such as "-Y 480 +X 640". It has to be the one that the
+// file's reader takes, or a file could show this check another size than it has.
 static bool ReadRadianceHeader (std::istream& file, PictureHeader *header)
 {
-  char                  line [2048] ;
+  char                  line [2048] ;               // (as long as the reader's)
   char                  axis1 [3] ;
   char                  axis2 [3] ;
   unsigned long long    size1 ;
   unsigned long long    size2 ;
 
-  // (a line longer than this fails, as does the end of the file; real headers have a few dozen lines at most)
-  for (int i = 0 ; i < 10000 && file.getline (line, sizeof (line)) ; i++)
+  // (real headers have a few dozen lines at most)
+  for (int i = 0 ; i < 10000 && ReadLine (file, line, sizeof (line)) ; i++)
   {
     if (line [0] != '-' && line [0] != '+')
       continue ;
@@ -135,6 +149,7 @@ static bool ReadRadianceHeader (std::istream& file, PictureHeader *header)
     {
       header->Width = size1 ;
       header->Height = size2 ;
+      header->ByColumns = true ;
       return (true) ;
     }
     return (false) ;
@@ -159,10 +174,10 @@ static bool ReadPngHeader (std::istream& file, PictureHeader *header)
 bool ReadPictureHeader (std::istream& file, PictureHeader *header)
 {
   char                  start [4] = { 0, 0, 0, 0 } ;
-  char                  line [2048] ;
 
   header->Kind = pkUnknown ;
   header->Width = header->Height = 0 ;
+  header->ByColumns = false ;
   if (!file.read (start, 4))
     return (false) ;
   if (memcmp (start, "\x76\x2f\x31\x01", 4) == 0)
@@ -181,7 +196,8 @@ bool ReadPictureHeader (std::istream& file, PictureHeader *header)
   if (start [0] == '#' && start [1] == '?')
   {
     header->Kind = pkRadiance ;
-    return (file.getline (line, sizeof (line)) && ReadRadianceHeader (file, header)) ;
+    file.seekg (-4, std::ios::cur) ;
+    return (ReadRadianceHeader (file, header)) ;
   }
   return (false) ;
 }
@@ -199,8 +215,8 @@ PictureProblem CheckPicture (const PictureHeader& header, unsigned long long Fil
   // (the sides first: the product of two larger ones might not fit)
   if (header.Width > HdrPicture::MaxSide || header.Height > HdrPicture::MaxSide || header.Width * header.Height > HdrPicture::MaxPixels)
     return (ppTooLarge) ;
-  // a Radiance file has four bytes for each line at the least, however well it is compressed
-  if (header.Kind == pkRadiance && FileBytes < header.Height * 4)
+  // a Radiance file has four bytes for each line of pixels at the least, however well it is compressed
+  if (header.Kind == pkRadiance && FileBytes < (header.ByColumns ? header.Width : header.Height) * 4)
     return (ppCutShort) ;
   // (the file itself is read into memory first)
   if (header.Width * header.Height * BytesPerPixel + FileBytes + Reserve > FreeBytes)

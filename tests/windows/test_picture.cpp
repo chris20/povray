@@ -152,12 +152,14 @@ TEST_GROUP (PictureHeaderRadiance)
     CHECK_EQ ((int) h.Kind, (int) pkRadiance) ;
     CHECK_EQ (h.Width, 640ull) ;
     CHECK_EQ (h.Height, 480ull) ;
+    CHECK (!h.ByColumns) ;
   }
   // stored by columns
   if (CHECK (Read ("#?RGBE\nFORMAT=32-bit_rle_rgbe\n\n+X 640 -Y 480\n", &h)))
   {
     CHECK_EQ (h.Width, 640ull) ;
     CHECK_EQ (h.Height, 480ull) ;
+    CHECK (h.ByColumns) ;
   }
   CHECK_CONTEXT ("larger than any number of the reader's") ;
   if (Read ("#?RADIANCE\n\n-Y 99999999999 +X 5\n", &h))
@@ -170,6 +172,42 @@ TEST_GROUP (PictureHeaderRadiance)
   CHECK (!Read ("#?RADIANCE\n\n-Y 480\n", &h)) ;
   CHECK_CONTEXT ("a line without an end") ;
   CHECK (!Read ("#?RADIANCE\n" + std::string (5000000, 'x'), &h)) ;
+}
+
+// The size line is the one that the file's reader (hdr.cpp) takes: it reads the lines from the start of the file on, each ends with a line
+// feed or a carriage return, one of more than 2047 characters goes on as the next, and the first that begins with a sign has the size.
+TEST_GROUP (PictureHeaderRadianceLines)
+{
+  struct Case { const char *What ; std::string Bytes ; unsigned long long Width ; unsigned long long Height ; } ;
+  const std::string small ("\n\n-Y 10 +X 12\n") ;
+  const Case cases [] =
+  {
+    { "lines that end with CR LF", "#?RADIANCE\r\nFORMAT=32-bit_rle_rgbe\r\n\r\n-Y 480 +X 640\r\n", 640, 480 },
+    { "with CR alone", "#?RADIANCE\rFORMAT=32-bit_rle_rgbe\r\r-Y 480 +X 640\r", 640, 480 },
+    { "with LF CR", "#?RADIANCE\n\rFORMAT=32-bit_rle_rgbe\n\r\n\r-Y 480 +X 640\n\r", 640, 480 },
+    { "the end of the file behind the size", "#?RADIANCE\n\n-Y 480 +X 640", 640, 480 },
+    { "a size behind a CR, with another one behind the next LF", "#?RADIANCE\nVIEW=\r-Y 20000 +X 30000" + small, 30000, 20000 },
+    { "a size in the second line of a file with a short first one", "#?\n-Y 20000 +X 30000" + small, 30000, 20000 },
+    { "the same with CR", "#?\r-Y 20000 +X 30000" + small, 30000, 20000 },
+    { "a size where the reader takes the rest of a long line as the next", "#?RADIANCE\nVIEW=" + std::string (2042, 'x') + "-Y 20000 +X 30000" + small, 30000, 20000 },
+    { "one character before that", "#?RADIANCE\nVIEW=" + std::string (2041, 'x') + "-Y 20000 +X 30000" + small, 12, 10 },
+    { "one behind it", "#?RADIANCE\nVIEW=" + std::string (2043, 'x') + "-Y 20000 +X 30000" + small, 12, 10 },
+    { "in the first line", "#?" + std::string (2045, 'x') + "-Y 20000 +X 30000" + small, 30000, 20000 },
+    { "in the third part of a line", "#?RADIANCE\n" + std::string (2 * 2047, 'x') + "-Y 20000 +X 30000" + small, 30000, 20000 },
+    { "a zero byte in front of it", std::string ("#?RADIANCE\n\0-Y 20000 +X 30000", 30) + small, 12, 10 },
+  } ;
+
+  for (const Case& c : cases)
+  {
+    PictureHeader h ;
+    CHECK_CONTEXT ("%s", c.What) ;
+    if (CHECK (Read (c.Bytes, &h)))
+    {
+      CHECK_EQ ((int) h.Kind, (int) pkRadiance) ;
+      CHECK_EQ (h.Width, c.Width) ;
+      CHECK_EQ (h.Height, c.Height) ;
+    }
+  }
 }
 
 TEST_GROUP (PictureHeaderPng)
@@ -252,6 +290,13 @@ TEST_GROUP (PictureChecked)
   hdr.Height = 10000 ;
   CHECK_EQ ((int) CheckPicture (hdr, 39999, 100 * GB), (int) ppCutShort) ;
   CHECK_EQ ((int) CheckPicture (hdr, 40100, 100 * GB), (int) ppNone) ;
+  // one that is stored by columns has a line for each of them: 10 x 5000 pixels of one color need not have more than a few bytes
+  const PictureHeader narrow = { pkRadiance, 10, 5000, true } ;
+  const PictureHeader wide = { pkRadiance, 5000, 10, true } ;
+  CHECK_EQ ((int) CheckPicture (narrow, 100, 8 * GB), (int) ppNone) ;
+  CHECK_EQ ((int) CheckPicture (narrow, 39, 8 * GB), (int) ppCutShort) ;
+  CHECK_EQ ((int) CheckPicture (wide, 19999, 8 * GB), (int) ppCutShort) ;
+  CHECK_EQ ((int) CheckPicture (wide, 20100, 8 * GB), (int) ppNone) ;
 }
 
 TEST_GROUP (PictureExposure)

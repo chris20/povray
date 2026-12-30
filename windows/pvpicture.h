@@ -54,6 +54,7 @@ struct PictureHeader
   PictureKind           Kind ;
   unsigned long long    Width ;
   unsigned long long    Height ;
+  bool                  ByColumns ;                 // each line of pixels in the file is a column of the picture (only Radiance files)
 } ;
 
 // The kind and the size an OpenEXR, a Radiance HDR or a PNG file claims, from its start. False when it is none of them

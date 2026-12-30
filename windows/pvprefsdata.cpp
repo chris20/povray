@@ -411,6 +411,8 @@ const PrefRow           PrefRows [] =
   { pcRestrictions,     ppPermissions, pkRadio, "Files a scene may read and write", NULL, pfCommand, "Scripting/IO Restrictions", 0, 2,
     "&Everywhere|Read everywhere, &write only in the permitted folders|&Read and write only in the permitted folders",
     { CM_IO_NO_RESTRICTIONS, CM_IO_RESTRICT_WRITE, CM_IO_RESTRICT_READWRITE }, "security file access restrictions write protect sandbox" },
+  { pcPermitted,        ppPermissions, pkPart, "Permitted folders", NULL, pfNone, NULL, 0, 0, NULL, { 0 },
+    "allow folder directory write save picture elsewhere security" },
   { 0,                  ppPermissions, pkGroup, "Programs and camera" },
   { pcShellOuts,        ppPermissions, pkCheck, "Scenes may start other &programs", NULL, pfToggle, "Scripting/NoShellOuts", 0, 1, NULL,
     { CM_NO_SHELLOUTS }, "security external programs shellout run commands", NULL, prInverted },
@@ -449,6 +451,7 @@ const struct
   { pcPaneColors,       IDD_PREFSPANECOLORS },
   { pcPaneBlocks,       IDD_PREFSPANEBLOCKS },
   { pcIncludeFolders,   IDD_PREFSINCLUDE },
+  { pcPermitted,        IDD_PREFSPERMITTED },
   { pcExtensionList,    IDD_PREFSEXTENSIONS },
 } ;
 

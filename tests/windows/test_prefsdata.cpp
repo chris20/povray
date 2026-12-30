@@ -59,8 +59,7 @@ namespace
 //------------------------------------------------------------------------------------------------------------------------
 // the rules' own data
 
-// Each control that the pages were designed with, in the order of the design, and what stands for it in the table. 0: it is
-// not there, with the reason in Missing.
+// Each control that the pages were designed with, in the order of the design, and what stands for it in the table.
 struct Designed
 {
   int                   Page ;
@@ -178,7 +177,7 @@ const Designed          Design [] =
   { ppPermissions,  "Everywhere", pcRestrictions },
   { ppPermissions,  "Read everywhere, write only in the permitted folders (without any: nowhere)", pcRestrictions + 1 },
   { ppPermissions,  "Read and write only in the permitted folders", pcRestrictions + 2 },
-  { ppPermissions,  "Permitted folders: Add, Remove", 0 },
+  { ppPermissions,  "Permitted folders: Add, Remove", pcPermitted },
   { ppPermissions,  "Scenes may start other programs", pcShellOuts },
   { ppPermissions,  "Scenes may use a camera (webcam)", pcCameraAllowed },
   { ppPermissions,  "Camera", pcCamera },
@@ -186,15 +185,6 @@ const Designed          Design [] =
   { ppTools,        "Extensions that are loaded", pcExtensionList },
   { ppTools,        "Edit the list of tools", pcToolList },
   { ppTools,        "Only print the commands of tools, for testing", pcToolsPrint },
-} ;
-
-const struct
-{
-  const char            *Label ;
-  const char            *Reason ;
-}                       Missing [] =
-{
-  { "Permitted folders: Add, Remove", "the program cannot take a folder out of the list yet" },
 } ;
 
 // The entries of the menus with a tick or a bullet that are no lasting settings, and so are not in the Preferences.
@@ -434,20 +424,10 @@ TEST_GROUP (PreferencesLetters)
 TEST_GROUP (PreferencesDesign)
 {
   int last = -1 ;
-  size_t missing = 0 ;
 
   for (const Designed& designed : Design)
   {
     CHECK_CONTEXT ("%s, \"%s\"", PrefPageName (designed.Page).c_str (), designed.Label) ;
-    if (designed.Id == 0)
-    {
-      bool known = false ;
-      for (const auto& m : Missing)
-        known = known || (m.Label != NULL && strcmp (m.Label, designed.Label) == 0) ;
-      CHECK (known) ;
-      missing++ ;
-      continue ;
-    }
     int row = PrefRowOf (designed.Id) ;
     if (!CHECK (row >= 0))
       continue ;
@@ -460,7 +440,6 @@ TEST_GROUP (PreferencesDesign)
     }
   }
   CHECK_EQ (sizeof (Design) / sizeof (Design [0]), 116u) ;
-  CHECK_EQ (missing, (size_t) std::count_if (std::begin (Missing), std::end (Missing), [] (decltype (Missing [0]) m) { return (m.Label != NULL) ; })) ;
 }
 
 // what a menu sets for good can be set here too, and so can what no menu has any more

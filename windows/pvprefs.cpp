@@ -1222,7 +1222,7 @@ void Rebuild (void)
 void RestorePage (void)
 {
   std::string name = PrefPageName (Current) ;
-  const char *folders = Current == ppInclude ? " The list of folders stays as it is." : "" ;
+  const char *folders = Current == ppInclude || Current == ppPermissions ? " The list of folders stays as it is." : "" ;
 
   FinishPage () ;
   if (!PreferencesQuestion ("Put every setting on the page " + name + " back to its default?" + folders + "\n\nThis cannot be undone.", "Preferences"))

@@ -53,9 +53,12 @@
 #include "pvedit.h"
 #include "pvfilename.h"
 #include "pvfolder.h"
+#include "pvfrontend.h"
 #include "pvguiext.h"
 #include "pvlibfolders.h"
 #include "pvpermitted.h"
+#include "pvpermittedlist.h"
+#include "pvplaces.h"
 #include "pvprefs.h"
 #include "pvprefsparts.h"
 #include "cmedit/options.h"
@@ -67,6 +70,9 @@ namespace povwin
 {
 
 extern char             DefaultRenderIniFileName [_MAX_PATH] ;
+extern int              io_restrictions ;
+extern std::vector<PermittedFolder> WriteFolders ;      // as the session has them (pvmisc.cpp)
+extern std::vector<PermittedFolder> ReadFolders ;
 
 namespace
 {
@@ -172,6 +178,13 @@ bool FolderIsMissing (const std::string& folder)
   if (find != INVALID_HANDLE_VALUE)
     FindClose (find) ;
   return (error != ERROR_SUCCESS && error != ERROR_FILE_NOT_FOUND && error != ERROR_ACCESS_DENIED) ;
+}
+
+// Where the window for a folder begins when this one is chosen in the list. Not on another computer, for the same reason, and not among the
+// fonts: Windows shows these in a way of its own, and takes no name on another computer there.
+std::string StartFolder (const std::string& folder)
+{
+  return (FolderIsElsewhere (folder) || InsideFolder (folder, FontPath) ? std::string () : folder) ;
 }
 
 // a name that is looked for from the folder of the scene
@@ -412,9 +425,7 @@ void AddIncludeFolder (HWND part)
   std::string           folder ;
 
   if (choice >= 0 && !Include->List.Entries () [choice].Folders.empty ())
-    start = Include->List.Entries () [choice].Folders [0] ;
-  if (FolderIsElsewhere (start))
-    start.clear () ;
+    start = StartFolder (Include->List.Entries () [choice].Folders [0]) ;
   PreferencesAsk ([&] { folder = ChooseFolder (GetAncestor (part, GA_ROOT), L"Folder for Include Files, Pictures and Fonts", start) ; return (0) ; }) ;
   if (folder.empty () || !IsWindow (part))
     return ;
@@ -490,12 +501,281 @@ INT_PTR CALLBACK IncludeProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
   return (FALSE) ;
 }
 
+// ---- the folders that scenes may write into or read from ---------------------------------------------------------------
+
+// They are the entries of two sections of pvengine.ini (pvpermittedlist.h). The program itself adds one when somebody allows the folder for
+// a picture, and other programs can change the file too: the list follows it.
+struct PermittedFolders
+{
+  PermittedList         List ;
+  std::vector<Row>      Rows ;                      // as they are shown
+  std::string           Danger ;                    // a folder in it that scenes should not be able to change
+  std::string           Stamp ;                     // of the file as it was read
+  std::string           Said ;                      // about the last thing that was done, in front of the note
+  int                   Level ;                     // what scenes may do at all, as the note has it
+  ComingBack            Return ;
+  bool                  Filling ;
+} ;
+
+std::unique_ptr<PermittedFolders> Permitted ;       // as long as there is the part of the page
+
+const char              *const PermittedSections [] = { "Permitted Input Paths", "Permitted Output Paths" } ;     // by PermittedEntry::Write
+
+PermittedList::Section ReadPermittedSection (const char *section)
+{
+  PermittedList::Section texts (PermittedMost) ;
+  std::vector<char>     text (1024) ;
+
+  for (int i = 0 ; i < PermittedMost ; i++)
+  {
+    // (a text that does not fit is cut off: it is asked for again with more room)
+    while (GetHKCU (section, std::to_string (i).c_str (), "", text.data (), (unsigned) text.size ()) == text.size () - 1 && text.size () < 65536)
+      text.resize (text.size () * 2) ;
+    texts [i] = text.data () ;
+  }
+  return (texts) ;
+}
+
+PermittedList ReadPermitted (void)
+{
+  return (PermittedList (ReadPermittedSection (PermittedSections [1]), ReadPermittedSection (PermittedSections [0]),
+                         { { "%INSTALLDIR%", BinariesPath }, { "%PROFILEDIR%", DocumentsPath }, { "%FONTDIR%", FontPath } })) ;
+}
+
+// whether the session goes by this entry
+bool EntryHolds (const PermittedEntry& entry)
+{
+  const std::vector<PermittedFolder> &folders = entry.Write ? WriteFolders : ReadFolders ;
+
+  return (std::any_of (folders.begin (), folders.end (), [&entry] (const PermittedFolder& folder)
+    { return (folder.WithFolders == entry.WithFolders && InsideFolder (folder.Folder, entry.Folder) && InsideFolder (entry.Folder, folder.Folder)) ; })) ;
+}
+
+// Whether scenes could change with it what Windows and other programs keep for themselves.
+bool IsDanger (const PermittedEntry& entry)
+{
+  return (entry.Write && EntryHolds (entry) &&
+          (!can_offer_folder (entry.Folder.c_str ()) || (entry.WithFolders && HoldsOneOf (entry.Folder, FoldersOfPrograms ())))) ;
+}
+
+// The sentences below the list: about the line that is chosen, if there is something to say, and what else is permitted.
+std::string PermittedNote (int choice)
+{
+  std::string           note = Permitted->Said ;
+
+  if (choice >= 0)
+  {
+    const PermittedEntry &entry = Permitted->List.Entries () [choice] ;
+    if (!EntryHolds (entry))
+      note += "POV-Ray can do nothing with this entry of pvengine.ini: it names no folder, or its name is too long.\n" ;
+    else if (FolderIsMissing (entry.Folder))
+      note += "This folder is not there.\n" ;
+    if (io_restrictions == 1 && !entry.Write)
+      note += "Scenes may read everywhere at present, so an entry for reading has no effect.\n" ;
+  }
+  if (io_restrictions == 0)
+    return (note + "Scenes may read and write everywhere at present, so this list has no effect.") ;
+  if (!Permitted->Danger.empty ())
+    note += "Programs keep settings in " + Permitted->Danger + ": scenes from others could change them.\n" ;
+  note += "A scene can always write into the folder it is in, into POV-Ray's Insert Menu and its folder for temporary files, and never where "
+          "POV-Ray keeps its settings." ;
+  if (io_restrictions > 1)
+    note += " It can always read in its own folder, in POV-Ray's folder in the documents, the settings and the fonts." ;
+  return (note) ;
+}
+
+void ShowPermittedChoice (HWND part)
+{
+  const int             choice = ChosenRow (part) ;
+  const PermittedEntry  *entry = choice >= 0 ? &Permitted->List.Entries () [choice] : NULL ;
+
+  Enable (part, IDC_PART_REMOVE, entry != NULL) ;
+  Enable (part, IDC_PART_WRITE, entry != NULL && EntryHolds (*entry)) ;
+  Enable (part, IDC_PART_FOLDERS, entry != NULL && EntryHolds (*entry)) ;
+  CheckDlgButton (part, IDC_PART_WRITE, entry != NULL && entry->Write) ;
+  CheckDlgButton (part, IDC_PART_FOLDERS, entry != NULL && entry->WithFolders) ;
+  Permitted->Level = io_restrictions ;
+  SetDlgItemTextW (part, IDC_PART_NOTE, WideText (PermittedNote (choice).c_str ()).c_str ()) ;
+}
+
+// the list as the file is now
+void ShowPermitted (HWND part, int choice)
+{
+  std::vector<Row>      rows ;
+  size_t                known = 0 ;                 // to the session
+
+  Permitted->Stamp = StampOfFile (EngineIniFileName) ;
+  Permitted->List = ReadPermitted () ;
+  const std::vector<PermittedEntry> &entries = Permitted->List.Entries () ;
+  for (const PermittedEntry& entry : entries)
+    known += EntryHolds (entry) ;
+  if (known != WriteFolders.size () + ReadFolders.size () ||
+      known != (size_t) std::count_if (entries.begin (), entries.end (), [] (const PermittedEntry& entry) { return (!entry.Folder.empty ()) ; }))
+  {
+    // somebody else has changed the file: what is shown here has to be what holds
+    read_dir_restrictions () ;
+    pov_frontend::SetupFrontend () ;
+  }
+  Permitted->Danger.clear () ;
+  for (const PermittedEntry& entry : entries)
+  {
+    if (EntryHolds (entry))
+      rows.push_back ({ WideText (entry.Folder.c_str ()), entry.Write ? L"read and write" : L"read", entry.WithFolders ? L"the folders in it too" : L"this folder only" }) ;
+    else
+      rows.push_back ({ WideText (entry.Text.c_str ()), L"nothing", L"" }) ;
+    if (Permitted->Danger.empty () && IsDanger (entry))
+      Permitted->Danger = entry.Folder ;
+  }
+  if (rows != Permitted->Rows || choice >= 0)
+  {
+    Permitted->Said.clear () ;
+    Permitted->Filling = true ;
+    ShowRows (part, rows, choice) ;
+    Permitted->Filling = false ;
+    Permitted->Rows = rows ;
+  }
+  ShowPermittedChoice (part) ;
+}
+
+// Changes the list and the file, if the file is what the list shows. The change gives back which line is the chosen one then, -1 if there is no
+// room for it. Done: for the status line.
+void ChangePermitted (HWND part, const std::function<int (PermittedList&)>& change, const std::string& done)
+{
+  PermittedList         now = ReadPermitted () ;
+  const std::vector<PermittedEntry> &shown = Permitted->List.Entries () ;
+  bool                  written = true ;
+
+  Permitted->Said.clear () ;
+  if (now.Entries ().size () != shown.size () || !std::equal (shown.begin (), shown.end (), now.Entries ().begin (), [] (const PermittedEntry& a, const PermittedEntry& b)
+      { return (a.Write == b.Write && a.Text == b.Text) ; }))
+  {
+    // changed in this moment: the user decides again, with the list as it is now
+    ShowPermitted (part, -1) ;
+    return ;
+  }
+  const int             choice = change (now) ;
+  if (choice < 0)
+  {
+    Tell (part, "The list is full. It can have " + std::to_string (PermittedMost) + " folders that scenes may write into, and as many that they may only read.") ;
+    if (IsWindow (part))
+      ShowPermittedChoice (part) ;
+    return ;
+  }
+  for (const PermittedStep& step : now.Steps ())
+    written = written && PutHKCU (PermittedSections [step.Write], std::to_string (step.Number).c_str (), step.Text.empty () ? (const char *) NULL : step.Text.c_str ()) ;
+  read_dir_restrictions () ;
+  pov_frontend::SetupFrontend () ;
+  if (written)
+    status_printf (StatusMessage, "%s", done.c_str ()) ;
+  if (IsWindow (part))
+    ShowPermitted (part, choice) ;
+}
+
+void AddPermitted (HWND part)
+{
+  const int             choice = ChosenRow (part) ;
+  std::string           start ;
+  std::string           folder ;
+
+  if (choice >= 0)
+    start = StartFolder (Permitted->List.Entries () [choice].Folder) ;
+  PreferencesAsk ([&] { folder = ChooseFolder (GetAncestor (part, GA_ROOT), L"Folder Where Scenes May Read and Write", start) ; return (0) ; }) ;
+  if (folder.empty () || !IsWindow (part))
+    return ;
+  const int known = Permitted->List.Find (folder) ;
+  if (known >= 0)
+  {
+    ShowPermitted (part, known) ;
+    Permitted->Said = "This folder is in the list already.\n" ;
+    ShowPermittedChoice (part) ;
+    return ;
+  }
+  ChangePermitted (part, [&folder] (PermittedList& list) { return (list.Add (folder)) ; }, "Folder permitted: " + folder) ;
+}
+
+void PermittedCommand (HWND part, int id)
+{
+  const int             choice = ChosenRow (part) ;
+
+  if (id == IDC_PART_ADD)
+    AddPermitted (part) ;
+  else if (choice < 0 || !IsWindowEnabled (GetDlgItem (part, id)))
+    return ;
+  else if (id == IDC_PART_REMOVE)
+    ChangePermitted (part, [choice] (PermittedList& list) { list.Remove (choice) ; return (choice) ; },
+                     "Folder not permitted any more: " + Permitted->List.Entries () [choice].Folder) ;
+  else
+  {
+    const bool write = IsDlgButtonChecked (part, IDC_PART_WRITE) == BST_CHECKED ;
+    const bool folders = IsDlgButtonChecked (part, IDC_PART_FOLDERS) == BST_CHECKED ;
+    ChangePermitted (part, [choice, write, folders] (PermittedList& list) { return (list.Change (choice, write, folders)) ; },
+                     std::string (write ? "Scenes may read and write: " : "Scenes may read: ") + Permitted->List.Entries () [choice].Folder) ;
+  }
+}
+
+INT_PTR CALLBACK PermittedProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
+{
+  static const Column columns [] = { { "Folder", 58 }, { "Scenes may", 18 }, { "Applies to", 24 } } ;
+  const NMHDR *notice = (const NMHDR *) lParam ;
+
+  switch (message)
+  {
+    case WM_INITDIALOG :
+         AddColumns (GetDlgItem (hDlg, IDC_PART_LIST), columns, 3) ;
+         Permitted.reset (new PermittedFolders ()) ;
+         Permitted->Return.Now (hDlg) ;
+         ShowPermitted (hDlg, -1) ;
+         return (FALSE) ;
+
+    case WM_DESTROY :
+         Permitted.reset () ;
+         break ;
+
+    case WM_PARTREFRESH :
+         if (Permitted->Return.Now (hDlg) || StampOfFile (EngineIniFileName) != Permitted->Stamp)
+           ShowPermitted (hDlg, -1) ;
+         else if (io_restrictions != Permitted->Level)
+           ShowPermittedChoice (hDlg) ;
+         return (TRUE) ;
+
+    case WM_NOTIFY :
+         if (Permitted == NULL || notice->idFrom != IDC_PART_LIST || Permitted->Filling)
+           break ;
+         if (notice->code == LVN_ITEMCHANGED && (((const NMLISTVIEW *) lParam)->uChanged & LVIF_STATE) != 0)
+         {
+           Permitted->Said.clear () ;
+           ShowPermittedChoice (hDlg) ;
+         }
+         else if (notice->code == LVN_KEYDOWN && ((const NMLVKEYDOWN *) lParam)->wVKey == VK_DELETE)
+           PermittedCommand (hDlg, IDC_PART_REMOVE) ;
+         return (TRUE) ;
+
+    case WM_COMMAND :
+         if (HIWORD (wParam) != BN_CLICKED)
+           break ;
+         switch (LOWORD (wParam))
+         {
+           case IDC_PART_ADD :
+           case IDC_PART_REMOVE :
+           case IDC_PART_WRITE :
+           case IDC_PART_FOLDERS :
+                PermittedCommand (hDlg, LOWORD (wParam)) ;
+                return (TRUE) ;
+         }
+         break ;
+  }
+  return (FALSE) ;
+}
+
 }
 
 HWND PreferencesPart (int Dialog, HWND Parent)
 {
   switch (Dialog)
   {
+    case IDD_PREFSPERMITTED :
+         return (CreateDialogParam (hInstance, MAKEINTRESOURCE (Dialog), Parent, PermittedProc, 0)) ;
+
     case IDD_PREFSINCLUDE :
          return (CreateDialogParam (hInstance, MAKEINTRESOURCE (Dialog), Parent, IncludeProc, 0)) ;
 

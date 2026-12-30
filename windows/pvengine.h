@@ -360,6 +360,7 @@ bool fileExists (const char *filename) ;
 bool dirExists (const char *filename) ;
 bool GetDontShowAgain (const char *Name) ;
 void PutDontShowAgain (const char *Name, bool dontShow) ;
+void read_dir_restrictions (void) ;
 bool permit_output_folder (const char *Folder) ;
 bool can_offer_folder (const char *Folder) ;
 bool PutHKCU(const char *Section, const char *Name, const char *Value);

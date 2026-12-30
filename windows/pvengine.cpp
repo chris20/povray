@@ -3331,8 +3331,8 @@ void SetStatusPanelItemText (int id, LPCSTR format, ...)
 /**************************************************************************************/
 
 // the main window's DPI changed (WM_DPICHANGED under Per Monitor v2).
-// Every pixel size the host and the editor set themselves is redone for the new DPI; the render window is not
-// touched.
+// Every pixel size the host and the editor set themselves is redone for the new DPI; the render window does that
+// for itself (pvdisplay.cpp).
 void OnMainDpiChanged (int dpi, const RECT *suggested)
 {
   RECT        rect ;

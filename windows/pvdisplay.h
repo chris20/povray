@@ -265,10 +265,12 @@ namespace pov_frontend
       RenderView View (void) ;                      // where the picture is in the window (any thread)
       void PaintPicture (HDC hdc) ;
       bool PaintHdr (void) ;
-      void PlaceWindow (HWND hWnd, const RenderPlace& Place) ;
+      void PlaceWindow (HWND hWnd, const RenderPlace& Place, int Dpi) ;
       void SetBars (HWND hWnd) ;
       POINT LargestSize (HWND hWnd) ;
       void OpeningPlace (int Dpi, int *Width, int *Height) ;
+      RenderPlace PlaceAtScale (int Dpi) ;
+      void TakeScale (int Dpi, int Left, int Top) ;
       bool OpensBeside (void) ;
       void PictureChanged (void) ;
       // whether the window of a picture file is in front of this one, which waits behind it

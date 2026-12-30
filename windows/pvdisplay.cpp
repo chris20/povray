@@ -66,6 +66,10 @@
 // this must be the last file included
 #include "syspovdebug.h"
 
+#ifndef WM_GETDPISCALEDSIZE
+#define WM_GETDPISCALEDSIZE 0x02E4                  // (Windows 10, 1703)
+#endif
+
 #ifndef MAX
     #define MAX(a,b) ((a>b)?a:b)
 #endif
@@ -255,6 +259,8 @@ static bool MeasureBeside (HWND hWnd, Beside *b)
 
 static void MoveWindowTo (PictureWindow& w, HWND hWnd, const Beside &b, int x, int y) ;
 
+static bool             MainMoves ;                 // the user is moving the main window (FollowMainWindow ())
+
 // The window beside the main window, its drawn frame touching the main window's (or as far from it as the gap
 // says), and attached to it. When the place cannot be found, or the window is larger than the work area, it stays where
 // it is.
@@ -323,6 +329,9 @@ static void MoveWindowTo (PictureWindow& w, HWND hWnd, const Beside &b, int x, i
   const RECT &main = b.Main ;
   WINDOWPLACEMENT wp ;
   wp.length = sizeof (wp) ;
+  // (first: on a monitor of another scale the window gets another size during the move, and with that perhaps another place)
+  w.Left = x ;
+  w.Top = y ;
   if (IsIconic (hWnd) && GetWindowPlacement (hWnd, &wp))
   {
     // a minimised window keeps its state: its restored place moves (workspace coordinates)
@@ -337,8 +346,6 @@ static void MoveWindowTo (PictureWindow& w, HWND hWnd, const Beside &b, int x, i
   }
   else
     SetWindowPos (hWnd, NULL, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) ;
-  w.Left = x ;
-  w.Top = y ;
 }
 
 // a WINDOWPLACEMENT has its places in workspace coordinates: how far those are from the screen's, for a window here
@@ -737,6 +744,7 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
     SetWindowPos (m_Handle, NULL, m_Window.Left, m_Window.Top, width, height, SWP_NOZORDER | SWP_NOACTIVATE) ;
     m_Window.Placing = false ;
   }
+  SizeChanged (m_Window, m_Handle) ;
 
   // a file dropped here is taken as one dropped on the main window: a picture is shown in this window
   DragAcceptFiles (m_Handle, TRUE) ;
@@ -752,7 +760,6 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   else
     Follow (m_Window, m_Handle, true) ;
 
-  SizeChanged (m_Window, m_Handle) ;
   SetBars (m_Handle) ;
 
   SetClassLongPtr (m_Handle, GCLP_HCURSOR, (LONG_PTR) LoadCursor (NULL, m_Rendering ? IDC_ARROW : IDC_CROSS)) ;
@@ -1194,7 +1201,7 @@ int WinLegacyDisplay::ShownHeight (void)
 // the zoom that shows the whole picture, with the room at the edges of the screen that CreateRenderWindow () leaves
 double WinLegacyDisplay::ScreenZoom (void)
 {
-  const RenderRoom      room = RoomFor (m_Handle, m_Window.Dpi, NULL) ;
+  const RenderRoom      room = RoomFor (m_Handle, DpiForWindowOrSystem (m_Handle), NULL) ;
 
   return (FitZoom (GetWidth (), GetHeight (),
                    MIN ((int) (room.Work.right - room.Work.left), (int) screen_width) - 64 - (room.Frame.left + room.Frame.right),
@@ -1286,11 +1293,16 @@ POINT WinLegacyDisplay::LargestSize (HWND hWnd)
 }
 
 // the window as a zoom wants it, in one step, and painted when it is there
-void WinLegacyDisplay::PlaceWindow (HWND hWnd, const RenderPlace& Place)
+void WinLegacyDisplay::PlaceWindow (HWND hWnd, const RenderPlace& Place, int Dpi)
 {
   const RECT&           r = Place.Window ;
+  const bool            placing = m_Window.Placing ;
   WINDOWPLACEMENT       wp = { sizeof (wp) } ;
 
+  // (if this brings it to a monitor of another scale, WM_DPICHANGED comes before SetWindowPos () returns, and begins with these)
+  m_Window.Dpi = Dpi ;
+  m_Window.Size.cx = r.right - r.left ;
+  m_Window.Size.cy = r.bottom - r.top ;
   m_Window.Zoom = Place.Zoom ;
   m_Window.Part = Place.Part ;
   m_Window.Across = Place.Across ;
@@ -1312,7 +1324,7 @@ void WinLegacyDisplay::PlaceWindow (HWND hWnd, const RenderPlace& Place)
   }
   SetWindowPos (hWnd, NULL, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS | SWP_FRAMECHANGED) ;
   SetBars (hWnd) ;
-  m_Window.Placing = false ;
+  m_Window.Placing = placing ;
   GetWindowRect (hWnd, &m_Window.ZoomedTo) ;
   SizeChanged (m_Window, hWnd) ;
   // another pixel can be under the mouse, which has not moved in the window
@@ -1321,11 +1333,49 @@ void WinLegacyDisplay::PlaceWindow (HWND hWnd, const RenderPlace& Place)
   UpdateWindow (hWnd) ;
 }
 
+// the window as it must be at another scale to show what it shows, or will again when it is no longer maximized
+RenderPlace WinLegacyDisplay::PlaceAtScale (int Dpi)
+{
+  RenderPlace           now = PlaceNow (m_Window, m_Handle) ;
+
+  // (its size is the one that was made for its scale until now: Windows can have changed it since)
+  now.Window.right = now.Window.left + m_Window.Size.cx ;
+  now.Window.bottom = now.Window.top + m_Window.Size.cy ;
+  return (PlaceScaled (GetWidth (), GetHeight (), now, RoomFor (m_Handle, m_Window.Dpi, NULL), RoomFor (m_Handle, Dpi, NULL))) ;
+}
+
+// The window is at this scale from now on, with its corner here.
+void WinLegacyDisplay::TakeScale (int Dpi, int Left, int Top)
+{
+  static bool           following = false ;
+  // where a zoom has put it: that is no place to remember, and an attached window stays there until the main window moves
+  const bool            zoomed = m_Window.Placing || !IsRectEmpty (&m_Window.ZoomedTo) ;
+  RenderPlace           place = PlaceAtScale (Dpi) ;
+
+  OffsetRect (&place.Window, Left - place.Window.left, Top - place.Window.top) ;
+  PlaceWindow (m_Handle, place, Dpi) ;
+  m_Window.Largest = LargestSize (m_Handle) ;       // (it can be that the user is moving it)
+  if (zoomed)
+    return ;
+  SetRectEmpty (&m_Window.ZoomedTo) ;
+  m_Window.Left = Left ;
+  m_Window.Top = Top ;
+  // The distance to a main window at its right has changed with its width. (Once: at the edge between two monitors that could bring
+  // the window back to the other one.)
+  if (!following)
+  {
+    following = true ;
+    Follow (m_Window, m_Handle, !MainMoves) ;
+    following = false ;
+  }
+}
+
 // Another zoom. If At, on the screen, is in the window, the pixel there stays there, and the window moves; without such a point
 // it keeps its corner. A maximized window becomes a normal one.
 void WinLegacyDisplay::SetZoom (double Zoom, const POINT *At)
 {
   const HWND            hWnd = m_Handle ;
+  const int             dpi = DpiForWindowOrSystem (hWnd) ;
   RECT                  rect ;
 
   if (hWnd == NULL || !IsWindowVisible (hWnd) || IsIconic (hWnd))
@@ -1335,7 +1385,7 @@ void WinLegacyDisplay::SetZoom (double Zoom, const POINT *At)
     At = NULL ;
   GetClientRect (hWnd, &rect) ;
   MapWindowPoints (hWnd, NULL, reinterpret_cast<POINT *> (&rect), 2) ;
-  PlaceWindow (hWnd, m_Window.Zooms.Next (GetWidth (), GetHeight (), PlaceNow (m_Window, hWnd), IsZoomed (hWnd) != 0, rect, At, Zoom, RoomFor (hWnd, m_Window.Dpi, At))) ;
+  PlaceWindow (hWnd, m_Window.Zooms.Next (GetWidth (), GetHeight (), PlaceNow (m_Window, hWnd), IsZoomed (hWnd) != 0, rect, At, Zoom, RoomFor (hWnd, dpi, At)), dpi) ;
   m_Window.Zooms.Done (PlaceNow (m_Window, hWnd)) ;
   Title () ;
 }
@@ -1451,12 +1501,13 @@ void WinLegacyDisplay::ContextMenu (POINT pt)
 void WinLegacyDisplay::ShowWhole (void)
 {
   const HWND            hWnd = m_Handle ;
+  const int             dpi = DpiForWindowOrSystem (hWnd) ;
 
   if (hWnd == NULL || !IsWindowVisible (hWnd) || IsIconic (hWnd))
     return ;
   const RenderPlace now = PlaceNow (m_Window, hWnd) ;
   const ZoomPoint middle = { false, { now.Window.left, now.Window.top }, GetWidth () / 2.0, GetHeight () / 2.0 } ;
-  PlaceWindow (hWnd, PlaceZoomed (GetWidth (), GetHeight (), WholePart (GetWidth (), GetHeight ()), ScreenZoom (), middle, RoomFor (hWnd, m_Window.Dpi, NULL))) ;
+  PlaceWindow (hWnd, PlaceZoomed (GetWidth (), GetHeight (), WholePart (GetWidth (), GetHeight ()), ScreenZoom (), middle, RoomFor (hWnd, dpi, NULL)), dpi) ;
   m_Window.Zooms.Forget () ;
   Title () ;
 }
@@ -2388,6 +2439,46 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          }
          break ;
 
+    case WM_GETDPISCALEDSIZE :
+         // it is being moved to a monitor of another scale: how large it will be there (Windows would change its size with the scale)
+         if (maximized || IsIconic (m_Handle))
+           break ;
+         {
+           const RECT there = PlaceAtScale ((int) wParam).Window ;
+           ((SIZE *) lParam)->cx = there.right - there.left ;
+           ((SIZE *) lParam)->cy = there.bottom - there.top ;
+         }
+         return (TRUE) ;
+
+    case WM_DPICHANGED :
+         // It is on a monitor of another scale, or its own has another one: Windows says where it is to be. (One that is not in its
+         // normal size gets the size for that when it is again: WM_SIZE.)
+         {
+           const RECT there = *(const RECT *) lParam ;
+           if (maximized)
+             SetWindowPos (m_Handle, NULL, there.left, there.top, there.right - there.left, there.bottom - there.top, SWP_NOZORDER | SWP_NOACTIVATE) ;
+           else if (!IsIconic (m_Handle))
+             TakeScale (HIWORD (wParam), there.left, there.top) ;
+         }
+         return (0) ;
+
+    case WM_APP :
+         // For tests, which have one monitor: what Windows does when the window comes to a monitor of another scale. It lets no other
+         // program send these two messages. wParam: the scale; lParam: where the window's corner is there (x, y), or -1 to ask only.
+         // The answer: how large the window wants to be there.
+         {
+           SIZE size = { 0, 0 } ;
+           SendMessage (m_Handle, WM_GETDPISCALEDSIZE, wParam, (LPARAM) &size) ;
+           if (lParam != -1)
+           {
+             RECT there = { (short) LOWORD (lParam), (short) HIWORD (lParam), 0, 0 } ;
+             there.right = there.left + size.cx ;
+             there.bottom = there.top + size.cy ;
+             SendMessage (m_Handle, WM_DPICHANGED, MAKEWPARAM (wParam, wParam), (LPARAM) &there) ;
+           }
+           return (MAKELRESULT (size.cx, size.cy)) ;
+         }
+
     case WM_GETMINMAXINFO :
          if (maximized || m_Window.Placing)
            break ;
@@ -2441,6 +2532,12 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          }
          else
          {
+           if (DpiForWindowOrSystem (m_Handle) != m_Window.Dpi)
+           {
+             // it was maximized or minimized when the scale changed
+             GetWindowRect (m_Handle, &rect) ;
+             TakeScale (DpiForWindowOrSystem (m_Handle), rect.left, rect.top) ;
+           }
            SetBars (m_Handle) ;
            if (SizeChanged (m_Window, m_Handle))
            {
@@ -2643,6 +2740,7 @@ enum
 
 void FollowMainWindow (HWND hWnd, bool final)
 {
+  MainMoves = !final ;
   Follow (StateOf (hWnd), hWnd, final) ;
 }
 

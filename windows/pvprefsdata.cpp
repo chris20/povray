@@ -349,7 +349,7 @@ const PrefRow           PrefRows [] =
   { pcBehind,           ppUnderlay, pkCombo, "S&how behind", "Show the picture behind", pfPicture, "RenderWindow/Underlay", 0, 3,
     "Off|Editor|Messages|Both", { CM_UNDERLAYOFF, CM_UNDERLAYEDITOR, CM_UNDERLAYMESSAGES, CM_UNDERLAYBOTH }, "" },
   { pcBehindSize,       ppUnderlay, pkCombo, "&Size", "Size of the picture behind the text", pfPicture, "RenderWindow/UnderlaySize", 0, 2,
-    "Fit|Fill|Actual Size", { 0 }, "fit fill actual size placement" },
+    "Fit|Fill|Actual Size", { 0 }, "fit fill actual size placement", NULL, prBeside },
   { pcBehindPlace,      ppUnderlay, pkPlaces, "&Position", "Position of the picture behind the text", pfPicture, "RenderWindow/UnderlayPosition",
     0, 8, NULL, { 0 }, "corner center left right placement" },
   { pcStrength,         ppUnderlay, pkSlider, "S&trength", "Strength of the picture behind the text", pfPicture, "RenderWindow/UnderlayStrength",

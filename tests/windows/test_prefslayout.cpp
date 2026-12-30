@@ -306,6 +306,37 @@ TEST_GROUP (PreferencesLayoutRows)
   }
 }
 
+// What is to stand beside the control before it has room there at every scale. (Without the room it would begin a new row.)
+TEST_GROUP (PreferencesLayoutBeside)
+{
+  int                   beside = 0 ;
+
+  for (int scale : Scales)
+  {
+    Fonts fonts (scale) ;
+    for (int page = 0 ; page < ppCount ; page++)
+    {
+      std::vector<PrefPiece> pieces ;
+      PrefLayOut (page, PrefPageWidth, fonts.Screen, pieces) ;
+      for (size_t i = 1 ; i < pieces.size () ; i++)
+      {
+        const PrefPiece& p = pieces [i] ;
+        const PrefPiece& before = pieces [i - 1] ;
+        if ((PrefRows [p.Row].Flags & prBeside) == 0 || p.Kind == peSentence || p.Row == before.Row)
+          continue ;
+        CHECK_CONTEXT ("%d dpi, %s, \"%s\" at %d,%d", scale, PrefPageName (page).c_str (), PrefName (PrefRows [p.Row]).c_str (), p.X, p.Y) ;
+        CHECK (p.Y < before.Y + before.Height) ;
+        CHECK (p.X > before.X) ;
+        beside++ ;
+      }
+    }
+  }
+  CHECK_EQ (beside % (int) (sizeof (Scales) / sizeof (Scales [0])), 0) ;
+  CHECK (beside > 0) ;
+  // the size of the picture behind the text and the place it is shown in, as in its small window
+  CHECK ((PrefRows [PrefRowOf (pcBehindSize)].Flags & prBeside) != 0) ;
+}
+
 // rows that have no place now, and choices that only the running program knows
 TEST_GROUP (PreferencesLayoutAsked)
 {

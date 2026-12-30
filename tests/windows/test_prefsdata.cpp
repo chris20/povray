@@ -185,7 +185,7 @@ const Designed          Design [] =
   { ppTools,        "Use extensions", pcExtensions },
   { ppTools,        "Extensions that are loaded", 0 },
   { ppTools,        "Edit the list of tools", pcToolList },
-  { ppTools,        "Only print the commands of tools, for testing", 0 },
+  { ppTools,        "Only print the commands of tools, for testing", pcToolsPrint },
 } ;
 
 const struct
@@ -197,7 +197,6 @@ const struct
   { "Scenes find include files, pictures and fonts in these folders", "the program cannot read and write the list yet" },
   { "Permitted folders: Add, Remove", "the program cannot take a folder out of the list yet" },
   { "Extensions that are loaded", "the program does not list them yet" },
-  { "Only print the commands of tools, for testing", "no function sets it yet" },
 } ;
 
 // The entries of the menus with a tick or a bullet that are no lasting settings, and so are not in the Preferences.

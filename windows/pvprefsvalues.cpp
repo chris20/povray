@@ -265,6 +265,7 @@ int ProgramValue (const PrefRow &row)
     case pcDrag :          return (RenderwinDragSelects) ;
     case pcOwnInclude :    return (AutoAppendPaths) ;
     case pcRestrictions :  return (io_restrictions) ;
+    case pcToolsPrint :    return (GetHKCU ("General", "Debug", 0) != 0) ;
 #ifdef RTR_SUPPORT
     case pcCameraAllowed : return (GetVideoCaptureAllowed ()) ;
     case pcCamera :        return (CameraValue ()) ;
@@ -313,6 +314,11 @@ void ApplyProgram (const PrefRow &row, int value)
     case pcShift :
          RenderwinShift = value ;
          PutHKCU ("RenderWindow", "PlacementShift", std::to_string (value)) ;
+         break ;
+
+    // (read each time that a tool is chosen)
+    case pcToolsPrint :
+         PutHKCU ("General", "Debug", (unsigned) value) ;
          break ;
 
     case pcOwnInclude :

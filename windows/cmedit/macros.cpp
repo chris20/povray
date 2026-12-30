@@ -310,6 +310,14 @@ static bool RunStep (CScintilla *e, const MacroStep &s)
   return (false) ;
 }
 
+bool MacroChanges (const Macro &m)
+{
+  for (size_t i = 0 ; i < m.size () ; i++)
+    if (m [i].Kind == msText || m [i].Kind == msReplace || (m [i].Kind != msFind && EditRowChanges (m [i].Command)))
+      return (true) ;
+  return (false) ;
+}
+
 bool MacroPlay (CScintilla *e, const Macro &m, int Times)
 {
   bool        ok = true ;
@@ -322,10 +330,9 @@ bool MacroPlay (CScintilla *e, const Macro &m, int Times)
     MessageBeep (MB_ICONEXCLAMATION) ;
     return (false) ;
   }
-  if (e->IsReadOnly ())
+  if (e->IsReadOnly () && MacroChanges (m))
   {
-    PutStatusMessage ("The file is read-only: the macro was not played") ;
-    MessageBeep (MB_ICONEXCLAMATION) ;
+    EditSayReadOnly () ;
     return (false) ;
   }
   Playing = true ;
@@ -358,7 +365,7 @@ bool MacroPlaySlot (int Slot)
     sprintf (str, times > 1 ? "Macro played %d times" : "Macro played", times) ;
     PutStatusMessage (str) ;
   }
-  else if (!Playing && RecordingEditor == NULL && !Editor->IsReadOnly ())
+  else if (!Playing && RecordingEditor == NULL && !(Editor->IsReadOnly () && MacroChanges (Macros [Slot])))
     PutStatusMessage ("Macro stopped: a search in it found nothing") ;
   return (ok) ;
 }

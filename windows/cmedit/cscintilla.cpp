@@ -21,6 +21,7 @@
 #include "Lexilla.h"
 #include "cscintilla_res.h"
 #include "keymap.h"
+#include "editcmds.h"
 #include "msgpane.h"
 
 #include <string>
@@ -202,6 +203,11 @@ bool CScintilla::TranslateKey (CScintilla *e, UINT vk)
     return (false) ;                                // Alt+F4, F10 ... always reach Windows
   int command = ActiveKeys [at].Command ;
   const EditCommand &c = EditCommands [command] ;
+  if (e->IsReadOnly () && EditRowChanges (command))
+  {
+    EditSayReadOnly () ;
+    return (true) ;
+  }
   if (c.Post == 0 && !e->m_ColumnSel && IsRectangularCommand (c.Sci))
     return (true) ;                                 // "column selection" off: the Alt+Shift+arrow keys do nothing
   if (c.Post == 0)
@@ -437,7 +443,7 @@ LRESULT CScintilla::WndProc (UINT message, WPARAM wParam, LPARAM lParam)
   {
     EditNoticeKeyPressed () ;                       // a kept start-up notice has been seen by now
     m_SwallowChar = false ;
-    if (message == WM_KEYDOWN && wParam == VK_TAB && EditConfig.TabKeywordExpansion && Call (SCI_AUTOCACTIVE) == 0 &&
+    if (message == WM_KEYDOWN && wParam == VK_TAB && EditConfig.TabKeywordExpansion && !IsReadOnly () && Call (SCI_AUTOCACTIVE) == 0 &&
         GetKeyState (VK_CONTROL) >= 0 && GetKeyState (VK_MENU) >= 0 && TabExpansion (GetKeyState (VK_SHIFT) < 0))
       m_SwallowChar = true ;                        // was CODEMAX_NOTIFY_KEYDOWN (editorinterface.cpp:2564-2571)
     else if (TranslateKey (this, (UINT) wParam))                         // was CodeMax's keymap + REGISTEREDCMD

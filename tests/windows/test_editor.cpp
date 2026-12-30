@@ -35,21 +35,28 @@
 
 #include "cmedit/cmedit.h"
 #include "cmedit/cscintilla.h"
+#include "cmedit/cscintilla_res.h"
+#include "cmedit/editcmds.h"
 #include "cmedit/editorinterface.h"
 #include "cmedit/eventhandlers.h"
+#include "cmedit/keymap.h"
 #include "cmedit/menusupport.h"
 #include "cmedit/settings.h"
 #include "pvedit.h"
 
 #include <stdio.h>
 #include <algorithm>
+#include <iterator>
 #include <string>
+#include <vector>
 
 #include "check.h"
 
 // editorinterface.cpp
 extern CCodeMax         *Editor ;                   // the editor in front
 extern int              ExpansionAnchorCol ;        // where the keyword expansion stands, -1 none
+extern HMENU            hMainMenu ;
+extern HMENU            hPopupMenu ;
 extern HMENU            hInsertMenu ;
 extern CStdString       InsertPath ;                // the folder that the Insert menu shows
 extern CStdStringList   InsertMenuItems ;
@@ -57,6 +64,7 @@ extern CCodeMax         *Editors [] ;
 extern int              EditorCount ;
 extern HWND             hTabWindow ;
 extern HWND             hStatusWindow ;
+extern WNDPROC          OldTabWndProc ;
 extern CStdString       POVRayIniPath ;
 extern CStdString       DocumentsPath ;
 extern CStdStringList   RecentFiles ;
@@ -66,6 +74,7 @@ void RemoveFromWindowList (LPCSTR FileName) ;
 bool KeywordExpansion (CCodeMax *e, bool Reverse, bool OverlayCommand) ;
 void BuildDirList (HMENU hMenu, CStdString Path) ;
 DWORD InsertThread (LPDWORD lpdwParam) ;
+LRESULT CALLBACK TabWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) ;
 
 namespace
 {
@@ -973,5 +982,360 @@ TEST_GROUP (EditorSaveBuiltinAs)
     CHECK_EQ (text, std::string (cases [i].Text)) ;
   }
   RecentFiles.Clear () ;
+  SetBuiltinFiles (NULL) ;
+}
+
+// A text that cannot be changed, as that of a built-in file: a command that would change it is gray, and its key does
+// nothing but say why. EditRowChanges knows which commands those are. Here every command of the table is asked. Those
+// that can be run without a window or the clipboard are run, and what happens to the text decides whether the answer is
+// right; the others are named, with what they do. So a new command is not forgotten.
+
+namespace
+{
+
+// not run here: they show a window or a list, use the clipboard, change settings, or belong to the main window or its
+// files. (The macros are empty here.)
+const char LeaveTheText [] =
+  " SaveAs SaveAll Exit ShowMessages NewFile OpenFile CloseFile Print Find FindNext FindPrevious FindWordNext"
+  " FindWordPrevious GoToLine GoToMatchingBrace ShowWhiteSpace ToggleBookmark NextBookmark PreviousBookmark Options"
+  " Preferences RecordMacro SetRepeatCount Copy ZoomIn ZoomOut ZoomReset FirstBookmark LastBookmark ClearBookmarks"
+  " OpenBuiltinFile CloseAllFiles CloseAllButThis PageSetup MoveTabLeft MoveTabRight ToggleMultiLineTabs KeyBindings"
+  " PlayMacro1 PlayMacro2 PlayMacro3 PlayMacro4 PlayMacro5 PlayMacro6 PlayMacro7 PlayMacro8 PlayMacro9 PlayMacro10"
+  " PlayLastMacro LineCopy CopyAllowLine ToggleBraceHighlight ToggleErrorText ToggleLineNumbers ToggleFoldMargin"
+  " ToggleChangeHistory ToggleCurrentLine ToggleOccurrences ToggleIndentGuides ToggleWordWrap ToggleLineEnds"
+  " ToggleDeclaredNames FoldAll UnfoldAll SelectToBrace ToggleFold FoldLevel1 FoldLevel2 FoldLevel3 Render"
+  " StartRendering StopRendering SelectFileAndRender FileQueue CommandLine SystemTray About Help NextWindow"
+  " PreviousWindow NextTab PreviousTab PeekAtRender " ;
+const char ChangeTheText [] = " Save Replace CodeList SentenceCut Cut Paste LineCut CutAllowLine " ;
+// run by the editor itself, not by Scintilla or in editcmds.cpp
+const char RunHere [] = " SpacesToTabs TabsToSpaces IndentToPrevious LineOpenAbove SelectLine ScrollLeft ScrollRight KeywordExpand KeywordExpandBack " ;
+
+bool Named (const char *Names, const char *Name)
+{
+  return (std::string (Names).find (" " + std::string (Name) + " ") != std::string::npos) ;
+}
+
+// The text that the commands are run on, and the places they are run at: from and to, each with line and column. The
+// first place is a caret at the end of a word, in a block, on a commented line that another one follows.
+const char CommandText [] =
+  "sphere { 0, 1\r\n"
+  "    //pigment{ rgb 1 }   \r\n"
+  "\ttexture {  T_Wood1 }\r\n"
+  "        scale 2\r\n"
+  "        scale 2\n"
+  "\r\n"
+  "\r\n"
+  "}\r\n" ;
+const int CommandPlaces [] [4] = { { 2, 14, 2, 14 }, { 3, 2, 3, 9 }, { 2, 1, 5, 4 }, { 1, 1, 9, 1 } } ;
+const int CommandPlaceCount = sizeof (CommandPlaces) / sizeof (CommandPlaces [0]) ;
+
+// the number of a command that editcmds.cpp runs, 0 if it runs elsewhere
+WORD EditCmdOf (const EditCommand &c)
+{
+  WORD        id = c.Post != 0 && c.Post < ID_FIRSTLOCAL ? c.Post : c.MenuCmd ;
+
+  return (id >= CM_FIRSTEDITCMD && id <= CM_LASTEDITCMD ? id : 0) ;
+}
+
+// Runs a command of the table on the text, at the first place that it can be used at and, if it does nothing there, at
+// the others; whether it has changed the text. Known: false if it is of a kind that is not run here.
+bool CommandChanges (CCodeMax *e, const EditCommand &c, bool &Known)
+{
+  WORD        id = EditCmdOf (c) ;
+
+  Known = Named (RunHere, c.Name) || id != 0 || c.Post == 0 ;
+  for (int i = 0 ; Known && i < CommandPlaceCount ; i++)
+  {
+    const int *p = CommandPlaces [i] ;
+    e->LoadText (CommandText) ;
+    e->Send (SCI_INSERTTEXT, 0, (sptr_t) "a") ;     // can be undone
+    e->Send (SCI_BEGINUNDOACTION) ;
+    e->Send (SCI_INSERTTEXT, 0, (sptr_t) "b") ;     // can be redone
+    e->Send (SCI_ENDUNDOACTION) ;
+    e->Send (SCI_UNDO) ;
+    e->Send (SCI_SETSAVEPOINT) ;
+    e->Send (SCI_SETSEL, e->Send (SCI_POSITIONFROMLINE, p [0] - 1) + p [1] - 1, e->Send (SCI_POSITIONFROMLINE, p [2] - 1) + p [3] - 1) ;
+    if (id != 0 && !EditCmdEnabled (e, id))
+      continue ;
+    if (id != 0)
+      EditCmdRun (e, id) ;
+    else if (c.Post >= ID_FIRSTLOCAL)
+      e->LocalKeyAction (c.Post) ;
+    else if (c.Post != 0)
+      HandleCommand (c.Post, 0) ;
+    else
+      e->Send (c.Sci) ;
+    if (e->IsModified ())
+      return (true) ;
+    if (id != 0)
+      break ;                                       // at the other places it may have nothing to do, and would beep
+  }
+  return (false) ;
+}
+
+} // namespace
+
+TEST_GROUP (EditorCommandsThatChange)
+{
+  HiddenEditor  window ;
+  std::string   unknown ;                           // a command that must be named above, or be run
+  std::string   missed ;                            // changes the text, and EditRowChanges says that it does not
+  std::string   harmless ;                          // the other way round
+
+  Editor = window.Edit ;
+  Editor->SetLanguage (tlPOVRay) ;
+  for (int row = 0 ; row < EditCommandCount ; row++)
+  {
+    const EditCommand &c = EditCommands [row] ;
+    bool        known = true ;
+    bool        changes = Named (ChangeTheText, c.Name) ;
+    if (!changes && !Named (LeaveTheText, c.Name))
+      changes = CommandChanges (Editor, c, known) ;
+    if (!known)
+      unknown += std::string (c.Name) + " " ;
+    else if (changes && !EditRowChanges (row))
+      missed += std::string (c.Name) + " " ;
+    else if (!changes && EditRowChanges (row))
+      harmless += std::string (c.Name) + " " ;
+  }
+  Editor = NULL ;
+  CHECK_EQ (unknown, std::string ("")) ;
+  CHECK_EQ (missed, std::string ("")) ;
+  CHECK_EQ (harmless, std::string ("")) ;
+
+  // the main window's controls send their numbers the same way as commands: they are no commands
+  std::string control ;
+  for (WORD id = 0 ; id < 2000 ; id++)
+    if (EditCmdChanges (id))
+      control += std::to_string (id) + " " ;
+  CHECK_EQ (control, std::string ("")) ;
+}
+
+// The same commands by their keys, and typing, in the text of a built-in file: nothing happens to it, and the status line
+// says why. The keys that move the caret and select work as ever.
+
+namespace
+{
+
+// a key goes down in an editor. The keys held with it are set for this thread only
+void PressKey (CCodeMax *e, const KeyBinding &Key)
+{
+  BYTE        held [256] = { 0 } ;
+  static BYTE none [256] ;
+
+  held [VK_CONTROL] = (Key.Mods & HOTKEYF_CONTROL) != 0 ? 0x80 : 0 ;
+  held [VK_SHIFT] = (Key.Mods & HOTKEYF_SHIFT) != 0 ? 0x80 : 0 ;
+  held [VK_MENU] = (Key.Mods & HOTKEYF_ALT) != 0 ? 0x80 : 0 ;
+  SetKeyboardState (held) ;
+  SendMessage (e->m_hWnd, held [VK_MENU] != 0 ? WM_SYSKEYDOWN : WM_KEYDOWN, Key.Vk, 1) ;
+  SetKeyboardState (none) ;
+}
+
+} // namespace
+
+TEST_GROUP (EditorReadOnlyKeys)
+{
+  static const std::string why = "This file is read-only." ;
+  HiddenTabs    tabs ;
+  KeyMapVector  keys = ActiveKeys ;
+  std::string   wrong ;
+  int           refused = 0 ;
+  MSG           msg ;
+
+  SetBuiltinFiles (&TestBuiltin) ;
+  KeymapSetDefaultsFor (ksClassic, ActiveKeys) ;
+  OldTabWndProc = (WNDPROC) SetWindowLongPtr (hTabWindow, GWLP_WNDPROC, (LONG_PTR) TabWndProc) ;
+  Editor = CreateNewEditor ("<builtin>/colors.inc", false, false, false) ;
+  CHECK (Editor != NULL) ;
+  if (Editor == NULL)
+    return ;
+  EditConfig.TabKeywordExpansion = true ;
+  std::string text = TextOf (Editor) ;
+  for (size_t i = 0 ; i < ActiveKeys.size () ; i++)
+  {
+    const EditCommand &c = EditCommands [ActiveKeys [i].Command] ;
+    bool        changes = EditRowChanges (ActiveKeys [i].Command) ;
+    if (!changes && (c.Post != 0 || Named (LeaveTheText, c.Name)))
+      continue ;                                    // may be used here, but would show a window or need one
+    Editor->SetCaretPos (1, 9) ;
+    PutStatusMessage ("") ;
+    PressKey (Editor, ActiveKeys [i]) ;
+    refused += changes ;
+    if (tabs.Status () != (changes ? why : "") || (changes && Editor->GetColNo () != 9))
+      wrong += KeyToString (ActiveKeys [i].Mods, ActiveKeys [i].Vk) + " (" + c.Name + ") " ;
+  }
+  CHECK_EQ (wrong, std::string ("")) ;
+  CHECK (refused > 20) ;
+  CHECK (!PeekMessage (&msg, NULL, WM_COMMAND, WM_COMMAND, PM_REMOVE)) ;    // no command went on to the main window
+
+  CHECK_CONTEXT ("typing") ;
+  KeyBinding x = { 0, 'X', 0 } ;
+  PressKey (Editor, x) ;
+  PutStatusMessage ("") ;
+  SendMessage (Editor->m_hWnd, WM_CHAR, 'x', 1) ;
+  CHECK_EQ (tabs.Status (), why) ;
+  CHECK_EQ (TextOf (Editor), text) ;
+
+  Editor = NULL ;
+  ActiveKeys = keys ;
+  SetBuiltinFiles (NULL) ;
+}
+
+// Their menu items, in the menu bar and in the menu of the right mouse button: gray while the text in front cannot be
+// changed, wherever they are, and as they were when it can. Every item must have a row in the command table or be named
+// here, so that a new one is not forgotten.
+
+namespace
+{
+
+// items without a row in the command table; none of them changes the text
+const WORD ItemsWithoutRow [] =
+{
+  CM_FILEMENUHELP, CM_EDITMENUHELP, CM_SEARCHMENUHELP, CM_TEXTMENUHELP, CM_EDITORMENUHELP, CM_INSERTMENUHELP, CM_WINDOWMENUHELP,
+  CM_CLOSEFILE, CM_OLDERFILES_DUMMYENTRY, CM_SETTABSIZE, CM_INDENTSTYLENONE, CM_INDENTSTYLELANGUAGE, CM_INDENTSTYLECOPY,
+  CM_AUTOLOADERRORFILE, CM_SHOWPARSEMESSAGES, CM_AUTOSAVE, CM_CREATEBACKUPS, CM_UNDOAFTERSAVE, CM_CURSORBEYONDEOL,
+  CM_CONSTRAINCARET, CM_OVERLAYKEYWORDEXPANSION, CM_AUTORELOADNEVER, CM_AUTORELOADASK, CM_AUTORELOADALWAYS, CM_SCROLLNONE,
+  CM_SCROLLHORIZONTAL, CM_SCROLLVERTICAL, CM_SCROLLBOTH, CM_CUSTOMCOLOURS, CM_BLACKONWHITE, CM_WHITEONBLACK, CM_EDITINSERTMENU,
+  CM_SPLITHORIZONTALLY, CM_SPLITVERTICALLY, CM_OPENFILEUNDERCURSOR, CM_CONTEXTHELP,
+} ;
+
+typedef struct
+{
+  std::string   Name ;                              // with the menus that lead to it
+  WORD          Id ;
+  bool          Enabled ;
+} MenuEntry ;
+
+void ListMenu (HMENU Menu, const std::string &Name, std::vector<MenuEntry> &Entries)
+{
+  char          text [200] ;
+
+  for (int i = 0 ; i < GetMenuItemCount (Menu) ; i++)
+  {
+    GetMenuString (Menu, i, text, sizeof (text), MF_BYPOSITION) ;
+    std::string name = Name + " > " + std::string (text).substr (0, std::string (text).find ('\t')) ;
+    if (GetSubMenu (Menu, i) != NULL)
+      ListMenu (GetSubMenu (Menu, i), name, Entries) ;
+    else if (GetMenuItemID (Menu, i) != 0)
+    {
+      MenuEntry entry = { name, (WORD) GetMenuItemID (Menu, i), (GetMenuState (Menu, i, MF_BYPOSITION) & (MF_GRAYED | MF_DISABLED)) == 0 } ;
+      Entries.push_back (entry) ;
+    }
+  }
+}
+
+// both menus as they are when one is opened now
+std::vector<MenuEntry> EditorMenus (void)
+{
+  std::vector<MenuEntry> entries ;
+
+  SetMenuState () ;
+  ListMenu (hMainMenu, "", entries) ;
+  ListMenu (hPopupMenu, "right", entries) ;
+  return (entries) ;
+}
+
+} // namespace
+
+TEST_GROUP (EditorReadOnlyMenus)
+{
+  HINSTANCE     instance = GetModuleHandle (NULL) ;
+  HiddenTabs    tabs ;
+  TempTree      tree ;
+  Macro         macros [2] = { Macros [0], Macros [1] } ;
+  std::string   problem ;
+  MacroStep     step ;
+
+  hMainMenu = LoadMenu (instance, "MAINMENU") ;
+  hPopupMenu = GetSubMenu (LoadMenu (instance, "POPUPMENU"), 0) ;
+  hInsertMenu = GetSubMenu (hMainMenu, 5) ;
+  CHECK (hMainMenu != NULL && hPopupMenu != NULL && GetMenuState (hInsertMenu, CM_EDITINSERTMENU, MF_BYCOMMAND) != (UINT) -1) ;
+  HMENU folder = CreatePopupMenu () ;
+  AppendMenu (folder, MF_STRING, CM_FIRSTINSERTMENUITEM, "Sphere") ;
+  AppendMenu (hInsertMenu, MF_STRING | MF_POPUP, (UINT_PTR) folder, "Shapes") ;
+  AppendMenu (hInsertMenu, MF_STRING, CM_FIRSTINSERTMENUITEM + 1, "Camera") ;
+  Macros [0].clear () ;
+  Macros [1].clear () ;
+  CHECK (MacroStepFromString ("Sci LineDown", &step, &problem)) ;
+  Macros [0].push_back (step) ;
+  Macros [1].push_back (step) ;
+  CHECK (MacroStepFromString ("Text \"x\"", &step, &problem)) ;
+  Macros [1].push_back (step) ;                     // the second macro changes the text, the first does not
+
+  // the same text twice, once from the disk and once built in, all of it selected; each has a tab on both sides
+  SetBuiltinFiles (&TestBuiltin) ;
+  CreateNewEditor (NULL, false, false, false) ;
+  CCodeMax *own = CreateNewEditor (tree.File ("own.inc", "#declare Red = rgb 1;\r\n").c_str (), false, false, false) ;
+  CCodeMax *builtin = CreateNewEditor ("<builtin>/colors.inc", false, false, false) ;
+  CreateNewEditor (NULL, false, false, false) ;
+  CHECK (own != NULL && builtin != NULL) ;
+  if (own == NULL || builtin == NULL)
+    return ;
+  own->ExecuteCommand (CODEMAX_CMD_SELECTALL, 0) ;
+  builtin->ExecuteCommand (CODEMAX_CMD_SELECTALL, 0) ;
+  own->SetTabSize (builtin->GetTabSize ()) ;
+
+  Editor = own ;
+  std::vector<MenuEntry> before = EditorMenus () ;
+  Editor = builtin ;
+  std::vector<MenuEntry> readOnly = EditorMenus () ;
+  Editor = own ;
+  std::vector<MenuEntry> after = EditorMenus () ;
+  CHECK (before.size () > 150 && readOnly.size () == before.size () && after.size () == before.size ()) ;
+
+  std::string unknown, notGray, gray, notBack, off ;
+  int         changing = 0 ;
+  for (size_t i = 0 ; i < before.size () && i < readOnly.size () && i < after.size () ; i++)
+  {
+    const MenuEntry &m = readOnly [i] ;
+    bool changes = EditCmdChanges (m.Id) ;
+    if (EditCmdRow (m.Id) < 0 && std::find (ItemsWithoutRow, std::end (ItemsWithoutRow), m.Id) == std::end (ItemsWithoutRow) && !changes)
+      unknown += m.Name + "\n" ;
+    if (changes && m.Enabled)
+      notGray += m.Name + "\n" ;
+    if (!changes && m.Enabled != before [i].Enabled)
+      gray += m.Name + "\n" ;
+    if (after [i].Enabled != before [i].Enabled)
+      notBack += m.Name + "\n" ;
+    // with everything selected in a text of its own, only these have nothing to do
+    if (changes && !before [i].Enabled && m.Id != CM_UNDO && m.Id != CM_REDO && m.Id != CM_PASTE && !(m.Id >= CM_PLAYMACRO3 && m.Id <= CM_PLAYMACRO10))
+      off += m.Name + "\n" ;
+    changing += changes ;
+  }
+  CHECK_EQ (unknown, std::string ("")) ;
+  CHECK_EQ (notGray, std::string ("")) ;
+  CHECK_EQ (gray, std::string ("")) ;
+  CHECK_EQ (notBack, std::string ("")) ;
+  CHECK_EQ (off, std::string ("")) ;
+  CHECK (changing > 50) ;
+
+  // chosen all the same, as a macro or another program could: nothing happens, and the status line says why. (Not Save,
+  // Replace and the files of the Insert menu: they would show a window or need a file if they went on.)
+  std::string text = TextOf (builtin) ;
+  std::string silent ;
+  Editor = builtin ;
+  for (size_t i = 0 ; i < readOnly.size () ; i++)
+  {
+    WORD id = readOnly [i].Id ;
+    if (!EditCmdChanges (id) || id == CM_SAVE || id == CM_REPLACE || id >= CM_FIRSTINSERTMENUITEM)
+      continue ;
+    PutStatusMessage ("") ;
+    HandleCommand (id, 0) ;
+    if (tabs.Status () != "This file is read-only.")
+      silent += readOnly [i].Name + "\n" ;
+  }
+  CHECK_EQ (silent, std::string ("")) ;
+  CHECK_EQ (TextOf (builtin), text) ;
+  CHECK_CONTEXT ("a macro that only moves the caret") ;
+  builtin->SetCaretPos (1, 1) ;
+  HandleCommand (CM_PLAYMACRO1, 0) ;
+  CHECK_EQ (builtin->GetLineNo (), 2) ;
+
+  Editor = NULL ;
+  Macros [0] = macros [0] ;
+  Macros [1] = macros [1] ;
+  DestroyMenu (hMainMenu) ;
+  DestroyMenu (hPopupMenu) ;
+  hMainMenu = hPopupMenu = hInsertMenu = NULL ;
   SetBuiltinFiles (NULL) ;
 }

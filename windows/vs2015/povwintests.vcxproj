@@ -317,6 +317,15 @@
     </ClCompile>
     <ClCompile Include="..\..\tests\windows\test_places.cpp" />
   </ItemGroup>
+  <!-- The editor's menus: a test asks for each of their items whether it changes the text. The version in the script needs
+       the header that build_id writes -->
+  <ItemGroup>
+    <ResourceCompile Include="..\cmedit\cmedit.rc" />
+    <ProjectReference Include="build_id.vcxproj">
+      <Project>{aafe327e-28b6-4a69-9b7f-ac59a4949d1f}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+  </ItemGroup>
   <!-- The editor's Scintilla and Lexilla, as static libraries, the way povray.vcxproj links them -->
   <ItemGroup>
     <ProjectReference Include="scintilla.vcxproj">

@@ -559,6 +559,12 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
   // Copy, Find, Zoom ... act on the message pane while it has the focus (msgoptions.cpp)
   if (MessagePaneCommand (LOWORD (wParam)))
     return (true) ;
+  // gray in the menus, but a key or the program itself can still send it
+  if (Editor != NULL && Editor->IsReadOnly () && EditCmdChanges (LOWORD (wParam)))
+  {
+    EditSayReadOnly () ;
+    return (true) ;
+  }
   MacroCommandScope scope (LOWORD (wParam)) ;     // records a whitelisted command once; nothing it sends to Scintilla
 
   if (LOWORD (wParam) >= CM_FIRSTRECENTFILE && LOWORD (wParam) <= CM_LASTRECENTFILE)

@@ -49,6 +49,7 @@
 #include "msgpane.h"
 #include "cscintilla_res.h"
 #include "keymap.h"
+#include "editcmds.h"
 #include "tabdrag.h"
 // povlangdef.h retired: LexPOV word lists are built by CScintilla::SetKeywordLists
 
@@ -3023,6 +3024,11 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
                SendMessage (hStatusWindow, SB_SETTEXT, StatusLine, (LPARAM) str) ;
                wsprintf (str, "\tC:%d", ++range.End.Col) ;
                SendMessage (hStatusWindow, SB_SETTEXT, StatusCol, (LPARAM) str) ;
+               return (true) ;
+
+          case SCN_MODIFYATTEMPTRO :
+               // something was typed or dropped into a text that cannot be changed
+               EditSayReadOnly () ;
                return (true) ;
 
           case SCN_CHARADDED :

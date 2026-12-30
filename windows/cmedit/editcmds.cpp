@@ -98,13 +98,6 @@ static bool Refuse (const char *Why)
   return (false) ;
 }
 
-static bool Writable (CScintilla *e)
-{
-  if (e->IsReadOnly ())
-    return (Refuse ("The file is read-only")) ;
-  return (true) ;
-}
-
 // the whole of every selection (a rectangular selection is one selection per line)
 static void SelectionSpan (CScintilla *e, Sci_Position &Start, Sci_Position &End)
 {
@@ -797,27 +790,26 @@ static bool ConvertEols (CScintilla *e, int Mode)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// the table of commands: which ones change the text (so not on a read-only file), which need a selection
+// the table of commands: which ones need a selection
 
 typedef struct
 {
   WORD  Id ;
-  BYTE  Edits ;                 // changes the document
   BYTE  NeedsSelection ;
 } EditCmdInfo ;
 
 static const EditCmdInfo CmdInfo [] =
 {
-  { CM_LINEDUPLICATE, 1, 0 }, { CM_LINEDELETE, 1, 0 }, { CM_LINEMOVEUP, 1, 0 }, { CM_LINEMOVEDOWN, 1, 0 },
-  { CM_LINETRANSPOSE, 1, 0 }, { CM_LINEJOIN, 1, 0 }, { CM_LINEBLANKABOVE, 1, 0 }, { CM_LINEBLANKBELOW, 1, 0 },
-  { CM_LINESORTASC, 1, 0 }, { CM_LINESORTDESC, 1, 0 }, { CM_LINEDEDUP, 1, 0 }, { CM_LINEREMOVEBLANK, 1, 0 },
-  { CM_LINETRIMTRAILING, 1, 0 }, { CM_TITLECASE, 1, 1 }, { CM_INVERTCASE, 1, 1 }, { CM_COMMENTTOGGLE, 1, 0 },
-  { CM_COMMENTBLOCK, 1, 1 }, { CM_UNCOMMENT, 1, 0 }, { CM_SELECTWORD, 0, 0 }, { CM_SELECTLINE, 0, 0 },
-  { CM_SELECTTOBRACE, 0, 0 }, { CM_SELECTBLOCK, 0, 0 }, { CM_FINDPREVIOUS, 0, 0 }, { CM_FINDWORDNEXT, 0, 0 },
-  { CM_FINDWORDPREV, 0, 0 }, { CM_MARKALL, 0, 0 }, { CM_CLEARMARKS, 0, 0 }, { CM_TOGGLEFOLD, 0, 0 },
-  { CM_FOLDLEVEL1, 0, 0 }, { CM_FOLDLEVEL2, 0, 0 }, { CM_FOLDLEVEL3, 0, 0 }, { CM_INSERTDATETIME, 1, 0 },
-  { CM_INSERTFILENAME, 1, 0 }, { CM_INSERTFILEPATH, 1, 0 }, { CM_EOLCRLF, 1, 0 }, { CM_EOLLF, 1, 0 },
-  { CM_SYNTAXHIGHLIGHT, 0, 0 }, { CM_BOOKMARKMARGIN, 0, 0 },
+  { CM_LINEDUPLICATE, 0 }, { CM_LINEDELETE, 0 }, { CM_LINEMOVEUP, 0 }, { CM_LINEMOVEDOWN, 0 },
+  { CM_LINETRANSPOSE, 0 }, { CM_LINEJOIN, 0 }, { CM_LINEBLANKABOVE, 0 }, { CM_LINEBLANKBELOW, 0 },
+  { CM_LINESORTASC, 0 }, { CM_LINESORTDESC, 0 }, { CM_LINEDEDUP, 0 }, { CM_LINEREMOVEBLANK, 0 },
+  { CM_LINETRIMTRAILING, 0 }, { CM_TITLECASE, 1 }, { CM_INVERTCASE, 1 }, { CM_COMMENTTOGGLE, 0 },
+  { CM_COMMENTBLOCK, 1 }, { CM_UNCOMMENT, 0 }, { CM_SELECTWORD, 0 }, { CM_SELECTLINE, 0 },
+  { CM_SELECTTOBRACE, 0 }, { CM_SELECTBLOCK, 0 }, { CM_FINDPREVIOUS, 0 }, { CM_FINDWORDNEXT, 0 },
+  { CM_FINDWORDPREV, 0 }, { CM_MARKALL, 0 }, { CM_CLEARMARKS, 0 }, { CM_TOGGLEFOLD, 0 },
+  { CM_FOLDLEVEL1, 0 }, { CM_FOLDLEVEL2, 0 }, { CM_FOLDLEVEL3, 0 }, { CM_INSERTDATETIME, 0 },
+  { CM_INSERTFILENAME, 0 }, { CM_INSERTFILEPATH, 0 }, { CM_EOLCRLF, 0 }, { CM_EOLLF, 0 },
+  { CM_SYNTAXHIGHLIGHT, 0 }, { CM_BOOKMARKMARGIN, 0 },
 } ;
 
 static const EditCmdInfo *Info (WORD Id)
@@ -836,6 +828,66 @@ int EditCmdMenuRow (WORD Id)
   return (-1) ;
 }
 
+//------------------------------------------------------------------------------------------------------------------------
+// a text that cannot be changed
+
+// (The numbers CODEMAX_CMD_* are not asked for: the main window's controls can have the same ones.)
+int EditCmdRow (WORD Id)
+{
+  int row = Id == 0 ? -1 : FindCommandByPost (Id) ;
+
+  if (row < 0 && Id >= CM_FIRSTEDITCMD && Id <= CM_LASTEDITCMD)
+    row = EditCmdMenuRow (Id) ;
+  for (int i = 0 ; row < 0 && i < MenuShortcutCount ; i++)
+    if (MenuShortcuts [i].Item == Id)
+      row = EditCmdMenuRow (MenuShortcuts [i].Command) ;
+  return (row) ;
+}
+
+// a command of the category Edit changes the text unless it is named here, and one of another category only if it is
+bool EditRowChanges (int Row)
+{
+  const EditCommand &c = EditCommands [Row] ;
+
+  switch (c.Sci)
+  {
+    case SCI_COPY :
+    case SCI_COPYALLOWLINE :
+    case SCI_LINECOPY :
+    case SCI_EDITTOGGLEOVERTYPE :
+    case SCI_CANCEL :
+         return (false) ;
+  }
+  switch (c.Post)
+  {
+    case CM_COMPLETEIDENTIFIERS :                   // a setting
+         return (false) ;
+    case CM_SAVE :
+    case CM_REPLACE :
+         return (true) ;
+    case CM_PLAYLASTMACRO :
+         return (MacroChanges (Macros [MACRO_LAST])) ;
+  }
+  if (c.Post >= CM_PLAYMACRO1 && c.Post <= CM_PLAYMACRO10)
+    return (MacroChanges (Macros [(c.Post - CM_PLAYMACRO1) / (CM_PLAYMACRO2 - CM_PLAYMACRO1)])) ;
+  return (c.Category == ccEdit) ;
+}
+
+bool EditCmdChanges (WORD Id)
+{
+  if (Id >= CM_FIRSTINSERTMENUITEM && Id <= CM_LASTINSERTMENUITEM)
+    return (true) ;
+  int row = EditCmdRow (Id) ;
+  return (row >= 0 && EditRowChanges (row)) ;
+}
+
+void EditSayReadOnly (void)
+{
+  PutStatusMessage ("This file is read-only.") ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+
 bool EditCmdEnabled (CScintilla *e, WORD Id)
 {
   const EditCmdInfo *info = Info (Id) ;
@@ -846,7 +898,7 @@ bool EditCmdEnabled (CScintilla *e, WORD Id)
     return (true) ;                                 // settings: they apply to every file, with or without one open
   if (e == NULL)
     return (false) ;
-  if (info->Edits && e->IsReadOnly ())
+  if (e->IsReadOnly () && EditCmdChanges (Id))
     return (false) ;
   if (info->NeedsSelection && !HasSelection (e))
     return (false) ;
@@ -899,8 +951,11 @@ bool EditCmdRun (CScintilla *e, WORD Id)
   }
   if (e == NULL || info == NULL)
     return (false) ;
-  if (info->Edits && !Writable (e))
+  if (e->IsReadOnly () && EditCmdChanges (Id))
+  {
+    EditSayReadOnly () ;
     return (false) ;
+  }
 
   // a menu item of a command-table row that runs Scintilla or a local action: the row decides what happens
   int row = EditCmdMenuRow (Id) ;

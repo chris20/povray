@@ -54,6 +54,14 @@ void EditCmdUpdateMenu (void) ;                        // SetMenuState: greying,
 void EditCmdMenuShortcuts (void) ;                     // SetMenuShortcuts: the keys shown beside the new items
 int  EditCmdMenuRow (WORD Id) ;                        // the command-table row whose menu item Id is (MenuCmd), or -1
 
+// A text that cannot be changed: that of a file that is built into the program. A command that would change the text, or
+// save it, is gray then, and its key does nothing but say why. These say for every command of the editor whether it is
+// one of them.
+int  EditCmdRow (WORD Id) ;                            // the command-table row of a menu item or a posted command, or -1
+bool EditRowChanges (int Row) ;                        // the command of this row
+bool EditCmdChanges (WORD Id) ;                        // the menu item or the posted command, entries of the Insert menu too
+void EditSayReadOnly (void) ;                          // why a command did nothing, in the status line
+
 // the pieces, for tests
 std::string EditCommentToken (CScintilla *e) ;         // "//" for POV-Ray and C-like files, ";" for INI, "" otherwise
 std::string EditTitleCase (const std::string &Text, int CodePage) ;

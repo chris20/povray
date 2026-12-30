@@ -267,6 +267,7 @@ void MacroRecordNotify (CScintilla *e, const SCNotification *scn) ;
 void MacroRecordCommand (int Command) ;
 void MacroRecordFind (bool Replace, bool All, bool Up, const std::string &What, const std::string &With, int Flags) ;
 void MacroNoteUndo (void) ;
+bool MacroChanges (const Macro &m) ;                 // whether a step of it changes the text
 bool MacroPlay (CScintilla *e, const Macro &m, int Times) ;
 bool MacroPlaySlot (int Slot) ;
 void MacroSetRepeatCount (void) ;

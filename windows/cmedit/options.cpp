@@ -939,7 +939,7 @@ static void ShowMacro (HWND Page)
   EnableWindow (GetDlgItem (Page, IDC_OPT_MACRONAME), slot != MACRO_LAST && have) ;
   EnableWindow (GetDlgItem (Page, IDC_OPT_MACRORENAME), slot != MACRO_LAST && have) ;
   EnableWindow (GetDlgItem (Page, IDC_OPT_MACRODELETE), have) ;
-  EnableWindow (GetDlgItem (Page, IDC_OPT_MACROPLAY), have && Editor != NULL && !Editor->IsReadOnly () && !MacroIsRecording ()) ;
+  EnableWindow (GetDlgItem (Page, IDC_OPT_MACROPLAY), have && Editor != NULL && !(Editor->IsReadOnly () && MacroChanges (Macros [slot])) && !MacroIsRecording ()) ;
   std::string note = "Macros are kept in " + MacrosFileName () + ". Record one with Editor > Record Macro; stopping it "
                      "offers to save it in a slot. Play it with Editor > Play Macro or its key." ;
   if (!MacroProblems.empty ())

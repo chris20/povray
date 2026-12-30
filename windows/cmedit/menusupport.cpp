@@ -435,6 +435,26 @@ void SetMenuShortcuts (void)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+// The items of a menu bar or a popup menu (Root) that change the text, each by its place: a command can be in more than
+// one of its menus, and EnableMenuItem finds only the first. All are gray while the text cannot be changed. Nothing else
+// sets the state of the files of the Insert menu.
+static void UpdateChangingItems (HMENU Menu, HMENU Root, bool ReadOnly)
+{
+  for (int i = GetMenuItemCount (Menu) - 1 ; i >= 0 ; i--)
+  {
+    HMENU sub = GetSubMenu (Menu, i) ;
+    WORD  id = (WORD) GetMenuItemID (Menu, i) ;
+    if (sub != NULL)
+      UpdateChangingItems (sub, Root, ReadOnly) ;
+    else if (EditCmdChanges (id))
+    {
+      bool file = id >= CM_FIRSTINSERTMENUITEM && id <= CM_LASTINSERTMENUITEM ;
+      bool gray = ReadOnly || (!file && (GetMenuState (Root, id, MF_BYCOMMAND) & MF_GRAYED) != 0) ;
+      EnableMenuItem (Menu, i, MF_BYPOSITION | (gray ? MF_GRAYED : MF_ENABLED)) ;
+    }
+  }
+}
+
 void SetMenuState (void)
 {
   bool        canCut = Editor != NULL && Editor->CanCut () ;
@@ -458,6 +478,7 @@ void SetMenuState (void)
   EnableMenuItem (CM_SAVEAS, Editor != NULL) ;
   EnableMenuItem (CM_SAVEALL, EditorCount > 0) ;
   EnableMenuItem (CM_PRINT, Editor != NULL) ;
+  EnableMenuItem (CM_REPLACE, Editor != NULL) ;
   EnableMenuItem (CM_UNDO, Editor != NULL && Editor->CanUndo ()) ;
   EnableMenuItem (CM_REDO, Editor != NULL && Editor->CanRedo ()) ;
   EnableMenuItem (CM_CUT, canCut) ;
@@ -508,6 +529,10 @@ void SetMenuState (void)
   }
   else
     EnableMenuItem (CM_SELECTALL, true) ;
+
+  bool readOnly = Editor != NULL && Editor->IsReadOnly () ;
+  UpdateChangingItems (hMainMenu, hMainMenu, readOnly) ;
+  UpdateChangingItems (hPopupMenu, hPopupMenu, readOnly) ;
 }
 
 void UpdateWindowMenu (void)

@@ -2320,43 +2320,6 @@ void SelectClosestItem (HWND hWnd, LPCSTR Item)
 
 //------------------------------------------------------------------------------------------------------------------------
 
-void ActionSelection (CCodeMax *e, LPCSTR Text)
-{
-  int           col = e->GetColNo () - 1 ;
-  CodemaxRange  range ;
-  CStdString    ln = e->GetLine (e->GetLineNo ()) ;
-  const char    *line = ln ;
-  const char    *s = line + col ;
-
-  range.Start.Line = range.End.Line = e->GetLineNo () - 1 ;
-  if (isalnum (*s) || *s == '_')
-  {
-    // we seem to be within a word
-    while (s-- > line)
-      if (!(isalnum (*s) || *s == '_'))
-        break ;
-    range.Start.Col = (int) (++s - line) ;
-    while (*++s)
-      if (!(isalnum (*s) || *s == '_'))
-        break ;
-    range.End.Col = (int) (s - line) ;
-  }
-  else
-  {
-    // it's either a space or the end of the line.
-    range.End.Col = col ;
-    while (s-- > line)
-      if (!(isalnum (*s) || *s == '_'))
-        break ;
-    range.Start.Col = (int) (++s - line) ;
-  }
-
-  e->ReplaceText (Text, &range) ;
-  e->SetCaretPos (range.Start.Line + 1, range.Start.Col + (int) strlen (Text) + 1) ;
-}
-
-//------------------------------------------------------------------------------------------------------------------------
-
 int KeywordMatches (LPCSTR Text)
 {
   int         matches = 0 ;
@@ -2376,26 +2339,6 @@ bool CompleteMatch (LPCSTR Text)
   return (false) ;
 }
 
-bool SingleKeywordMatch (CCodeMax *e, LPCSTR Text)
-{
-  int         matches = 0 ;
-  int         index ;
-  int         len = (int) strlen (Text) ;
-
-  for (int i = 0 ; i < KeywordCount ; i++)
-  {
-    if (strncmp (Keywords [i], Text, len) == 0)
-    {
-      matches++ ;
-      index = i ;
-    }
-  }
-  if (matches != 1)
-    return (false) ;
-  ActionSelection (e, Keywords [index]) ;
-  return (true) ;
-}
-
 bool KeywordExpansion (CCodeMax *e, bool Reverse, bool OverlayCommand)
 {
   int           col = e->GetColNo () - 1 ;
@@ -2409,15 +2352,13 @@ bool KeywordExpansion (CCodeMax *e, bool Reverse, bool OverlayCommand)
       return (false) ;
   }
 
-  CStdString ln = e->GetLine (e->GetLineNo ()) ;
-  const char *line = ln ;
-
   if (ExpansionAnchorCol == -1)
   {
-    const char *s = line + col ;
-    if (isalnum (*s) || *s == '_')
+    CStdString  text = e->GetLine (e->GetLineNo ()) ;
+    int         start = WordStartBefore (text, col) ;
+    if (start < 0)
     {
-      // we are potentially in the middle of an existing keyword or identifier - bail out.
+      // no word ends at the caret, or we are in the middle of an existing keyword or identifier - bail out.
       if (!OverlayCommand)
       {
         FlashWindow (hMainWindow, TRUE) ;
@@ -2425,18 +2366,11 @@ bool KeywordExpansion (CCodeMax *e, bool Reverse, bool OverlayCommand)
       }
       return (false) ;
     }
-    while (s-- > line)
-      if (!(isalnum (*s) || *s == '_'))
-        break ;
-    ExpansionWord = ++s ;
-    if (OverlayCommand)
-      if (s == line + col)
-        return (false) ;
-    ExpansionAnchorCol = (int) (s - line) ;
+    ExpansionAnchorCol = start ;
     ExpansionAnchorLine = e->GetLineNo () - 1 ;
     ExpansionLastCol = col ;
     ExpansionIndex = -1 ;
-    ExpansionWord = ExpansionWord.Left (col - ExpansionAnchorCol) ;
+    ExpansionWord = text.Mid (start, col - start) ;
     ExpansionHasCompleteMatch = CompleteMatch (ExpansionWord) ;
     if (ExpansionHasCompleteMatch)
     {
@@ -2453,7 +2387,7 @@ bool KeywordExpansion (CCodeMax *e, bool Reverse, bool OverlayCommand)
   range.Start.Col = ExpansionAnchorCol ;
   range.End.Col = col ;
 
-  line = ExpansionWord ;
+  const char *line = ExpansionWord ;
   int len = (int) strlen (line) ;
   int total = KeywordMatches (line) ;
   if (total == 0)

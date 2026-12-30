@@ -42,6 +42,9 @@
 
 #include "check.h"
 
+extern int ExpansionAnchorCol ;                     // editorinterface.cpp: where the keyword expansion stands, -1 none
+bool KeywordExpansion (CCodeMax *e, bool Reverse, bool OverlayCommand) ;
+
 namespace
 {
 
@@ -213,4 +216,87 @@ TEST_GROUP (EditorReloadPlace)
   CHECK (!e->ReloadFile ()) ;
   CHECK_EQ (window.Text (), Lines ("line", 200)) ;
   CHECK_EQ (window.Place (), std::string ("120,5 top 110")) ;
+}
+
+// KeywordAt (cscintilla.h) is the word that help is asked for: the one at the column or ending just before it, else the
+// next one in the line. WordStartBefore is where the word starts that ends at the column, for the expansion of keywords;
+// -1 inside a word and where there is none. Columns count from 0. Beyond the end of the line, where the caret can stand
+// with "Click Beyond EOL", there is no word.
+
+TEST_GROUP (EditorKeywordAt)
+{
+  static const struct { const char *Line ; int Col ; const char *Expected ; } cases [] =
+  {
+    { "sphere { 0, r }",    0,   "sphere" },
+    { "sphere { 0, r }",    3,   "sphere" },
+    { "sphere { 0, r }",    6,   "sphere" },        // just after it
+    { "sphere { 0, r }",    7,   "0" },             // the next one
+    { "sphere { 0, r }",    13,  "r" },
+    { "sphere { 0, r }",    14,  "" },              // none is left
+    { "sphere { 0, r }",    15,  "" },
+    { "  #declare Foo_2=3", 0,   "#declare" },
+    { "  #declare Foo_2=3", 2,   "#declare" },
+    { "  #declare Foo_2=3", 10,  "#declare" },
+    { "  #declare Foo_2=3", 15,  "Foo_2" },
+    { "sphere",             6,   "sphere" },        // at the end of the line
+    { "sphere",             7,   "" },              // beyond it
+    { "sphere",             500, "" },
+    { "sphere  ",           8,   "" },
+    { "\xE4" "bc",          0,   "bc" },            // a character above 127 is no part of a keyword
+    { "",                   0,   "" },
+    { "",                   3,   "" },
+    { "sphere",             -1,  "" },
+  } ;
+
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    CHECK_CONTEXT ("\"%s\" at %d", cases [i].Line, cases [i].Col) ;
+    CHECK_EQ (KeywordAt (cases [i].Line, cases [i].Col), std::string (cases [i].Expected)) ;
+  }
+}
+
+TEST_GROUP (EditorWordStartBefore)
+{
+  static const struct { const char *Line ; int Col ; int Expected ; } cases [] =
+  {
+    { "spher",      5,   0 },
+    { "  spher",    7,   2 },
+    { "a.b_c2",     6,   2 },
+    { "#decl",      5,   1 },                       // the sign is no part of the word
+    { "spher {",    5,   0 },
+    { "sphere",     3,   -1 },                      // inside the word
+    { "sphere",     0,   -1 },                      // at its start
+    { "a  b",       2,   -1 },                      // no word ends here
+    { "spher",      6,   -1 },                      // beyond the end of the line
+    { "spher",      500, -1 },
+    { "",           0,   -1 },
+    { "",           3,   -1 },
+    { "spher",      -1,  -1 },
+  } ;
+
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    CHECK_CONTEXT ("\"%s\" at %d", cases [i].Line, cases [i].Col) ;
+    CHECK_EQ (WordStartBefore (cases [i].Line, cases [i].Col), cases [i].Expected) ;
+  }
+}
+
+// the same with a caret: GetCurrentKeyword and the expansion with Tab leave a caret beyond the end of the line alone
+
+TEST_GROUP (EditorCaretBeyondLine)
+{
+  HiddenEditor  window ;
+  CCodeMax      *e = window.Edit ;
+
+  e->LoadText ("spher\r\nx\r\n") ;
+  e->Send (SCI_SETVIRTUALSPACEOPTIONS, SCVS_USERACCESSIBLE) ;
+  e->SetCaretPos (1, 6) ;
+  CHECK_EQ (std::string (e->GetCurrentKeyword ()), std::string ("spher")) ;
+  e->SetCaretPos (1, 300) ;
+  CHECK_EQ (window.Place (), std::string ("1,300 top 1")) ;
+  CHECK_EQ (std::string (e->GetCurrentKeyword ()), std::string ("")) ;
+  ExpansionAnchorCol = -1 ;
+  CHECK (!KeywordExpansion (e, false, true)) ;
+  CHECK_EQ (ExpansionAnchorCol, -1) ;
+  CHECK_EQ (window.Text (), std::string ("spher\r\nx\r\n")) ;
 }

@@ -393,7 +393,7 @@ CScintilla::CScintilla (HWND parent)
   Call (SCI_SETMARGINMASKN, 1, 1 << MarkerBookmark) ;
   Call (SCI_MARKERDEFINE, MarkerBookmark, SC_MARK_BOOKMARK) ;
   Call (SCI_MARKERDEFINE, MarkerErrorLine, SC_MARK_BACKGROUND) ;
-  Call (SCI_AUTOCSETCHOOSESINGLE, 1) ;              // SingleKeywordMatch (editorinterface.cpp:1970)
+  Call (SCI_AUTOCSETCHOOSESINGLE, 1) ;              // the only keyword that fits is put in without a list
   Call (SCI_AUTOCSETIGNORECASE, 0) ;                // POV-Ray keywords are case-sensitive
   m_OldWndProc = (WNDPROC) SetWindowLongPtrW (m_hWnd, GWLP_WNDPROC, (LONG_PTR) StaticWndProc) ;
   m_Dpi = DpiForWindowOrSystem (m_hWnd) ;           // the host's pixel constants follow it (SetMarginDpi)
@@ -2472,36 +2472,48 @@ void CCodeMax::UpdateFileTime (void)
 
 //------------------------------------------------------------------------------------------------------------------------
 
-CStdString CCodeMax::GetCurrentKeyword (void)
+static bool IsWordChar (char c)
 {
-  int         col = GetColNo () - 1 ;
-  CStdString  ln = GetLine (GetLineNo ()) ;
-  const char  *line = ln ;
-  const char  *s = line + col ;
+  return (isalnum ((unsigned char) c) || c == '_') ;
+}
 
-  // special case - if the cursor is immediately after the end of a word,
-  // and it's on whitespace or a non-alpha, then we go back one column
-  if (col > 0 && !isalpha (*s) && *s != '_')
-    if (isalnum (line [col - 1]) || line [col - 1] == '_' || line [col - 1] == '#')
-      s-- ;
+static bool IsKeywordChar (char c)
+{
+  return (IsWordChar (c) || c == '#') ;
+}
 
-  // backtrack to the start of the word
-  while ((isalnum (*s) || *s == '_' || *s == '#') && s > line)
-    s-- ;
-
-  // now we need to track forward
-  while (*s && !isalnum (*s) && *s != '_' && *s != '#')
-    s++ ;
-
-  // return if the line is blank
-  if (*s == '\0')
+std::string KeywordAt (const std::string &Line, int Col)
+{
+  if (Col < 0 || Col > (int) Line.size ())
     return ("") ;
 
-  // now find the end of the word
-  const char *start = s ;
-  while (*s && (isalnum (*s) || *s == '_' || *s == '#'))
-    s++ ;
-  return (ln.Mid ((int) (start - line), (int) (s - start))) ;
+  std::string::const_iterator at = Line.begin () + Col ;
+  // immediately after the end of a word: that one
+  if (at != Line.begin () && (at == Line.end () || !IsKeywordChar (*at)) && IsKeywordChar (at [-1]))
+    at-- ;
+  // back to the start of the word, or forward to the next one
+  if (at != Line.end () && IsKeywordChar (*at))
+    while (at != Line.begin () && IsKeywordChar (at [-1]))
+      at-- ;
+  else
+    at = std::find_if (at, Line.end (), IsKeywordChar) ;
+  return (std::string (at, std::find_if_not (at, Line.end (), IsKeywordChar))) ;
+}
+
+int WordStartBefore (const std::string &Line, int Col)
+{
+  int         start = Col ;
+
+  if (Col < 0 || Col > (int) Line.size () || (Col < (int) Line.size () && IsWordChar (Line [Col])))
+    return (-1) ;
+  while (start > 0 && IsWordChar (Line [start - 1]))
+    start-- ;
+  return (start < Col ? start : -1) ;
+}
+
+CStdString CCodeMax::GetCurrentKeyword (void)
+{
+  return (KeywordAt (GetLine (GetLineNo ()), GetColNo () - 1)) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------

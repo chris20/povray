@@ -187,6 +187,11 @@ enum { rsBasic, rsECMAScript } ;
 // main errors of RESearch::Compile are checked here. NULL if the pattern looks valid.
 const char *BasicRegexProblem (const std::string &Pattern) ;
 
+// words in the text of a line, by a column from 0. Beyond the end of the line, where the caret can stand ("Click Beyond
+// EOL"), there is no word.
+std::string KeywordAt (const std::string &Line, int Col) ;     // at the column or ending just before it, else the next one
+int WordStartBefore (const std::string &Line, int Col) ;       // where the word starts that ends at the column; -1: none
+
 //------------------------------------------------------------------------------
 
 class CScintilla

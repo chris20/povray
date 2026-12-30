@@ -4185,6 +4185,10 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
     UnderlaySystemChanged () ;
     UnderlayWindowFill () ;
   }
+  // the taskbar is a new one, without the icons of before: a hidden window has nothing else that brings it back
+  static const UINT TaskbarCreated = RegisterWindowMessage ("TaskbarCreated") ;
+  if (message == TaskbarCreated && main_window_hidden)
+    TaskBarAddIcon (main_window, 0, ourIcon, "POV-Ray (Restore: DblClk ; Menu: Mouse2)") ;
 
   switch (message)
   {
@@ -4837,6 +4841,17 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          return (0) ;
 
     case WM_SHOWWINDOW :
+         break ;
+
+    case WM_SYSCOMMAND :
+         // Minimize, of the window or of its button on the taskbar: only the icon beside the clock stays, if it is set so. When
+         // Windows does not take the icon, the window is minimized as always.
+         if ((wParam & 0xFFF0) == SC_MINIMIZE && !main_window_hidden && GetHKCU ("MainWindow", "MinimizeToTray", 0) != 0)
+         {
+           handle_main_command (CM_SHOWMAINWINDOW, 0) ;
+           if (main_window_hidden)
+             return (0) ;
+         }
          break ;
 
     case WM_CLOSE :

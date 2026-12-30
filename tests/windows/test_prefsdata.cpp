@@ -73,7 +73,7 @@ const Designed          Design [] =
   { ppGeneral,      "Keep only one program running", pcSingle },
   { ppGeneral,      "Toolbar", pcToolbar },
   { ppGeneral,      "Tooltips on the toolbar buttons", pcTooltips },
-  { ppGeneral,      "When minimized: only an icon beside the clock (system tray)", 0 },
+  { ppGeneral,      "When minimized: only an icon beside the clock (system tray)", pcTray },
   { ppGeneral,      "Check for updates regularly", pcUpdates },
   { ppGeneral,      "Send information about the computer with the check", pcSendInfo },
   { ppGeneral,      "Show the notices again that I have switched off", pcNotices },
@@ -194,7 +194,6 @@ const struct
   const char            *Reason ;
 }                       Missing [] =
 {
-  { "When minimized: only an icon beside the clock (system tray)", "the program cannot do it yet" },
   { "Scenes find include files, pictures and fonts in these folders", "the program cannot read and write the list yet" },
   { "Permitted folders: Add, Remove", "the program cannot take a folder out of the list yet" },
   { "Extensions that are loaded", "the program does not list them yet" },

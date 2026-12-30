@@ -64,6 +64,9 @@ const PrefRow           PrefRows [] =
     { CM_USETOOLBAR }, "buttons icons" },
   { pcTooltips,         ppGeneral, pkCheck, "T&ooltips on the toolbar buttons", NULL, pfToggle, "MainWindow/UseTooltips", 0, 1, NULL,
     { CM_USETOOLTIPS }, "hints pop-up explanations balloon" },
+  { pcTray,             ppGeneral, pkCheck, "When &minimized: only an icon beside the clock (system tray)", NULL, pfProgram,
+    "MainWindow/MinimizeToTray", 0, 1, NULL, { 0 }, "notification area hide",
+    "A double click on the icon brings the window back." },
 
   { 0,                  ppGeneral, pkGroup, "Updates" },
   { pcUpdates,          ppGeneral, pkCheck, "Check for &updates regularly", NULL, pfToggle, "General/CheckNewVersion", 0, 1, NULL,

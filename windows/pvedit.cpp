@@ -115,6 +115,7 @@ extern "C"
   void SetKeywords (LPCSTR SDLKeywordList, LPCSTR INIKeywords) ;
   const char **GetWindowList (void) ;
   void SetInheritVersions (const char * const *Versions) ;
+  void SetUnwantedFiles (const std::vector<std::string> &Files) ;
   void EditorDpiChanged (int Dpi) ;
   void ForwardToEditors (UINT message, WPARAM wParam, LPARAM lParam) ;
   void SetSettingsFolder (const char *Folder, bool NoEarlierInstallation) ;
@@ -124,6 +125,7 @@ extern "C"
 }
 
 extern const char       *CanInheritFromVersions[] ;
+extern string           getHome (const char *ver, const char *value) ;
 
 void EditInitialise (HINSTANCE hInst)
 {
@@ -208,6 +210,29 @@ char *Get_User_Keywords(const char *DocumentsPath)
   return _strdup(result.c_str());
 }
 
+// the files that are left out when the editor takes over the lists of files of an older version: the lists of changes that
+// came with it. its installer and the program itself had put changes.txt and revision.txt among the files that were open
+// there, so without this they are opened again by the version that follows.
+static std::vector<std::string> unwanted_files (const char *DocumentsPath)
+{
+#ifdef POV_RAY_HOST_VERSION
+  // a development version that works in the folder and with the settings of an installed one takes the lists over as they
+  // are: the files in them are that version's own
+  return std::vector<std::string> () ;
+#else
+  std::vector<std::string>  versions ;
+  std::vector<std::string>  folders ;
+
+  for (const char **oldVer = CanInheritFromVersions ; *oldVer != NULL ; ++oldVer)
+  {
+    versions.push_back (*oldVer) ;
+    folders.push_back (getHome (*oldVer, "DocPath")) ;
+    folders.push_back (getHome (*oldVer, "Home")) ;
+  }
+  return OldChangeLists (DocumentsPath, versions, folders) ;
+#endif
+}
+
 HWND InitialiseEditor (HWND ParentWindow, HWND StatusWindow, const char *BinariesPath, const char *DocumentsPath)
 {
   HWND        hwnd ;
@@ -221,6 +246,7 @@ HWND InitialiseEditor (HWND ParentWindow, HWND StatusWindow, const char *Binarie
   free(s3);
   // the earlier versions whose registry settings the editor may migrate once into pvedit.ini
   SetInheritVersions (CanInheritFromVersions) ;
+  SetUnwantedFiles (unwanted_files (DocumentsPath)) ;
   // the folder of its settings files; one given with /INIDIR has no earlier installation to take anything from
   SetSettingsFolder (SettingsPath, SettingsDirGiven) ;
   // NULL is a critical start-up error, reported by WinMain

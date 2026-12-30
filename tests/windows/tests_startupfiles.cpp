@@ -166,6 +166,35 @@ BOOST_AUTO_TEST_CASE( TabInFront )
     BOOST_CHECK_EQUAL(current, 0u);
 }
 
+BOOST_AUTO_TEST_CASE( PlacesOfOldListsOfChanges )
+{
+    std::vector<std::string> versions, folders;
+    versions.push_back("v3.8");
+    versions.push_back("v3.7");
+    folders.push_back("D:\\Elsewhere\\");
+    folders.push_back("");      // a version whose installer entered no folder
+
+    // beside our own folder, in the folders of the installers, and in our own folder
+    BOOST_CHECK_EQUAL(Joined(OldChangeLists("C:\\Docs\\v3.8-beta\\", versions, folders)),
+                      "C:\\Docs\\v3.8\\changes.txt | C:\\Docs\\v3.8\\revision.txt | "
+                      "C:\\Docs\\v3.7\\changes.txt | C:\\Docs\\v3.7\\revision.txt | "
+                      "D:\\Elsewhere\\changes.txt | D:\\Elsewhere\\revision.txt | "
+                      "C:\\Docs\\v3.8-beta\\changes.txt | C:\\Docs\\v3.8-beta\\revision.txt");
+    BOOST_CHECK_EQUAL(Joined(OldChangeLists("C:/Docs/v3.8-beta/", std::vector<std::string>(1, "v3.7"), std::vector<std::string>())),
+                      "C:/Docs/v3.7\\changes.txt | C:/Docs/v3.7\\revision.txt | "
+                      "C:/Docs/v3.8-beta/changes.txt | C:/Docs/v3.8-beta/revision.txt");
+
+    // what they are for
+    std::vector<std::string> list;
+    list.push_back("c:\\docs\\V3.7\\Changes.txt,1,1,0,0,8,2");
+    list.push_back("C:\\Docs\\v3.7\\scenes\\changes.txt,1,1,0,0,8,2");
+    list.push_back("D:\\Elsewhere\\revision.txt,1,1,0,0,8,2");
+    unsigned current = 2;
+    BOOST_CHECK(RemoveFromFileList(list, OldChangeLists("C:\\Docs\\v3.8-beta\\", versions, folders), current));
+    BOOST_CHECK_EQUAL(Joined(list), "C:\\Docs\\v3.7\\scenes\\changes.txt,1,1,0,0,8,2");
+    BOOST_CHECK_EQUAL(current, 1u);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 }

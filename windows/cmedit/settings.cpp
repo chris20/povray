@@ -42,6 +42,7 @@
 #include "editorinterface.h"
 #include "..\pvedit.h"
 #include "..\pvdpi.h"
+#include "..\pvstartupfiles.h"
 #include <stdio.h>
 #include <algorithm>
 #include <string>
@@ -156,6 +157,7 @@ EditConfigStruct        EditConfig ;
 CStdString              EditRegistryBase = "Software\\" REGKEY ;
 
 static const char * const *InheritVersions ;
+static std::vector<std::string> UnwantedFiles ;       // SetUnwantedFiles
 bool                    EditNoEarlierInstallation ;   // /INIDIR: the registry's editor settings are not looked at
 CStdString              EditSettingsFolder ;          // pvengine.ini's folder, where the editor's settings files are
 
@@ -1242,6 +1244,13 @@ extern "C" void SetInheritVersions (const char * const *Versions)
   InheritVersions = Versions ;
 }
 
+// The files that are left out of the lists taken over, with their full names: the lists of changes of older versions,
+// which their installers and the program itself had put among the open and the recent files. The host knows the folders.
+extern "C" void SetUnwantedFiles (const std::vector<std::string> &Files)
+{
+  UnwantedFiles = Files ;
+}
+
 static bool ReadKeyValues (HKEY Parent, LPCSTR SubKey, LegacyValues &Out)
 {
   HKEY        key ;
@@ -1338,22 +1347,27 @@ static const LegacyValue *FindLegacy (const LegacyValues &Values, LPCSTR Name, D
   return (&it->second) ;
 }
 
-static void MigrateList (const LegacyValues &Values, LPCSTR Prefix, int Max, LPCSTR FirstLine, std::vector<std::string> &Lines)
+// The lines of one list of files, taken over without its gaps and without the files of SetUnwantedFiles. Tab is the number
+// of the tab in front (0 is the message window), changed so that the same file stays there.
+static std::vector<std::string> MigrateList (const LegacyValues &Values, LPCSTR Prefix, int Max, unsigned &Tab)
 {
-  char        str [32] ;
-  int         n = 0 ;
+  std::vector<std::string> entries ;
+  char                     str [32] ;
 
-  if (FirstLine != NULL)
-    Lines.push_back (FirstLine) ;
   for (int i = 0 ; i < Max ; i++)
   {
     sprintf (str, "%s%d", Prefix, i) ;
     const LegacyValue *v = FindLegacy (Values, str, REG_SZ) ;
-    if (v == NULL || v->Data.empty ())
-      continue ;
-    sprintf (str, "File%d=", n++) ;
-    Lines.push_back (str + v->Data) ;
+    if (v != NULL && !v->Data.empty ())
+      entries.push_back (v->Data) ;
   }
+  povwin::RemoveFromFileList (entries, UnwantedFiles, Tab) ;
+  for (size_t i = 0 ; i < entries.size () ; i++)
+  {
+    sprintf (str, "File%d=", (int) i) ;
+    entries [i].insert (0, str) ;
+  }
+  return (entries) ;
 }
 
 void WriteMigratedSettings (const LegacyEditSettings &In, LPCSTR IniFile)
@@ -1414,21 +1428,19 @@ void WriteMigratedSettings (const LegacyEditSettings &In, LPCSTR IniFile)
       ini.WriteInt (PrintValues [i], *(const int *) v->Data.data ()) ;
   }
 
+  unsigned tab = 0 ;
+  unsigned none = 0 ;                               // the recent and the older files have no tab
   if ((v = FindLegacy (In.Main, "CurrentTab", REG_DWORD)) != NULL)
-    sprintf (str, "CurrentTab=%d", *(const int *) v->Data.data ()) ;
-  else
-    strcpy (str, "CurrentTab=0") ;
-  MigrateList (In.Open, "Open", MAX_EDITORS, str, lines) ;
+    tab = *(const unsigned *) v->Data.data () ;
+  lines = MigrateList (In.Open, "Open", MAX_EDITORS, tab) ;
+  sprintf (str, "CurrentTab=%d", (int) tab) ;
+  lines.insert (lines.begin (), str) ;
   ini.SetSection ("Open Files") ;
   ini.WriteSection (lines) ;
-  lines.clear () ;
-  MigrateList (In.Recent, "Recent", 9, NULL, lines) ;
   ini.SetSection ("Recent Files") ;
-  ini.WriteSection (lines) ;
-  lines.clear () ;
-  MigrateList (In.Older, "Older", MAX_OLDER_FILES, NULL, lines) ;
+  ini.WriteSection (MigrateList (In.Recent, "Recent", 9, none)) ;
   ini.SetSection ("Older Files") ;
-  ini.WriteSection (lines) ;
+  ini.WriteSection (MigrateList (In.Older, "Older", MAX_OLDER_FILES, none)) ;
 }
 
 void WriteDefaultSettingsFile (LPCSTR IniFile, LPCSTR DocsPath)

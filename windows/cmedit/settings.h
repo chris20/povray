@@ -269,5 +269,6 @@ void WriteMigratedSettings (const LegacyEditSettings &In, LPCSTR IniFile) ;  // 
 void WriteDefaultSettingsFile (LPCSTR IniFile, LPCSTR DocumentsPath) ;       // no key anywhere: defaults + start-up files
 CStdString MigrateEditorSettings (LPCSTR IniFile) ;          // returns the version migrated from, "" for the defaults
 extern "C" void SetInheritVersions (const char * const *Versions) ;   // the host's CanInheritFromVersions (NULL-terminated)
+extern "C" void SetUnwantedFiles (const std::vector<std::string> &Files) ;   // left out of the lists of files taken over
 
 #endif

@@ -2014,6 +2014,82 @@ TEST_GROUP (SettingsMigrateBoundary)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
+// The files of SetUnwantedFiles (the lists of changes of older versions, which the host names) are left out of all
+// three lists that WriteMigratedSettings takes over. The entries that stay are numbered without a gap, and CurrentTab
+// follows the file that was in front; if that one is left out, the one after it is in front, or else the last one.
+
+TEST_GROUP (SettingsMigrateUnwanted)
+{
+  SavedState saved ;
+  if (!NoEditorOpen ())
+    return ;
+  TempFolder folder ("migrate-unwanted") ;
+  if (!CHECK (folder.Ok ()))
+    return ;
+  EditRegistryBase = NoSuchKey ().c_str () ;
+  EditSettingsFolder = folder.Path ().c_str () ;
+
+  std::vector<std::string> unwanted ;
+  unwanted.push_back ("C:\\Docs, mine\\v3.7\\changes.txt") ;
+  unwanted.push_back ("C:\\Docs, mine\\v3.7\\revision.txt") ;
+  SetUnwantedFiles (unwanted) ;
+
+  LegacyEditSettings in ;
+  in.Open ["Open0"] = Sz ("C:\\Docs\\x2c mine\\v3.7\\Changes.txt,1,1,0,0,8,2") ;
+  in.Open ["Open1"] = Sz ("") ;                     // a gap
+  in.Open ["Open2"] = Sz ("C:\\s\\a.pov,10,1,0,6,8,2") ;
+  in.Open ["Open3"] = Sz ("C:\\Docs\\x2c mine\\v3.7\\revision.txt,1,1,0,0,8,2") ;
+  in.Open ["Open4"] = Sz ("C:\\s\\changes.txt,20,1,0,0,8,2") ;             // the user's own
+  in.Recent ["Recent0"] = Sz ("C:\\Docs\\x2c mine\\v3.7\\revision.txt,1,1,0,0,8,2") ;
+  in.Recent ["Recent1"] = Sz ("C:\\s\\r.pov,1,1,0,6,8,2") ;
+  in.Older ["Older0"] = Sz ("C:\\s\\o.pov,1,1,0,6,8,2") ;
+  in.Older ["Older1"] = Sz ("C:\\Docs\\x2c mine\\v3.7\\changes.txt,1,1,0,0,8,2") ;
+  in.Older ["Older2"] = Sz ("C:\\s\\p.pov,1,1,0,6,8,2") ;
+
+  // the tab in front before (0 is the message window, a gap has no tab) and after
+  static const int tabs [][2] = { { 0, 0 }, { 1, 1 }, { 2, 1 }, { 3, 2 }, { 4, 2 }, { 9, 2 } } ;
+  for (int i = 0 ; i < (int) (sizeof (tabs) / sizeof (tabs [0])) ; i++)
+  {
+    char name [32] ;
+    char want [32] ;
+    sprintf (name, "tab%d.ini", tabs [i][0]) ;
+    sprintf (want, "CurrentTab=%d", tabs [i][1]) ;
+    std::string file = folder.File (name) ;
+    in.Main ["CurrentTab"] = Dword (tabs [i][0]) ;
+    WriteMigratedSettings (in, file.c_str ()) ;
+    CHECK_CONTEXT ("tab %d in front", tabs [i][0]) ;
+    CHECK_EQ (SectionText (file, "Open Files"), want + std::string (" | File0=C:\\s\\a.pov,10,1,0,6,8,2 | File1=C:\\s\\changes.txt,20,1,0,0,8,2")) ;
+    CHECK_EQ (SectionText (file, "Recent Files"), std::string ("File0=C:\\s\\r.pov,1,1,0,6,8,2")) ;
+    CHECK_EQ (SectionText (file, "Older Files"), std::string ("File0=C:\\s\\o.pov,1,1,0,6,8,2 | File1=C:\\s\\p.pov,1,1,0,6,8,2")) ;
+  }
+
+  // nothing else was open: the message window
+  {
+    std::string file = folder.File ("alone.ini") ;
+    LegacyEditSettings alone ;
+    alone.Open ["Open0"] = in.Open ["Open0"] ;
+    alone.Main ["CurrentTab"] = Dword (1) ;
+    WriteMigratedSettings (alone, file.c_str ()) ;
+    CHECK_CONTEXT ("no other file open") ;
+    CHECK_EQ (SectionText (file, "Open Files"), std::string ("CurrentTab=0")) ;
+  }
+
+  // a list with none of them in it is taken over as it is, whatever the number of the tab
+  {
+    std::string file = folder.File ("none.ini") ;
+    LegacyEditSettings none ;
+    none.Open ["Open0"] = in.Open ["Open2"] ;
+    none.Main ["CurrentTab"] = Dword (7) ;
+    WriteMigratedSettings (none, file.c_str ()) ;
+    CHECK_CONTEXT ("none of them in the list") ;
+    CHECK_EQ (SectionText (file, "Open Files"), std::string ("CurrentTab=7 | File0=C:\\s\\a.pov,10,1,0,6,8,2")) ;
+  }
+  SetUnwantedFiles (std::vector<std::string> ()) ;
+  CHECK_CONTEXT ("temporary folder removed") ;
+  CHECK (folder.Remove ()) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
 // MigrateEditorSettings with no earlier version in the registry (EditRegistryBase at a key that does not exist, or
 // /INIDIR's EditNoEarlierInstallation): it returns "" and writes the defaults file (WriteDefaultSettingsFile:
 // Version, the default font, and the four files a new user's first start opens, in [Open Files] and [Recent Files],

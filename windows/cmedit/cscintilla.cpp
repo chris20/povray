@@ -910,19 +910,25 @@ LRESULT CScintilla::OpenFile (LPCTSTR File)
 }
 
 // The file's text again, after another program has changed it; false if it cannot be read, and the text stays. The file's
-// time is taken first, so that a change made while it is read is noticed later. The caret and the first line shown stay
-// where they are in the text, as far as it reaches.
+// time is taken first, so that a change made while it is read is noticed later. The caret, the first line shown and the
+// bookmarks stay where they are in the text, as far as it reaches.
 bool CScintilla::ReloadFile (void)
 {
+  std::vector<sptr_t> bookmarks ;
   int         line = GetLineNo () ;
   int         col = GetColNo () ;
   int         top = GetTopLine () ;
   FILETIME    time ;
 
+  for (sptr_t l = Call (SCI_MARKERNEXT, 0, 1 << MarkerBookmark) ; l >= 0 ; l = Call (SCI_MARKERNEXT, l + 1, 1 << MarkerBookmark))
+    bookmarks.push_back (l) ;
   GetFileTimeFromDisk (m_Tag.LongName, time) ;
   if (OpenFile (m_Tag.LongName) != CODEMAX_SUCCESS)
     return (false) ;
   m_Tag.TimeSaved = time ;
+  for (sptr_t l : bookmarks)
+    if (l < Call (SCI_GETLINECOUNT))
+      Call (SCI_MARKERADD, l, MarkerBookmark) ;
   line = min (line, (int) Call (SCI_GETLINECOUNT)) ;
   if ((Call (SCI_GETVIRTUALSPACEOPTIONS) & SCVS_USERACCESSIBLE) == 0)
     col = min (col, GetLineLength (line) + 1) ;

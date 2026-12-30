@@ -354,6 +354,47 @@ TEST_GROUP (EditorReloadPlace)
   CHECK_EQ (window.Place (), std::string ("120,5 top 110")) ;
 }
 
+// The bookmarks stay too, on the lines with the same numbers.
+
+TEST_GROUP (EditorReloadBookmarks)
+{
+  HiddenEditor  window ;
+  CCodeMax      *e = window.Edit ;
+  // the lines that have a bookmark, from 1
+  auto          bookmarks = [e] ()
+  {
+    std::string s ;
+
+    for (sptr_t line = -1 ; (line = e->Send (SCI_MARKERNEXT, line + 1, 1 << 1)) >= 0 ; )
+      s += (s.empty () ? "" : " ") + std::to_string (line + 1) ;
+    return (s) ;
+  } ;
+
+  window.Write (Lines ("line", 200)) ;
+  CHECK_EQ (e->OpenFile (e->m_Tag.LongName), CODEMAX_SUCCESS) ;
+  for (int line : { 1, 5, 100, 150 })
+  {
+    e->SetCaretPos (line, 1) ;
+    e->ExecuteCommand (CODEMAX_CMD_BOOKMARKTOGGLE, 0) ;
+  }
+  CHECK_EQ (bookmarks (), std::string ("1 5 100 150")) ;
+
+  CHECK_CONTEXT ("another text with as many lines") ;
+  window.Write (Lines ("other line", 200)) ;
+  CHECK (e->ReloadFile ()) ;
+  CHECK_EQ (bookmarks (), std::string ("1 5 100 150")) ;
+
+  CHECK_CONTEXT ("a shorter text: those behind its end are gone") ;
+  window.Write (Lines ("line", 120)) ;
+  CHECK (e->ReloadFile ()) ;
+  CHECK_EQ (bookmarks (), std::string ("1 5 100")) ;
+
+  CHECK_CONTEXT ("the file is gone: all stay") ;
+  remove (e->m_Tag.LongName) ;
+  CHECK (!e->ReloadFile ()) ;
+  CHECK_EQ (bookmarks (), std::string ("1 5 100")) ;
+}
+
 // KeywordAt (cscintilla.h) is the word that help is asked for: the one at the column or ending just before it, else the
 // next one in the line. WordStartBefore is where the word starts that ends at the column, for the expansion of keywords;
 // -1 inside a word and where there is none. Columns count from 0. Beyond the end of the line, where the caret can stand

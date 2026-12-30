@@ -35,7 +35,11 @@
 
 #include "pvunderlay.h"
 
+#include <stdlib.h>
+
 #include <algorithm>
+#include <map>
+#include <string>
 #include <vector>
 
 #include "Scintilla.h"
@@ -101,7 +105,8 @@ struct Picture
 struct PlaceCase
 {
   const char        *Name ;
-  UnderlayPlacement How ;
+  UnderlaySize      Size ;
+  int               Position ;
   int               PictureWidth ;
   int               PictureHeight ;
   int               AreaWidth ;
@@ -116,75 +121,308 @@ TEST_GROUP (UnderlayPlacement)
   {
     // Fit. 200x100 in 100x100: AH*PW 20000 > AW*PH 10000, the width's ratio is the smaller: 100 wide, 100*100/200 =
     // 50 high, top (100 - 50) / 2 = 25
-    { "fit, wider than the area",            UnderlayPlacement::Fit,    200, 100, 100, 100, { 0, 25, 100, 75 },   { 0, 0, 200, 100 } },
+    { "fit, wider than the area",            UnderlaySize::Fit, upoMiddle,    200, 100, 100, 100, { 0, 25, 100, 75 },   { 0, 0, 200, 100 } },
     // 100x200 in 300x100: 10000 <= 60000: 100 high, 100*100/200 = 50 wide, left (300 - 50) / 2 = 125
-    { "fit, taller than the area",           UnderlayPlacement::Fit,    100, 200, 300, 100, { 125, 0, 175, 100 }, { 0, 0, 100, 200 } },
+    { "fit, taller than the area",           UnderlaySize::Fit, upoMiddle,    100, 200, 300, 100, { 125, 0, 175, 100 }, { 0, 0, 100, 200 } },
     // 10x10 in 30x20: 200 <= 300: 20 high, 20 wide (enlarged), left 5
-    { "fit, enlarged",                       UnderlayPlacement::Fit,    10, 10, 30, 20,     { 5, 0, 25, 20 },     { 0, 0, 10, 10 } },
+    { "fit, enlarged",                       UnderlaySize::Fit, upoMiddle,    10, 10, 30, 20,     { 5, 0, 25, 20 },     { 0, 0, 10, 10 } },
     // 3x2 in 10x10: 30 > 20: 10 wide, 2*10/3 = 6.67 rounds to 7 high, top (10 - 7) / 2 = 1
-    { "fit, a height that rounds up",        UnderlayPlacement::Fit,    3, 2, 10, 10,       { 0, 1, 10, 8 },      { 0, 0, 3, 2 } },
+    { "fit, a height that rounds up",        UnderlaySize::Fit, upoMiddle,    3, 2, 10, 10,       { 0, 1, 10, 8 },      { 0, 0, 3, 2 } },
     // 4x3 in 2x10: 40 > 6: 2 wide, 3*2/4 = 1.5, halves up: 2 high, top (10 - 2) / 2 = 4
-    { "fit, a half rounds up",               UnderlayPlacement::Fit,    4, 3, 2, 10,        { 0, 4, 2, 6 },       { 0, 0, 4, 3 } },
+    { "fit, a half rounds up",               UnderlaySize::Fit, upoMiddle,    4, 3, 2, 10,        { 0, 4, 2, 6 },       { 0, 0, 4, 3 } },
     // 1x1 in 4x3: 3 <= 4: 3 high, 3 wide, left (4 - 3) / 2 = 0: the odd pixel on the right
-    { "fit, the odd pixel on the right",     UnderlayPlacement::Fit,    1, 1, 4, 3,         { 0, 0, 3, 3 },       { 0, 0, 1, 1 } },
+    { "fit, the odd pixel on the right",     UnderlaySize::Fit, upoMiddle,    1, 1, 4, 3,         { 0, 0, 3, 3 },       { 0, 0, 1, 1 } },
     // 1000x1 in 10x10: 10 wide, 1*10/1000 = 0.01 rounds to 0, made 1; top (10 - 1) / 2 = 4
-    { "fit, a side that rounds to 0 is 1",   UnderlayPlacement::Fit,    1000, 1, 10, 10,    { 0, 4, 10, 5 },      { 0, 0, 1000, 1 } },
+    { "fit, a side that rounds to 0 is 1",   UnderlaySize::Fit, upoMiddle,    1000, 1, 10, 10,    { 0, 4, 10, 5 },      { 0, 0, 1000, 1 } },
     // 20x10 in 40x20: 400 = 400, the height's branch: 20 high, 20*20/10 = 40 wide
-    { "fit, equal proportions",              UnderlayPlacement::Fit,    20, 10, 40, 20,     { 0, 0, 40, 20 },     { 0, 0, 20, 10 } },
+    { "fit, equal proportions",              UnderlaySize::Fit, upoMiddle,    20, 10, 40, 20,     { 0, 0, 40, 20 },     { 0, 0, 20, 10 } },
 
     // Fill. 200x100 in 100x100: AH*PW 20000 >= AW*PH 10000: the source is 100 high, 100*100/100 = 100 wide, left
     // (200 - 100) / 2 = 50
-    { "fill, wider than the area",           UnderlayPlacement::Fill,   200, 100, 100, 100, { 0, 0, 100, 100 },   { 50, 0, 150, 100 } },
+    { "fill, wider than the area",           UnderlaySize::Fill, upoMiddle,   200, 100, 100, 100, { 0, 0, 100, 100 },   { 50, 0, 150, 100 } },
     // 100x200 in 100x50: 5000 < 20000: the source is 100 wide, 50*100/100 = 50 high, top (200 - 50) / 2 = 75
-    { "fill, taller than the area",          UnderlayPlacement::Fill,   100, 200, 100, 50,  { 0, 0, 100, 50 },    { 0, 75, 100, 125 } },
+    { "fill, taller than the area",          UnderlaySize::Fill, upoMiddle,   100, 200, 100, 50,  { 0, 0, 100, 50 },    { 0, 75, 100, 125 } },
     // 10x10 in 3x7: 70 >= 30: 10 high, 3*10/7 = 4.29 rounds to 4 wide, left (10 - 4) / 2 = 3
-    { "fill, a width that rounds down",      UnderlayPlacement::Fill,   10, 10, 3, 7,       { 0, 0, 3, 7 },       { 3, 0, 7, 10 } },
+    { "fill, a width that rounds down",      UnderlaySize::Fill, upoMiddle,   10, 10, 3, 7,       { 0, 0, 3, 7 },       { 3, 0, 7, 10 } },
     // 2x5 in 4x3: 6 < 20: 2 wide, 3*2/4 = 1.5, halves up: 2 high, top (5 - 2) / 2 = 1
-    { "fill, a half rounds up",              UnderlayPlacement::Fill,   2, 5, 4, 3,         { 0, 0, 4, 3 },       { 0, 1, 2, 3 } },
+    { "fill, a half rounds up",              UnderlaySize::Fill, upoMiddle,   2, 5, 4, 3,         { 0, 0, 4, 3 },       { 0, 1, 2, 3 } },
     // 4x2 in 40x40: 160 >= 80: 2 high, 40*2/40 = 2 wide, left (4 - 2) / 2 = 1 (enlarged 20 times)
-    { "fill, enlarged",                      UnderlayPlacement::Fill,   4, 2, 40, 40,       { 0, 0, 40, 40 },     { 1, 0, 3, 2 } },
+    { "fill, enlarged",                      UnderlaySize::Fill, upoMiddle,   4, 2, 40, 40,       { 0, 0, 40, 40 },     { 1, 0, 3, 2 } },
     // 20x10 in 40x20: equal: the whole picture
-    { "fill, equal proportions",             UnderlayPlacement::Fill,   20, 10, 40, 20,     { 0, 0, 40, 20 },     { 0, 0, 20, 10 } },
+    { "fill, equal proportions",             UnderlaySize::Fill, upoMiddle,   20, 10, 40, 20,     { 0, 0, 40, 20 },     { 0, 0, 20, 10 } },
 
     // Actual. 200x100 in 100x150: 100 wide (the area's), 100 high (the picture's); destination top (150 - 100) / 2 =
     // 25; source left (200 - 100) / 2 = 50
-    { "actual, wider, lower",                UnderlayPlacement::Actual, 200, 100, 100, 150, { 0, 25, 100, 125 },  { 50, 0, 150, 100 } },
+    { "actual, wider, lower",                UnderlaySize::Actual, upoMiddle, 200, 100, 100, 150, { 0, 25, 100, 125 },  { 50, 0, 150, 100 } },
     // 5x3 in 10x10: left (10 - 5) / 2 = 2, top (10 - 3) / 2 = 3
-    { "actual, smaller",                     UnderlayPlacement::Actual, 5, 3, 10, 10,       { 2, 3, 7, 6 },       { 0, 0, 5, 3 } },
+    { "actual, smaller",                     UnderlaySize::Actual, upoMiddle, 5, 3, 10, 10,       { 2, 3, 7, 6 },       { 0, 0, 5, 3 } },
     // 9x9 in 4x4: 4 by 4; source left and top (9 - 4) / 2 = 2
-    { "actual, larger",                      UnderlayPlacement::Actual, 9, 9, 4, 4,         { 0, 0, 4, 4 },       { 2, 2, 6, 6 } },
+    { "actual, larger",                      UnderlaySize::Actual, upoMiddle, 9, 9, 4, 4,         { 0, 0, 4, 4 },       { 2, 2, 6, 6 } },
 
-    // Fit Right: Fit's size and source, the destination's right at the area's right (left = area width - Fit's width),
-    // its top as Fit's. 200x100 in 100x100: Fit is 100x50 at top 25: left 100 - 100 = 0
-    { "fit right, wider than the area",      UnderlayPlacement::FitRight, 200, 100, 100, 100, { 0, 25, 100, 75 }, { 0, 0, 200, 100 } },
-    // 100x200 in 300x100: Fit is 50x100: left 300 - 50 = 250
-    { "fit right, taller than the area",     UnderlayPlacement::FitRight, 100, 200, 300, 100, { 250, 0, 300, 100 }, { 0, 0, 100, 200 } },
-    // 10x10 in 30x20: Fit is 20x20 (enlarged): left 10
-    { "fit right, enlarged",                 UnderlayPlacement::FitRight, 10, 10, 30, 20,     { 10, 0, 30, 20 },  { 0, 0, 10, 10 } },
-    // 1x1 in 4x3: Fit is 3x3; Fit leaves the odd pixel on the right, Fit Right on the left: left 4 - 3 = 1
-    { "fit right, the odd pixel on the left", UnderlayPlacement::FitRight, 1, 1, 4, 3,        { 1, 0, 4, 3 },     { 0, 0, 1, 1 } },
-    // 4x3 in 2x10: Fit is 2x2 at top (10 - 2) / 2 = 4, the whole width
-    { "fit right, centered vertically",      UnderlayPlacement::FitRight, 4, 3, 2, 10,        { 0, 4, 2, 6 },     { 0, 0, 4, 3 } },
+    // Fit at the right: the size and the source as in the middle, the destination's right at the area's right (left =
+    // area width - the width), its top as in the middle. 200x100 in 100x100: 100x50 at top 25: left 100 - 100 = 0
+    { "fit right, wider than the area",      UnderlaySize::Fit, upoRight, 200, 100, 100, 100, { 0, 25, 100, 75 }, { 0, 0, 200, 100 } },
+    // 100x200 in 300x100: 50x100: left 300 - 50 = 250
+    { "fit right, taller than the area",     UnderlaySize::Fit, upoRight, 100, 200, 300, 100, { 250, 0, 300, 100 }, { 0, 0, 100, 200 } },
+    // 10x10 in 30x20: 20x20 (enlarged): left 10
+    { "fit right, enlarged",                 UnderlaySize::Fit, upoRight, 10, 10, 30, 20,     { 10, 0, 30, 20 },  { 0, 0, 10, 10 } },
+    // 1x1 in 4x3: 3x3; in the middle the odd pixel is on the right, at the right it is on the left: left 4 - 3 = 1
+    { "fit right, the odd pixel on the left", UnderlaySize::Fit, upoRight, 1, 1, 4, 3,        { 1, 0, 4, 3 },     { 0, 0, 1, 1 } },
+    // 4x3 in 2x10: 2x2 at top (10 - 2) / 2 = 4, the whole width
+    { "fit right, centered vertically",      UnderlaySize::Fit, upoRight, 4, 3, 2, 10,        { 0, 4, 2, 6 },     { 0, 0, 4, 3 } },
     // 3x2 in 10x9: AH*PW 27 > AW*PH 20, the width's ratio is the smaller: 10 wide, 2*10/3 = 6.67 rounds to 7 high, top
     // (9 - 7) / 2 = 1; left 10 - 10 = 0
-    { "fit right, as wide as the area",      UnderlayPlacement::FitRight, 3, 2, 10, 9,        { 0, 1, 10, 8 },    { 0, 0, 3, 2 } },
-    { "fit right, no area height",           UnderlayPlacement::FitRight, 10, 10, 10, 0,      { 0, 0, 0, 0 },     { 0, 0, 0, 0 } },
+    { "fit right, as wide as the area",      UnderlaySize::Fit, upoRight, 3, 2, 10, 9,        { 0, 1, 10, 8 },    { 0, 0, 3, 2 } },
+    { "fit right, no area height",           UnderlaySize::Fit, upoRight, 10, 10, 10, 0,      { 0, 0, 0, 0 },     { 0, 0, 0, 0 } },
 
     // empty
-    { "no picture width",                    UnderlayPlacement::Fit,    0, 10, 10, 10,      { 0, 0, 0, 0 },       { 0, 0, 0, 0 } },
-    { "no area height",                      UnderlayPlacement::Fill,   10, 10, 10, 0,      { 0, 0, 0, 0 },       { 0, 0, 0, 0 } },
-    { "a negative area width",               UnderlayPlacement::Actual, 10, 10, -5, 10,     { 0, 0, 0, 0 },       { 0, 0, 0, 0 } },
+    { "no picture width",                    UnderlaySize::Fit, upoMiddle,    0, 10, 10, 10,      { 0, 0, 0, 0 },       { 0, 0, 0, 0 } },
+    { "no area height",                      UnderlaySize::Fill, upoMiddle,   10, 10, 10, 0,      { 0, 0, 0, 0 },       { 0, 0, 0, 0 } },
+    { "a negative area width",               UnderlaySize::Actual, upoMiddle, 10, 10, -5, 10,     { 0, 0, 0, 0 },       { 0, 0, 0, 0 } },
   } ;
   for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
   {
     const PlaceCase &c = cases [i] ;
     UnderlayRect d = R (-1, -1, -1, -1) ;
     UnderlayRect s = R (-1, -1, -1, -1) ;
-    UnderlayPlace (c.How, c.PictureWidth, c.PictureHeight, c.AreaWidth, c.AreaHeight, &d, &s) ;
+    UnderlayPlace (c.Size, c.Position, c.PictureWidth, c.PictureHeight, c.AreaWidth, c.AreaHeight, &d, &s) ;
     CHECK_CONTEXT ("%s: destination %s, expected %s", c.Name, Show (d).c_str (), Show (c.Destination).c_str ()) ;
     CHECK (Same (d, c.Destination)) ;
     CHECK_CONTEXT ("%s: source %s, expected %s", c.Name, Show (s).c_str (), Show (c.Source).c_str ()) ;
     CHECK (Same (s, c.Source)) ;
+  }
+
+  // a position that is none counts as the middle
+  static const int none [] = { -1, 9, 1000 } ;
+  for (size_t i = 0 ; i < sizeof (none) / sizeof (none [0]) ; i++)
+  {
+    UnderlayRect d ;
+    UnderlayRect s ;
+    UnderlayPlace (UnderlaySize::Actual, none [i], 5, 3, 10, 10, &d, &s) ;
+    CHECK_CONTEXT ("position %d: as the middle, (2, 3, 7, 6), got %s", none [i], Show (d).c_str ()) ;
+    CHECK (Same (d, R (2, 3, 7, 6)) && Same (s, R (0, 0, 5, 3))) ;
+  }
+}
+
+// One picture in one area at all nine positions. The two directions do not depend on each other, so three offsets
+// across (at the left, in the center, at the right) and three down (at the top, in the middle, at the bottom) say all
+// nine.
+struct NineCase
+{
+  const char    *Name ;
+  UnderlaySize  Size ;
+  int           Picture [2] ;         // width and height
+  int           Area [2] ;
+  int           Shown [2] ;           // the destination's width and height ...
+  int           Left [3] ;            // ... its left at the three places across, and its top at the three down
+  int           Top [3] ;
+  int           Part [2] ;            // the same of the source
+  int           PartLeft [3] ;
+  int           PartTop [3] ;
+} ;
+
+TEST_GROUP (UnderlayNinePositions)
+{
+  // An area of 101x60. "over" is the room left over (the larger less the smaller): the offsets are 0, over / 2 rounded
+  // down, and over.
+  static const NineCase cases [] =
+  {
+    // 60 * 200 = 12000 > 101 * 90 = 9090: 101 wide, 90 * 101 / 200 = 45.45 -> 45 high; over 15 down
+    { "fit, wider",         UnderlaySize::Fit,    { 200, 90 }, { 101, 60 }, { 101, 45 }, { 0, 0, 0 },   { 0, 7, 15 },
+                                                                            { 200, 90 }, { 0, 0, 0 },   { 0, 0, 0 } },
+    // 60 * 51 = 3060 <= 9090: 60 high, 51 * 60 / 90 = 34 wide; over 67 across
+    { "fit, taller",        UnderlaySize::Fit,    { 51, 90 },  { 101, 60 }, { 34, 60 },  { 0, 33, 67 }, { 0, 0, 0 },
+                                                                            { 51, 90 },  { 0, 0, 0 },   { 0, 0, 0 } },
+    // 60 * 10 = 600 <= 101 * 7 = 707: 60 high, 10 * 60 / 7 = 85.71 -> 86 wide (enlarged); over 15 across
+    { "fit, smaller",       UnderlaySize::Fit,    { 10, 7 },   { 101, 60 }, { 86, 60 },  { 0, 7, 15 },  { 0, 0, 0 },
+                                                                            { 10, 7 },   { 0, 0, 0 },   { 0, 0, 0 } },
+    { "fit, the same size", UnderlaySize::Fit,    { 101, 60 }, { 101, 60 }, { 101, 60 }, { 0, 0, 0 },   { 0, 0, 0 },
+                                                                            { 101, 60 }, { 0, 0, 0 },   { 0, 0, 0 } },
+    // 60 * 201 = 12060 >= 9090: the source 90 high, 101 * 90 / 60 = 151.5 -> 152 wide; over 49 across
+    { "fill, wider",        UnderlaySize::Fill,   { 201, 90 }, { 101, 60 }, { 101, 60 }, { 0, 0, 0 },   { 0, 0, 0 },
+                                                                            { 152, 90 }, { 0, 24, 49 }, { 0, 0, 0 } },
+    // 60 * 50 = 3000 < 101 * 91 = 9191: the source 50 wide, 60 * 50 / 101 = 29.70 -> 30 high; over 61 down
+    { "fill, taller",       UnderlaySize::Fill,   { 50, 91 },  { 101, 60 }, { 101, 60 }, { 0, 0, 0 },   { 0, 0, 0 },
+                                                                            { 50, 30 },  { 0, 0, 0 },   { 0, 30, 61 } },
+    // 600 < 707: the source 10 wide, 60 * 10 / 101 = 5.94 -> 6 high; over 1 down
+    { "fill, smaller",      UnderlaySize::Fill,   { 10, 7 },   { 101, 60 }, { 101, 60 }, { 0, 0, 0 },   { 0, 0, 0 },
+                                                                            { 10, 6 },   { 0, 0, 0 },   { 0, 0, 1 } },
+    { "fill, the same size", UnderlaySize::Fill,  { 101, 60 }, { 101, 60 }, { 101, 60 }, { 0, 0, 0 },   { 0, 0, 0 },
+                                                                            { 101, 60 }, { 0, 0, 0 },   { 0, 0, 0 } },
+    // larger both ways: the part of it the area holds; over 99 across and 31 down
+    { "actual, larger",     UnderlaySize::Actual, { 200, 91 }, { 101, 60 }, { 101, 60 }, { 0, 0, 0 },   { 0, 0, 0 },
+                                                                            { 101, 60 }, { 0, 49, 99 }, { 0, 15, 31 } },
+    // smaller both ways: all of it; over 91 across and 53 down
+    { "actual, smaller",    UnderlaySize::Actual, { 10, 7 },   { 101, 60 }, { 10, 7 },   { 0, 45, 91 }, { 0, 26, 53 },
+                                                                            { 10, 7 },   { 0, 0, 0 },   { 0, 0, 0 } },
+    // wider and lower: over 99 across in the picture, 25 down in the area
+    { "actual, wider and lower", UnderlaySize::Actual, { 200, 35 }, { 101, 60 }, { 101, 35 }, { 0, 0, 0 }, { 0, 12, 25 },
+                                                                            { 101, 35 }, { 0, 49, 99 }, { 0, 0, 0 } },
+    // narrower and higher: over 51 across in the area, 31 down in the picture
+    { "actual, narrower and higher", UnderlaySize::Actual, { 50, 91 }, { 101, 60 }, { 50, 60 }, { 0, 25, 51 }, { 0, 0, 0 },
+                                                                            { 50, 60 },  { 0, 0, 0 },   { 0, 15, 31 } },
+    { "actual, the same size", UnderlaySize::Actual, { 101, 60 }, { 101, 60 }, { 101, 60 }, { 0, 0, 0 }, { 0, 0, 0 },
+                                                                            { 101, 60 }, { 0, 0, 0 },   { 0, 0, 0 } },
+  } ;
+  static const int positions [3] [3] = { { upoTopLeft,    upoTop,    upoTopRight },
+                                         { upoLeft,       upoMiddle, upoRight },
+                                         { upoBottomLeft, upoBottom, upoBottomRight } } ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+    for (int row = 0 ; row < 3 ; row++)
+      for (int column = 0 ; column < 3 ; column++)
+      {
+        const NineCase &c = cases [i] ;
+        UnderlayRect d ;
+        UnderlayRect s ;
+        UnderlayRect dest = R (c.Left [column], c.Top [row], c.Left [column] + c.Shown [0], c.Top [row] + c.Shown [1]) ;
+        UnderlayRect part = R (c.PartLeft [column], c.PartTop [row], c.PartLeft [column] + c.Part [0], c.PartTop [row] + c.Part [1]) ;
+        UnderlayPlace (c.Size, positions [row] [column], c.Picture [0], c.Picture [1], c.Area [0], c.Area [1], &d, &s) ;
+        CHECK_CONTEXT ("%s, position %d: destination %s, expected %s; source %s, expected %s", c.Name, positions [row] [column],
+                       Show (d).c_str (), Show (dest).c_str (), Show (s).c_str (), Show (part).c_str ()) ;
+        CHECK (Same (d, dest) && Same (s, part)) ;
+      }
+}
+
+// the side lengths of the pictures and of the areas for the two groups below: every combination of four of them
+const int           Sides [] = { 1, 2, 3, 5, 8, 13, 20, 21, 64, 101 } ;
+const int           SideCount = sizeof (Sides) / sizeof (Sides [0]) ;
+
+// all of those placements as one number: FNV-1a of the eight numbers of the two rectangles, four bytes each, the low
+// byte first
+unsigned long long PlacementsHash (UnderlaySize size, int position)
+{
+  unsigned long long h = 14695981039346656037ULL ;
+
+  for (int i = 0 ; i < SideCount * SideCount * SideCount * SideCount ; i++)
+  {
+    UnderlayRect d ;
+    UnderlayRect s ;
+    UnderlayPlace (size, position, Sides [i / (SideCount * SideCount * SideCount)], Sides [i / (SideCount * SideCount) % SideCount],
+                   Sides [i / SideCount % SideCount], Sides [i % SideCount], &d, &s) ;
+    const int v [8] = { d.Left, d.Top, d.Right, d.Bottom, s.Left, s.Top, s.Right, s.Bottom } ;
+    for (int j = 0 ; j < 8 ; j++)
+      for (int k = 0 ; k < 4 ; k++)
+        h = (h ^ ((unsigned) v [j] >> (8 * k) & 0xFF)) * 1099511628211ULL ;
+  }
+  return (h) ;
+}
+
+TEST_GROUP (UnderlayPlacementsFixed)
+{
+  // The sums and the roundings of these four must stay as they are, to the pixel: a picture that somebody has behind
+  // his text does not move with another version of the program.
+  CHECK_CONTEXT ("fit in the middle, 10000 placements") ;
+  CHECK_EQ (PlacementsHash (UnderlaySize::Fit, upoMiddle), 12770952339116916821ULL) ;
+  CHECK_CONTEXT ("fill in the middle, 10000 placements") ;
+  CHECK_EQ (PlacementsHash (UnderlaySize::Fill, upoMiddle), 15031180595932079829ULL) ;
+  CHECK_CONTEXT ("actual in the middle, 10000 placements") ;
+  CHECK_EQ (PlacementsHash (UnderlaySize::Actual, upoMiddle), 727541886119922085ULL) ;
+  CHECK_CONTEXT ("fit at the right, 10000 placements") ;
+  CHECK_EQ (PlacementsHash (UnderlaySize::Fit, upoRight), 10211829356317429675ULL) ;
+}
+
+// whether a span standing in a whole is at its start (where 0), in its center (1) or at its end (2); in the center what
+// is left over is the same on both sides, or one more after the span
+bool StandsAt (int where, int from, int to, int whole)
+{
+  int after = whole - to ;
+
+  return (where == 0 ? from == 0 : where == 2 ? after == 0 : after == from || after == from + 1) ;
+}
+
+// whether a x b has the proportions of w x h, with one of its two sides rounded, and at least 1
+bool SameShape (long long w, long long h, long long a, long long b)
+{
+  return (2 * llabs (a * h - w * b) <= h || 2 * llabs (b * w - h * a) <= w || (a == 1 && 2 * w * b <= h) ||
+          (b == 1 && 2 * h * a <= w)) ;
+}
+
+// what is wrong with a placement, by the rules in pvunderlay.h; NULL when nothing is
+const char *Wrong (UnderlaySize size, int position, int pw, int ph, int aw, int ah)
+{
+  UnderlayRect d ;
+  UnderlayRect s ;
+  UnderlayRect dm ;
+  UnderlayRect sm ;
+
+  UnderlayPlace (size, position, pw, ph, aw, ah, &d, &s) ;
+  UnderlayPlace (size, upoMiddle, pw, ph, aw, ah, &dm, &sm) ;
+  int dw = d.Right - d.Left ;
+  int dh = d.Bottom - d.Top ;
+  int sw = s.Right - s.Left ;
+  int sh = s.Bottom - s.Top ;
+  if (UnderlayEmpty (d) || UnderlayEmpty (s))
+    return ("nothing shown") ;
+  if (d.Left < 0 || d.Top < 0 || d.Right > aw || d.Bottom > ah)
+    return ("not inside the area") ;
+  if (s.Left < 0 || s.Top < 0 || s.Right > pw || s.Bottom > ph)
+    return ("not inside the picture") ;
+  if (dw != dm.Right - dm.Left || dh != dm.Bottom - dm.Top || sw != sm.Right - sm.Left || sh != sm.Bottom - sm.Top)
+    return ("another size than in the middle") ;
+  switch (size)
+  {
+    case UnderlaySize::Fit :
+         if (sw != pw || sh != ph)
+           return ("fit: not all of the picture") ;
+         if ((dw != aw && dh != ah) || !SameShape (pw, ph, dw, dh))
+           return ("fit: not the picture's proportions, or smaller than the area allows") ;
+         break ;
+
+    case UnderlaySize::Fill :
+         if (dw != aw || dh != ah)
+           return ("fill: the area is not covered") ;
+         if ((sw != pw && sh != ph) || !SameShape (aw, ah, sw, sh))
+           return ("fill: not the area's proportions, or more cut off than need be") ;
+         break ;
+
+    case UnderlaySize::Actual :
+         if (dw != sw || dh != sh)
+           return ("actual: not one pixel for one") ;
+         if (dw != (pw < aw ? pw : aw) || dh != (ph < ah ? ph : ah))
+           return ("actual: less than there is room for") ;
+         break ;
+  }
+  if (!StandsAt (position % 3, d.Left, d.Right, aw) || !StandsAt (position % 3, s.Left, s.Right, pw))
+    return ("not at its place across") ;
+  if (!StandsAt (position / 3, d.Top, d.Bottom, ah) || !StandsAt (position / 3, s.Top, s.Bottom, ph))
+    return ("not at its place down") ;
+  return (NULL) ;
+}
+
+TEST_GROUP (UnderlayPlacementsRules)
+{
+  for (int size = 0 ; size < 3 ; size++)
+    for (int position = 0 ; position < UnderlayPositionCount ; position++)
+    {
+      int wrong = 0 ;
+      char first [160] = "" ;
+      for (int i = 0 ; i < SideCount * SideCount * SideCount * SideCount ; i++)
+      {
+        int pw = Sides [i / (SideCount * SideCount * SideCount)] ;
+        int ph = Sides [i / (SideCount * SideCount) % SideCount] ;
+        int aw = Sides [i / SideCount % SideCount] ;
+        int ah = Sides [i % SideCount] ;
+        const char *what = Wrong ((UnderlaySize) size, position, pw, ph, aw, ah) ;
+        if (what != NULL && wrong++ == 0)
+          snprintf (first, sizeof (first), "%dx%d in %dx%d: %s", pw, ph, aw, ah, what) ;
+      }
+      CHECK_CONTEXT ("size %d, position %d: %d of 10000 placements wrong, the first %s", size, position, wrong, first) ;
+      CHECK_EQ (wrong, 0) ;
+    }
+}
+
+TEST_GROUP (UnderlayBesideText)
+{
+  // beside the text: at the right (positions 2, 5 and 8), with the sizes that leave room beside the picture
+  for (int position = 0 ; position < UnderlayPositionCount ; position++)
+  {
+    bool right = position == upoTopRight || position == upoRight || position == upoBottomRight ;
+    CHECK_CONTEXT ("fit, position %d", position) ;
+    CHECK_EQ (UnderlayBesideText (UnderlaySize::Fit, position), right) ;
+    CHECK_CONTEXT ("actual, position %d", position) ;
+    CHECK_EQ (UnderlayBesideText (UnderlaySize::Actual, position), right) ;
+    CHECK_CONTEXT ("fill, position %d: behind all of the text", position) ;
+    CHECK_EQ (UnderlayBesideText (UnderlaySize::Fill, position), false) ;
   }
 }
 
@@ -505,7 +743,7 @@ TEST_GROUP (UnderlayPrepare)
   Picture p (160, 50, &flat [0]) ;
   UnderlayImage image ;
   CHECK_CONTEXT ("fit in the text area: prepared") ;
-  CHECK (UnderlayPrepare (&image, 100, 50, R (20, 0, 100, 50), R (20, 0, 100, 50), &p.Bits [0], 160, 50, UnderlayPlacement::Fit, 102)) ;
+  CHECK (UnderlayPrepare (&image, 100, 50, R (20, 0, 100, 50), R (20, 0, 100, 50), &p.Bits [0], 160, 50, UnderlaySize::Fit, upoMiddle, 102)) ;
   CHECK_CONTEXT ("fit in the text area: the picture at %s", Show (image.Picture).c_str ()) ;
   CHECK (Same (image.Picture, R (20, 12, 100, 37))) ;
   CHECK_CONTEXT ("fit in the text area: the size and the area recorded") ;
@@ -522,7 +760,7 @@ TEST_GROUP (UnderlayPrepare)
 
   // an area larger than the client area is clipped to it first: 100x50 in 100x50, the whole client area
   CHECK_CONTEXT ("an area clipped to the client area") ;
-  CHECK (UnderlayPrepare (&image, 100, 50, R (-5, -3, 120, 60), R (0, 0, 100, 50), &p.Bits [0], 160, 50, UnderlayPlacement::Fill, 255)) ;
+  CHECK (UnderlayPrepare (&image, 100, 50, R (-5, -3, 120, 60), R (0, 0, 100, 50), &p.Bits [0], 160, 50, UnderlaySize::Fill, upoMiddle, 255)) ;
   CHECK_CONTEXT ("an area clipped to the client area: the picture at %s", Show (image.Picture).c_str ()) ;
   CHECK (Same (image.Picture, R (0, 0, 100, 50))) ;
   CHECK_CONTEXT ("an area clipped to the client area: the area recorded as given") ;
@@ -530,13 +768,13 @@ TEST_GROUP (UnderlayPrepare)
 
   // nothing to show
   CHECK_CONTEXT ("no bitmap") ;
-  CHECK (!UnderlayPrepare (&image, 100, 50, R (20, 0, 100, 50), R (20, 0, 100, 50), NULL, 160, 50, UnderlayPlacement::Fit, 255)) ;
+  CHECK (!UnderlayPrepare (&image, 100, 50, R (20, 0, 100, 50), R (20, 0, 100, 50), NULL, 160, 50, UnderlaySize::Fit, upoMiddle, 255)) ;
   CHECK_CONTEXT ("no bitmap: no picture, no pixels, the size recorded") ;
   CHECK (UnderlayEmpty (image.Picture) && image.Pixels.empty () && image.ClientWidth == 100 && image.ClientHeight == 50) ;
   CHECK_CONTEXT ("a text area outside the client area") ;
-  CHECK (!UnderlayPrepare (&image, 100, 50, R (100, 0, 140, 50), R (100, 0, 140, 50), &p.Bits [0], 160, 50, UnderlayPlacement::Fit, 255)) ;
+  CHECK (!UnderlayPrepare (&image, 100, 50, R (100, 0, 140, 50), R (100, 0, 140, 50), &p.Bits [0], 160, 50, UnderlaySize::Fit, upoMiddle, 255)) ;
   CHECK_CONTEXT ("a picture of no height") ;
-  CHECK (!UnderlayPrepare (&image, 100, 50, R (20, 0, 100, 50), R (20, 0, 100, 50), &p.Bits [0], 160, 0, UnderlayPlacement::Fit, 255)) ;
+  CHECK (!UnderlayPrepare (&image, 100, 50, R (20, 0, 100, 50), R (20, 0, 100, 50), &p.Bits [0], 160, 0, UnderlaySize::Fit, upoMiddle, 255)) ;
   CHECK_CONTEXT ("a picture of no height: no picture") ;
   CHECK (UnderlayEmpty (image.Picture) && image.Pixels.empty ()) ;
 }
@@ -553,10 +791,10 @@ struct Reference
   int                         Height ;
   std::vector<unsigned char>  Pixels ;
 
-  Reference (const Picture &p, UnderlayPlacement how, int w, int h, unsigned char alpha)
+  Reference (const Picture &p, UnderlaySize size, int position, int w, int h, unsigned char alpha)
   {
     UnderlayRect s ;
-    UnderlayPlace (how, p.Width, p.Height, w, h, &Destination, &s) ;
+    UnderlayPlace (size, position, p.Width, p.Height, w, h, &Destination, &s) ;
     Width = Destination.Right - Destination.Left ;
     Height = Destination.Bottom - Destination.Top ;
     Pixels.resize ((size_t) Width * Height * 4) ;
@@ -588,14 +826,14 @@ TEST_GROUP (UnderlayPreparePlace)
   // under it: the place is (20, 0) to (100, 100). Fit there: 100 * 16 = 1600 > 80 * 10 = 800, the width's ratio is
   // the smaller: 80 wide, 10 * 80 / 16 = 50 high, top (100 - 50) / 2 = 25: the picture at (20, 25) to (100, 75).
   UnderlayRect place = R (20, 0, 100, 100) ;
-  Reference ref (p, UnderlayPlacement::Fit, 80, 100, 77) ;
+  Reference ref (p, UnderlaySize::Fit, upoMiddle, 80, 100, 77) ;
   CHECK_CONTEXT ("the picture in a place 80x100: at %s of the place", Show (ref.Destination).c_str ()) ;
   CHECK (Same (ref.Destination, R (0, 25, 80, 75))) ;
 
   // with no message pane the window is 100 high and shows all of it
   UnderlayImage open ;
   CHECK_CONTEXT ("the whole place in view: prepared") ;
-  CHECK (UnderlayPrepare (&open, 100, 100, R (20, 0, 100, 100), place, &p.Bits [0], 16, 10, UnderlayPlacement::Fit, 77)) ;
+  CHECK (UnderlayPrepare (&open, 100, 100, R (20, 0, 100, 100), place, &p.Bits [0], 16, 10, UnderlaySize::Fit, upoMiddle, 77)) ;
   CHECK_CONTEXT ("the whole place in view: placed at %s, held %s", Show (open.Placed).c_str (), Show (open.Picture).c_str ()) ;
   CHECK (Same (open.Placed, R (20, 25, 100, 75)) && Same (open.Picture, R (20, 25, 100, 75))) ;
   CHECK_CONTEXT ("the whole place in view: the place recorded (%s)", Show (open.Place).c_str ()) ;
@@ -607,7 +845,7 @@ TEST_GROUP (UnderlayPreparePlace)
   // and as large as it is; the window holds its rows 25 to 39 only, the picture's first 15 rows.
   UnderlayImage shut ;
   CHECK_CONTEXT ("a pane has come under the window: prepared") ;
-  CHECK (UnderlayPrepare (&shut, 100, 40, R (20, 0, 100, 40), place, &p.Bits [0], 16, 10, UnderlayPlacement::Fit, 77)) ;
+  CHECK (UnderlayPrepare (&shut, 100, 40, R (20, 0, 100, 40), place, &p.Bits [0], 16, 10, UnderlaySize::Fit, upoMiddle, 77)) ;
   CHECK_CONTEXT ("a pane has come under the window: the picture placed at %s, where it was", Show (shut.Placed).c_str ()) ;
   CHECK (Same (shut.Placed, R (20, 25, 100, 75))) ;
   CHECK_CONTEXT ("a pane has come under the window: held %s", Show (shut.Picture).c_str ()) ;
@@ -623,7 +861,7 @@ TEST_GROUP (UnderlayPreparePlace)
   UnderlayRect seen = R (25, -44, 105, 56) ;
   UnderlayImage pane ;
   CHECK_CONTEXT ("the pane under the window: prepared") ;
-  CHECK (UnderlayPrepare (&pane, 110, 56, R (4, 0, 110, 56), seen, &p.Bits [0], 16, 10, UnderlayPlacement::Fit, 77)) ;
+  CHECK (UnderlayPrepare (&pane, 110, 56, R (4, 0, 110, 56), seen, &p.Bits [0], 16, 10, UnderlaySize::Fit, upoMiddle, 77)) ;
   CHECK_CONTEXT ("the pane under the window: placed at %s, held %s", Show (pane.Placed).c_str (), Show (pane.Picture).c_str ()) ;
   CHECK (Same (pane.Placed, R (25, -19, 105, 31)) && Same (pane.Picture, R (25, 0, 105, 31))) ;
   CHECK_CONTEXT ("the pane under the window: the picture's rows 19 to 49, as the whole picture has them") ;
@@ -637,25 +875,25 @@ TEST_GROUP (UnderlayPreparePlace)
   // columns 15 to 64
   UnderlayImage narrow ;
   CHECK_CONTEXT ("a narrower text area: prepared") ;
-  CHECK (UnderlayPrepare (&narrow, 110, 56, R (40, 0, 90, 56), seen, &p.Bits [0], 16, 10, UnderlayPlacement::Fit, 77)) ;
+  CHECK (UnderlayPrepare (&narrow, 110, 56, R (40, 0, 90, 56), seen, &p.Bits [0], 16, 10, UnderlaySize::Fit, upoMiddle, 77)) ;
   CHECK_CONTEXT ("a narrower text area: held %s", Show (narrow.Picture).c_str ()) ;
   CHECK (Same (narrow.Picture, R (40, 0, 90, 31))) ;
   CHECK_CONTEXT ("a narrower text area: the picture's columns 15 to 64 of its rows 19 to 49") ;
   CHECK (IsPartOf (narrow, ref, 25, -44)) ;
 
-  // Fit Right in a place that reaches beyond the client area: a scroll bar 17 wide has come, the client area is 83
+  // Fit at the right in a place that reaches beyond the client area: a scroll bar 17 wide has come, the client area is 83
   // wide and no longer 100, and the place still ends at 100. A 20x10 picture fitted in 90x20: 20 * 20 = 400 <= 90 * 10
   // = 900, the height's ratio is the smaller: 20 high, 20 * 20 / 10 = 40 wide; against the right edge its left is
   // 90 - 40 = 50. The picture at (60, 0) to (100, 20); the window holds (60, 0) to (83, 20), its first 23 columns.
   std::vector<unsigned char> rgb2 = Varied (20, 10) ;
   Picture q (20, 10, &rgb2 [0]) ;
-  Reference right (q, UnderlayPlacement::FitRight, 90, 20, 30) ;
-  CHECK_CONTEXT ("Fit Right in a place 90x20: at %s of the place", Show (right.Destination).c_str ()) ;
+  Reference right (q, UnderlaySize::Fit, upoRight, 90, 20, 30) ;
+  CHECK_CONTEXT ("Fit at the right in a place 90x20: at %s of the place", Show (right.Destination).c_str ()) ;
   CHECK (Same (right.Destination, R (50, 0, 90, 20))) ;
   UnderlayImage bar ;
   CHECK_CONTEXT ("a scroll bar over the place's right edge: prepared") ;
   CHECK (UnderlayPrepare (&bar, 83, 20, R (10, 0, 83, 20), R (10, 0, 100, 20), &q.Bits [0], 20, 10,
-                          UnderlayPlacement::FitRight, 30)) ;
+                          UnderlaySize::Fit, upoRight, 30)) ;
   CHECK_CONTEXT ("a scroll bar over the place's right edge: placed at %s, held %s", Show (bar.Placed).c_str (),
                  Show (bar.Picture).c_str ()) ;
   CHECK (Same (bar.Placed, R (60, 0, 100, 20)) && Same (bar.Picture, R (60, 0, 83, 20))) ;
@@ -664,11 +902,11 @@ TEST_GROUP (UnderlayPreparePlace)
 
   // Fill covers the place, not the window: a place (-5, -3) to (120, 60) around a client area 100x50 is 125x63; the
   // window holds what is inside its client area, the filled place's part from (5, 3)
-  Reference fill (p, UnderlayPlacement::Fill, 125, 63, 255) ;
+  Reference fill (p, UnderlaySize::Fill, upoMiddle, 125, 63, 255) ;
   UnderlayImage around ;
   CHECK_CONTEXT ("Fill in a place around the window: prepared") ;
   CHECK (UnderlayPrepare (&around, 100, 50, R (0, 0, 100, 50), R (-5, -3, 120, 60), &p.Bits [0], 16, 10,
-                          UnderlayPlacement::Fill, 255)) ;
+                          UnderlaySize::Fill, upoMiddle, 255)) ;
   CHECK_CONTEXT ("Fill in a place around the window: placed at %s, held %s", Show (around.Placed).c_str (),
                  Show (around.Picture).c_str ()) ;
   CHECK (Same (around.Placed, R (-5, -3, 120, 60)) && Same (around.Picture, R (0, 0, 100, 50))) ;
@@ -680,17 +918,77 @@ TEST_GROUP (UnderlayPreparePlace)
   UnderlayImage none ;
   CHECK_CONTEXT ("the picture ends above the window: nothing to show") ;
   CHECK (!UnderlayPrepare (&none, 110, 56, R (4, 0, 110, 56), R (25, -144, 105, -44), &p.Bits [0], 16, 10,
-                           UnderlayPlacement::Fit, 77)) ;
+                           UnderlaySize::Fit, upoMiddle, 77)) ;
   CHECK_CONTEXT ("the picture ends above the window: no picture, no pixels; the place recorded, placed at %s",
                  Show (none.Placed).c_str ()) ;
   CHECK (UnderlayEmpty (none.Picture) && none.Pixels.empty () && Same (none.Place, R (25, -144, 105, -44)) &&
          Same (none.Placed, R (25, -119, 105, -69))) ;
   CHECK_CONTEXT ("an empty place: nothing to show") ;
   CHECK (!UnderlayPrepare (&none, 100, 50, R (20, 0, 100, 50), R (20, 10, 100, 10), &p.Bits [0], 16, 10,
-                           UnderlayPlacement::Fit, 77)) ;
+                           UnderlaySize::Fit, upoMiddle, 77)) ;
   CHECK_CONTEXT ("an empty place: nothing placed, no picture, no pixels; the place recorded") ;
   CHECK (UnderlayEmpty (none.Picture) && UnderlayEmpty (none.Placed) && none.Pixels.empty () &&
          Same (none.Place, R (20, 10, 100, 10))) ;
+}
+
+// The pixels of a place 80x100 as windows onto it show them, four bytes a pixel, all 0 where there is no picture. The
+// windows meet at column cutX and row cutY of the place, each with client coordinates of its own; with a cut at the
+// place's end one window covers all of that direction. across: with the strength across the picture, the text ending at
+// column 30 of the place.
+std::vector<unsigned char> Assembled (const Picture &p, UnderlaySize size, int position, bool across, int cutX, int cutY)
+{
+  const int                   xs [3] = { 0, cutX, 80 } ;
+  const int                   ys [3] = { 0, cutY, 100 } ;
+  std::vector<unsigned char>  all (80 * 100 * 4, 0) ;
+
+  for (int i = 0 ; i < 4 ; i++)
+  {
+    int left = xs [i % 2] ;
+    int top = ys [i / 2] ;
+    int w = xs [i % 2 + 1] - left ;
+    int h = ys [i / 2 + 1] - top ;
+    UnderlayImage image ;
+    if (w <= 0 || h <= 0 || !UnderlayPrepare (&image, w, h, R (0, 0, w, h), R (-left, -top, 80 - left, 100 - top), &p.Bits [0],
+                                              p.Width, p.Height, size, position, 90))
+      continue ;
+    if (across)
+      UnderlayFadeColumns (&image, 20, 30 - left, true) ;
+    const UnderlayRect &r = image.Picture ;
+    size_t bytes = (size_t) (r.Right - r.Left) * 4 ;
+    for (int y = r.Top ; y < r.Bottom ; y++)
+      memcpy (&all [((size_t) (top + y) * 80 + left + r.Left) * 4], &image.Pixels [(size_t) (y - r.Top) * bytes], bytes) ;
+  }
+  return (all) ;
+}
+
+TEST_GROUP (UnderlayWindowsJoin)
+{
+  // a picture that reaches across both cuts at every size and position (Fit: 97 * 100 / 123 = 78.9, so 79 x 100), and one
+  // smaller than each of the four windows, which at some positions lies in one of them and at others across a cut
+  std::vector<unsigned char> big = Varied (97, 123) ;
+  std::vector<unsigned char> little = Varied (16, 11) ;
+  const Picture pictures [2] = { Picture (97, 123, &big [0]), Picture (16, 11, &little [0]) } ;
+
+  for (int k = 0 ; k < 2 ; k++)
+    for (int size = 0 ; size < 3 ; size++)
+      for (int position = 0 ; position < UnderlayPositionCount ; position++)
+      {
+        const Picture &p = pictures [k] ;
+        std::vector<unsigned char> one = Assembled (p, (UnderlaySize) size, position, false, 80, 100) ;
+        // (the one window shows the picture as it is placed: its pixels where they belong, nothing elsewhere)
+        Reference ref (p, (UnderlaySize) size, position, 80, 100, 90) ;
+        std::vector<unsigned char> want (one.size (), 0) ;
+        for (int y = 0 ; y < ref.Height ; y++)
+          memcpy (&want [((size_t) (ref.Destination.Top + y) * 80 + ref.Destination.Left) * 4], &ref.Pixels [(size_t) y * ref.Width * 4],
+                  (size_t) ref.Width * 4) ;
+        CHECK_CONTEXT ("%dx%d, size %d, position %d: one window, the picture at %s", p.Width, p.Height, size, position,
+                       Show (ref.Destination).c_str ()) ;
+        CHECK (one == want) ;
+        CHECK_CONTEXT ("%dx%d, size %d, position %d: four windows show what one does", p.Width, p.Height, size, position) ;
+        CHECK (Assembled (p, (UnderlaySize) size, position, false, 37, 60) == one) ;
+        CHECK_CONTEXT ("%dx%d, size %d, position %d: and with the strength across the picture", p.Width, p.Height, size, position) ;
+        CHECK (Assembled (p, (UnderlaySize) size, position, true, 37, 60) == Assembled (p, (UnderlaySize) size, position, true, 80, 100)) ;
+      }
 }
 
 // the red value of a picture pixel that shows where it came from
@@ -713,7 +1011,7 @@ TEST_GROUP (UnderlayCopyRows)
     }
   Picture p (4, 3, rgb) ;
   UnderlayImage image ;
-  if (!CHECK (UnderlayPrepare (&image, 10, 8, R (2, 0, 10, 8), R (2, 0, 10, 8), &p.Bits [0], 4, 3, UnderlayPlacement::Actual, 64)))
+  if (!CHECK (UnderlayPrepare (&image, 10, 8, R (2, 0, 10, 8), R (2, 0, 10, 8), &p.Bits [0], 4, 3, UnderlaySize::Actual, upoMiddle, 64)))
     return ;
   CHECK_CONTEXT ("the picture at %s", Show (image.Picture).c_str ()) ;
   CHECK (Same (image.Picture, R (4, 2, 8, 5))) ;
@@ -992,7 +1290,7 @@ TEST_GROUP (UnderlayRowFactor)
 TEST_GROUP (UnderlayCopyRowsHeld)
 {
   // An image of one column of three pixels a row, 40 rows, at (0, 0) to (3, 40): red the row, green twice the row,
-  // blue 7; the alphas differ from pixel to pixel (as Fit Right makes them): 102, 200, 255
+  // blue 7; the alphas differ from pixel to pixel (as beside the text): 102, 200, 255
   UnderlayImage image ;
   image.ClientWidth = 3 ;
   image.ClientHeight = 40 ;
@@ -1339,7 +1637,7 @@ TEST_GROUP (UnderlayAlpha)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// Fit Right's strength across the picture
+// The strength across a picture beside the text
 
 struct ColumnCase
 {
@@ -1438,7 +1736,7 @@ TEST_GROUP (UnderlayColumnAlphas)
 TEST_GROUP (UnderlayFadeColumns)
 {
   // a 4x2 picture of distinct colors in a client area 120x2 whose text area starts at 10: the area is 110x2; Fit:
-  // 2 * 4 = 8 <= 110 * 2: 2 high, 4 * 2 / 2 = 4 wide (1:1); Fit Right's left 110 - 4 = 106, so the picture at
+  // 2 * 4 = 8 <= 110 * 2: 2 high, 4 * 2 / 2 = 4 wide (1:1); at the right its left is 110 - 4 = 106, so the picture is at
   // (116, 0) to (120, 2)
   static const unsigned char rgb [] =
   {
@@ -1448,14 +1746,14 @@ TEST_GROUP (UnderlayFadeColumns)
   Picture p (4, 2, rgb) ;
   UnderlayImage fit ;
   UnderlayImage right ;
-  CHECK_CONTEXT ("prepared with Fit Right") ;
-  CHECK (UnderlayPrepare (&right, 120, 2, R (10, 0, 120, 2), R (10, 0, 120, 2), &p.Bits [0], 4, 2, UnderlayPlacement::FitRight, 51)) ;
-  CHECK_CONTEXT ("Fit Right's picture at %s", Show (right.Picture).c_str ()) ;
+  CHECK_CONTEXT ("prepared at the right") ;
+  CHECK (UnderlayPrepare (&right, 120, 2, R (10, 0, 120, 2), R (10, 0, 120, 2), &p.Bits [0], 4, 2, UnderlaySize::Fit, upoRight, 51)) ;
+  CHECK_CONTEXT ("at the right: the picture at %s", Show (right.Picture).c_str ()) ;
   CHECK (Same (right.Picture, R (116, 0, 120, 2))) ;
-  CHECK_CONTEXT ("prepared with Fit") ;
-  CHECK (UnderlayPrepare (&fit, 120, 2, R (10, 0, 120, 2), R (10, 0, 120, 2), &p.Bits [0], 4, 2, UnderlayPlacement::Fit, 51)) ;
-  // the prepared image itself is as Fit's, byte for byte, apart from where it is: one alpha everywhere
-  CHECK_CONTEXT ("Fit Right prepared: the same bytes as Fit (the strength across it comes after)") ;
+  CHECK_CONTEXT ("prepared in the middle") ;
+  CHECK (UnderlayPrepare (&fit, 120, 2, R (10, 0, 120, 2), R (10, 0, 120, 2), &p.Bits [0], 4, 2, UnderlaySize::Fit, upoMiddle, 51)) ;
+  // the prepared image itself is the one in the middle, byte for byte, apart from where it is: one alpha everywhere
+  CHECK_CONTEXT ("at the right: the same bytes as in the middle (the strength across it comes after)") ;
   CHECK (right.Pixels == fit.Pixels) ;
 
   // the text edge at client x 117 (one column into the picture), a = 20, the editor: Width 4, Edge 117 - 116 = 1: E =
@@ -1518,7 +1816,7 @@ TEST_GROUP (UnderlayFadeColumnsPart)
   // the first two columns of the whole picture, not those of a picture two columns wide
   UnderlayImage first ;
   CHECK_CONTEXT ("the first two columns: prepared") ;
-  CHECK (UnderlayPrepare (&first, 118, 2, R (10, 0, 118, 2), place, &p.Bits [0], 4, 2, UnderlayPlacement::FitRight, 51)) ;
+  CHECK (UnderlayPrepare (&first, 118, 2, R (10, 0, 118, 2), place, &p.Bits [0], 4, 2, UnderlaySize::Fit, upoRight, 51)) ;
   UnderlayFadeColumns (&first, 20, 117, true) ;
   CHECK_CONTEXT ("the first two columns: held %s", Show (first.Picture).c_str ()) ;
   CHECK (Same (first.Picture, R (116, 0, 118, 2))) ;
@@ -1531,7 +1829,7 @@ TEST_GROUP (UnderlayFadeColumnsPart)
   // a window whose text area starts at the picture's third column holds its last two: alphas 148 and 158
   UnderlayImage last ;
   CHECK_CONTEXT ("the last two columns: prepared") ;
-  CHECK (UnderlayPrepare (&last, 120, 2, R (118, 0, 120, 2), place, &p.Bits [0], 4, 2, UnderlayPlacement::FitRight, 51)) ;
+  CHECK (UnderlayPrepare (&last, 120, 2, R (118, 0, 120, 2), place, &p.Bits [0], 4, 2, UnderlaySize::Fit, upoRight, 51)) ;
   UnderlayFadeColumns (&last, 20, 117, true) ;
   CHECK_CONTEXT ("the last two columns: held %s", Show (last.Picture).c_str ()) ;
   CHECK (Same (last.Picture, R (118, 0, 120, 2))) ;
@@ -1541,7 +1839,7 @@ TEST_GROUP (UnderlayFadeColumnsPart)
   // the cap: no alpha above it, and those at or below it as they are
   UnderlayImage whole ;
   CHECK_CONTEXT ("the whole picture: prepared") ;
-  CHECK (UnderlayPrepare (&whole, 120, 2, R (10, 0, 120, 2), place, &p.Bits [0], 4, 2, UnderlayPlacement::FitRight, 51)) ;
+  CHECK (UnderlayPrepare (&whole, 120, 2, R (10, 0, 120, 2), place, &p.Bits [0], 4, 2, UnderlaySize::Fit, upoRight, 51)) ;
   UnderlayFadeColumns (&whole, 20, 117, true, 100) ;
   CHECK_CONTEXT ("a cap of 100: alphas 7 51 100 100 in both rows (got %s)", ShowAlphas (whole).c_str ()) ;
   CHECK (ShowAlphas (whole) == "7 51 100 100 7 51 100 100") ;
@@ -1728,40 +2026,179 @@ TEST_GROUP (UnderlayMaxStrength)
 
 bool SameSettings (const UnderlaySettings &a, const UnderlaySettings &b)
 {
-  return (a.Panes == b.Panes && a.Strength == b.Strength && a.Placement == b.Placement && a.Line == b.Line &&
+  return (a.Panes == b.Panes && a.Strength == b.Strength && a.Size == b.Size && a.Position == b.Position && a.Line == b.Line &&
           a.MinContrast == b.MinContrast && a.HideRenderWindow == b.HideRenderWindow && a.LineFade == b.LineFade) ;
+}
+
+// settings as text for a failure's message, in the order of the members
+std::string Show (const UnderlaySettings &s)
+{
+  char buffer [120] ;
+  snprintf (buffer, sizeof (buffer), "%d %d %d %d %d %d %d %d", s.Panes, s.Strength, s.Size, s.Position, s.Line, s.MinContrast,
+            s.HideRenderWindow, s.LineFade) ;
+  return (buffer) ;
 }
 
 TEST_GROUP (UnderlaySettings)
 {
   UnderlaySettings d = UnderlayDefaults () ;
-  CHECK_CONTEXT ("the defaults: off, 25, fit, 75, 3.0, the render window not kept hidden, a fade of 2 rows") ;
-  CHECK (d.Panes == upOff && d.Strength == 25 && d.Placement == 0 && d.Line == 75 && d.MinContrast == 30 &&
-         d.HideRenderWindow == 0 && d.LineFade == 2) ;
+  CHECK_CONTEXT ("the defaults: off, 25, fit, the middle, 75, 3.0, the render window not kept hidden, a fade of 2 rows (got %s)",
+                 Show (d).c_str ()) ;
+  CHECK (d.Panes == upOff && d.Strength == 25 && d.Size == (int) UnderlaySize::Fit && d.Position == upoMiddle && d.Line == 75 &&
+         d.MinContrast == 30 && d.HideRenderWindow == 0 && d.LineFade == 2) ;
 
-  UnderlaySettings in = { upBoth, 100, 3, 0, 210, 0, 10 } ;
-  CHECK_CONTEXT ("the ends of every range kept (placement 3: fit right; a fade of 10)") ;
+  UnderlaySettings in = { upBoth, 100, 2, 8, 0, 210, 0, 10 } ;
+  CHECK_CONTEXT ("the ends of every range kept (size 2: actual; position 8: the bottom right; a fade of 10)") ;
   CHECK (SameSettings (UnderlayChecked (in), in)) ;
-  UnderlaySettings low = { upOff, 0, 0, 100, 10, 1, 0 } ;
-  CHECK_CONTEXT ("the other ends kept (a fade of 0: a hard edge)") ;
+  UnderlaySettings low = { upOff, 0, 0, 0, 100, 10, 1, 0 } ;
+  CHECK_CONTEXT ("the other ends kept (size 0: fit; position 0: the top left; a fade of 0: a hard edge)") ;
   CHECK (SameSettings (UnderlayChecked (low), low)) ;
-  UnderlaySettings actual = { upEditor, 25, 2, 75, 30, 0, 2 } ;
-  CHECK_CONTEXT ("placement 2 (actual) kept as it was stored") ;
-  CHECK (SameSettings (UnderlayChecked (actual), actual)) ;
 
-  UnderlaySettings out = { 4, 101, 4, -1, 9, 2, 11 } ;
+  UnderlaySettings out = { 4, 101, 3, 9, -1, 9, 2, 11 } ;
   CHECK_CONTEXT ("every value just outside its range: the defaults") ;
   CHECK (SameSettings (UnderlayChecked (out), d)) ;
-  UnderlaySettings neg = { -1, -1, -1, 101, 211, -1, -1 } ;
+  UnderlaySettings neg = { -1, -1, -1, -1, 101, 211, -1, -1 } ;
   CHECK_CONTEXT ("the other sides: the defaults") ;
   CHECK (SameSettings (UnderlayChecked (neg), d)) ;
   UnderlaySettings one = d ;
   one.Strength = 40 ;
-  one.Placement = 7 ;
+  one.Size = 7 ;
+  one.Position = upoTopRight ;
   UnderlaySettings want = d ;
   want.Strength = 40 ;
-  CHECK_CONTEXT ("only the value outside its range replaced") ;
+  want.Position = upoTopRight ;
+  CHECK_CONTEXT ("only the value outside its range replaced: a size that is none leaves the position") ;
   CHECK (SameSettings (UnderlayChecked (one), want)) ;
+}
+
+// a settings file's keys and values as text ("Key=1 Key=2"), in the order of the names
+std::string Show (const UnderlayKeys &keys)
+{
+  std::string s ;
+  for (UnderlayKeys::const_iterator i = keys.begin () ; i != keys.end () ; ++i)
+    s += (s.empty () ? "" : " ") + i->first + "=" + std::to_string (i->second) ;
+  return (s) ;
+}
+
+struct KeysCase
+{
+  const char    *Name ;
+  UnderlayKeys  Keys ;                // what the file holds
+  int           Size ;                // what is to come of it
+  int           Position ;
+} ;
+
+TEST_GROUP (UnderlayFromKeys)
+{
+  const KeysCase cases [] =
+  {
+    { "an empty file: fit in the middle",                         {},                                              0, 4 },
+    { "a size and a position",                                    { { "UnderlaySize", 1 }, { "UnderlayPosition", 8 } }, 1, 8 },
+    { "a size alone: in the middle",                              { { "UnderlaySize", 2 } },                       2, 4 },
+    { "a position alone: fit",                                    { { "UnderlayPosition", 0 } },                   0, 0 },
+    // each value outside its range by itself
+    { "a size that is none, a position that is one",              { { "UnderlaySize", 3 }, { "UnderlayPosition", 7 } }, 0, 7 },
+    { "a size that is one, a position that is none",              { { "UnderlaySize", 2 }, { "UnderlayPosition", 9 } }, 2, 4 },
+    { "values below their ranges",                                { { "UnderlaySize", -1 }, { "UnderlayPosition", -1 } }, 0, 4 },
+    // the placement of a file that has neither a size nor a position
+    { "placement 0: fit in the middle",                           { { "UnderlayPlacement", 0 } },                  0, 4 },
+    { "placement 1: fill in the middle",                          { { "UnderlayPlacement", 1 } },                  1, 4 },
+    { "placement 2: actual in the middle",                        { { "UnderlayPlacement", 2 } },                  2, 4 },
+    { "placement 3: fit at the right",                            { { "UnderlayPlacement", 3 } },                  0, 5 },
+    { "a placement that is none",                                 { { "UnderlayPlacement", 4 } },                  0, 4 },
+    { "a placement below them",                                   { { "UnderlayPlacement", -1 } },                 0, 4 },
+    // with either of the two keys in the file the placement says nothing any more
+    { "a placement beside a size",                                { { "UnderlayPlacement", 3 }, { "UnderlaySize", 2 } }, 2, 4 },
+    { "a placement beside a position",                            { { "UnderlayPlacement", 1 }, { "UnderlayPosition", 6 } }, 0, 6 },
+    { "a placement beside both",                                  { { "UnderlayPlacement", 3 }, { "UnderlaySize", 1 }, { "UnderlayPosition", 4 } }, 1, 4 },
+    { "a placement beside a size that is none",                   { { "UnderlayPlacement", 3 }, { "UnderlaySize", 9 } }, 0, 4 },
+  } ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    UnderlaySettings s = UnderlayFromKeys (cases [i].Keys) ;
+    CHECK_CONTEXT ("%s: size %d and position %d, expected %d and %d", cases [i].Name, s.Size, s.Position, cases [i].Size, cases [i].Position) ;
+    CHECK (s.Size == cases [i].Size && s.Position == cases [i].Position) ;
+    // (these keys say nothing about the others)
+    UnderlaySettings want = UnderlayDefaults () ;
+    want.Size = cases [i].Size ;
+    want.Position = cases [i].Position ;
+    CHECK_CONTEXT ("%s: all else as the defaults (got %s)", cases [i].Name, Show (s).c_str ()) ;
+    CHECK (SameSettings (s, want)) ;
+  }
+
+  // every key, each with a value of its own
+  UnderlayKeys all = { { "Underlay", 3 }, { "UnderlayStrength", 40 }, { "UnderlaySize", 1 }, { "UnderlayPosition", 2 }, { "UnderlayLine", 60 },
+                       { "UnderlayMinContrast", 45 }, { "UnderlayHideRenderWindow", 1 }, { "UnderlayLineFade", 5 } } ;
+  UnderlaySettings want = { upBoth, 40, 1, 2, 60, 45, 1, 5 } ;
+  CHECK_CONTEXT ("every key read into its own setting (got %s)", Show (UnderlayFromKeys (all)).c_str ()) ;
+  CHECK (SameSettings (UnderlayFromKeys (all), want)) ;
+  all ["UnderlayStrength"] = 101 ;
+  all ["UnderlayLineFade"] = 11 ;
+  want.Strength = 25 ;
+  want.LineFade = 2 ;
+  CHECK_CONTEXT ("values outside their ranges: their defaults, the others kept (got %s)", Show (UnderlayFromKeys (all)).c_str ()) ;
+  CHECK (SameSettings (UnderlayFromKeys (all), want)) ;
+
+  // every name asked for in the file is one that is read, and the other way round
+  std::string names ;
+  for (const char * const *name = UnderlayKeyNames ; *name != NULL ; name++)
+    names += std::string (names.empty () ? "" : " ") + *name ;
+  CHECK_CONTEXT ("the names asked for in the file") ;
+  CHECK_EQ (names, std::string ("Underlay UnderlayStrength UnderlaySize UnderlayPosition UnderlayLine UnderlayMinContrast "
+                                "UnderlayHideRenderWindow UnderlayLineFade UnderlayPlacement")) ;
+}
+
+TEST_GROUP (UnderlayChangedKeys)
+{
+  UnderlaySettings old = UnderlayDefaults () ;
+  UnderlaySettings s = old ;
+  CHECK_CONTEXT ("nothing changed: nothing written") ;
+  CHECK_EQ (Show (UnderlayChangedKeys (old, s)), std::string ("")) ;
+  s.Strength = 40 ;
+  CHECK_CONTEXT ("the strength alone") ;
+  CHECK_EQ (Show (UnderlayChangedKeys (old, s)), std::string ("UnderlayStrength=40")) ;
+  s.Panes = upBoth ;
+  s.Line = 0 ;
+  s.MinContrast = 10 ;
+  s.HideRenderWindow = 1 ;
+  s.LineFade = 0 ;
+  CHECK_CONTEXT ("each setting under its key") ;
+  CHECK_EQ (Show (UnderlayChangedKeys (old, s)), std::string ("Underlay=3 UnderlayHideRenderWindow=1 UnderlayLine=0 UnderlayLineFade=0 "
+                                                              "UnderlayMinContrast=10 UnderlayStrength=40")) ;
+  // the size and the position are written together: as soon as one of them is in the file, the placement that a file may
+  // still hold from an earlier version says nothing any more
+  s = old ;
+  s.Size = (int) UnderlaySize::Actual ;
+  CHECK_CONTEXT ("another size: the position with it") ;
+  CHECK_EQ (Show (UnderlayChangedKeys (old, s)), std::string ("UnderlayPosition=4 UnderlaySize=2")) ;
+  s = old ;
+  s.Position = upoBottomLeft ;
+  CHECK_CONTEXT ("another position: the size with it") ;
+  CHECK_EQ (Show (UnderlayChangedKeys (old, s)), std::string ("UnderlayPosition=6 UnderlaySize=0")) ;
+
+  // a file with a placement of 3 (fit at the right): read, one setting changed, written into it, read again. What was
+  // not changed is as it was, and the placement stays in the file as it is.
+  for (int change = 0 ; change < 3 ; change++)
+  {
+    UnderlayKeys file = { { "UnderlayPlacement", 3 }, { "UnderlayStrength", 30 } } ;
+    UnderlaySettings first = UnderlayFromKeys (file) ;
+    UnderlaySettings then = first ;
+    if (change == 0)
+      then.Size = (int) UnderlaySize::Actual ;
+    else if (change == 1)
+      then.Position = upoBottomRight ;
+    else
+      then.Strength = 55 ;
+    UnderlayKeys written = UnderlayChangedKeys (first, then) ;
+    for (UnderlayKeys::const_iterator i = written.begin () ; i != written.end () ; ++i)
+      file [i->first] = i->second ;
+    UnderlaySettings again = UnderlayFromKeys (file) ;
+    CHECK_CONTEXT ("fit at the right carried over, one setting changed (%d), read again: %s, expected %s (the file: %s)", change,
+                   Show (again).c_str (), Show (then).c_str (), Show (file).c_str ()) ;
+    CHECK (SameSettings (again, then)) ;
+    CHECK_CONTEXT ("the placement in the file as it was (the file: %s)", Show (file).c_str ()) ;
+    CHECK (file ["UnderlayPlacement"] == 3 && written.count ("UnderlayPlacement") == 0) ;
+  }
 }
 
 // ---- whose picture it is ---------------------------------------------------------------------------------------

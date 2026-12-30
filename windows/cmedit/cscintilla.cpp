@@ -412,7 +412,7 @@ void CScintilla::UnderlayTextChanged (void)
   povwin::UnderlayPaneTextChanged (m_hWnd) ;
 }
 
-// Fit Right shows the picture stronger right of the file's text: where the text ends is measured again a while after
+// A picture that stands beside the text is stronger where the text ends: that place is measured again a while after
 // anything that can move it (UnderlayTextEdge, display.cpp)
 void CScintilla::UnderlayTextMoved (void)
 {

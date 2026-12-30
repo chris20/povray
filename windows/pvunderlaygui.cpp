@@ -77,12 +77,12 @@
 // window that is not a member. The owner is kept up to date also while the underlay is off, since switching it on
 // later needs it; with the underlay off nothing else changes: no window has the function and no timer runs.
 //
-// Fit Right (pvunderlay.h) shows the picture stronger in the space right of the file's text. Each editor window keeps
-// where its text ends (Edge, measured by the editor: EditUnderlayTextEdge), outside the paint: when something that can
-// move it has happened (UnderlayPaneTextMoved), or the window's tab became current, it is marked to be measured, and
-// it is measured once 250 ms have passed with no such change, while Fit Right is chosen and the window shows the
-// picture. The editor's prepared image records the edge it was made for, and is made again only when the shown
-// window's edge is another.
+// A picture beside the text (pvunderlay.h, UnderlayBesideText) is stronger in the space right of the file's text. Each
+// editor window keeps where its text ends (Edge, measured by the editor: EditUnderlayTextEdge), outside the paint: when
+// something that can move it has happened (UnderlayPaneTextMoved), or the window's tab became current, it is marked to be
+// measured, and it is measured once 250 ms have passed with no such change, while the picture stands beside the text and
+// the window shows it. The editor's prepared image records the edge it was made for, and is made again only when the
+// shown window's edge is another.
 //
 // The picture is held back on the caret's line (in the editor) and on every row a selection touches (in both panes),
 // with a fade above and below ([RenderWindow] UnderlayLine and UnderlayLineFade; the rule is in pvunderlay.h). Nothing
@@ -124,16 +124,16 @@ const UINT            MeasurePause = 250 ;          // ms with no change before 
 // the status line's text while the current tab shows an earlier picture under its text
 const char            EarlierText [] = "The picture behind the text is from before the latest changes." ;
 
-// What a window's image is to be: all that it depends on, apart from the picture itself and the placement chosen
+// What a window's image is to be: all that it depends on, apart from the picture itself and the size and position chosen
 struct Plan
 {
   bool                Shows ;                       // the window shows the picture at all
   UnderlayRect        Area ;                        // its text area (client coordinates)
   UnderlayRect        Place ;                       // the picture's place (client coordinates; pvunderlay.h)
-  int                 Alpha ;                       // the picture's alpha, before Fit Right's strengths
-  int                 Strength ;                    // Fit Right (all 0, false and 255 otherwise): the strength, where
-  int                 Edge ;                        // the file's text ends (a client x), whether the space right of
-  bool                Strong ;                      // that is stronger, and the alpha nothing goes above
+  int                 Alpha ;                       // the picture's alpha, the same everywhere unless it is beside the text
+  int                 Strength ;                    // beside the text (all 0, false and 255 otherwise): the strength,
+  int                 Edge ;                        // where the file's text ends (a client x), whether the space right
+  bool                Strong ;                      // of that is stronger, and the alpha nothing goes above
   int                 Cap ;
 
   Plan () : Shows (false), Alpha (0), Strength (0), Edge (0), Strong (false), Cap (255)
@@ -273,9 +273,9 @@ int KindAlpha (const KindState &k)
   return (UnderlayAlpha (KindStrength (k))) ;
 }
 
-bool FitRight (void)
+bool BesideText (void)
 {
-  return (Settings.Placement == (int) UnderlayPlacement::FitRight) ;
+  return (UnderlayBesideText ((UnderlaySize) Settings.Size, Settings.Position)) ;
 }
 
 void FreeImage (UnderlayImage *image)
@@ -349,7 +349,7 @@ Plan PlanFor (const Pane &p, const RECT &client)
 {
   Plan                plan ;
   const KindState     &k = Kinds [p.Kind] ;
-  bool                right = FitRight () ;
+  bool                beside = BesideText () ;
 
   plan.Area.Left = p.AreaLeft >= 0 ? p.AreaLeft : 0 ;
   plan.Area.Top = 0 ;
@@ -358,12 +358,12 @@ Plan PlanFor (const Pane &p, const RECT &client)
   if (p.Kind == upkEditor)
   {
     // a file's window: the picture in the room its text would have with no message pane under the window (its own
-    // text area until that has been measured); with Fit Right, stronger right of where the file's text ends (in doubt:
+    // text area until that has been measured); beside the text, stronger right of where the file's text ends (in doubt:
     // at the place's right, which leaves no stronger part)
     plan.Shows = p.Member ;
     plan.Place = p.PlaceKnown ? p.Place : plan.Area ;
     plan.Alpha = k.Alpha ;
-    if (right)
+    if (beside)
     {
       plan.Strength = KindStrength (k) ;
       plan.Strong = true ;
@@ -374,11 +374,11 @@ Plan PlanFor (const Pane &p, const RECT &client)
   const Pane *file = Followed (p) ;
   if (file == NULL)
   {
-    // the message pane with the picture to itself: fitted to its own text area, with no stronger part
+    // the message pane with the picture to itself: placed in its own text area, with no stronger part
     plan.Shows = true ;
     plan.Place = plan.Area ;
     plan.Alpha = k.Alpha ;
-    if (right)
+    if (beside)
     {
       plan.Strength = KindStrength (k) ;
       plan.Edge = plan.Area.Right ;
@@ -399,7 +399,7 @@ Plan PlanFor (const Pane &p, const RECT &client)
   plan.Place.Right = corners [1].x ;
   plan.Place.Bottom = corners [1].y ;
   plan.Alpha = UnderlayAlpha (strength) ;
-  if (right)
+  if (beside)
   {
     plan.Strength = KindStrength (fk) ;
     plan.Strong = true ;
@@ -414,8 +414,8 @@ void Prepare (int kind, int width, int height, const Plan &plan)
 {
   KindState &k = Kinds [kind] ;
   UnderlayPrepare (&k.Image, width, height, plan.Area, plan.Place, PictureValid ? &Picture [0] : NULL, PictureWidth,
-                   PictureHeight, (UnderlayPlacement) Settings.Placement, (unsigned char) plan.Alpha) ;
-  if (FitRight ())
+                   PictureHeight, (UnderlaySize) Settings.Size, Settings.Position, (unsigned char) plan.Alpha) ;
+  if (BesideText ())
     UnderlayFadeColumns (&k.Image, plan.Strength, plan.Edge, plan.Strong, plan.Cap) ;
   k.Made = plan ;
   k.Stale = false ;
@@ -638,11 +638,11 @@ bool ShowsPicture (const Pane &p)
   return (file == NULL || (file->Member && Kinds [upkEditor].Alpha > 0)) ;
 }
 
-// whether a window's text is to be measured now: an editor window marked for it, shown, showing the picture with Fit
-// Right
+// whether a window's text is to be measured now: an editor window marked for it, shown, showing the picture beside its
+// text
 bool MeasureDue (const Pane &p)
 {
-  return (p.Kind == upkEditor && p.EdgeDirty && FitRight () && ShowsPicture (p) && IsWindowVisible (p.Window)) ;
+  return (p.Kind == upkEditor && p.EdgeDirty && BesideText () && ShowsPicture (p) && IsWindowVisible (p.Window)) ;
 }
 
 void KillMeasureTimer (void)
@@ -843,7 +843,8 @@ void Update (void)
   }
   else
     FreePicture () ;
-  // Fit Right chosen (or the underlay switched on with it): the text of the shown window measured, if that is due
+  // a place beside the text chosen (or the underlay switched on with one): the text of the shown window measured, if that
+  // is due
   MeasureSoon (false) ;
   for (std::list<Pane>::iterator i = Panes.begin () ; i != Panes.end () ; ++i)
   {
@@ -929,7 +930,7 @@ void PeekBits (int width, int height)
   Peek.BitsStamp = PictureStamp ;
   std::vector<unsigned char> ().swap (Peek.Bits) ;
   UnderlayRect s ;
-  UnderlayPlace (UnderlayPlacement::Fit, PictureValid ? PictureWidth : 0, PictureHeight, width, height, &Peek.Dest, &s) ;
+  UnderlayPlace (UnderlaySize::Fit, upoMiddle, PictureValid ? PictureWidth : 0, PictureHeight, width, height, &Peek.Dest, &s) ;
   if (!PictureValid || UnderlayEmpty (Peek.Dest) || UnderlayEmpty (s))
     return ;
   int w = Peek.Dest.Right - Peek.Dest.Left ;
@@ -1244,7 +1245,7 @@ void UnderlayPaneTextMoved (HWND Window)
   if (i == Panes.end () || i->Kind != upkEditor)
     return ;
   i->EdgeDirty = true ;
-  // the pause starts again: typing is measured once it stops (nothing runs while Fit Right is not shown here)
+  // the pause starts again: typing is measured once it stops (nothing runs while no picture stands beside this text)
   if (MeasureDue (*i))
     MeasureSoon (true) ;
 }

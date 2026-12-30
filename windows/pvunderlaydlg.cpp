@@ -66,10 +66,11 @@ namespace
 const char              *PaneRows [] = { "Off", "Editor", "Messages", "Both" } ;
 const int               PaneValues [] = { upOff, upEditor, upMessages, upBoth } ;
 const char              *PlacementRows [] = { "Fit", "Fit Right", "Fill", "Actual Size" } ;
-const int               PlacementValues [] = { (int) UnderlayPlacement::Fit, (int) UnderlayPlacement::FitRight,
-                                               (int) UnderlayPlacement::Fill, (int) UnderlayPlacement::Actual } ;
+const int               PlacementSizes [] = { (int) UnderlaySize::Fit, (int) UnderlaySize::Fit, (int) UnderlaySize::Fill,
+                                              (int) UnderlaySize::Actual } ;
+const int               PlacementPositions [] = { upoMiddle, upoRight, upoMiddle, upoMiddle } ;
 const int               PaneCount = sizeof (PaneValues) / sizeof (PaneValues [0]) ;
-const int               PlacementCount = sizeof (PlacementValues) / sizeof (PlacementValues [0]) ;
+const int               PlacementCount = sizeof (PlacementSizes) / sizeof (PlacementSizes [0]) ;
 
 // the dialog's controls are being set from the settings: what they report meanwhile changes nothing
 bool                    Filling ;
@@ -130,6 +131,15 @@ int RowOf (const int *values, int count, int value)
   return (0) ;
 }
 
+// the placement's row for a size and a position; -1 (no row) for one that none of the rows stands for
+int PlacementRow (const UnderlaySettings &s)
+{
+  for (int i = 0 ; i < PlacementCount ; i++)
+    if (PlacementSizes [i] == s.Size && PlacementPositions [i] == s.Position)
+      return (i) ;
+  return (-1) ;
+}
+
 // the line under the strength: what is in effect
 void ShowEffect (HWND dlg)
 {
@@ -185,7 +195,7 @@ void Fill (HWND dlg)
 
   Filling = true ;
   SendDlgItemMessage (dlg, IDC_UNDERLAYPANES, CB_SETCURSEL, RowOf (PaneValues, PaneCount, s.Panes), 0) ;
-  SendDlgItemMessage (dlg, IDC_UNDERLAYPLACEMENT, CB_SETCURSEL, RowOf (PlacementValues, PlacementCount, s.Placement), 0) ;
+  SendDlgItemMessage (dlg, IDC_UNDERLAYPLACEMENT, CB_SETCURSEL, (WPARAM) PlacementRow (s), 0) ;
   SendDlgItemMessage (dlg, IDC_UNDERLAYSTRENGTHSPIN, UDM_SETPOS32, 0, s.Strength) ;
   SendDlgItemMessage (dlg, IDC_UNDERLAYLINESPIN, UDM_SETPOS32, 0, s.Line) ;
   SendDlgItemMessage (dlg, IDC_UNDERLAYFADESPIN, UDM_SETPOS32, 0, s.LineFade) ;
@@ -272,9 +282,10 @@ INT_PTR CALLBACK UnderlayDialogProc (HWND dlg, UINT message, WPARAM wParam, LPAR
                 if (HIWORD (wParam) != CBN_SELCHANGE)
                   break ;
                 value = (int) SendDlgItemMessage (dlg, IDC_UNDERLAYPLACEMENT, CB_GETCURSEL, 0, 0) ;
-                if (value >= 0 && value < PlacementCount && PlacementValues [value] != s.Placement)
+                if (value >= 0 && value < PlacementCount && value != PlacementRow (s))
                 {
-                  s.Placement = PlacementValues [value] ;
+                  s.Size = PlacementSizes [value] ;
+                  s.Position = PlacementPositions [value] ;
                   Change (dlg, s) ;
                 }
                 return (TRUE) ;

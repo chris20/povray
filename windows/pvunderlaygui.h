@@ -76,7 +76,7 @@ void UnderlayPaneFile (HWND Window, const char *FileName) ;
 // whose render read the file before is earlier from now on
 void UnderlayPaneTextChanged (HWND Window) ;
 // something that can move the end of an editor window's text changed (its text, the zoom, the font or a style, the
-// tab width, word wrap, the error text beside a line): with Fit Right shown in the window, where its text ends
+// tab width, word wrap, the error text beside a line): with the picture shown beside the window's text, where that ends
 // (EditUnderlayTextEdge) is measured again once nothing like that has happened for 250 ms; never in the paint
 void UnderlayPaneTextMoved (HWND Window) ;
 // The editor has laid its windows out again (the message pane shown, hidden or dragged under the file windows, the main
@@ -157,7 +157,8 @@ void UnderlayStatusTick (void) ;
 int UnderlayStrengthLimit (void) ;
 // whether Windows' high contrast is on (the underlay is not shown then)
 bool UnderlayHighContrast (void) ;
-// the editor made another tab current: the text of the window now shown is measured for Fit Right (and Peek ends)
+// the editor made another tab current: where the text of the window now shown ends is measured again, for a picture beside
+// it (and Peek ends)
 void UnderlayTabChanged (void) ;
 
 // Peek at Render (CM_RENDERPEEK): the whole picture, at full strength, in a window over the current editor window's
@@ -182,9 +183,8 @@ void UnderlayShutdown (void) ;
 
 // ---- in the host's own files ---------------------------------------------------------------------------------------
 
-// pvmisc.cpp: [RenderWindow] Underlay, UnderlayStrength, UnderlayPlacement, UnderlayLine, UnderlayMinContrast,
-// UnderlayHideRenderWindow and UnderlayLineFade in pvengine.ini, read (values out of range replaced by their defaults), and written: only
-// the values that differ between Old and New
+// pvmisc.cpp: the settings' keys in [RenderWindow] of pvengine.ini, read (UnderlayFromKeys) and written: only those that a
+// change from Old to New makes necessary (UnderlayChangedKeys; both in pvunderlay.h)
 UnderlaySettings ReadUnderlaySettings (void) ;
 void WriteUnderlaySettings (const UnderlaySettings &Old, const UnderlaySettings &New) ;
 

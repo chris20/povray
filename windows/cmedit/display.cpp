@@ -275,8 +275,8 @@ void CScintilla::SetDisplay (const EditDisplay &d)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// Where the file's text ends, for the render shown under the text (windows\pvunderlay.h, Fit Right): the right end of
-// the widest line of the whole document, in pixels from the text area's left edge as it is with the view not scrolled
+// Where the file's text ends, for a render shown beside the text (windows\pvunderlay.h, UnderlayBesideText): the right end
+// of the widest line of the whole document, in pixels from the text area's left edge as it is with the view not scrolled
 // sideways, plus 18 pixels at 96 dpi. It belongs to the file, not to the lines in view. The lines with the most columns
 // are found by a scan of the text that lays nothing out (UnderlayWidestLines); only those are laid out and measured.
 // False (in doubt) with word wrap on, with annotations shown (below the lines, or the error text beside its line),

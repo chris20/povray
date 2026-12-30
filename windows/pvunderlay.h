@@ -39,6 +39,7 @@
 #include <windows.h>
 #include <stddef.h>
 
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -74,38 +75,60 @@ inline bool UnderlayEmpty (const UnderlayRect &r)
 //------------------------------------------------------------------------------------------------------------------------
 // Placement: a picture PictureWidth x PictureHeight in an area AreaWidth x AreaHeight. Destination is where the picture
 // goes, in the area's pixels (0, 0 its top left); Source the part of the picture that is shown there, in the picture's
-// pixels (0, 0 its top left). Where centering leaves an odd pixel over, the extra pixel is on the right or at the
-// bottom: an offset is (larger - smaller) / 2, rounded down.
+// pixels (0, 0 its top left).
 //
-// Fit     the whole picture, scaled by the smaller of the two ratios AreaWidth / PictureWidth and AreaHeight /
-//         PictureHeight (larger or smaller than the picture), centered. When the height's ratio is the smaller or
-//         both are equal (AreaHeight * PictureWidth <= AreaWidth * PictureHeight) the destination is AreaHeight high
-//         and PictureWidth * AreaHeight / PictureHeight wide, rounded; else it is AreaWidth wide and PictureHeight *
-//         AreaWidth / PictureWidth high, rounded. A side that rounds to 0 is 1. The source is the whole picture.
-// Fill    scaled by the larger ratio, so that the picture covers the whole area: the destination is the whole area,
-//         and the source the centered part of the picture with the area's proportions. When the height's ratio is the
-//         larger or both are equal (AreaHeight * PictureWidth >= AreaWidth * PictureHeight) the source is
-//         PictureHeight high and AreaWidth * PictureHeight / AreaHeight wide, rounded; else it is PictureWidth wide and
-//         AreaHeight * PictureWidth / AreaWidth high, rounded. A side that rounds to 0 is 1.
-// Actual  1:1, centered: the destination and the source are the smaller of the two widths wide and of the two heights
-//         high; where the picture is larger than the area the source is its centered part, where it is smaller the
-//         destination is the centered part of the area.
-// FitRight  Fit's size and source, against the right edge of the area: the destination's right is AreaWidth (its left
-//         AreaWidth minus Fit's width), its top as Fit's (centered, the odd pixel at the bottom). It is shown with the
-//         strength across the picture of UnderlayColumnAlphas below.
+// The size says how large the two are:
+//
+// Fit     all of the picture, as large as the area allows: scaled by the smaller of the two ratios AreaWidth /
+//         PictureWidth and AreaHeight / PictureHeight (larger or smaller than the picture). When the height's ratio is
+//         the smaller or both are equal (AreaHeight * PictureWidth <= AreaWidth * PictureHeight) the destination is
+//         AreaHeight high and PictureWidth * AreaHeight / PictureHeight wide, rounded; else it is AreaWidth wide and
+//         PictureHeight * AreaWidth / PictureWidth high, rounded. A side that rounds to 0 is 1. The source is the whole
+//         picture.
+// Fill    the area covered: scaled by the larger ratio, the destination the whole area, and the source a part of the
+//         picture with the area's proportions. When the height's ratio is the larger or both are equal (AreaHeight *
+//         PictureWidth >= AreaWidth * PictureHeight) the source is PictureHeight high and AreaWidth * PictureHeight /
+//         AreaHeight wide, rounded; else it is PictureWidth wide and AreaHeight * PictureWidth / AreaWidth high,
+//         rounded. A side that rounds to 0 is 1.
+// Actual  1:1: the destination and the source are the smaller of the two widths wide and of the two heights high.
+//
+// The position says where the two are, each direction on its own. Where the picture (as large as it is shown) is smaller
+// than the area, it says where in the area the picture stands; where it is larger, which part of it is seen. The offset
+// from the left (the top) is 0 at the left (at the top), (larger - smaller) / 2 rounded down in the center (in the
+// middle), so that an odd pixel left over is on the right or at the bottom, and larger - smaller at the right (at the
+// bottom). The nine positions are counted row by row from the top left; any other number counts as the middle.
 //
 // A picture or an area with a side of 0 or less gives two empty rectangles.
 
-enum class UnderlayPlacement
+enum class UnderlaySize
 {
   Fit = 0,
   Fill = 1,
-  Actual = 2,
-  FitRight = 3
+  Actual = 2
 } ;
 
-void UnderlayPlace (UnderlayPlacement How, int PictureWidth, int PictureHeight, int AreaWidth, int AreaHeight,
+enum UnderlayPosition
+{
+  upoTopLeft = 0,
+  upoTop = 1,
+  upoTopRight = 2,
+  upoLeft = 3,
+  upoMiddle = 4,
+  upoRight = 5,
+  upoBottomLeft = 6,
+  upoBottom = 7,
+  upoBottomRight = 8
+} ;
+
+const int UnderlayPositionCount = 9 ;
+
+void UnderlayPlace (UnderlaySize Size, int Position, int PictureWidth, int PictureHeight, int AreaWidth, int AreaHeight,
                     UnderlayRect *Destination, UnderlayRect *Source) ;
+
+// Whether a picture of this size at this position stands beside the text: at the right, with a size that can leave room
+// for the text at its left (Fit and Actual; Fill is behind all of the text). Such a picture is shown with the strength
+// across it of UnderlayColumnAlphas below: stronger where there is no text.
+bool UnderlayBesideText (UnderlaySize Size, int Position) ;
 
 //------------------------------------------------------------------------------------------------------------------------
 // The scaler. Its source is the render window's 24-bit bitmap (WinLegacyDisplay in pvdisplay.cpp): three bytes a
@@ -179,16 +202,16 @@ struct UnderlayImage
 } ;
 
 // Prepares Image for a client area ClientWidth x ClientHeight whose text area is Area (client coordinates). The
-// picture (a bitmap as UnderlayScale takes it) is placed in Place with UnderlayPlace (How, the picture's size, Place's
-// size) and moved by Place's left and top: Placed. The part of Placed inside Area, with Area first clipped to the
-// client area, is Picture; its pixels are worked out with UnderlayScalePart, with Alpha, so that each is the pixel the
-// whole placed picture has there. Returns true when there is a part to show. Without one (no bitmap, a side of the
+// picture (a bitmap as UnderlayScale takes it) is placed in Place with UnderlayPlace (Size, Position, the picture's
+// size, Place's size) and moved by Place's left and top: Placed. The part of Placed inside Area, with Area first clipped
+// to the client area, is Picture; its pixels are worked out with UnderlayScalePart, with Alpha, so that each is the pixel
+// the whole placed picture has there. Returns true when there is a part to show. Without one (no bitmap, a side of the
 // picture or of Place 0 or less, the clipped area empty, the placed picture not reaching into it, or no memory for the
 // pixels) it returns false, and Image records the client size, the area and the place with an empty Picture and no
 // pixels; Placed is recorded whenever the picture could be placed, and is empty otherwise.
 bool UnderlayPrepare (UnderlayImage *Image, int ClientWidth, int ClientHeight, const UnderlayRect &Area,
                       const UnderlayRect &Place, const unsigned char *Bits, int PictureWidth, int PictureHeight,
-                      UnderlayPlacement How, unsigned char Alpha) ;
+                      UnderlaySize Size, int Position, unsigned char Alpha) ;
 
 //------------------------------------------------------------------------------------------------------------------------
 // The current line and the selections. The picture is held back on whole rows of text: in the editor every row of the
@@ -262,7 +285,7 @@ bool UnderlayCopyRows (const UnderlayImage &Image, const UnderlayRect &Window, u
 // the alpha for a strength: 255 * Strength / 100, rounded; a strength below 0 counts as 0, above 100 as 100
 int UnderlayAlpha (int Strength) ;
 
-// Fit Right's strength across the picture: it fades in at the picture's left edge, has the strength in effect where
+// The strength across a picture beside the text: it fades in at the picture's left edge, has the strength in effect where
 // the text is, and, in the editor, more than that in the space right of the text. Alphas gets one alpha for each
 // column j = 0 to Width - 1 of the destination (Width at least 1). Strength is the strength in effect (a, percent; below
 // 0 counts as 0, above 100 as 100); Edge is where the file's text ends, in pixels from the destination's left (any
@@ -281,7 +304,7 @@ int UnderlayAlpha (int Strength) ;
 // number, halves up, of 255 (S0 (P1 - P0) + (S1 - S0) (P - P0)) over 10000 (P1 - P0).
 void UnderlayColumnAlphas (int Strength, int Width, int Edge, bool Strong, unsigned char *Alphas) ;
 
-// Fit Right's strength put into a prepared image (UnderlayPrepare above): the alpha of every pixel of each column of
+// That strength put into a prepared image (UnderlayPrepare above): the alpha of every pixel of each column of
 // the part held is set from UnderlayColumnAlphas (Strength, the placed picture's width, Edge - the placed picture's
 // left, Strong), each column taken by its place across the whole placed picture, so that two parts of one picture are
 // as strong as each other in the same column; Edge in client coordinates. An alpha above Cap becomes Cap (255: no cap;
@@ -361,7 +384,8 @@ struct UnderlaySettings
 {
   int         Panes ;                               // [RenderWindow] Underlay: UnderlayPanes; default upOff
   int         Strength ;                            // UnderlayStrength: percent, 0 to 100; default 25
-  int         Placement ;                           // UnderlayPlacement: 0 fit, 1 fill, 2 actual, 3 fit right; default 0
+  int         Size ;                                // UnderlaySize: UnderlaySize, 0 to 2; default 0 (fit)
+  int         Position ;                            // UnderlayPosition: UnderlayPosition, 0 to 8; default 4 (the middle)
   int         Line ;                                // UnderlayLine: how far the picture is held back on the current line
                                                     // and on selected lines, percent 0 to 100; default 75
   int         MinContrast ;                         // UnderlayMinContrast: tenths, 10 to 210; default 30 (10: no limit)
@@ -375,6 +399,22 @@ UnderlaySettings UnderlayDefaults (void) ;
 
 // each value outside its range (as listed above) replaced by its default
 UnderlaySettings UnderlayChecked (const UnderlaySettings &s) ;
+
+// The settings as the settings file holds them: the numbers of those keys of [RenderWindow] that are in it.
+// UnderlayKeyNames are the keys to look for, with a NULL after the last.
+//
+// UnderlayFromKeys: a key that is not there gives the default, a value outside its range too. With neither UnderlaySize
+// nor UnderlayPosition there, UnderlayPlacement gives both, if it is there (it is what versions wrote that had four
+// placements to choose from): 0 fit, 1 fill and 2 actual in the middle, 3 fit at the right, anything else the defaults.
+//
+// UnderlayChangedKeys: the keys to write when the settings change from Old to New: those of the values that differ (a
+// setting that was never changed stays out of the file), and the size and the position together when either of them
+// differs, since with one of them in the file UnderlayPlacement gives neither any more. UnderlayPlacement is never
+// written.
+typedef std::map<std::string, int> UnderlayKeys ;
+extern const char * const UnderlayKeyNames [] ;
+UnderlaySettings UnderlayFromKeys (const UnderlayKeys &Keys) ;
+UnderlayKeys UnderlayChangedKeys (const UnderlaySettings &Old, const UnderlaySettings &New) ;
 
 //------------------------------------------------------------------------------------------------------------------------
 // Whose picture it is. A picture belongs to the render that made it: its main scene and the files it read. An editor

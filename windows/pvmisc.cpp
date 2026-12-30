@@ -522,38 +522,27 @@ void RemoveBuiltinPresets (void)
   BuiltinPresetsFileName [0] = '\0' ;
 }
 
-// [RenderWindow] keys of the render shown under the text of a pane, in the order of UnderlaySettings' members
-static const char *UnderlayKeys [] =
-{
-  "Underlay", "UnderlayStrength", "UnderlayPlacement", "UnderlayLine", "UnderlayMinContrast", "UnderlayHideRenderWindow",
-  "UnderlayLineFade"
-} ;
-static const int UnderlayKeyCount = sizeof (UnderlayKeys) / sizeof (UnderlayKeys [0]) ;
-
-static int *UnderlayValue (UnderlaySettings &s, int i)
-{
-  int *values [] = { &s.Panes, &s.Strength, &s.Placement, &s.Line, &s.MinContrast, &s.HideRenderWindow, &s.LineFade } ;
-  return (values [i]) ;
-}
-
+// the keys of [RenderWindow] about the render shown under the text of a pane (which there are, and what they say, is in
+// pvunderlay.h)
 UnderlaySettings ReadUnderlaySettings (void)
 {
-  UnderlaySettings s = UnderlayDefaults () ;
+  UnderlayKeys keys ;
 
-  for (int i = 0 ; i < UnderlayKeyCount ; i++)
-    *UnderlayValue (s, i) = GetINISigned ("RenderWindow", UnderlayKeys [i], *UnderlayValue (s, i)) ;
-  return (UnderlayChecked (s)) ;
+  for (const char * const *name = UnderlayKeyNames ; *name != NULL ; name++)
+  {
+    int value = GetINISigned ("RenderWindow", *name, INT_MIN) ;
+    if (value != INT_MIN)
+      keys [*name] = value ;
+  }
+  return (UnderlayFromKeys (keys)) ;
 }
 
-// only the values that changed: a setting never changed stays out of the file
 void WriteUnderlaySettings (const UnderlaySettings &Old, const UnderlaySettings &New)
 {
-  UnderlaySettings o = Old ;
-  UnderlaySettings n = New ;
+  UnderlayKeys keys = UnderlayChangedKeys (Old, New) ;
 
-  for (int i = 0 ; i < UnderlayKeyCount ; i++)
-    if (*UnderlayValue (o, i) != *UnderlayValue (n, i))
-      PutINISigned ("RenderWindow", UnderlayKeys [i], *UnderlayValue (n, i)) ;
+  for (UnderlayKeys::const_iterator i = keys.begin () ; i != keys.end () ; ++i)
+    PutINISigned ("RenderWindow", i->first.c_str (), i->second) ;
 }
 
 void read_INI_settings (void)

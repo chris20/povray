@@ -163,6 +163,13 @@ void MakeAxis (int S, int N, Axis *a)
   a->First [N] = a->Taps.size () ;
 }
 
+// where a span stands along one direction of a position (0, 1, 2: at its start, in its center, at its end), from what is
+// left over there
+int Offset (int where, int over)
+{
+  return (where == 0 ? 0 : where == 1 ? over / 2 : over) ;
+}
+
 // the background under a picture pixel P at strength s: Back + (P - Back) * s / 100 per channel, rounded
 int Mixed (int back, int p, int s)
 {
@@ -178,7 +185,7 @@ COLORREF MixedColor (COLORREF back, int p, int s)
 }
 // end of the anonymous namespace
 
-void UnderlayPlace (UnderlayPlacement How, int PictureWidth, int PictureHeight, int AreaWidth, int AreaHeight,
+void UnderlayPlace (UnderlaySize Size, int Position, int PictureWidth, int PictureHeight, int AreaWidth, int AreaHeight,
                     UnderlayRect *Destination, UnderlayRect *Source)
 {
   UnderlayRect          d = Rect (0, 0, 0, 0) ;
@@ -190,65 +197,58 @@ void UnderlayPlace (UnderlayPlacement How, int PictureWidth, int PictureHeight, 
 
   if (PictureWidth > 0 && PictureHeight > 0 && AreaWidth > 0 && AreaHeight > 0)
   {
-    switch (How)
+    // how large the two rectangles are: the whole area and the whole picture, but for what the size makes smaller
+    int dw = AreaWidth ;
+    int dh = AreaHeight ;
+    int sw = PictureWidth ;
+    int sh = PictureHeight ;
+    switch (Size)
     {
-      case UnderlayPlacement::Fill :
-           {
-             int sw = PictureWidth ;
-             int sh = PictureHeight ;
-             if (ah * pw >= aw * ph)
-               sw = Rounded (aw * ph, ah) ;
-             else
-               sh = Rounded (ah * pw, aw) ;
-             sw = sw < 1 ? 1 : sw > PictureWidth ? PictureWidth : sw ;
-             sh = sh < 1 ? 1 : sh > PictureHeight ? PictureHeight : sh ;
-             d = Rect (0, 0, AreaWidth, AreaHeight) ;
-             s.Left = (PictureWidth - sw) / 2 ;
-             s.Top = (PictureHeight - sh) / 2 ;
-             s.Right = s.Left + sw ;
-             s.Bottom = s.Top + sh ;
-           }
+      case UnderlaySize::Fill :
+           if (ah * pw >= aw * ph)
+             sw = Rounded (aw * ph, ah) ;
+           else
+             sh = Rounded (ah * pw, aw) ;
+           sw = sw < 1 ? 1 : sw > PictureWidth ? PictureWidth : sw ;
+           sh = sh < 1 ? 1 : sh > PictureHeight ? PictureHeight : sh ;
            break ;
 
-      case UnderlayPlacement::Actual :
-           {
-             int w = PictureWidth < AreaWidth ? PictureWidth : AreaWidth ;
-             int h = PictureHeight < AreaHeight ? PictureHeight : AreaHeight ;
-             d.Left = (AreaWidth - w) / 2 ;
-             d.Top = (AreaHeight - h) / 2 ;
-             d.Right = d.Left + w ;
-             d.Bottom = d.Top + h ;
-             s.Left = (PictureWidth - w) / 2 ;
-             s.Top = (PictureHeight - h) / 2 ;
-             s.Right = s.Left + w ;
-             s.Bottom = s.Top + h ;
-           }
+      case UnderlaySize::Actual :
+           dw = sw = PictureWidth < AreaWidth ? PictureWidth : AreaWidth ;
+           dh = sh = PictureHeight < AreaHeight ? PictureHeight : AreaHeight ;
            break ;
 
       default :
-           {
-             int dw = AreaWidth ;
-             int dh = AreaHeight ;
-             if (ah * pw <= aw * ph)
-               dw = Rounded (pw * ah, ph) ;
-             else
-               dh = Rounded (ph * aw, pw) ;
-             dw = dw < 1 ? 1 : dw > AreaWidth ? AreaWidth : dw ;
-             dh = dh < 1 ? 1 : dh > AreaHeight ? AreaHeight : dh ;
-             // Fit Right: the same size against the right edge
-             d.Left = How == UnderlayPlacement::FitRight ? AreaWidth - dw : (AreaWidth - dw) / 2 ;
-             d.Top = (AreaHeight - dh) / 2 ;
-             d.Right = d.Left + dw ;
-             d.Bottom = d.Top + dh ;
-             s = Rect (0, 0, PictureWidth, PictureHeight) ;
-           }
+           if (ah * pw <= aw * ph)
+             dw = Rounded (pw * ah, ph) ;
+           else
+             dh = Rounded (ph * aw, pw) ;
+           dw = dw < 1 ? 1 : dw > AreaWidth ? AreaWidth : dw ;
+           dh = dh < 1 ? 1 : dh > AreaHeight ? AreaHeight : dh ;
            break ;
     }
+    // where they are: in each direction at most one of the two is smaller than what it stands in, so that one position
+    // says it for both
+    int across = Position < 0 || Position >= UnderlayPositionCount ? 1 : Position % 3 ;
+    int down = Position < 0 || Position >= UnderlayPositionCount ? 1 : Position / 3 ;
+    d.Left = Offset (across, AreaWidth - dw) ;
+    d.Top = Offset (down, AreaHeight - dh) ;
+    d.Right = d.Left + dw ;
+    d.Bottom = d.Top + dh ;
+    s.Left = Offset (across, PictureWidth - sw) ;
+    s.Top = Offset (down, PictureHeight - sh) ;
+    s.Right = s.Left + sw ;
+    s.Bottom = s.Top + sh ;
   }
   if (Destination != NULL)
     *Destination = d ;
   if (Source != NULL)
     *Source = s ;
+}
+
+bool UnderlayBesideText (UnderlaySize Size, int Position)
+{
+  return (Size != UnderlaySize::Fill && (Position == upoTopRight || Position == upoRight || Position == upoBottomRight)) ;
 }
 
 void UnderlayScale (const unsigned char *Bits, int PictureWidth, int PictureHeight, const UnderlayRect &Source,
@@ -322,7 +322,7 @@ void UnderlayScalePart (const unsigned char *Bits, int PictureWidth, int Picture
 
 bool UnderlayPrepare (UnderlayImage *Image, int ClientWidth, int ClientHeight, const UnderlayRect &Area,
                       const UnderlayRect &Place, const unsigned char *Bits, int PictureWidth, int PictureHeight,
-                      UnderlayPlacement How, unsigned char Alpha)
+                      UnderlaySize Size, int Position, unsigned char Alpha)
 {
   UnderlayRect          area = Area ;
   UnderlayRect          d ;
@@ -348,7 +348,7 @@ bool UnderlayPrepare (UnderlayImage *Image, int ClientWidth, int ClientHeight, c
   if (Bits == NULL || UnderlayEmpty (Place))
     return (false) ;
   // where the picture is: in its place, whatever of the place this window covers
-  UnderlayPlace (How, PictureWidth, PictureHeight, Place.Right - Place.Left, Place.Bottom - Place.Top, &d, &s) ;
+  UnderlayPlace (Size, Position, PictureWidth, PictureHeight, Place.Right - Place.Left, Place.Bottom - Place.Top, &d, &s) ;
   if (UnderlayEmpty (d) || UnderlayEmpty (s))
     return (false) ;
   const UnderlayRect placed = Rect (Place.Left + d.Left, Place.Top + d.Top, Place.Left + d.Right, Place.Top + d.Bottom) ;
@@ -501,7 +501,7 @@ bool UnderlayCopyRows (const UnderlayImage &Image, const UnderlayRect &Window, u
       memcpy (to, from, bytes) ;
       continue ;
     }
-    // every alpha of the row through one table (the image's alpha differs from pixel to pixel with Fit Right)
+    // every alpha of the row through one table (the image's alpha differs from pixel to pixel beside the text)
     if (num != tableN || den != tableM)
     {
       for (int a = 0 ; a < 256 ; a++)
@@ -684,7 +684,7 @@ int UnderlayMaxStrength (COLORREF Text, COLORREF Back, double MinContrast)
 
 UnderlaySettings UnderlayDefaults (void)
 {
-  UnderlaySettings s = { upOff, 25, (int) UnderlayPlacement::Fit, 75, 30, 0, 2 } ;
+  UnderlaySettings s = { upOff, 25, (int) UnderlaySize::Fit, upoMiddle, 75, 30, 0, 2 } ;
   return (s) ;
 }
 
@@ -697,8 +697,10 @@ UnderlaySettings UnderlayChecked (const UnderlaySettings &s)
     r.Panes = d.Panes ;
   if (r.Strength < 0 || r.Strength > 100)
     r.Strength = d.Strength ;
-  if (r.Placement < (int) UnderlayPlacement::Fit || r.Placement > (int) UnderlayPlacement::FitRight)
-    r.Placement = d.Placement ;
+  if (r.Size < (int) UnderlaySize::Fit || r.Size > (int) UnderlaySize::Actual)
+    r.Size = d.Size ;
+  if (r.Position < 0 || r.Position >= UnderlayPositionCount)
+    r.Position = d.Position ;
   if (r.Line < 0 || r.Line > 100)
     r.Line = d.Line ;
   if (r.MinContrast < 10 || r.MinContrast > 210)
@@ -708,6 +710,72 @@ UnderlaySettings UnderlayChecked (const UnderlaySettings &s)
   if (r.LineFade < 0 || r.LineFade > 10)
     r.LineFade = d.LineFade ;
   return (r) ;
+}
+
+// the settings' keys in the order of UnderlaySettings' members, then the one that is only read
+const char * const UnderlayKeyNames [] =
+{
+  "Underlay", "UnderlayStrength", "UnderlaySize", "UnderlayPosition", "UnderlayLine", "UnderlayMinContrast",
+  "UnderlayHideRenderWindow", "UnderlayLineFade", "UnderlayPlacement", NULL
+} ;
+
+namespace
+{
+
+int UnderlaySettings::* const KeyMembers [] =
+{
+  &UnderlaySettings::Panes, &UnderlaySettings::Strength, &UnderlaySettings::Size, &UnderlaySettings::Position,
+  &UnderlaySettings::Line, &UnderlaySettings::MinContrast, &UnderlaySettings::HideRenderWindow, &UnderlaySettings::LineFade
+} ;
+const int KeyMemberCount = sizeof (KeyMembers) / sizeof (KeyMembers [0]) ;
+
+}
+// end of the anonymous namespace
+
+UnderlaySettings UnderlayFromKeys (const UnderlayKeys &Keys)
+{
+  UnderlaySettings s = UnderlayDefaults () ;
+
+  for (int i = 0 ; i < KeyMemberCount ; i++)
+  {
+    UnderlayKeys::const_iterator key = Keys.find (UnderlayKeyNames [i]) ;
+    if (key != Keys.end ())
+      s.*KeyMembers [i] = key->second ;
+  }
+  UnderlayKeys::const_iterator placement = Keys.find ("UnderlayPlacement") ;
+  if (placement != Keys.end () && Keys.count ("UnderlaySize") == 0 && Keys.count ("UnderlayPosition") == 0)
+  {
+    switch (placement->second)
+    {
+      case 1 :
+           s.Size = (int) UnderlaySize::Fill ;
+           break ;
+
+      case 2 :
+           s.Size = (int) UnderlaySize::Actual ;
+           break ;
+
+      case 3 :
+           s.Position = upoRight ;
+           break ;
+    }
+  }
+  return (UnderlayChecked (s)) ;
+}
+
+UnderlayKeys UnderlayChangedKeys (const UnderlaySettings &Old, const UnderlaySettings &New)
+{
+  UnderlayKeys keys ;
+
+  for (int i = 0 ; i < KeyMemberCount ; i++)
+    if (Old.*KeyMembers [i] != New.*KeyMembers [i])
+      keys [UnderlayKeyNames [i]] = New.*KeyMembers [i] ;
+  if (Old.Size != New.Size || Old.Position != New.Position)
+  {
+    keys ["UnderlaySize"] = New.Size ;
+    keys ["UnderlayPosition"] = New.Position ;
+  }
+  return (keys) ;
 }
 
 std::string UnderlayKeyText (const char *LongName)

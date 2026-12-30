@@ -4,8 +4,8 @@
 #
 # This file contains the NSIS setup script for the Windows version of POV-Ray.
 #
-# Compiling this file requires the Nullsoft Scriptable Install System. It has only been tested with
-# NSIS v2.46.
+# Compiling this file requires the Nullsoft Scriptable Install System, version 3.0 or later. It has been
+# tested with NSIS v3.13.
 #
 # Before compiling please read "Customization Notes" below. Once you have set up your distribution
 # tree and updated the variable definitions in this file, you may execute "makensis setup.nsi" to
@@ -190,6 +190,9 @@ OutFile "${MYPRODUCT}.${VERSIONSTR}-setup.exe"
 InstallDir $BinDir
 CRCCheck on
 XPStyle on
+# Windows would otherwise enlarge the windows of the installer like a picture, and blur them, on a screen
+# with a scale of more than 100%
+ManifestDPIAware true
 ShowInstDetails show
 VIProductVersion ${MYVER}.${MYSUBVER}
 VIAddVersionKey ProductName "${MYPRODUCT}"

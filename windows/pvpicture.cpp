@@ -206,8 +206,11 @@ bool ReadPictureHeader (std::istream& file, PictureHeader *header)
 
 PictureProblem CheckPicture (const PictureHeader& header, unsigned long long FileBytes, unsigned long long FreeBytes)
 {
-  // What a file's reader takes at the most for each pixel while it reads: the OpenEXR reader the pixels as 16-bit floats
-  // (8 bytes) beside the image of five 32-bit floats it makes of them (20 bytes)
+  // What a file's reader takes for each pixel at the most: the OpenEXR reader the pixels as 16-bit floats (8 bytes) beside the image of
+  // five 32-bit floats it makes of them (20 bytes). Its library takes more while it unpacks the file: room for up to 256 rows, or for a
+  // tile and a row of tiles, with all channels that the file has, also those that are not shown. That is little for most files and is not
+  // counted here, but with many channels or large tiles it can be more than all the rest. If there is not enough memory for it, the
+  // library fails, and the user gets a message.
   const unsigned long long BytesPerPixel = 28 ;
   // what has to stay free for everything else
   const unsigned long long Reserve = 512ull << 20 ;

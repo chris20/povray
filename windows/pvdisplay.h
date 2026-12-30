@@ -272,6 +272,7 @@ namespace pov_frontend
       void RendersWithoutWindow (const char *Why) ;
       RenderPlace PlaceAtScale (int Dpi) ;
       void TakeScale (int Dpi, int Left, int Top) ;
+      void CatchUpWithScale (void) ;
       bool OpensBeside (void) ;
       void PictureChanged (void) ;
       // whether the window of a picture file is in front of this one, which waits behind it

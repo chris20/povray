@@ -1383,6 +1383,18 @@ void WinLegacyDisplay::TakeScale (int Dpi, int Left, int Top)
   }
 }
 
+// The scale can have changed while the window was maximized, minimized or hidden: it is made right for that when it comes back.
+void WinLegacyDisplay::CatchUpWithScale (void)
+{
+  const int             dpi = DpiForWindowOrSystem (m_Handle) ;
+  RECT                  rect ;
+
+  if (dpi == m_Window.Dpi || m_Window.Placing || IsZoomed (m_Handle) || IsIconic (m_Handle))
+    return ;
+  GetWindowRect (m_Handle, &rect) ;
+  TakeScale (dpi, rect.left, rect.top) ;
+}
+
 // Another zoom. If At, on the screen, is in the window, the pixel there stays there, and the window moves; without such a point
 // it keeps its corner. A maximized window becomes a normal one.
 void WinLegacyDisplay::SetZoom (double Zoom, const POINT *At)
@@ -2134,6 +2146,12 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
            return (0) ;
          break ;
 
+    case WM_WINDOWPOSCHANGED :
+         // it comes back, in whatever way (not all of them send WM_SHOWWINDOW)
+         if ((((const WINDOWPOS *) lParam)->flags & SWP_SHOWWINDOW) != 0)
+           CatchUpWithScale () ;
+         break ;
+
     case WM_COMMAND :
          if (handle_main_command (wParam, lParam))
            return (0) ;
@@ -2465,7 +2483,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
 
     case WM_DPICHANGED :
          // It is on a monitor of another scale, or its own has another one: Windows says where it is to be. (One that is not in its
-         // normal size gets the size for that when it is again: WM_SIZE.)
+         // normal size gets the size for that when it is again: CatchUpWithScale ().)
          {
            const RECT there = *(const RECT *) lParam ;
            if (maximized)
@@ -2545,12 +2563,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          }
          else
          {
-           if (DpiForWindowOrSystem (m_Handle) != m_Window.Dpi)
-           {
-             // it was maximized or minimized when the scale changed
-             GetWindowRect (m_Handle, &rect) ;
-             TakeScale (DpiForWindowOrSystem (m_Handle), rect.left, rect.top) ;
-           }
+           CatchUpWithScale () ;
            SetBars (m_Handle) ;
            if (SizeChanged (m_Window, m_Handle))
            {

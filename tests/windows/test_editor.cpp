@@ -1402,7 +1402,8 @@ const char LeaveTheText [] =
 const char ChangeTheText [] = " Save Replace CodeList SentenceCut Cut Paste LineCut CutAllowLine " ;
 // run by the editor itself, not by Scintilla or in editcmds.cpp
 const char RunHere [] =
-  " SpacesToTabs TabsToSpaces IndentToPrevious LineOpenAbove SelectLine ScrollLeft ScrollRight KeywordExpand KeywordExpandBack UnixLineEnds " ;
+  " SpacesToTabs TabsToSpaces IndentToPrevious IndentLines UnindentLines LineOpenAbove SelectLine ScrollLeft ScrollRight KeywordExpand"
+  " KeywordExpandBack UnixLineEnds " ;
 
 bool Named (const char *Names, const char *Name)
 {
@@ -1503,6 +1504,143 @@ TEST_GROUP (EditorCommandsThatChange)
     if (EditCmdChanges (id))
       control += std::to_string (id) + " " ;
   CHECK_EQ (control, std::string ("")) ;
+}
+
+// What is chosen from a menu while a macro is recorded becomes a step of it, as its key does. A step that is missing would be
+// noticed only when the macro is played.
+
+namespace
+{
+
+// They change the text or its file and are not recorded: the status line says so of Undo and Redo, the window of Replace
+// records each replacement itself, saving is no step, a macro does not play another one, and HandleCommand makes one of the
+// two commands for line ends out of the entry with the tick.
+const char NotRecorded [] =
+  " Undo Redo Replace Save PlayLastMacro PlayMacro1 PlayMacro2 PlayMacro3 PlayMacro4 PlayMacro5 PlayMacro6 PlayMacro7 PlayMacro8"
+  " PlayMacro9 PlayMacro10 UnixLineEnds " ;
+
+// The last recording is written to a file, here to one of this test's own, without a copy in backups\. Both are put back
+class LastMacro
+{
+public:
+  LastMacro () : Kept (Macros [MACRO_LAST]), IniDir (EditIniDir), Settings (EditSettingsFolder)
+  {
+    EditIniDir = Tree.Name ("").c_str () ;
+    EditSettingsFolder = Tree.Name ("none\\").c_str () ;
+    Tree.Wrote ("pvedit-macros.ini") ;
+  }
+
+  ~LastMacro ()
+  {
+    Macros [MACRO_LAST] = Kept ;
+    EditIniDir = IniDir ;
+    EditSettingsFolder = Settings ;
+  }
+
+private:
+  TempTree    Tree ;
+  Macro       Kept ;
+  CStdString  IniDir ;
+  CStdString  Settings ;
+} ;
+
+} // namespace
+
+TEST_GROUP (EditorMacroFromMenus)
+{
+  HiddenTabs    tabs ;
+  HiddenEditor  window ;
+  LastMacro     last ;
+  std::vector<int> rows ;
+  std::string   missing ;
+  size_t        at = 0 ;
+
+  // every entry that changes the text or that has a key that is recorded, one after the other in one recording. Only the
+  // way in is used: the commands themselves are not run, because some use the clipboard and others open a window
+  Editor = window.Edit ;
+  MacroStartRecording (Editor) ;
+  for (int row = 0 ; row < EditCommandCount ; row++)
+  {
+    WORD        id = EditCommands [row].MenuCmd ;
+    int         step = id != 0 ? EditCmdRow (id) : -1 ;
+    if (step < 0 || Named (NotRecorded, EditCommands [step].Name) || std::find (rows.begin (), rows.end (), step) != rows.end ())
+      continue ;
+    if (!EditRowChanges (step) && EditCommands [step].Sci == 0 && !EditCommands [step].Macro)
+      continue ;
+    rows.push_back (step) ;
+    MacroCommandScope scope (id) ;
+  }
+  MacroStopRecording (false) ;
+  const Macro m = Macros [MACRO_LAST] ;
+  for (int row : rows)
+    if (at < m.size () && m [at].Command == row)
+      at++ ;
+    else
+      missing += std::string (EditCommands [row].Name) + " " ;
+  CHECK_EQ (missing, std::string ("")) ;
+  CHECK_EQ (at, m.size ()) ;
+  CHECK (rows.size () > 30) ;
+
+  // what is not recorded is said
+  static const struct { WORD Id ; const char *Said ; } Notes [] =
+  {
+    { CM_UNDO,                "Undo and Redo are not recorded in a macro" },
+    { CM_REDO,                "Undo and Redo are not recorded in a macro" },
+    { CM_FIRSTINSERTMENUITEM, "What the Insert menu puts into the text is not recorded in a macro" },
+    { CM_LASTINSERTMENUITEM,  "What the Insert menu puts into the text is not recorded in a macro" },
+  } ;
+  Macros [MACRO_LAST].clear () ;
+  MacroStartRecording (Editor) ;
+  for (const auto& n : Notes)
+  {
+    CHECK_CONTEXT ("command %d", n.Id) ;
+    SendMessage (hStatusWindow, SB_SETTEXT, 0, (LPARAM) "") ;
+    MacroCommandScope scope (n.Id) ;
+    CHECK_EQ (tabs.Status (), std::string (n.Said)) ;
+  }
+  MacroStopRecording (false) ;
+  CHECK (Macros [MACRO_LAST].empty ()) ;
+  Editor = NULL ;
+}
+
+// The same with the commands run and the macro played: what was done once is done again.
+TEST_GROUP (EditorMacroPlaysMenus)
+{
+  static const struct { WORD Id ; const char *Before ; int From ; int To ; const char *Once ; const char *Twice ; } Cases [] =
+  {
+    // whole lines, also with a selection inside a line: the Tab key would type a tab there
+    { CM_INDENTSELECTION,    "sphere { 0, 1 }\r\nbox",                     9, 10, "    sphere { 0, 1 }\r\nbox",     "        sphere { 0, 1 }\r\nbox" },
+    { CM_INDENTSELECTION,    "sphere\r\nbox\r\n",                          0, 10, "    sphere\r\n    box\r\n",      "        sphere\r\n        box\r\n" },
+    { CM_UNDENTSELECTION,    "        sphere { 0, 1 }\r\nbox",             17, 18, "    sphere { 0, 1 }\r\nbox",     "sphere { 0, 1 }\r\nbox" },
+    { CM_UPPERCASESELECTION, "one two\r\n",                                0,  3, "ONE two\r\n",                   "ONE two\r\n" },
+    { CM_LOWERCASESELECTION, "ONE TWO\r\n",                                0,  3, "one TWO\r\n",                   "one TWO\r\n" },
+    { CM_DELETE,             "one two\r\n",                                0,  0, "ne two\r\n",                    "e two\r\n" },
+    { CM_LINEDUPLICATE,      "one\r\n",                                    0,  0, "one\r\none\r\n",                "one\r\none\r\none\r\n" },
+  } ;
+  HiddenTabs    tabs ;
+  HiddenEditor  window ;
+  LastMacro     last ;
+
+  Editor = window.Edit ;
+  Editor->Send (SCI_SETUSETABS, 0) ;
+  Editor->Send (SCI_SETTABWIDTH, 4) ;
+  Editor->Send (SCI_SETINDENT, 0) ;
+  for (const auto& c : Cases)
+  {
+    CHECK_CONTEXT ("command %d, \"%s\"", c.Id, c.Before) ;
+    Editor->LoadText (c.Before) ;
+    Editor->Send (SCI_SETSEL, c.From, c.To) ;
+    MacroStartRecording (Editor) ;
+    HandleCommand (c.Id, 0) ;
+    MacroStopRecording (false) ;
+    CHECK_EQ (TextOf (Editor), std::string (c.Once)) ;
+    CHECK_EQ (Macros [MACRO_LAST].size (), (size_t) 1) ;
+    CHECK (MacroPlay (Editor, Macros [MACRO_LAST], 1)) ;
+    CHECK_EQ (TextOf (Editor), std::string (c.Twice)) ;
+    Macros [MACRO_LAST].clear () ;
+  }
+  Editor->Send (SCI_SETSAVEPOINT) ;
+  Editor = NULL ;
 }
 
 // The same commands by their keys, and typing, in the text of a built-in file: nothing happens to it, and the status line

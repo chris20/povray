@@ -75,7 +75,7 @@ const BYTE S_ = HOTKEYF_SHIFT ;
 
 // the number of rows of the command table and of keys and commands with keys in each key set, counted from
 // keymap.cpp's tables (see the KeymapKeySets group)
-const int CommandRows = 290 ;
+const int CommandRows = 292 ;
 
 //------------------------------------------------------------------------------------------------------------------------
 // helpers

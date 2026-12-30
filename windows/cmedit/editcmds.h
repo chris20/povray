@@ -51,7 +51,7 @@ bool EditCmdHandle (WORD Id) ;                         // HandleCommand: one of 
 bool EditCmdRun (CScintilla *e, WORD Id) ;             // run one command on e; false: refused (read-only, nothing to do)
 bool EditCmdEnabled (CScintilla *e, WORD Id) ;         // whether the menu item is enabled for e (NULL: no editor)
 void EditCmdUpdateMenu (void) ;                        // SetMenuState: greying, the line-end and view ticks
-int  EditCmdMenuRow (WORD Id) ;                        // the command-table row whose menu item Id is (MenuCmd), or -1
+int  EditCmdMenuRow (WORD Id) ;                        // the command-table row whose menu item Id is (MenuCmd), if something else runs it, or -1
 
 // A text that cannot be changed: that of a file that is built into the program. A command that would change the text, or
 // save it, is gray then, and its key does nothing but say why. These say for every command of the editor whether it is

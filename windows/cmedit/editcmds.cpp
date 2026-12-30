@@ -822,11 +822,7 @@ static const EditCmdInfo *Info (WORD Id)
 
 int EditCmdMenuRow (WORD Id)
 {
-  // only for the commands of this file: Indent and Unindent, say, are entries that do something else than the Tab key, of
-  // which they show the key, does with a selection inside a line
-  if (Id < CM_FIRSTEDITCMD || Id > CM_LASTEDITCMD)
-    return (-1) ;
-  for (int i = 0 ; i < EditCommandCount ; i++)
+  for (int i = 0 ; Id != 0 && i < EditCommandCount ; i++)
     if (EditCommands [i].MenuCmd == Id && EditCommands [i].Post != Id)
       return (i) ;
   return (-1) ;

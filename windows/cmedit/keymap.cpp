@@ -161,6 +161,8 @@ const EditCommand EditCommands [] =
   // ---- no default key from here on ----
   // host commands that only had a menu item
   { "IndentToPrevious",         "Indent to the words of the line above",       ccEdit,      1, CM_INDENTSELECTIONPREVIOUS,             CM_INDENTSELECTIONPREVIOUS, 0, "" },
+  { "IndentLines",              "Indent whole lines",                          ccEdit,      1, 0,                                    CM_INDENTSELECTION,   0, "" },      // the menu shows the key of Tab
+  { "UnindentLines",            "Unindent whole lines",                        ccEdit,      1, 0,                                    CM_UNDENTSELECTION,   0, "" },      // ... and of BackTab
   { "FirstBookmark",            "First bookmark",                              ccBookmarks, 1, CM_FIRSTBOOKMARK,                     CM_FIRSTBOOKMARK,     0, "" },
   { "LastBookmark",             "Last bookmark",                               ccBookmarks, 1, CM_LASTBOOKMARK,                      CM_LASTBOOKMARK,      0, "" },
   { "ClearBookmarks",           "Clear all bookmarks",                         ccBookmarks, 1, CM_CLEARALLBOOKMARKS,                 CM_CLEARALLBOOKMARKS, 0, "" },

@@ -55,8 +55,9 @@
 //   action on the whitelist (EditCommands [].Macro) is recorded once, by name, as a Cmd step; a search as one Find or
 //   Replace step holding its text and options. Typed text arrives as SCI_REPLACESEL and becomes Text steps (merged);
 //   the CR and LF of a new line become one "Sci NewLine". Auto-indent is not recorded: playback's NewLine does it again.
-//   Undo and Redo are not recorded (Scintilla does not report them); mouse actions, file commands, rendering and the
-//   other dialogs are not recorded either. Switching to another tab stops the recording.
+//   Undo and Redo are not recorded (Scintilla does not report them), nor is a text of the Insert menu: the status line says
+//   so. Mouse actions, file commands, rendering and the other dialogs are not recorded either. Switching to another tab
+//   stops the recording.
 
 extern HWND             hMainWindow ;
 extern HWND             hStatusWindow ;
@@ -254,12 +255,16 @@ MacroCommandScope::MacroCommandScope (WORD Id)
   {
     if (Id == CM_UNDO || Id == CM_REDO)
       MacroNoteUndo () ;
+    else if (Id >= CM_FIRSTINSERTMENUITEM && Id <= CM_LASTINSERTMENUITEM)
+      PutStatusMessage ("What the Insert menu puts into the text is not recorded in a macro") ;      // (the caret stays in front of it)
     else if (FindCommandByPost (Id) >= 0)
       MacroRecordCommand (FindCommandByPost (Id)) ;
     else
     {
-      // the menu item of a row that Scintilla or a local action runs (Edit > Lines > Duplicate Line or Selection,
-      // Search > Find Previous ...): recorded as the row itself, as its key would be
+      // the menu item of a row that Scintilla or a local action runs (Edit > Cut, Edit > Lines > Duplicate Line or
+      // Selection, Search > Find Previous ...): recorded as the row itself, as its key would be. (Indent and Unindent,
+      // which show the keys of the rows Tab and BackTab, have rows of their own: they work on whole lines, and the keys do
+      // not when the selection is inside a line.)
       int row = EditCmdMenuRow (Id) ;
       if (row >= 0 && EditCommands [row].Post == 0 && EditCommands [row].Sci != 0)
         Append (Step (msSci, row)) ;

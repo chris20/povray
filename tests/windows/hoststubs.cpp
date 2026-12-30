@@ -75,6 +75,9 @@ void UnderlayPanesMoved (void) {}
 
 // pvprefs.cpp: shows the settings. Does nothing.
 void ShowPreferences (int) {}
+void ShowPreferencesAt (int) {}
+int PreferencesAsk (const std::function<int (void)>&) { return (0) ; }
+bool PreferencesQuestion (const std::string&, const char *) { return (false) ; }
 
 // pvmenu.cpp: a right-click menu with the states of the menu bar, for which the program asks its main window. Here those
 // of the editor are set.

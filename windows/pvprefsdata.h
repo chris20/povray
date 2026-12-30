@@ -83,7 +83,8 @@ enum PrefFlags
   prInverted    = 2,                // the tick means that the value is off
   prWhenDone    = 4,                // a number that is only taken when its field is left: each value on the way to it would do harm
   prUnder       = 8,                // it belongs to the tick box above it, and stands below that one's text
-  prField       = 16                // a text that is a path: it stands in a field, from which it can be copied
+  prField       = 16,               // a text that is a path: it stands in a field, from which it can be copied
+  prNoUpdates   = 32                // only there in a build that does not look for updates
 } ;
 
 // The numbers of the controls. Those of a page follow each other from a number of its own. A control's label has its number

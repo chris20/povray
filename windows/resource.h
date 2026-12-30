@@ -141,11 +141,6 @@
 #define IDC_UNDERLAYMORE                2642
 #define IDC_UNDERLAYSQUARE              2643
 #define IDC_UNDERLAYFOLD                2644
-#define IDD_RENDEROFFSET                2570
-#define IDC_RENDERGAP                   2571
-#define IDC_RENDERGAPSPIN               2572
-#define IDC_RENDERSHIFT                 2573
-#define IDC_RENDERSHIFTSPIN             2574
 #define CM_LOADTOOLMENU                 2800
 #define CM_FIRSTTOOL                    2805
 #define CM_LASTTOOL                     2855
@@ -211,17 +206,6 @@
 #define IDC_AUTORENDER                  4700
 #define IDC_ADVICETEXT                  4760
 #define IDC_DONTTELLMEAGAIN             4765
-#define IDC_ENABLE_RENDERCOMPLETESOUND  4770
-#define IDC_BROWSE_RENDERCOMPLETESOUND  4775
-#define IDC_SOUND_RENDERCOMPLETE        4780
-#define IDC_ENABLE_PARSEERRORSOUND      4785
-#define IDC_BROWSE_PARSEERRORSOUND      4790
-#define IDC_SOUND_PARSEERROR            4795
-#define IDC_ENABLE_RENDERERRORSOUND     4800
-#define IDC_BROWSE_RENDERERRORSOUND     4805
-#define IDC_SOUND_RENDERERROR           4810
-#define IDC_THREADCOUNT                 4820
-#define IDC_THREADSPIN                  4825
 #define IDC_ALTERNATEFILETEXT           4835
 #define IDC_HDRLIMITLIST                4840
 #define IDC_HDRLIMIT                    4845
@@ -230,22 +214,24 @@
 #define IDD_VIEW                        6025
 #define IDD_FEATUREADVICE               6035
 #define IDD_HDRBRIGHT                   6037
-#define IDD_SOUNDS                      6040
-#define IDD_THREADS                     6043
 #define IDD_STATUSPANEL                 6045
 #define IDD_RENDERALTERNATEFILE         6050
 #define IDD_PICSETTINGS                 6060
 #define IDD_PICPICTURE                  6061
 #define IDD_PICANIMATION                6062
 #define IDD_PICFILES                    6063
-// the Preferences: their window, and the parts of pages that are dialogs of their own (6070 to 6099)
+// the Preferences: their window, and the parts of pages that are dialogs of their own (6070 to 6099). The controls of the
+// window have 5000 to 5020, those of the pages follow (pvprefsdata.h).
+#define IDC_PREFS_PAGES                 5000
+#define IDC_PREFS_NAME                  5001
+#define IDC_PREFS_RESTORE               5002
+#define IDC_PREFS_NOTE                  5003
 #define IDD_PREFERENCES                 6070
-#define IDD_PREFSPAGE                   6071
-#define IDD_PREFSKEYS                   6072
-#define IDD_PREFSCOLORS                 6073
-#define IDD_PREFSMACROS                 6074
-#define IDD_PREFSPANECOLORS             6075
-#define IDD_PREFSPANEBLOCKS             6076
+#define IDD_PREFSKEYS                   6071
+#define IDD_PREFSCOLORS                 6072
+#define IDD_PREFSMACROS                 6073
+#define IDD_PREFSPANECOLORS             6074
+#define IDD_PREFSPANEBLOCKS             6075
 #define IDI_PVENGINE_XP                 6500
 #define IDI_RENDERWINDOW_XP             6505
 #define IDI_PVENGINE                    6510
@@ -437,8 +423,6 @@
 #define IDC_KEYS_CLEAR                  1628
 #define IDC_KEYS_STATUS                 1629
 #define IDC_KEYS_PROBLEMS               1630
-#define IDC_KEYS_RESETALL               1631
-#define IDC_KEYS_EDITFILE               1632
 #define IDC_KEYS_HELP                   1633
 
 #define IDD_SAVEMACRO                   1640
@@ -470,8 +454,8 @@
 #define CM_MULTILINETABS                4090
 #define IDC_KEYS_WINDOWSKEYS            1700
 
-// edit commands (4100-4189, editcmds.cpp) and the Options dialog (dialogs and controls 1710-1899,
-// options.cpp). Every new menu command is a row of the command table (keymap.cpp).
+// edit commands (4100-4189, editcmds.cpp) and the parts of the pages of the Preferences (controls 1780-1899, options.cpp).
+// Every new menu command is a row of the command table (keymap.cpp).
 #define CM_LINEDUPLICATE                4100
 #define CM_LINEDELETE                   4101
 #define CM_LINEMOVEUP                   4102
@@ -514,78 +498,14 @@
 #define CM_FIRSTEDITCMD                 CM_LINEDUPLICATE
 #define CM_LASTEDITCMD                  CM_BOOKMARKMARGIN
 
-#define IDD_OPTIONS                     1710
-#define IDC_OPT_PAGES                   1711
-#define IDC_OPT_FRAME                   1712
-#define IDC_OPT_RESTORE                 1713
-#define IDC_OPT_TITLE                   1714
-#define IDD_OPTPAGE_GENERAL             1720
-#define IDD_OPTPAGE_EDITING             1721
-#define IDD_OPTPAGE_DISPLAY             1722
-#define IDD_OPTPAGE_COLOURS             1723
-#define IDD_OPTPAGE_KEYS                1724
-#define IDD_OPTPAGE_MACROS              1725
-#define IDD_OPTPAGE_PRINT               1726
-#define IDD_OPTPAGE_FILES               1727
-#define IDD_OPTPAGE_MESSAGES            1728
-// General
-#define IDC_OPT_AUTORELOAD              1730
-#define IDC_OPT_AUTOSAVE                1731
-#define IDC_OPT_AUTOSAVESPIN            1732
-#define IDC_OPT_BACKUPS                 1733
-#define IDC_OPT_UNDOAFTERSAVE           1734
-#define IDC_OPT_PARSEMESSAGES           1735
-#define IDC_OPT_ERRORFILE               1736
-#define IDC_OPT_PANEHEIGHT              1737
-#define IDC_OPT_PANEHEIGHTSPIN          1738
-#define IDC_OPT_CLEARHISTORY            1739
-// Editing
-#define IDC_OPT_TABSIZE                 1740
-#define IDC_OPT_TABSIZESPIN             1741
-#define IDC_OPT_TABEXPAND               1742
-#define IDC_OPT_AUTOINDENT              1743
-#define IDC_OPT_BEYONDEOL               1744
-#define IDC_OPT_CONSTRAIN               1745
-#define IDC_OPT_OVERTYPECARET           1746
-#define IDC_OPT_COLUMNSEL               1747
-#define IDC_OPT_DRAGDROP                1748
-#define IDC_OPT_TABKEYWORD              1749
-#define IDC_OPT_WORDWRAP                1750
-#define IDC_OPT_DECLAREDNAMES           1751
-#define IDC_OPT_REGEXSYNTAX             1752
-#define IDC_OPT_FINDCASE                1753
-#define IDC_OPT_FINDWORD                1754
-#define IDC_OPT_FINDREGEXP              1755
-// Display
-#define IDC_OPT_LINENUMBERS             1760
-#define IDC_OPT_FOLDMARGIN              1761
-#define IDC_OPT_BOOKMARKMARGIN          1762
-#define IDC_OPT_CHANGEHISTORY           1763
-#define IDC_OPT_CURRENTLINE             1764
-#define IDC_OPT_INDENTGUIDES            1765
-#define IDC_OPT_OCCURRENCES             1766
-#define IDC_OPT_BRACES                  1767
-#define IDC_OPT_ERRORTEXT               1768
-#define IDC_OPT_WHITESPACE              1769
-#define IDC_OPT_LINEENDS                1770
-#define IDC_OPT_SYNTAX                  1771
-#define IDC_OPT_ZOOM                    1772
-#define IDC_OPT_ZOOMSPIN                1773
-#define IDC_OPT_TECHNOLOGY              1774
-#define IDC_OPT_SCROLLBARS              1775
-#define IDC_OPT_MULTILINETABS           1776
 // Fonts and Colors
-#define IDC_OPT_FONTTEXT                1780
-#define IDC_OPT_FONT                    1781
 #define IDC_OPT_COLOURLIST              1782
 #define IDC_OPT_COLOURCHANGE            1783
 #define IDC_OPT_COLOURDEFAULT           1784
 #define IDC_OPT_STYLE                   1785
 #define IDC_OPT_SAMPLE                  1786
-#define IDC_OPT_BLACKONWHITE            1787
-#define IDC_OPT_WHITEONBLACK            1788
 #define IDC_OPT_COLOURTEXT              1789
-// Keyboard (the Key Bindings logic; the controls IDC_KEYS_* above are reused on the page)
+// Keyboard (keydialog.cpp), with the controls IDC_KEYS_* above
 #define IDC_KEYS_SETKEY                 1790
 // Macros
 #define IDC_OPT_MACROLIST               1800
@@ -595,39 +515,7 @@
 #define IDC_OPT_MACROKEY                1804
 #define IDC_OPT_MACROPLAY               1805
 #define IDC_OPT_MACRONOTE               1806
-// Printing
-#define IDC_OPT_PRINTSIZE               1810
-#define IDC_OPT_PRINTSIZESPIN           1811
-#define IDC_OPT_PRINTBORDER             1812
-#define IDC_OPT_PRINTCOLOUR             1813
-#define IDC_OPT_PRINTFANCY              1814
-#define IDC_OPT_PRINTPAGENUMBERS        1815
-#define IDC_OPT_PRINTDATETIME           1816
-#define IDC_OPT_PRINTFILENAME           1817
-#define IDC_OPT_PRINTMARGINS            1818
-#define IDC_OPT_PAGESETUP               1819
-// Files
-#define IDC_OPT_INIPATH                 1830
-#define IDC_OPT_OPENINI                 1831
-#define IDC_OPT_KEYSPATH                1832
-#define IDC_OPT_OPENKEYS                1833
-#define IDC_OPT_MACROSPATH              1834
-#define IDC_OPT_OPENMACROS              1835
-#define IDC_OPT_OPENFOLDER              1836
-#define IDC_OPT_INITIALDIR              1837
-#define IDC_OPT_FILESNOTE               1838
 // Messages (msgoptions.cpp); the rows of the colour table are the pane's kinds of line, then header lines
-#define IDC_MSG_FONTTEXT                1840
-#define IDC_MSG_FONT                    1841
-#define IDC_MSG_EDITORFONT              1842
-#define IDC_MSG_WRAP                    1843
-#define IDC_MSG_INDENT                  1844
-#define IDC_MSG_INDENTSPIN              1845
-#define IDC_MSG_MAXLINES                1846
-#define IDC_MSG_REMEMBER                1847
-#define IDC_MSG_OPENLABEL               1848
-#define IDC_MSG_WRAPWIDTH               1849
-#define IDC_MSG_WRAPLABEL               1839
 #define IDC_MSG_LABEL                   1850    // to 1855
 #define IDC_MSG_OWN                     1856    // to 1861
 #define IDC_MSG_SWATCH                  1862    // to 1867

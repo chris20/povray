@@ -284,6 +284,23 @@ bool process_toggles (WPARAM wParam)
   return (false) ;
 }
 
+// whether the setting that this command turns on and off is on, and whether it is at the first start; false: there is none
+bool toggle_state (unsigned id, bool *now, bool *first)
+{
+  toggle_struct         *t ;
+
+  for (t = toggles ; (int) t->id != -1 ; t++)
+  {
+    if (t->id == id)
+    {
+      *now = *t->varptr ;
+      *first = t->defval ;
+      return (true) ;
+    }
+  }
+  return (false) ;
+}
+
 void set_toggles (void)
 {
   toggle_struct         *t ;

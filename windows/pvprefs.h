@@ -37,6 +37,11 @@
 #ifndef POVRAY_WINDOWS_PVPREFS_H
 #define POVRAY_WINDOWS_PVPREFS_H
 
+#include <windows.h>
+
+#include <functional>
+#include <string>
+
 namespace povwin
 {
 
@@ -52,7 +57,22 @@ enum PreferencesPage
   ppCount
 } ;
 
+// The window with the settings, on one of its pages; it stays open beside the main window. If it is open already, it goes to
+// that page and comes to the front.
 void ShowPreferences (int Page) ;
+// The same, at one setting: that one has the keyboard, and a frame around it until the user goes on. (A number from
+// PrefControl, pvprefsdata.h, or the one of a control in a part of a page.)
+void ShowPreferencesAt (int Control) ;
+
+// Something that waits for an answer is opened from the Preferences: the main window waits too. Returns what Ask does; or 0 if
+// the Preferences are gone by then, because the program ended meanwhile: then nothing of theirs is there any more.
+int PreferencesAsk (const std::function<int (void)> &Ask) ;
+// Yes or no, No being the choice that Enter takes. True only for the yes.
+bool PreferencesQuestion (const std::string &Text, const char *Title) ;
+
+// The main message loop gives every message to this. True: it was the window's, and has been handled, a key of the editor's
+// commands among them. False: any other, and a key of the main window's commands, which its accelerators handle.
+bool PreferencesMessage (MSG *Message) ;
 
 }
 

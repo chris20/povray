@@ -474,6 +474,8 @@ UnderlayWindowStep UnderlayRenderWindowStep (const UnderlaySettings &Old, const 
 // direction, at the edge none (Position), and with any other key none.
 int UnderlayPositionMoved (int Position, UINT Key) ;
 
+const char *UnderlayPositionName (int Position) ;           // "Top left"
+
 // the mark on the button of a position: a square with this side, standing in Inside where the picture stands in the
 // text's room (UnderlayPlace)
 RECT UnderlayPositionMark (int Position, const RECT &Inside, int Side) ;

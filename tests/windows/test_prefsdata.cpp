@@ -511,11 +511,12 @@ TEST_GROUP (PreferencesEditorValues)
       if (!CHECK (option != NULL))
         continue ;
       CHECK_EQ (HasValue (row), option->Type != otSpecial) ;
+      CHECK_EQ (OptionIndex (value.c_str ()), option->Type == otSpecial ? -1 : (int) (option - OptionDefs)) ;
       if (option->Type == otSpecial)
         continue ;
       CHECK_EQ (row.Low, option->Min) ;
       CHECK_EQ (row.High, option->Max) ;
-      CHECK_EQ (PrefSplit (row.Choices).size (), PrefSplit (option->Choices).size ()) ;
+      CHECK_EQ ((int) PrefSplit (row.Choices).size (), option->Type == otChoice ? option->Max + 1 : 0) ;
       CHECK (row.Kind == (option->Type == otCheck ? pkCheck : option->Type == otNumber ? pkNumber : pkCombo)) ;
     }
   }

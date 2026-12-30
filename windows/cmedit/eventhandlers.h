@@ -41,7 +41,7 @@
 bool HandleCommand (WPARAM wParam, LPARAM lParam) ;
 void SaveFileAs (CCodeMax *e, const EditTagStruct &Tag) ;
 void OpenFileUnderCursorClick (WPARAM wParam, LPARAM lParam) ;   // IncludeFilename, or CommandLine if there is none
-void PageSetupClick (HWND Owner = NULL) ;            // Owner, so the Options dialog can own it
+void PageSetupClick (HWND Owner = NULL) ;            // Owner, so the Preferences can own it
 int PrintText (CCodeMax *e, const CodemaxPrintEx &What, const char *Output) ;     // on the printer of What.DC
 int MetricToInchThousandths (int Hundredths) ;       // hundredths of a millimeter in thousandths of an inch
 CStdString FindIncludeFile (LPCSTR Name, LPCSTR Current) ;    // the file that Name in an #include in the file Current leads to

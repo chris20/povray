@@ -41,6 +41,7 @@
 #include <algorithm>
 #include <map>
 #include <new>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -2550,6 +2551,20 @@ std::string Show (const RECT &r)
   char buffer [80] ;
   snprintf (buffer, sizeof (buffer), "(%ld, %ld, %ld, %ld)", r.left, r.top, r.right, r.bottom) ;
   return (buffer) ;
+}
+
+TEST_GROUP (UnderlayPositionName)
+{
+  std::set<std::string> names ;
+
+  for (int i = 0 ; i < UnderlayPositionCount ; i++)
+    names.insert (UnderlayPositionName (i)) ;
+  CHECK_EQ ((int) names.size (), UnderlayPositionCount) ;
+  CHECK (std::string (UnderlayPositionName (upoTopLeft)) == "Top left") ;
+  CHECK (std::string (UnderlayPositionName (upoMiddle)) == "Middle") ;
+  CHECK (std::string (UnderlayPositionName (upoBottomRight)) == "Bottom right") ;
+  CHECK (std::string (UnderlayPositionName (-1)).empty ()) ;
+  CHECK (std::string (UnderlayPositionName (UnderlayPositionCount)).empty ()) ;
 }
 
 TEST_GROUP (UnderlayPositionMark)

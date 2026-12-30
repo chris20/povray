@@ -863,6 +863,16 @@ int UnderlayPositionMoved (int Position, UINT Key)
   return (Position) ;
 }
 
+const char *UnderlayPositionName (int Position)
+{
+  static const char     *names [UnderlayPositionCount] =
+  {
+    "Top left", "Top center", "Top right", "Middle left", "Middle", "Middle right", "Bottom left", "Bottom center", "Bottom right"
+  } ;
+
+  return (Position >= 0 && Position < UnderlayPositionCount ? names [Position] : "") ;
+}
+
 RECT UnderlayPositionMark (int Position, const RECT &Inside, int Side)
 {
   RECT r ;

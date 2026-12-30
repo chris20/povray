@@ -70,6 +70,8 @@ const PrefRow           PrefRows [] =
     { CM_CHECKNEWVERSION }, "newer version" },
   { pcSendInfo,         ppGeneral, pkCheck, "&Send information about the computer with the check", NULL, pfToggle, "General/SendSystemInfo",
     0, 1, NULL, { CM_SENDSYSTEMINFO }, "privacy statistics" },
+  { 0,                  ppGeneral, pkNote, "This build of POV-Ray does not look for updates.", NULL, pfNone, NULL, 0, 0, NULL, { 0 }, NULL, NULL,
+    prNoUpdates },
 
   { 0,                  ppKeyboard, pkGroup, "Keys" },
   { pcKeys,             ppKeyboard, pkPart, "Keys of all commands", NULL, pfNone, NULL, 0, 0, NULL, { CM_KEYBINDINGS },
@@ -99,7 +101,9 @@ const PrefRow           PrefRows [] =
     "ini pvedit-keys.ini edit", NULL, prBeside },
   { pcFileMacros,       ppFiles, pkButton, "The &Macros", "Open the settings file of the macros", pfNone, NULL, 0, 0, NULL, { 0 },
     "ini pvedit-macros.ini edit", NULL, prBeside },
-  { 0,                  ppFiles, pkNote, "The file opens in the editor, and this window closes. What you change there counts when you save it." },
+  { 0,                  ppFiles, pkNote, "The file opens in the editor, and this window closes. Changes in the files of the editor, the keys and the "
+    "macros count as soon as you save them. The program reads its own file only when it starts, and what these pages can change is "
+    "written to it again when it ends." },
 
   // ---- the editor -------------------------------------------------------------------------------------------------------
 

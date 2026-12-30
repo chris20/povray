@@ -45,7 +45,7 @@
 #include "..\pvcommands.h"
 #include "..\pvedit.h"
 #include "..\pvfolder.h"
-#include "..\pvprefs.h"
+#include "..\pvprefsdata.h"
 #include "keymap.h"
 #include "editcmds.h"
 
@@ -56,7 +56,6 @@ HGLOBAL                 hPrinterDevName ;
 
 extern int              AutoReload ;
 extern int              EditorCount ;
-extern int              AutoSaveDelay ;
 extern int              NotifyBase ;
 extern int              PrintPointSize ;
 extern int              PrintUseBorder ;
@@ -129,13 +128,6 @@ void LocateRecentFile (CStdString FileName, CCodeMax *e)
       e->SetAutoIndent ((TAutoIndent) atoi (GetNextField (str))) ;
     }
   }
-}
-
-void AutoSaveClick (WPARAM wParam, LPARAM lParam)
-{
-  int result = ShowEnterValueDialog ("Time in min (0=off)", 0, 60, AutoSaveDelay / 60) ;
-  if (result >= 0)
-    AutoSaveDelay = min (result, 60) * 60 ;
 }
 
 void ConstrainCaretClick (WPARAM wParam, LPARAM lParam)
@@ -562,7 +554,6 @@ static const char * const *SettingKeys (WORD Id)
     { CM_BOOKMARKMARGIN,          { "Editor/LeftMarginVisible" } },
     { CM_AUTOLOADERRORFILE,       { "Editor/AutoLoadErrorFile" } },
     { CM_SHOWPARSEMESSAGES,       { "Editor/ShowParseMessages" } },
-    { CM_AUTOSAVE,                { "Editor/AutoSaveTime" } },
     { CM_CREATEBACKUPS,           { "Editor/CreateBackups" } },
     { CM_UNDOAFTERSAVE,           { "Editor/UndoAfterSave" } },
     { CM_CURSORBEYONDEOL,         { "Editor/CursorBeyondEOL" } },
@@ -741,7 +732,7 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_AUTOSAVE:
-         AutoSaveClick (wParam, lParam) ;
+         ShowPreferencesAt (pcAutoSave) ;
          return (true) ;
 
     case CM_CREATEBACKUPS:

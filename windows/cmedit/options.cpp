@@ -35,14 +35,13 @@
 ///
 //******************************************************************************
 
-// The editor's Options dialog. Learned from (no code taken): the layout of Notepad++'s Preferences (Notepad++ 8: a
-// list of categories on the left, one page at a time on the right, one Close button, every change in force at once,
-// no OK or Cancel); Windows' own property sheets for the page order in the Tab sequence. Each page is a plain child
-// dialog in cscintilla.rc, created the first time it is shown.
+// The editor's settings, as the pages of the Preferences (pvprefs.cpp) read and set them, and the parts of those pages that
+// are dialogs of their own: the colors and the saved macros. (The keys: keydialog.cpp. The message pane's: msgoptions.cpp.)
 //
-// One table (OptionDefs) ties every key of pvedit.ini's settings sections to the one control that sets it; a test
-// checks the file against it, so the dialog cannot drift from the file. A change goes through OptionApply: the value
-// is set where the editor keeps it, applied to every open editor, and written through CEditIni (PutOptionSettings).
+// One table (OptionDefs) names every key of pvedit.ini's settings sections. The Preferences have a table of their own that
+// says where each has its control; tests check the two against each other, and the file against them, so none of the three
+// can drift. A change goes through OptionApply: the value is set where the editor keeps it, applied to every open editor,
+// and written through CEditIni (PutOptionSettings).
 
 #include "cmedit.h"
 #include "cscintilla.h"
@@ -54,13 +53,13 @@
 #include "options.h"
 #include "..\pvcommands.h"
 #include "..\pvedit.h"
+#include "..\pvprefs.h"
 #include "..\pvdpi.h"
 #include "..\pvfolder.h"
 
 #include <string>
 #include <vector>
 
-extern HWND             hMainWindow ;
 extern HINSTANCE        hInstance ;
 extern HWND             hTabWindow ;
 extern CCodeMax         *Editor ;
@@ -94,18 +93,6 @@ extern CStdString       DocumentsPath ;
 //------------------------------------------------------------------------------------------------------------------------
 // the table
 
-const char *OptionPageNames [OptionsPageCount] =
-{
-  "Editor General", "Editing", "Editor Display", "Editor Fonts and Colors", "Keyboard", "Editor Macros", "Editor Printing",
-  "Editor Files", "Messages"
-} ;
-
-const int OptionPageTemplates [OptionsPageCount] =
-{
-  IDD_OPTPAGE_GENERAL, IDD_OPTPAGE_EDITING, IDD_OPTPAGE_DISPLAY, IDD_OPTPAGE_COLOURS, IDD_OPTPAGE_KEYS, IDD_OPTPAGE_MACROS,
-  IDD_OPTPAGE_PRINT, IDD_OPTPAGE_FILES, IDD_OPTPAGE_MESSAGES
-} ;
-
 // the order of the scalar rows of OptionDefs (OptionValue and OptionApply switch on it)
 enum
 {
@@ -118,85 +105,71 @@ enum
   oScalarCount
 } ;
 
-#define G     OptionsPageGeneral
-#define E     OptionsPageEditing
-#define D     OptionsPageDisplay
-#define C     OptionsPageColours
-#define P     OptionsPagePrint
-#define F     OptionsPageFiles
-
 const OptionDef OptionDefs [] =
 {
-  { "Editor",  "AutoReload",           G, IDC_OPT_AUTORELOAD,     otChoice, 0, 2,   "Never reload it|Ask whether to reload it|Always reload it (without asking)", "reload changed files" },
-  { "Editor",  "AutoSaveTime",         G, IDC_OPT_AUTOSAVE,       otNumber, 0, 60,  NULL, "auto-save interval" },
-  { "Editor",  "CreateBackups",        G, IDC_OPT_BACKUPS,        otCheck,  0, 1,   NULL, "backup copies" },
-  { "Editor",  "UndoAfterSave",        G, IDC_OPT_UNDOAFTERSAVE,  otCheck,  0, 1,   NULL, "undo after saving" },
-  { "Editor",  "ShowParseMessages",    G, IDC_OPT_PARSEMESSAGES,  otCheck,  0, 1,   NULL, "message pane when rendering" },
-  { "Editor",  "AutoLoadErrorFile",    G, IDC_OPT_ERRORFILE,      otCheck,  0, 1,   NULL, "open the file with the error" },
-  { "Editor",  "SmallMessageWindowSize", G, IDC_OPT_PANEHEIGHT,   otNumber, 24, 2000, NULL, "message pane height" },
-  { "Editor",  "TabSize",              E, IDC_OPT_TABSIZE,        otNumber, 1, 64,  NULL, "tab size" },
-  { "Editor",  "TabExpand",            E, IDC_OPT_TABEXPAND,      otChoice, 0, 1,   "Tab characters|Spaces", "Tab key inserts" },
-  { "Editor",  "AutoIndent",           E, IDC_OPT_AUTOINDENT,     otChoice, 0, 2,   "None|By language scope ({ } blocks)|The indentation of the line above", "auto-indent" },
-  { "Editor",  "CursorBeyondEOL",      E, IDC_OPT_BEYONDEOL,      otCheck,  0, 1,   NULL, "caret beyond the line end" },
-  { "Editor",  "SelBoundsEnabled",     E, IDC_OPT_CONSTRAIN,      otCheck,  0, 1,   NULL, "constrain the caret" },
-  { "Editor",  "OvertypeCaret",        E, IDC_OPT_OVERTYPECARET,  otCheck,  0, 1,   NULL, "block caret in overtype" },
-  { "Editor",  "ColumnSelEnabled",     E, IDC_OPT_COLUMNSEL,      otCheck,  0, 1,   NULL, "rectangular selection" },
-  { "Editor",  "DragDropEnabled",      E, IDC_OPT_DRAGDROP,       otCheck,  0, 1,   NULL, "drag and drop" },
-  { "Display", "WordWrap",             E, IDC_OPT_WORDWRAP,       otCheck,  0, 1,   NULL, "word wrap" },
-  { "Editor",  "TabKeywordExpansion",  E, IDC_OPT_TABKEYWORD,     otCheck,  0, 1,   NULL, "keyword expansion on Tab" },
-  { "Display", "CompleteIdentifiers",  E, IDC_OPT_DECLAREDNAMES,  otCheck,  0, 1,   NULL, "declared names in the keyword list" },
-  { "Display", "RegexSyntax",          E, IDC_OPT_REGEXSYNTAX,    otChoice, 0, 1,   "Basic (Scintilla's own)|ECMAScript (C++ <regex>)", "regular-expression syntax" },
-  { "Editor",  "CaseSensitive",        E, IDC_OPT_FINDCASE,       otCheck,  0, 1,   NULL, "find: match case" },
-  { "Editor",  "WholeWordEnabled",     E, IDC_OPT_FINDWORD,       otCheck,  0, 1,   NULL, "find: whole word" },
-  { "Editor",  "RegexpEnabled",        E, IDC_OPT_FINDREGEXP,     otCheck,  0, 1,   NULL, "find: regular expression" },
-  { "Display", "LineNumbers",          D, IDC_OPT_LINENUMBERS,    otCheck,  0, 1,   NULL, "line numbers" },
-  { "Display", "FoldMargin",           D, IDC_OPT_FOLDMARGIN,     otCheck,  0, 1,   NULL, "fold margin" },
-  { "Editor",  "LeftMarginVisible",    D, IDC_OPT_BOOKMARKMARGIN, otCheck,  0, 1,   NULL, "bookmark margin" },
-  { "Display", "ChangeHistory",        D, IDC_OPT_CHANGEHISTORY,  otCheck,  0, 1,   NULL, "change history" },
-  { "Display", "HighlightCurrentLine", D, IDC_OPT_CURRENTLINE,    otCheck,  0, 1,   NULL, "current line" },
-  { "Display", "IndentGuides",         D, IDC_OPT_INDENTGUIDES,   otCheck,  0, 1,   NULL, "indentation guides" },
-  { "Display", "HighlightOccurrences", D, IDC_OPT_OCCURRENCES,    otCheck,  0, 1,   NULL, "occurrences" },
-  { "Display", "BraceHighlight",       D, IDC_OPT_BRACES,         otCheck,  0, 1,   NULL, "brace highlight" },
-  { "Display", "ShowErrorText",        D, IDC_OPT_ERRORTEXT,      otCheck,  0, 1,   NULL, "error text" },
-  { "Editor",  "SyntaxHighlighting",   D, IDC_OPT_SYNTAX,         otCheck,  0, 1,   NULL, "syntax coloring" },
-  { "Editor",  "WhiteSpaceDisplay",    D, IDC_OPT_WHITESPACE,     otCheck,  0, 1,   NULL, "white space" },
-  { "Display", "ShowLineEnds",         D, IDC_OPT_LINEENDS,       otCheck,  0, 1,   NULL, "line ends" },
-  { "Display", "Zoom",                 D, IDC_OPT_ZOOM,           otNumber, -10, 60, NULL, "zoom" },
-  { "Display", "Technology",           D, IDC_OPT_TECHNOLOGY,     otChoice, 0, 1,   "GDI (as before)|DirectWrite (smoother text)", "drawing" },
-  { "Editor",  "ScrollBars",           D, IDC_OPT_SCROLLBARS,     otChoice, 0, 3,   "None|Horizontal only|Vertical only|Both", "scroll bars" },
-  { "Editor",  "MultiLineTabs",        D, IDC_OPT_MULTILINETABS,  otCheck,  0, 1,   NULL, "tabs in rows" },
-  { "Print",   "PointSize",            P, IDC_OPT_PRINTSIZE,      otNumber, 0, 72,  NULL, "print font size" },
-  { "Print",   "UseColor",             P, IDC_OPT_PRINTCOLOUR,    otCheck,  0, 1,   NULL, "print in color" },
-  { "Print",   "UseFancyText",         P, IDC_OPT_PRINTFANCY,     otCheck,  0, 1,   NULL, "print styles" },
-  { "Print",   "UseBorder",            P, IDC_OPT_PRINTBORDER,    otChoice, 0, 2,   "None|Thin|Thick", "print border" },
-  { "Print",   "UsePageNumbers",       P, IDC_OPT_PRINTPAGENUMBERS, otCheck, 0, 1,  NULL, "page numbers" },
-  { "Print",   "UseDateTime",          P, IDC_OPT_PRINTDATETIME,  otCheck,  0, 1,   NULL, "date and time" },
-  { "Print",   "UseFileName",          P, IDC_OPT_PRINTFILENAME,  otCheck,  0, 1,   NULL, "file name" },
-  // the rest are set through a dialog of their own or a list, not one value per control
-  { "Editor",  "FindHistory",          G, IDC_OPT_CLEARHISTORY,   otSpecial, 0, 0,  NULL, "find history" },
-  { "Editor",  "ReplaceHistory",       G, IDC_OPT_CLEARHISTORY,   otSpecial, 0, 0,  NULL, "replace history" },
-  { "Font",    "Face",                 C, IDC_OPT_FONT,           otSpecial, 0, 0,  NULL, "font" },
-  { "Font",    "Size",                 C, IDC_OPT_FONT,           otSpecial, 0, 0,  NULL, "font size" },
-  { "Font",    "Weight",               C, IDC_OPT_FONT,           otSpecial, 0, 0,  NULL, "font weight" },
-  { "Font",    "Italic",               C, IDC_OPT_FONT,           otSpecial, 0, 0,  NULL, "italic font" },
-  { "Colours", "*",                    C, IDC_OPT_COLOURLIST,     otSpecial, 0, 0,  NULL, "colors" },
-  { "Styles",  "*",                    C, IDC_OPT_STYLE,          otSpecial, 0, 0,  NULL, "text styles" },
-  { "Print",   "LeftMargin",           P, IDC_OPT_PAGESETUP,      otSpecial, 0, 0,  NULL, "left margin" },
-  { "Print",   "TopMargin",            P, IDC_OPT_PAGESETUP,      otSpecial, 0, 0,  NULL, "top margin" },
-  { "Print",   "RightMargin",          P, IDC_OPT_PAGESETUP,      otSpecial, 0, 0,  NULL, "right margin" },
-  { "Print",   "BottomMargin",         P, IDC_OPT_PAGESETUP,      otSpecial, 0, 0,  NULL, "bottom margin" },
-  { "Print",   "MarginUnitsMetric",    P, IDC_OPT_PAGESETUP,      otSpecial, 0, 0,  NULL, "margin units" },
-  { "Editor",  "InitialDir",           F, IDC_OPT_INITIALDIR,     otSpecial, 0, 0,  NULL, "Open dialog folder" },
+  { "Editor",  "AutoReload",            otChoice,  0, 2 },
+  { "Editor",  "AutoSaveTime",          otNumber,  0, 60 },
+  { "Editor",  "CreateBackups",         otCheck,   0, 1 },
+  { "Editor",  "UndoAfterSave",         otCheck,   0, 1 },
+  { "Editor",  "ShowParseMessages",     otCheck,   0, 1 },
+  { "Editor",  "AutoLoadErrorFile",     otCheck,   0, 1 },
+  { "Editor",  "SmallMessageWindowSize", otNumber, 24, 2000 },
+  { "Editor",  "TabSize",               otNumber,  1, 64 },
+  { "Editor",  "TabExpand",             otChoice,  0, 1 },
+  { "Editor",  "AutoIndent",            otChoice,  0, 2 },
+  { "Editor",  "CursorBeyondEOL",       otCheck,   0, 1 },
+  { "Editor",  "SelBoundsEnabled",      otCheck,   0, 1 },
+  { "Editor",  "OvertypeCaret",         otCheck,   0, 1 },
+  { "Editor",  "ColumnSelEnabled",      otCheck,   0, 1 },
+  { "Editor",  "DragDropEnabled",       otCheck,   0, 1 },
+  { "Display", "WordWrap",              otCheck,   0, 1 },
+  { "Editor",  "TabKeywordExpansion",   otCheck,   0, 1 },
+  { "Display", "CompleteIdentifiers",   otCheck,   0, 1 },
+  { "Display", "RegexSyntax",           otChoice,  0, 1 },
+  { "Editor",  "CaseSensitive",         otCheck,   0, 1 },
+  { "Editor",  "WholeWordEnabled",      otCheck,   0, 1 },
+  { "Editor",  "RegexpEnabled",         otCheck,   0, 1 },
+  { "Display", "LineNumbers",           otCheck,   0, 1 },
+  { "Display", "FoldMargin",            otCheck,   0, 1 },
+  { "Editor",  "LeftMarginVisible",     otCheck,   0, 1 },
+  { "Display", "ChangeHistory",         otCheck,   0, 1 },
+  { "Display", "HighlightCurrentLine",  otCheck,   0, 1 },
+  { "Display", "IndentGuides",          otCheck,   0, 1 },
+  { "Display", "HighlightOccurrences",  otCheck,   0, 1 },
+  { "Display", "BraceHighlight",        otCheck,   0, 1 },
+  { "Display", "ShowErrorText",         otCheck,   0, 1 },
+  { "Editor",  "SyntaxHighlighting",    otCheck,   0, 1 },
+  { "Editor",  "WhiteSpaceDisplay",     otCheck,   0, 1 },
+  { "Display", "ShowLineEnds",          otCheck,   0, 1 },
+  { "Display", "Zoom",                  otNumber,  -10, 60 },
+  { "Display", "Technology",            otChoice,  0, 1 },
+  { "Editor",  "ScrollBars",            otChoice,  0, 3 },
+  { "Editor",  "MultiLineTabs",         otCheck,   0, 1 },
+  { "Print",   "PointSize",             otNumber,  0, 72 },
+  { "Print",   "UseColor",              otCheck,   0, 1 },
+  { "Print",   "UseFancyText",          otCheck,   0, 1 },
+  { "Print",   "UseBorder",             otChoice,  0, 2 },
+  { "Print",   "UsePageNumbers",        otCheck,   0, 1 },
+  { "Print",   "UseDateTime",           otCheck,   0, 1 },
+  { "Print",   "UseFileName",           otCheck,   0, 1 },
+  // the rest have a window or a list of their own, not one control
+  { "Editor",  "FindHistory",           otSpecial, 0, 0 },
+  { "Editor",  "ReplaceHistory",        otSpecial, 0, 0 },
+  { "Font",    "Face",                  otSpecial, 0, 0 },
+  { "Font",    "Size",                  otSpecial, 0, 0 },
+  { "Font",    "Weight",                otSpecial, 0, 0 },
+  { "Font",    "Italic",                otSpecial, 0, 0 },
+  { "Colours", "*",                     otSpecial, 0, 0 },
+  { "Styles",  "*",                     otSpecial, 0, 0 },
+  { "Print",   "LeftMargin",            otSpecial, 0, 0 },
+  { "Print",   "TopMargin",             otSpecial, 0, 0 },
+  { "Print",   "RightMargin",           otSpecial, 0, 0 },
+  { "Print",   "BottomMargin",          otSpecial, 0, 0 },
+  { "Print",   "MarginUnitsMetric",     otSpecial, 0, 0 },
+  { "Editor",  "InitialDir",            otSpecial, 0, 0 },
   // the message pane's (msgoptions.cpp, msgsettings.h lists the keys)
-  { "Messages", "*",                   OptionsPageMessages, IDC_MSG_FONT, otSpecial, 0, 0, NULL, "message pane" },
+  { "Messages","*",                     otSpecial, 0, 0 },
 } ;
-
-#undef G
-#undef E
-#undef D
-#undef C
-#undef P
-#undef F
 
 const int OptionDefCount = sizeof (OptionDefs) / sizeof (OptionDefs [0]) ;
 
@@ -205,6 +178,14 @@ const char *OptionStateKeys [] = { "Editor/Version", "Messages/OldFontRead", NUL
 
 //------------------------------------------------------------------------------------------------------------------------
 // values
+
+int OptionIndex (const char *Name)
+{
+  for (int i = 0 ; i < oScalarCount ; i++)
+    if (std::string (OptionDefs [i].Section) + "/" + OptionDefs [i].Key == Name)
+      return (i) ;
+  return (-1) ;
+}
 
 int OptionValue (int Index)
 {
@@ -452,11 +433,16 @@ static void SetValue (int Index, int v)
 }
 
 // What every editor shows is the truth (Ctrl + mouse wheel zooms, View > Spaces and Tabs ...): take it into EditConfig
-// before the dialog reads values or PutOptionSettings writes them
+// before the Preferences read values or PutOptionSettings writes them
 static void SyncFromEditor (void)
 {
   if (Editor != NULL)
     Editor->GetConfigFromInstance (&EditConfig) ;
+}
+
+void OptionsFromEditor (void)
+{
+  SyncFromEditor () ;
 }
 
 bool OptionsWriteNow (void)
@@ -559,111 +545,10 @@ std::string OptionsColourLabel (int ColourIndex)
   return (out) ;
 }
 
-static void RestorePrintMargins (void)
-{
-  PrintLeftMargin = PrintTopMargin = PrintRightMargin = PrintBottomMargin = -1 ;
-  PrintMarginUnitsMetric = false ;
-}
-
-void OptionsRestorePage (int Page)
-{
-  SyncFromEditor () ;
-  for (int i = 0 ; i < oScalarCount ; i++)
-    if (OptionDefs [i].Page == Page && OptionValue (i) != OptionDefault (i))
-      SetValue (i, OptionDefault (i)) ;
-  // the caret-beyond tick is cleared while Constrain is on, and Constrain comes after it in the table
-  if (Page == OptionsPageEditing)
-    SetValue (oBeyondEOL, OptionDefault (oBeyondEOL)) ;
-  switch (Page)
-  {
-    case OptionsPageColours :
-         EditConfig.FontFace = DEF_FONTFACE ;
-         EditConfig.FontSizeCenti = DEF_FONTSIZECENTI ;
-         EditConfig.FontWeight = FW_NORMAL ;
-         EditConfig.FontItalic = false ;
-         EditConfig.Colours = DefaultColours ;
-         EditConfig.FontStyles = DefaultFontStyles ;
-         for (int i = 0 ; i < EditorCount ; i++)
-         {
-           Editors [i]->SetFontSpec (EditConfig.FontFace, EditConfig.FontSizeCenti, EditConfig.FontWeight, false) ;
-           Editors [i]->SetColors (&EditConfig.Colours) ;
-           Editors [i]->SetFontStyles (&EditConfig.FontStyles) ;
-         }
-         MessageLookChanged () ;
-         break ;
-    case OptionsPageMessages :
-         MessagePageRestore () ;
-         break ;
-    case OptionsPageKeys :
-         KeyPageRestoreDefaults () ;
-         break ;
-    case OptionsPagePrint :
-         RestorePrintMargins () ;
-         break ;
-    case OptionsPageFiles :
-         InitialDir = DocumentsPath + "Scenes" ;
-         break ;
-  }
-  SetMenuState () ;
-  OptionsWriteNow () ;
-}
-
 //------------------------------------------------------------------------------------------------------------------------
-// the dialog
+// for the pages of the Preferences: what is more than one number
 
-static HWND             OptionsDlg ;
-static HWND             Pages [OptionsPageCount] ;
-static int              CurrentPage = -1 ;
-static bool             Loading ;
-static std::string      PendingOpen ;
-static COLORREF         CustomColours [16] ;
-
-HWND OptionsDialogWindow (void)
-{
-  return (OptionsDlg) ;
-}
-
-void OptionsCloseAndOpen (const char *File)
-{
-  PendingOpen = File ;
-  if (OptionsDlg != NULL)
-    EndDialog (OptionsDlg, IDCANCEL) ;
-}
-
-static void FillChoices (HWND Page, int Page_)
-{
-  for (int i = 0 ; i < oScalarCount ; i++)
-  {
-    const OptionDef &d = OptionDefs [i] ;
-    if (d.Page != Page_)
-      continue ;
-    HWND ctl = GetDlgItem (Page, d.Control) ;
-    if (d.Type == otChoice)
-    {
-      std::string all = d.Choices ;
-      for (size_t start = 0 ; start <= all.size () ; )
-      {
-        size_t bar = all.find ('|', start) ;
-        if (bar == std::string::npos)
-          bar = all.size () ;
-        SendMessage (ctl, CB_ADDSTRING, 0, (LPARAM) all.substr (start, bar - start).c_str ()) ;
-        start = bar + 1 ;
-      }
-    }
-    else if (d.Type == otNumber)
-    {
-      HWND spin = GetWindow (ctl, GW_HWNDNEXT) ;   // the up-down control follows its buddy in the template
-      char cls [32] = "" ;
-      if (spin != NULL)
-        GetClassName (spin, cls, sizeof (cls)) ;
-      if (_stricmp (cls, UPDOWN_CLASS) == 0)
-        SendMessage (spin, UDM_SETRANGE32, d.Min, d.Max) ;
-      SendMessage (ctl, EM_SETLIMITTEXT, 6, 0) ;
-    }
-  }
-}
-
-static std::string FontText (void)
+std::string OptionsFontText (void)
 {
   std::string s = (LPCSTR) EditConfig.FontFace ;
   s += ", " + std::string ((LPCSTR) CentiPointsToText (EditConfig.FontSizeCenti)) + " pt" ;
@@ -674,11 +559,52 @@ static std::string FontText (void)
   return (s) ;
 }
 
-static std::string MarginsText (void)
+void OptionsChooseFont (HWND Owner)
 {
-  if (PrintLeftMargin < 0 || PrintTopMargin < 0 || PrintRightMargin < 0 || PrintBottomMargin < 0)
-    return ("Margins: the printer's own (not set). Page Setup sets them.") ;
+  CHOOSEFONT  cf ;
+  LOGFONT     lf ;
+
+  // as CScintilla::ShowProperties did: the chooser works in pixels of this window's DPI; the size comes back in points
+  memset (&cf, 0, sizeof (cf)) ;
+  memset (&lf, 0, sizeof (lf)) ;
+  strncpy (lf.lfFaceName, EditConfig.FontFace, LF_FACESIZE - 1) ;
+  lf.lfHeight = -MulDiv (EditConfig.FontSizeCenti > 0 ? EditConfig.FontSizeCenti : DEF_FONTSIZECENTI, DpiForWindowOrSystem (Owner), 7200) ;
+  lf.lfWeight = EditConfig.FontWeight ;
+  lf.lfItalic = EditConfig.FontItalic ;
+  lf.lfCharSet = DEFAULT_CHARSET ;
+  cf.lStructSize = sizeof (cf) ;
+  cf.hwndOwner = Owner ;
+  cf.lpLogFont = &lf ;
+  cf.Flags = CF_SCREENFONTS | CF_FIXEDPITCHONLY | CF_INITTOLOGFONTSTRUCT ;
+  if (ChooseFont (&cf))
+    OptionsSetFontSpec (lf.lfFaceName, cf.iPointSize * 10, lf.lfWeight, lf.lfItalic != 0) ;
+}
+
+void OptionsRestoreLook (void)
+{
+  SyncFromEditor () ;
+  EditConfig.FontFace = DEF_FONTFACE ;
+  EditConfig.FontSizeCenti = DEF_FONTSIZECENTI ;
+  EditConfig.FontWeight = FW_NORMAL ;
+  EditConfig.FontItalic = false ;
+  EditConfig.Colours = DefaultColours ;
+  EditConfig.FontStyles = DefaultFontStyles ;
+  for (int i = 0 ; i < EditorCount ; i++)
+  {
+    Editors [i]->SetFontSpec (EditConfig.FontFace, EditConfig.FontSizeCenti, EditConfig.FontWeight, false) ;
+    Editors [i]->SetColors (&EditConfig.Colours) ;
+    Editors [i]->SetFontStyles (&EditConfig.FontStyles) ;
+  }
+  OptionsWriteNow () ;
+  MessageLookChanged () ;
+}
+
+std::string OptionsMarginsText (void)
+{
   char buf [256] ;
+
+  if (PrintLeftMargin < 0 || PrintTopMargin < 0 || PrintRightMargin < 0 || PrintBottomMargin < 0)
+    return ("Margins: as the printer has them") ;
   if (PrintMarginUnitsMetric)
     sprintf (buf, "Margins: left %.1f, top %.1f, right %.1f, bottom %.1f mm", PrintLeftMargin / 100.0, PrintTopMargin / 100.0, PrintRightMargin / 100.0, PrintBottomMargin / 100.0) ;
   else
@@ -686,27 +612,104 @@ static std::string MarginsText (void)
   return (buf) ;
 }
 
+void OptionsRestoreMargins (void)
+{
+  PrintLeftMargin = PrintTopMargin = PrintRightMargin = PrintBottomMargin = -1 ;
+  PrintMarginUnitsMetric = false ;
+  OptionsWriteNow () ;
+}
+
+bool OptionsHaveHistory (void)
+{
+  SyncFromEditor () ;
+  return (!EditConfig.FindMRUList.IsEmpty () || !EditConfig.ReplaceMRUList.IsEmpty ()) ;
+}
+
+void OptionsClearHistory (void)
+{
+  CCodeMax::SetFindReplaceMRUList ("", true) ;
+  CCodeMax::SetFindReplaceMRUList ("", false) ;
+  EditConfig.FindMRUList = EditConfig.ReplaceMRUList = "" ;
+  OptionsWriteNow () ;
+}
+
+std::string OptionsInitialDir (void)
+{
+  return ((LPCSTR) InitialDir) ;
+}
+
+void OptionsSetInitialDir (const std::string &Folder)
+{
+  if (Folder.empty ())
+    InitialDir = DocumentsPath + "Scenes" ;
+  else
+    InitialDir = Folder.c_str () ;
+  OptionsWriteNow () ;
+}
+
+void OptionsPageSetup (HWND Owner)
+{
+  PageSetupClick (Owner) ;
+  OptionsWriteNow () ;
+}
+
+void OptionsRestoreKeys (void)
+{
+  KeyPageRestoreDefaults () ;
+}
+
+std::string OptionsFile (int Which)
+{
+  switch (Which)
+  {
+    case ofKeys :
+         KeymapCreateFile () ;
+         return (KeysFileName ()) ;
+
+    case ofMacros :
+         return (MacrosFileName ()) ;
+  }
+  OptionsWriteNow () ;
+  return ((LPCSTR) EditIniFile (EDIT_INI_NAME)) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// The parts of these pages that are dialogs of their own, in pvengine.rc. Each is there once at most; the window tells it
+// from time to time that it is to show what is set now (OptionsPartRefresh), and it does so where that has changed.
+
+static bool             Loading ;                   // a part's controls are being filled: what they report changes nothing
+static COLORREF         CustomColours [16] ;
+
 // ---- Fonts and Colors
 
-static int SelectedColour (HWND Page)
+static std::string      ColoursShown ;              // what the part was drawn from
+
+static std::string ColoursNow (void)
 {
-  int sel = (int) SendDlgItemMessage (Page, IDC_OPT_COLOURLIST, LB_GETCURSEL, 0, 0) ;
+  return (std::string ((const char *) &EditConfig.Colours, sizeof (EditConfig.Colours)) +
+          std::string ((const char *) &EditConfig.FontStyles, sizeof (EditConfig.FontStyles)) + OptionsFontText () +
+          (EditConfig.LeftMarginVisible ? "1" : "0") + (EditConfig.SyntaxHighlighting ? "1" : "0")) ;
+}
+
+static int SelectedColour (HWND Part)
+{
+  int sel = (int) SendDlgItemMessage (Part, IDC_OPT_COLOURLIST, LB_GETCURSEL, 0, 0) ;
   return (sel < 0 ? 0 : sel) ;
 }
 
-static void ShowColourItem (HWND Page)
+static void ShowColourItem (HWND Part)
 {
-  int         ci = SelectedColour (Page) ;
+  int         ci = SelectedColour (Part) ;
   COLORREF    c = ((COLORREF *) &EditConfig.Colours) [ci] ;
   int         style = OptionsStyleForColour (ci) ;
   std::string s = c == CLR_INVALID ? "Windows default color" : "Color " + std::string ((LPCSTR) ColourToText (c)) ;
 
-  SetDlgItemText (Page, IDC_OPT_COLOURTEXT, s.c_str ()) ;
-  EnableWindow (GetDlgItem (Page, IDC_OPT_COLOURDEFAULT), c != CLR_INVALID) ;
-  EnableWindow (GetDlgItem (Page, IDC_OPT_STYLE), style >= 0) ;
-  SendDlgItemMessage (Page, IDC_OPT_STYLE, CB_SETCURSEL, style >= 0 ? ((BYTE *) &EditConfig.FontStyles) [style] : -1, 0) ;
-  SetDlgItemText (Page, IDC_OPT_FONTTEXT, FontText ().c_str ()) ;
-  InvalidateRect (GetDlgItem (Page, IDC_OPT_SAMPLE), NULL, TRUE) ;
+  SetDlgItemText (Part, IDC_OPT_COLOURTEXT, s.c_str ()) ;
+  EnableWindow (GetDlgItem (Part, IDC_OPT_COLOURDEFAULT), c != CLR_INVALID) ;
+  EnableWindow (GetDlgItem (Part, IDC_OPT_STYLE), style >= 0) ;
+  SendDlgItemMessage (Part, IDC_OPT_STYLE, CB_SETCURSEL, style >= 0 ? ((BYTE *) &EditConfig.FontStyles) [style] : -1, 0) ;
+  InvalidateRect (GetDlgItem (Part, IDC_OPT_SAMPLE), NULL, TRUE) ;
+  ColoursShown = ColoursNow () ;
 }
 
 static COLORREF Col (int Index, COLORREF Default)
@@ -836,51 +839,90 @@ static void DrawSample (const DRAWITEMSTRUCT *di)
     DeleteObject (fonts [s]) ;
 }
 
-static void ChooseEditorFont (HWND Page)
-{
-  CHOOSEFONT  cf ;
-  LOGFONT     lf ;
-
-  // as CScintilla::ShowProperties did: the chooser works in pixels of this window's DPI; the size comes back in points
-  memset (&cf, 0, sizeof (cf)) ;
-  memset (&lf, 0, sizeof (lf)) ;
-  strncpy (lf.lfFaceName, EditConfig.FontFace, LF_FACESIZE - 1) ;
-  lf.lfHeight = -MulDiv (EditConfig.FontSizeCenti > 0 ? EditConfig.FontSizeCenti : DEF_FONTSIZECENTI, DpiForWindowOrSystem (Page), 7200) ;
-  lf.lfWeight = EditConfig.FontWeight ;
-  lf.lfItalic = EditConfig.FontItalic ;
-  lf.lfCharSet = DEFAULT_CHARSET ;
-  cf.lStructSize = sizeof (cf) ;
-  cf.hwndOwner = GetAncestor (Page, GA_ROOT) ;
-  cf.lpLogFont = &lf ;
-  cf.Flags = CF_SCREENFONTS | CF_FIXEDPITCHONLY | CF_INITTOLOGFONTSTRUCT ;
-  if (!ChooseFont (&cf))
-    return ;
-  OptionsSetFontSpec (lf.lfFaceName, cf.iPointSize * 10, lf.lfWeight, lf.lfItalic != 0) ;
-  ShowColourItem (Page) ;
-}
-
-static void ChooseItemColour (HWND Page)
+static void ChooseItemColour (HWND Part)
 {
   CHOOSECOLOR cc ;
-  int         ci = SelectedColour (Page) ;
+  int         ci = SelectedColour (Part) ;
 
   memset (&cc, 0, sizeof (cc)) ;
   cc.lStructSize = sizeof (cc) ;
-  cc.hwndOwner = GetAncestor (Page, GA_ROOT) ;
+  cc.hwndOwner = GetAncestor (Part, GA_ROOT) ;
   cc.rgbResult = Col (ci, ci == 0 ? GetSysColor (COLOR_WINDOW) : GetSysColor (COLOR_WINDOWTEXT)) ;
   cc.lpCustColors = CustomColours ;
   cc.Flags = CC_RGBINIT | CC_FULLOPEN ;
-  if (!ChooseColor (&cc))
+  if (!povwin::PreferencesAsk ([&cc] { return (ChooseColor (&cc)) ; }))
     return ;
   OptionsSetColour (ci, cc.rgbResult) ;
-  ShowColourItem (Page) ;
+  ShowColourItem (Part) ;
+}
+
+static INT_PTR CALLBACK ColourPartProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
+{
+  static const char * const styles [] = { "Normal", "Bold", "Italic", "Bold italic", "Underline" } ;
+  int style ;
+
+  switch (message)
+  {
+    case WM_INITDIALOG :
+         for (int i = 0 ; i < ColourCount () ; i++)
+           SendDlgItemMessage (hDlg, IDC_OPT_COLOURLIST, LB_ADDSTRING, 0, (LPARAM) OptionsColourLabel (i).c_str ()) ;
+         SendDlgItemMessage (hDlg, IDC_OPT_COLOURLIST, LB_SETCURSEL, 4, 0) ;   // text foreground
+         for (const char *text : styles)
+           SendDlgItemMessage (hDlg, IDC_OPT_STYLE, CB_ADDSTRING, 0, (LPARAM) text) ;
+         ShowColourItem (hDlg) ;
+         return (FALSE) ;
+
+    case WM_PARTREFRESH :
+         if (ColoursShown != ColoursNow ())
+           ShowColourItem (hDlg) ;
+         return (TRUE) ;
+
+    case WM_DRAWITEM :
+         if (wParam != IDC_OPT_SAMPLE)
+           break ;
+         DrawSample ((const DRAWITEMSTRUCT *) lParam) ;
+         return (TRUE) ;
+
+    case WM_COMMAND :
+         switch (LOWORD (wParam))
+         {
+           case IDC_OPT_COLOURLIST :
+                if (HIWORD (wParam) == LBN_SELCHANGE)
+                  ShowColourItem (hDlg) ;
+                else if (HIWORD (wParam) == LBN_DBLCLK)
+                  ChooseItemColour (hDlg) ;
+                return (TRUE) ;
+
+           case IDC_OPT_COLOURCHANGE :
+                ChooseItemColour (hDlg) ;
+                return (TRUE) ;
+
+           case IDC_OPT_COLOURDEFAULT :
+                OptionsSetColour (SelectedColour (hDlg), CLR_INVALID) ;
+                ShowColourItem (hDlg) ;
+                return (TRUE) ;
+
+           case IDC_OPT_STYLE :
+                if (HIWORD (wParam) != CBN_SELCHANGE)
+                  return (TRUE) ;
+                style = OptionsStyleForColour (SelectedColour (hDlg)) ;
+                if (style >= 0)
+                  OptionsSetStyle (style, (int) SendDlgItemMessage (hDlg, IDC_OPT_STYLE, CB_GETCURSEL, 0, 0)) ;
+                ShowColourItem (hDlg) ;
+                return (TRUE) ;
+         }
+         break ;
+  }
+  return (FALSE) ;
 }
 
 // ---- Macros
 
-static int SelectedMacro (HWND Page)
+static std::string      MacrosShown ;               // what the list was filled from
+
+static int SelectedMacro (HWND Part)
 {
-  HWND lv = GetDlgItem (Page, IDC_OPT_MACROLIST) ;
+  HWND lv = GetDlgItem (Part, IDC_OPT_MACROLIST) ;
   int  item = ListView_GetNextItem (lv, -1, LVNI_SELECTED) ;
   return (item < 0 ? 0 : item) ;
 }
@@ -892,516 +934,175 @@ static int PlayCommand (int Slot)
   return (FindCommandByName (("PlayMacro" + std::to_string (Slot + 1)).c_str ())) ;
 }
 
-static void FillMacros (HWND Page)
+static std::string MacroColumn (int Slot, int Column)
 {
-  HWND lv = GetDlgItem (Page, IDC_OPT_MACROLIST) ;
-  int  keep = SelectedMacro (Page) ;
+  switch (Column)
+  {
+    case 0 :  return (Slot == MACRO_LAST ? "Last" : std::to_string (Slot + 1)) ;
+    case 1 :  return (Slot == MACRO_LAST ? "(the last recording)" : Macros [Slot].empty () ? "(empty)" : MacroNames [Slot]) ;
+    case 2 :  return (KeysForCommand (ActiveKeys, PlayCommand (Slot))) ;
+    default : return (std::to_string (Macros [Slot].size ())) ;
+  }
+}
 
+static std::string MacrosNow (void)
+{
+  std::string s ;
+
+  for (int slot = 0 ; slot <= MACRO_LAST ; slot++)
+    for (int column = 1 ; column < 4 ; column++)
+      s += MacroColumn (slot, column) + "\n" ;
+  return (s + (MacroIsRecording () ? "1" : "0") + (Editor != NULL && !Editor->IsReadOnly () ? "1" : "0")) ;
+}
+
+static void ShowMacro (HWND Part)
+{
+  int  slot = SelectedMacro (Part) ;
+  bool have = !Macros [slot].empty () ;
+
+  SetDlgItemText (Part, IDC_OPT_MACRONAME, slot == MACRO_LAST ? "" : MacroNames [slot].c_str ()) ;
+  EnableWindow (GetDlgItem (Part, IDC_OPT_MACRONAME), slot != MACRO_LAST && have) ;
+  EnableWindow (GetDlgItem (Part, IDC_OPT_MACRORENAME), slot != MACRO_LAST && have) ;
+  EnableWindow (GetDlgItem (Part, IDC_OPT_MACRODELETE), have) ;
+  EnableWindow (GetDlgItem (Part, IDC_OPT_MACROPLAY), have && Editor != NULL && !(Editor->IsReadOnly () && MacroChanges (Macros [slot])) && !MacroIsRecording ()) ;
+  std::string note = povwin::CommandPath (CM_RECORDMACRO) + " records one; stopping it offers to save it. Play it from " +
+                     povwin::CommandPath (CM_MENUMACROS) + " or with its key." ;
+  if (!MacroProblems.empty ())
+    note += " The file has " + std::to_string (MacroProblems.size ()) + " problem(s); the first: " + MacroProblems [0] ;
+  SetDlgItemText (Part, IDC_OPT_MACRONOTE, note.c_str ()) ;
+}
+
+static void FillMacros (HWND Part)
+{
+  HWND lv = GetDlgItem (Part, IDC_OPT_MACROLIST) ;
+  int  keep = SelectedMacro (Part) ;
+
+  Loading = true ;
   ListView_DeleteAllItems (lv) ;
   for (int slot = 0 ; slot <= MACRO_LAST ; slot++)
   {
-    std::string cols [4] ;
-    cols [0] = slot == MACRO_LAST ? "Last" : std::to_string (slot + 1) ;
-    cols [1] = slot == MACRO_LAST ? "(the last recording)" : Macros [slot].empty () ? "(empty)" : MacroNames [slot] ;
-    cols [2] = KeysForCommand (ActiveKeys, PlayCommand (slot)) ;
-    cols [3] = std::to_string (Macros [slot].size ()) ;
+    std::string text = MacroColumn (slot, 0) ;
     LVITEM item ;
     memset (&item, 0, sizeof (item)) ;
     item.mask = LVIF_TEXT ;
     item.iItem = slot ;
-    item.pszText = (LPSTR) cols [0].c_str () ;
+    item.pszText = (LPSTR) text.c_str () ;
     ListView_InsertItem (lv, &item) ;
     for (int c = 1 ; c < 4 ; c++)
-      ListView_SetItemText (lv, slot, c, (LPSTR) cols [c].c_str ()) ;
+    {
+      text = MacroColumn (slot, c) ;
+      ListView_SetItemText (lv, slot, c, (LPSTR) text.c_str ()) ;
+    }
   }
   ListView_SetItemState (lv, keep, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED) ;
+  Loading = false ;
+  MacrosShown = MacrosNow () ;
+  ShowMacro (Part) ;
 }
 
-static void ShowMacro (HWND Page)
+static void MacroCommand (HWND Part, int Id)
 {
-  int  slot = SelectedMacro (Page) ;
-  bool have = !Macros [slot].empty () ;
-
-  SetDlgItemText (Page, IDC_OPT_MACRONAME, slot == MACRO_LAST ? "" : MacroNames [slot].c_str ()) ;
-  EnableWindow (GetDlgItem (Page, IDC_OPT_MACRONAME), slot != MACRO_LAST && have) ;
-  EnableWindow (GetDlgItem (Page, IDC_OPT_MACRORENAME), slot != MACRO_LAST && have) ;
-  EnableWindow (GetDlgItem (Page, IDC_OPT_MACRODELETE), have) ;
-  EnableWindow (GetDlgItem (Page, IDC_OPT_MACROPLAY), have && Editor != NULL && !(Editor->IsReadOnly () && MacroChanges (Macros [slot])) && !MacroIsRecording ()) ;
-  std::string note = "Macros are kept in " + MacrosFileName () + ". Record one with " + povwin::CommandPath (CM_RECORDMACRO) + "; stopping it "
-                     "offers to save it in a slot. Play it from " + povwin::CommandPath (CM_MENUMACROS) + " or with its key." ;
-  if (!MacroProblems.empty ())
-    note += " The file has " + std::to_string (MacroProblems.size ()) + " problem(s); the first: " + MacroProblems [0] ;
-  SetDlgItemText (Page, IDC_OPT_MACRONOTE, note.c_str ()) ;
-}
-
-static void MacroCommand (HWND Page, int Id)
-{
-  int slot = SelectedMacro (Page) ;
-  HWND root = GetAncestor (Page, GA_ROOT) ;
+  int         slot = SelectedMacro (Part) ;
+  char        name [MACRO_NAME_MAX + 1] ;
+  std::string text ;
 
   switch (Id)
   {
     case IDC_OPT_MACRORENAME :
+         GetDlgItemText (Part, IDC_OPT_MACRONAME, name, sizeof (name)) ;
+         text = name ;
+         if (text.find_first_not_of (' ') == std::string::npos)
          {
-           char name [MACRO_NAME_MAX + 1] ;
-           GetDlgItemText (Page, IDC_OPT_MACRONAME, name, sizeof (name)) ;
-           std::string n = name ;
-           if (n.find_first_not_of (' ') == std::string::npos)
-           {
-             MessageBeep (MB_ICONEXCLAMATION) ;
-             return ;
-           }
-           MacroNames [slot] = n ;
-           MacrosSave (slot) ;
-           MacroUpdateMenu () ;
+           MessageBeep (MB_ICONEXCLAMATION) ;
+           return ;
          }
+         MacroNames [slot] = text ;
          break ;
 
     case IDC_OPT_MACRODELETE :
-         {
-           std::string q = "Delete macro " + (slot == MACRO_LAST ? std::string ("'the last recording'") : std::to_string (slot + 1) + " '" + MacroNames [slot] + "'") +
-                           " (" + std::to_string (Macros [slot].size ()) + " steps)?\n\nThis cannot be undone." ;
-           if (MessageBox (root, q.c_str (), "Macros", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
-             return ;
-           Macros [slot].clear () ;
-           MacroNames [slot] = "" ;
-           MacrosSave (slot) ;
-           MacroUpdateMenu () ;
-         }
+         text = "Delete macro " + (slot == MACRO_LAST ? std::string ("'the last recording'") : std::to_string (slot + 1) + " '" + MacroNames [slot] + "'") +
+                " (" + std::to_string (Macros [slot].size ()) + " steps)?\n\nThis cannot be undone." ;
+         if (!povwin::PreferencesQuestion (text, "Macros"))
+           return ;
+         Macros [slot].clear () ;
+         MacroNames [slot] = "" ;
          break ;
 
     case IDC_OPT_MACROKEY :
-         {
-           int command = PlayCommand (slot) ;
-           SendMessage (root, WM_COMMAND, MAKEWPARAM (IDC_OPT_PAGES, 0xFFFF), OptionsPageKeys) ;   // show the Keyboard page
-           KeyPageSelectCommand (command) ;
-         }
+         povwin::ShowPreferences (povwin::ppKeyboard) ;
+         KeyPageSelectCommand (PlayCommand (slot)) ;
          return ;
 
     case IDC_OPT_MACROPLAY :
          MacroPlaySlot (slot) ;
-         break ;
+         return ;
   }
-  FillMacros (Page) ;
-  ShowMacro (Page) ;
+  MacrosSave (slot) ;
+  MacroUpdateMenu () ;
+  FillMacros (Part) ;
 }
 
-// ---- loading values into a page
-
-static void LoadPage (HWND Page, int PageNo)
+static INT_PTR CALLBACK MacroPartProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
-  Loading = true ;
-  for (int i = 0 ; i < oScalarCount ; i++)
-  {
-    const OptionDef &d = OptionDefs [i] ;
-    if (d.Page != PageNo)
-      continue ;
-    int v = OptionValue (i) ;
-    switch (d.Type)
-    {
-      case otCheck :  CheckDlgButton (Page, d.Control, v ? BST_CHECKED : BST_UNCHECKED) ; break ;
-      case otNumber : SetDlgItemInt (Page, d.Control, v, TRUE) ; break ;
-      case otChoice : SendDlgItemMessage (Page, d.Control, CB_SETCURSEL, v, 0) ; break ;
-    }
-  }
-  switch (PageNo)
-  {
-    case OptionsPageEditing :
-         EnableWindow (GetDlgItem (Page, IDC_OPT_BEYONDEOL), !EditConfig.SelBoundsEnabled) ;
-         break ;
-    case OptionsPageColours :
-         ShowColourItem (Page) ;
-         break ;
-    case OptionsPageMacros :
-         FillMacros (Page) ;
-         ShowMacro (Page) ;
-         break ;
-    case OptionsPageMessages :
-         MessagePageLoad (Page) ;
-         break ;
-    case OptionsPagePrint :
-         SetDlgItemText (Page, IDC_OPT_PRINTMARGINS, MarginsText ().c_str ()) ;
-         break ;
-    case OptionsPageFiles :
-         SetDlgItemText (Page, IDC_OPT_INIPATH, EditIniFile (EDIT_INI_NAME)) ;
-         SetDlgItemText (Page, IDC_OPT_KEYSPATH, KeysFileName ().c_str ()) ;
-         SetDlgItemText (Page, IDC_OPT_MACROSPATH, MacrosFileName ().c_str ()) ;
-         EnableWindow (GetDlgItem (Page, IDC_OPT_OPENMACROS), GetFileAttributes (MacrosFileName ().c_str ()) != INVALID_FILE_ATTRIBUTES) ;
-         SetDlgItemText (Page, IDC_OPT_INITIALDIR, InitialDir) ;
-         SetDlgItemText (Page, IDC_OPT_FILESNOTE,
-                         "Open puts the file in POV-Ray's editor (this dialog closes first). Saving it there applies it at "
-                         "once: no restart is needed. This dialog writes the same files whenever you change a setting. "
-                         "The Macros file appears once a macro has been saved.") ;
-         break ;
-  }
-  Loading = false ;
-}
-
-static int DefForControl (int PageNo, int Control)
-{
-  for (int i = 0 ; i < oScalarCount ; i++)
-    if (OptionDefs [i].Page == PageNo && OptionDefs [i].Control == Control)
-      return (i) ;
-  return (-1) ;
-}
-
-static INT_PTR CALLBACK PageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
-{
-  int pageNo = (int) GetWindowLongPtr (hDlg, GWLP_USERDATA) ;
+  static const struct { const char *Text ; int Percent ; } columns [] = { { "Slot", 12 }, { "Name", 52 }, { "Key", 24 }, { "Steps", 12 } } ;
+  HWND lv ;
+  RECT r ;
 
   switch (message)
   {
     case WM_INITDIALOG :
-         pageNo = (int) lParam ;
-         SetWindowLongPtr (hDlg, GWLP_USERDATA, pageNo) ;
-         FillChoices (hDlg, pageNo) ;
-         if (pageNo == OptionsPageColours)
+         lv = GetDlgItem (hDlg, IDC_OPT_MACROLIST) ;
+         ListView_SetExtendedListViewStyle (lv, LVS_EX_FULLROWSELECT) ;
+         GetClientRect (lv, &r) ;
+         for (int c = 0 ; c < 4 ; c++)
          {
-           for (int i = 0 ; i < ColourCount () ; i++)
-             SendDlgItemMessage (hDlg, IDC_OPT_COLOURLIST, LB_ADDSTRING, 0, (LPARAM) OptionsColourLabel (i).c_str ()) ;
-           SendDlgItemMessage (hDlg, IDC_OPT_COLOURLIST, LB_SETCURSEL, 4, 0) ;   // text foreground
-           static const char * const styles [] = { "Normal", "Bold", "Italic", "Bold italic", "Underline" } ;
-           for (int i = 0 ; i < 5 ; i++)
-             SendDlgItemMessage (hDlg, IDC_OPT_STYLE, CB_ADDSTRING, 0, (LPARAM) styles [i]) ;
+           LVCOLUMN col ;
+           memset (&col, 0, sizeof (col)) ;
+           col.mask = LVCF_TEXT | LVCF_WIDTH ;
+           col.pszText = (LPSTR) columns [c].Text ;
+           col.cx = r.right * columns [c].Percent / 100 ;
+           ListView_InsertColumn (lv, c, &col) ;
          }
-         if (pageNo == OptionsPageMacros)
-         {
-           HWND lv = GetDlgItem (hDlg, IDC_OPT_MACROLIST) ;
-           ListView_SetExtendedListViewStyle (lv, LVS_EX_FULLROWSELECT) ;
-           RECT r ;
-           GetClientRect (lv, &r) ;
-           int w = r.right ;
-           static const char * const heads [] = { "Slot", "Name", "Key", "Steps" } ;
-           static const int widths [] = { 12, 52, 24, 12 } ;          // per cent of the width
-           for (int c = 0 ; c < 4 ; c++)
-           {
-             LVCOLUMN col ;
-             memset (&col, 0, sizeof (col)) ;
-             col.mask = LVCF_TEXT | LVCF_WIDTH ;
-             col.pszText = (LPSTR) heads [c] ;
-             col.cx = w * widths [c] / 100 ;
-             ListView_InsertColumn (lv, c, &col) ;
-           }
-           SendDlgItemMessage (hDlg, IDC_OPT_MACRONAME, EM_SETLIMITTEXT, MACRO_NAME_MAX, 0) ;
-         }
-         LoadPage (hDlg, pageNo) ;
+         SendDlgItemMessage (hDlg, IDC_OPT_MACRONAME, EM_SETLIMITTEXT, MACRO_NAME_MAX, 0) ;
+         FillMacros (hDlg) ;
          return (FALSE) ;
 
-    case WM_DRAWITEM :
-         if (wParam == IDC_OPT_SAMPLE)
-         {
-           DrawSample ((const DRAWITEMSTRUCT *) lParam) ;
-           return (TRUE) ;
-         }
-         break ;
+    case WM_PARTREFRESH :
+         if (MacrosShown != MacrosNow ())
+           FillMacros (hDlg) ;
+         return (TRUE) ;
 
     case WM_NOTIFY :
-         {
-           NMHDR *nm = (NMHDR *) lParam ;
-           if (nm->idFrom == IDC_OPT_MACROLIST && nm->code == LVN_ITEMCHANGED && !Loading)
-           {
-             NMLISTVIEW *lv = (NMLISTVIEW *) lParam ;
-             if ((lv->uNewState & LVIS_SELECTED) != 0)
-               ShowMacro (hDlg) ;
-             return (TRUE) ;
-           }
-         }
-         break ;
-
-    case WM_COMMAND :
-         {
-           int id = LOWORD (wParam) ;
-           int code = HIWORD (wParam) ;
-           if (Loading)
-             break ;
-           int def = DefForControl (pageNo, id) ;
-           if (def >= 0)
-           {
-             const OptionDef &d = OptionDefs [def] ;
-             if (d.Type == otCheck && code == BN_CLICKED)
-               OptionApply (def, IsDlgButtonChecked (hDlg, id) == BST_CHECKED) ;
-             else if (d.Type == otChoice && code == CBN_SELCHANGE)
-               OptionApply (def, (int) SendDlgItemMessage (hDlg, id, CB_GETCURSEL, 0, 0)) ;
-             else if (d.Type == otNumber && code == EN_CHANGE)
-             {
-               BOOL ok ;
-               int v = (int) GetDlgItemInt (hDlg, id, &ok, TRUE) ;
-               if (ok && v >= d.Min && v <= d.Max && v != OptionValue (def))
-                 OptionApply (def, v) ;             // a value out of range waits; leaving the field puts the value in use back
-             }
-             else if (d.Type == otNumber && code == EN_KILLFOCUS)
-             {
-               Loading = true ;
-               SetDlgItemInt (hDlg, id, OptionValue (def), TRUE) ;
-               Loading = false ;
-             }
-             if (def == oConstrain)
-               LoadPage (hDlg, pageNo) ;             // the caret-beyond box follows it
-             return (TRUE) ;
-           }
-           switch (id)
-           {
-             case IDC_OPT_CLEARHISTORY :
-                  if (MessageBox (GetAncestor (hDlg, GA_ROOT), "Clear the lists of texts searched for and replaced with?\n\nThis cannot be undone.", "Preferences", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES)
-                  {
-                    CCodeMax::SetFindReplaceMRUList ("", true) ;
-                    CCodeMax::SetFindReplaceMRUList ("", false) ;
-                    EditConfig.FindMRUList = EditConfig.ReplaceMRUList = "" ;
-                    OptionsWriteNow () ;
-                  }
-                  return (TRUE) ;
-
-             case IDC_OPT_FONT :
-                  ChooseEditorFont (hDlg) ;
-                  return (TRUE) ;
-
-             case IDC_OPT_COLOURLIST :
-                  if (code == LBN_SELCHANGE)
-                    ShowColourItem (hDlg) ;
-                  else if (code == LBN_DBLCLK)
-                    ChooseItemColour (hDlg) ;
-                  return (TRUE) ;
-
-             case IDC_OPT_COLOURCHANGE :
-                  ChooseItemColour (hDlg) ;
-                  return (TRUE) ;
-
-             case IDC_OPT_COLOURDEFAULT :
-                  OptionsSetColour (SelectedColour (hDlg), CLR_INVALID) ;
-                  ShowColourItem (hDlg) ;
-                  return (TRUE) ;
-
-             case IDC_OPT_STYLE :
-                  if (code == CBN_SELCHANGE)
-                  {
-                    int style = OptionsStyleForColour (SelectedColour (hDlg)) ;
-                    if (style >= 0)
-                      OptionsSetStyle (style, (int) SendDlgItemMessage (hDlg, IDC_OPT_STYLE, CB_GETCURSEL, 0, 0)) ;
-                    ShowColourItem (hDlg) ;
-                  }
-                  return (TRUE) ;
-
-             case IDC_OPT_BLACKONWHITE :
-             case IDC_OPT_WHITEONBLACK :
-                  OptionsSetScheme (id == IDC_OPT_WHITEONBLACK) ;
-                  ShowColourItem (hDlg) ;
-                  return (TRUE) ;
-
-             case IDC_OPT_MACRORENAME :
-             case IDC_OPT_MACRODELETE :
-             case IDC_OPT_MACROKEY :
-             case IDC_OPT_MACROPLAY :
-                  MacroCommand (hDlg, id) ;
-                  return (TRUE) ;
-
-             case IDC_OPT_PAGESETUP :
-                  PageSetupClick (GetAncestor (hDlg, GA_ROOT)) ;
-                  OptionsWriteNow () ;
-                  LoadPage (hDlg, pageNo) ;
-                  return (TRUE) ;
-
-             case IDC_OPT_OPENINI :
-                  OptionsCloseAndOpen (EditIniFile (EDIT_INI_NAME)) ;
-                  return (TRUE) ;
-
-             case IDC_OPT_OPENKEYS :
-                  KeymapCreateFile () ;
-                  OptionsCloseAndOpen (KeysFileName ().c_str ()) ;
-                  return (TRUE) ;
-
-             case IDC_OPT_OPENMACROS :
-                  OptionsCloseAndOpen (MacrosFileName ().c_str ()) ;
-                  return (TRUE) ;
-
-             case IDC_OPT_OPENFOLDER :
-                  povwin::OpenFolder (GetAncestor (hDlg, GA_ROOT), EditIniDir) ;
-                  return (TRUE) ;
-
-             case IDC_OPT_INITIALDIR :
-                  if (code == EN_KILLFOCUS)
-                  {
-                    char dir [_MAX_PATH] ;
-                    GetDlgItemText (hDlg, id, dir, sizeof (dir)) ;
-                    CStdString d = dir ;
-                    d.Trim () ;
-                    InitialDir = d.IsEmpty () ? DocumentsPath + "Scenes" : d ;
-                    OptionsWriteNow () ;
-                    LoadPage (hDlg, pageNo) ;
-                  }
-                  return (TRUE) ;
-           }
-         }
-         break ;
-  }
-  return (FALSE) ;
-}
-
-HWND OptionsCreatePage (int Page, HWND Parent)
-{
-  if (Page < 0 || Page >= OptionsPageCount)
-    return (NULL) ;
-  DLGPROC proc = Page == OptionsPageKeys ? KeyPageProc : Page == OptionsPageMessages ? MessagePageProc : PageProc ;
-  return (CreateDialogParam (hInstance, MAKEINTRESOURCE (OptionPageTemplates [Page]), Parent, proc, Page)) ;
-}
-
-static void ShowPage (HWND hDlg, int Page)
-{
-  if (Page < 0 || Page >= OptionsPageCount)
-    Page = 0 ;
-  // leaving the Messages page: the numbers typed there are taken
-  if (CurrentPage == OptionsPageMessages && Page != CurrentPage)
-    MessagePageTakeNumbers (Pages [CurrentPage]) ;
-  if (Pages [Page] == NULL)
-  {
-    Pages [Page] = OptionsCreatePage (Page, hDlg) ;
-    RECT r ;
-    GetWindowRect (GetDlgItem (hDlg, IDC_OPT_FRAME), &r) ;
-    MapWindowPoints (NULL, hDlg, (POINT *) &r, 2) ;
-    // after the page list in the Z order, so Tab goes from the list into the page and on to the buttons
-    SetWindowPos (Pages [Page], GetDlgItem (hDlg, IDC_OPT_PAGES), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE) ;
-  }
-  else
-  {
-    SyncFromEditor () ;
-    if (Page != OptionsPageKeys)
-      LoadPage (Pages [Page], Page) ;
-  }
-  if (CurrentPage >= 0 && CurrentPage != Page && Pages [CurrentPage] != NULL)
-    ShowWindow (Pages [CurrentPage], SW_HIDE) ;
-  ShowWindow (Pages [Page], SW_SHOW) ;
-  CurrentPage = Page ;
-  SendDlgItemMessage (hDlg, IDC_OPT_PAGES, LB_SETCURSEL, Page, 0) ;
-  EnableWindow (GetDlgItem (hDlg, IDC_OPT_RESTORE), Page != OptionsPageMacros) ;
-  std::string title = std::string ("Preferences - ") + OptionPageNames [Page] ;
-  SetWindowText (hDlg, title.c_str ()) ;
-}
-
-// [Options Dialog] in pvedit.ini: the page shown last and where the dialog was (state, not a setting)
-static void SaveDialogState (HWND hDlg)
-{
-  RECT r ;
-  GetWindowRect (hDlg, &r) ;
-  CEditIni ini (EditIniFile (EDIT_INI_NAME), "Options Dialog") ;
-  ini.WriteInt ("Page", CurrentPage) ;
-  ini.WriteInt ("Left", r.left) ;
-  ini.WriteInt ("Top", r.top) ;
-}
-
-static void PlaceDialog (HWND hDlg)
-{
-  CEditIni ini (EditIniFile (EDIT_INI_NAME), "Options Dialog") ;
-  RECT     r ;
-  GetWindowRect (hDlg, &r) ;
-  int w = r.right - r.left ;
-  int h = r.bottom - r.top ;
-  if (ini.HasValue ("Left") && ini.HasValue ("Top"))
-  {
-    POINT p = { ini.ReadInt ("Left", 0), ini.ReadInt ("Top", 0) } ;
-    // only where its title bar is on a monitor now (monitors come and go)
-    POINT title = { p.x + w / 2, p.y + GetSystemMetrics (SM_CYCAPTION) / 2 } ;
-    if (MonitorFromPoint (title, MONITOR_DEFAULTTONULL) != NULL)
-    {
-      SetWindowPos (hDlg, NULL, p.x, p.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) ;
-      return ;
-    }
-  }
-  RECT m ;
-  GetWindowRect (hMainWindow != NULL ? hMainWindow : GetDesktopWindow (), &m) ;
-  SetWindowPos (hDlg, NULL, (m.left + m.right - w) / 2, (m.top + m.bottom - h) / 2, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) ;
-}
-
-static INT_PTR CALLBACK OptionsProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
-{
-  switch (message)
-  {
-    case WM_INITDIALOG :
-         {
-           OptionsDlg = hDlg ;
-           for (int i = 0 ; i < OptionsPageCount ; i++)
-           {
-             Pages [i] = NULL ;
-             SendDlgItemMessage (hDlg, IDC_OPT_PAGES, LB_ADDSTRING, 0, (LPARAM) OptionPageNames [i]) ;
-           }
-           CurrentPage = -1 ;
-           int page = (int) lParam ;
-           if (page < 0)
-           {
-             CEditIni ini (EditIniFile (EDIT_INI_NAME), "Options Dialog") ;
-             page = ini.ReadInt ("Page", 0) ;
-           }
-           ShowPage (hDlg, page) ;
-           PlaceDialog (hDlg) ;
-           SetFocus (GetDlgItem (hDlg, IDC_OPT_PAGES)) ;
-         }
-         return (FALSE) ;
+         if (((NMHDR *) lParam)->idFrom != IDC_OPT_MACROLIST || ((NMHDR *) lParam)->code != LVN_ITEMCHANGED || Loading)
+           break ;
+         if ((((NMLISTVIEW *) lParam)->uNewState & LVIS_SELECTED) != 0)
+           ShowMacro (hDlg) ;
+         return (TRUE) ;
 
     case WM_COMMAND :
          switch (LOWORD (wParam))
          {
-           case IDC_OPT_PAGES :
-                if (HIWORD (wParam) == LBN_SELCHANGE)
-                  ShowPage (hDlg, (int) SendDlgItemMessage (hDlg, IDC_OPT_PAGES, LB_GETCURSEL, 0, 0)) ;
-                else if (HIWORD (wParam) == 0xFFFF)
-                  ShowPage (hDlg, (int) lParam) ;   // from a page (Macros: Assign a Key)
-                return (TRUE) ;
-
-           case IDC_OPT_RESTORE :
-                {
-                  std::string q = std::string ("Put every setting on the ") + OptionPageNames [CurrentPage] +
-                                  " page back to its default?\n\nThis cannot be undone." ;
-                  if (MessageBox (hDlg, q.c_str (), "Preferences", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
-                    return (TRUE) ;
-                  OptionsRestorePage (CurrentPage) ;
-                  if (CurrentPage != OptionsPageKeys && Pages [CurrentPage] != NULL)
-                    LoadPage (Pages [CurrentPage], CurrentPage) ;
-                  PutStatusMessage ((std::string ("Defaults restored: ") + OptionPageNames [CurrentPage]).c_str ()) ;
-                }
-                return (TRUE) ;
-
-           case IDOK :
-                // Enter in a field: nothing to confirm, every change is in force; a number typed is taken now
-                if (CurrentPage == OptionsPageMessages)
-                  MessagePageTakeNumbers (Pages [CurrentPage]) ;
-                return (TRUE) ;
-
-           case IDCANCEL :
-                if (CurrentPage == OptionsPageMessages)
-                  MessagePageTakeNumbers (Pages [CurrentPage]) ;
-                SaveDialogState (hDlg) ;
-                EndDialog (hDlg, IDCANCEL) ;
+           case IDC_OPT_MACRORENAME :
+           case IDC_OPT_MACRODELETE :
+           case IDC_OPT_MACROKEY :
+           case IDC_OPT_MACROPLAY :
+                MacroCommand (hDlg, LOWORD (wParam)) ;
                 return (TRUE) ;
          }
-         break ;
-
-    case WM_DESTROY :
-         for (int i = 0 ; i < OptionsPageCount ; i++)
-           if (Pages [i] != NULL)
-           {
-             DestroyWindow (Pages [i]) ;
-             Pages [i] = NULL ;
-           }
-         OptionsDlg = NULL ;
          break ;
   }
   return (FALSE) ;
 }
 
-void ShowOptionsDialog (int Page)
+HWND OptionsCreatePart (int Dialog, HWND Parent)
 {
-  if (OptionsDlg != NULL)
-  {
-    // already open (a key bound to it, pressed from a page): show the page asked for
-    if (Page >= 0)
-      ShowPage (OptionsDlg, Page) ;
-    return ;
-  }
-  SyncFromEditor () ;
-  PendingOpen.clear () ;
-  DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_OPTIONS), hMainWindow, OptionsProc, Page) ;
-  if (!PendingOpen.empty ())
-  {
-    std::string file = PendingOpen ;
-    PendingOpen.clear () ;
-    LoadFile ((char *) file.c_str ()) ;
-  }
+  DLGPROC proc = Dialog == IDD_PREFSKEYS ? KeyPageProc : Dialog == IDD_PREFSCOLORS ? ColourPartProc : Dialog == IDD_PREFSMACROS ? MacroPartProc :
+                 Dialog == IDD_PREFSPANECOLORS ? MessageColoursProc : Dialog == IDD_PREFSPANEBLOCKS ? MessageBlocksProc : NULL ;
+
+  return (proc != NULL ? CreateDialogParam (hInstance, MAKEINTRESOURCE (Dialog), Parent, proc, 0) : NULL) ;
+}
+
+void OptionsPartRefresh (HWND Part)
+{
+  SendMessage (Part, WM_PARTREFRESH, 0, 0) ;
 }

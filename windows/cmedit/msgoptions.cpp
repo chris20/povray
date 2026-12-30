@@ -49,6 +49,7 @@
 #include "msgpane.h"
 #include "msgsettings.h"
 #include "..\pvdpi.h"
+#include "..\pvprefs.h"
 
 #include <string>
 #include <vector>
@@ -64,7 +65,7 @@ namespace
 
 const MessageHost       *Host ;
 
-// the rows of the colour table on the page: the kinds, then header lines
+// the rows of the table of colours and weights: the kinds, then header lines
 const int               HeaderRow = mpkCount ;
 const int               RowCount = mpkCount + 1 ;
 const char              *RowLabels [RowCount] =
@@ -78,7 +79,7 @@ const int               WeightCount = sizeof (Weights) / sizeof (Weights [0]) ;
 // a kind's list starts with this entry (its Weight<Kind> key absent); header lines have a weight of their own always
 const char              FontsOwn [] = "Font's own" ;
 
-MessageSettings         Settings ;                  // what the page shows
+MessageSettings         Settings ;                  // as the file has them (ReadSettings)
 bool                    Loading ;
 COLORREF                CustomColours [16] ;
 
@@ -225,155 +226,142 @@ void DrawSwatch (const DRAWITEMSTRUCT *di)
   }
 }
 
-void LoadMessagePage (HWND page)
+// pvedit.ini's date and size, to see whether somebody else has written it (the editor, the pane's zoom)
+std::string FileStamp (void)
 {
-  Loading = true ;
-  MessageSettingsRead (IniFile ().c_str (), &Settings) ;
+  WIN32_FILE_ATTRIBUTE_DATA data ;
+
+  if (!GetFileAttributesEx (IniFile ().c_str (), GetFileExInfoStandard, &data))
+    return ("") ;
+  return (std::string ((const char *) &data.ftLastWriteTime, sizeof (data.ftLastWriteTime)) + std::to_string (data.nFileSizeLow)) ;
+}
+
+// Settings as the file has them now. (It is read again only when it was written: the Preferences ask several times a second.)
+void ReadSettings (void)
+{
+  static std::string  read ;
+  std::string         stamp = IniFile () + FileStamp () ;
+
+  if (read != stamp)
+    MessageSettingsRead (IniFile ().c_str (), &Settings) ;
+  read = stamp ;
   if (Host != NULL && Host->Remember != NULL)
     Settings.RememberStates = *Host->Remember ;
-  SetDlgItemText (page, IDC_MSG_FONTTEXT, FontText ().c_str ()) ;
-  EnableWindow (GetDlgItem (page, IDC_MSG_EDITORFONT), !Settings.FontName.empty () || Settings.FontSizeCenti > 0) ;
-  CheckDlgButton (page, IDC_MSG_WRAP, Settings.Wrap ? BST_CHECKED : BST_UNCHECKED) ;
-  SetDlgItemInt (page, IDC_MSG_INDENT, Settings.Indent, FALSE) ;
-  SetDlgItemInt (page, IDC_MSG_WRAPWIDTH, Settings.WrapWidth, FALSE) ;
-  // the column means nothing while long lines do not wrap
-  EnableWindow (GetDlgItem (page, IDC_MSG_WRAPWIDTH), Settings.Wrap) ;
-  EnableWindow (GetDlgItem (page, IDC_MSG_WRAPLABEL), Settings.Wrap) ;
-  SetDlgItemInt (page, IDC_MSG_MAXLINES, Settings.MaxLines, FALSE) ;
+}
+
+// ---- the colours and weights of the kinds of line: a row each, with a tick for a colour of its own, a sample and a weight
+
+std::string LookShown ;                             // what the part was drawn from
+
+std::string LookNow (void)
+{
+  ReadSettings () ;
+  return (FileStamp () + std::string ((const char *) &EditConfig.Colours, sizeof (EditConfig.Colours)) + std::to_string (EditConfig.FontWeight)) ;
+}
+
+void ShowLook (HWND part)
+{
+  Loading = true ;
+  LookShown = LookNow () ;
   for (int row = 0 ; row < RowCount ; row++)
   {
-    CheckDlgButton (page, IDC_MSG_OWN + row, RowColourSet (row) ? BST_CHECKED : BST_UNCHECKED) ;
-    InvalidateRect (GetDlgItem (page, IDC_MSG_SWATCH + row), NULL, TRUE) ;
+    CheckDlgButton (part, IDC_MSG_OWN + row, RowColourSet (row) ? BST_CHECKED : BST_UNCHECKED) ;
+    InvalidateRect (GetDlgItem (part, IDC_MSG_SWATCH + row), NULL, TRUE) ;
     int sel = row == HeaderRow ? WeightIndex (Settings.HeaderWeight) :
               Settings.Weights [row] == MessageWeightDefault ? 0 : 1 + WeightIndex (Settings.Weights [row]) ;
-    SendDlgItemMessage (page, IDC_MSG_WEIGHT + row, CB_SETCURSEL, sel, 0) ;
+    SendDlgItemMessage (part, IDC_MSG_WEIGHT + row, CB_SETCURSEL, sel, 0) ;
   }
-  CheckDlgButton (page, IDC_MSG_REMEMBER, Settings.RememberStates ? BST_CHECKED : BST_UNCHECKED) ;
-  for (int i = 0 ; Host != NULL && i < Host->BlockCount && IDC_MSG_BLOCKFIRST + i <= IDC_MSG_BLOCKLAST ; i++)
-    if (Host->Blocks [i].Value != NULL)
-      CheckDlgButton (page, IDC_MSG_BLOCKFIRST + i, *Host->Blocks [i].Value ? BST_CHECKED : BST_UNCHECKED) ;
   Loading = false ;
 }
 
-// the block switches, made from the host's description inside the Blocks group (below IDC_MSG_OPENLABEL), in the
-// Tab order after it
-void CreateBlockSwitches (HWND page)
-{
-  RECT        label ;
-  HFONT       font = (HFONT) SendMessage (page, WM_GETFONT, 0, 0) ;
-  HWND        after = GetDlgItem (page, IDC_MSG_OPENLABEL) ;
-  const char  *group = NULL ;
-
-  if (Host == NULL || after == NULL)
-    return ;
-  GetWindowRect (after, &label) ;
-  MapWindowPoints (NULL, page, (POINT *) &label, 2) ;
-  RECT unit = { 0, 0, 10, 11 } ;                    // indent and line pitch in dialog units
-  MapDialogRect (page, &unit) ;
-  RECT width = { 0, 0, 150, 10 } ;
-  MapDialogRect (page, &width) ;
-  int x = label.left ;
-  int y = label.bottom + unit.bottom / 3 ;
-  for (int i = 0 ; i < Host->BlockCount && IDC_MSG_BLOCKFIRST + i <= IDC_MSG_BLOCKLAST ; i++)
-  {
-    const MessageBlockSwitch &b = Host->Blocks [i] ;
-    HWND w ;
-    if (b.Group != NULL && (group == NULL || strcmp (group, b.Group) != 0))
-    {
-      w = CreateWindowEx (0, "STATIC", b.Group, WS_CHILD | WS_VISIBLE | SS_NOPREFIX, x, y + 1, width.right, width.bottom,
-                          page, (HMENU) (INT_PTR) IDC_STATIC, hInstance, NULL) ;
-      SendMessage (w, WM_SETFONT, (WPARAM) font, FALSE) ;
-      SetWindowPos (w, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) ;
-      after = w ;
-      y += unit.bottom ;
-    }
-    group = b.Group ;
-    int indent = b.Group != NULL ? unit.right : 0 ;
-    w = CreateWindowEx (0, "BUTTON", b.Label, WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, x + indent, y,
-                        width.right - indent, width.bottom, page, (HMENU) (INT_PTR) (IDC_MSG_BLOCKFIRST + i), hInstance, NULL) ;
-    SendMessage (w, WM_SETFONT, (WPARAM) font, FALSE) ;
-    SetWindowPos (w, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) ;
-    after = w ;
-    y += unit.bottom ;
-  }
-}
-
-void ChooseMessageFont (HWND page)
-{
-  CHOOSEFONT  cf ;
-  LOGFONT     lf ;
-  int         centi = Settings.FontSizeCenti > 0 ? Settings.FontSizeCenti : EditConfig.FontSizeCenti ;
-
-  memset (&cf, 0, sizeof (cf)) ;
-  memset (&lf, 0, sizeof (lf)) ;
-  strncpy (lf.lfFaceName, Settings.FontName.empty () ? (LPCSTR) EditConfig.FontFace : Settings.FontName.c_str (), LF_FACESIZE - 1) ;
-  lf.lfHeight = -MulDiv (centi > 0 ? centi : DEF_FONTSIZECENTI, DpiForWindowOrSystem (page), 7200) ;
-  lf.lfWeight = FW_NORMAL ;
-  lf.lfCharSet = DEFAULT_CHARSET ;
-  cf.lStructSize = sizeof (cf) ;
-  cf.hwndOwner = GetAncestor (page, GA_ROOT) ;
-  cf.lpLogFont = &lf ;
-  // the weight of each kind of line is set on the page, so the dialog offers no styles
-  cf.Flags = CF_SCREENFONTS | CF_FIXEDPITCHONLY | CF_NOSTYLESEL | CF_INITTOLOGFONTSTRUCT ;
-  if (!ChooseFont (&cf))
-    return ;
-  Settings.FontName = lf.lfFaceName ;
-  Settings.FontSizeCenti = cf.iPointSize * 10 ;
-  WriteSettings () ;
-  LoadMessagePage (page) ;
-}
-
-void ChooseRowColour (HWND page, int row)
+void ChooseRowColour (HWND part, int row)
 {
   CHOOSECOLOR cc ;
 
   memset (&cc, 0, sizeof (cc)) ;
   cc.lStructSize = sizeof (cc) ;
-  cc.hwndOwner = GetAncestor (page, GA_ROOT) ;
+  cc.hwndOwner = GetAncestor (part, GA_ROOT) ;
   cc.rgbResult = RowColour (row) ;
   cc.lpCustColors = CustomColours ;
   cc.Flags = CC_RGBINIT | CC_FULLOPEN ;
-  if (!ChooseColor (&cc))
+  if (!povwin::PreferencesAsk ([&cc] { return (ChooseColor (&cc)) ; }))
     return ;
+  ReadSettings () ;
   SetRowColour (row, true, cc.rgbResult) ;
   WriteSettings () ;
-  LoadMessagePage (page) ;
+  ShowLook (part) ;
 }
 
-// A number typed into a field is taken (written and applied) only when the typing is over: when the field loses the
-// focus, Enter is pressed, the page is left or the dialog closes, or its spin control is clicked; never at each
-// keystroke, which would apply every number on the way (typing 200000 passes through 2000). A value out of range is
-// not taken: the field shows the value in use again.
-void TakeNumber (HWND page, int id, int low, int high, int *value)
-{
-  BOOL        ok ;
-
-  int v = (int) GetDlgItemInt (page, id, &ok, FALSE) ;
-  if (ok && v >= low && v <= high)
-  {
-    if (v != *value)
-    {
-      *value = v ;
-      WriteSettings () ;
-    }
-    return ;
-  }
-  Loading = true ;
-  SetDlgItemInt (page, id, *value, FALSE) ;
-  Loading = false ;
-}
-
-void TakeNumbers (HWND page)
-{
-  TakeNumber (page, IDC_MSG_INDENT, 0, MessagePaneMaxIndent, &Settings.Indent) ;
-  TakeNumber (page, IDC_MSG_WRAPWIDTH, 0, MessagePaneMaxWrapWidth, &Settings.WrapWidth) ;
-  TakeNumber (page, IDC_MSG_MAXLINES, MessagePaneMinMaxLines, MessagePaneMaxMaxLines, &Settings.MaxLines) ;
-}
+// ---- which blocks are open at first: a tick for each kind that the host describes
 
 void WriteBlocks (void)
 {
   if (Host != NULL && !MessageBlocksWrite (IniFile ().c_str (), Host->Blocks, Host->BlockCount))
     EditReportWriteFailure (IniFile ().c_str ()) ;
+}
+
+void ShowBlocks (HWND part)
+{
+  for (int i = 0 ; Host != NULL && i < Host->BlockCount && IDC_MSG_BLOCKFIRST + i <= IDC_MSG_BLOCKLAST ; i++)
+    if (Host->Blocks [i].Value != NULL && (IsDlgButtonChecked (part, IDC_MSG_BLOCKFIRST + i) == BST_CHECKED) != *Host->Blocks [i].Value)
+      CheckDlgButton (part, IDC_MSG_BLOCKFIRST + i, *Host->Blocks [i].Value ? BST_CHECKED : BST_UNCHECKED) ;
+}
+
+bool StartsGroup (int i)
+{
+  const char *group = Host->Blocks [i].Group ;
+
+  return (group != NULL && (i == 0 || Host->Blocks [i - 1].Group == NULL || strcmp (Host->Blocks [i - 1].Group, group) != 0)) ;
+}
+
+// The ticks in two columns, a group's below its title. The second column begins with the group that makes them most even.
+void CreateBlockSwitches (HWND part)
+{
+  HFONT       font = (HFONT) SendMessage (part, WM_GETFONT, 0, 0) ;
+  RECT        unit = { 0, 0, 169, 12 } ;            // the width of a column and the height of a line in dialog units
+  RECT        size = { 0, 0, 10, 10 } ;             // the indent below a title, and the height of a tick
+  int         count = Host != NULL ? min (Host->BlockCount, IDC_MSG_BLOCKLAST - IDC_MSG_BLOCKFIRST + 1) : 0 ;
+  int         lines = 0 ;
+  int         second = count ;
+  int         best = 0 ;
+  int         x = 0 ;
+  int         y = 0 ;
+
+  MapDialogRect (part, &unit) ;
+  MapDialogRect (part, &size) ;
+  for (int i = 0 ; i < count ; i++)
+    lines += StartsGroup (i) ? 2 : 1 ;
+  best = lines ;
+  for (int i = 0, line = 0 ; i < count ; i++)
+  {
+    if (StartsGroup (i) && max (line, lines - line) < best)
+    {
+      best = max (line, lines - line) ;
+      second = i ;
+    }
+    line += StartsGroup (i) ? 2 : 1 ;
+  }
+  for (int i = 0 ; i < count ; i++)
+  {
+    const MessageBlockSwitch &b = Host->Blocks [i] ;
+    int indent = b.Group != NULL ? size.right : 0 ;
+    if (i == second)
+    {
+      x = unit.right ;
+      y = 0 ;
+    }
+    if (StartsGroup (i))
+    {
+      HWND title = CreateWindowEx (0, "STATIC", b.Group, WS_CHILD | WS_VISIBLE | SS_NOPREFIX, x, y, unit.right - size.right, size.bottom, part,
+                                   (HMENU) (INT_PTR) IDC_STATIC, hInstance, NULL) ;
+      SendMessage (title, WM_SETFONT, (WPARAM) font, FALSE) ;
+      y += unit.bottom ;
+    }
+    HWND tick = CreateWindowEx (0, "BUTTON", b.Label, WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, x + indent, y,
+                                unit.right - indent - size.right, size.bottom, part, (HMENU) (INT_PTR) (IDC_MSG_BLOCKFIRST + i), hInstance, NULL) ;
+    SendMessage (tick, WM_SETFONT, (WPARAM) font, FALSE) ;
+    y += unit.bottom ;
+  }
 }
 
 }
@@ -438,7 +426,6 @@ void SaveMessagePaneZoom (int Zoom)
     return ;
   if (!MessageZoomWrite (ini.c_str (), Zoom))
     EditReportWriteFailure (ini.c_str ()) ;
-  Settings.Zoom = Zoom ;                            // the page's copy, should it be open
 }
 
 int GetMessageMaxLines (void)
@@ -556,9 +543,111 @@ bool MessagePaneKey (UINT Vk)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// the Messages page of the Options dialog
+// the page Messages of the Preferences
 
-void MessagePageRestore (void)
+int MessageOptionValue (int Which)
+{
+  ReadSettings () ;
+  switch (Which)
+  {
+    case moWrap :       return (Settings.Wrap) ;
+    case moIndent :     return (Settings.Indent) ;
+    case moWrapWidth :  return (Settings.WrapWidth) ;
+    case moMaxLines :   return (Settings.MaxLines) ;
+    case moRemember :   return (Settings.RememberStates) ;
+  }
+  return (0) ;
+}
+
+int MessageOptionDefault (int Which)
+{
+  MessageSettings d ;
+
+  MessageSettingsDefaults (&d) ;
+  switch (Which)
+  {
+    case moWrap :       return (d.Wrap) ;
+    case moIndent :     return (d.Indent) ;
+    case moWrapWidth :  return (d.WrapWidth) ;
+    case moMaxLines :   return (d.MaxLines) ;
+    case moRemember :   return (d.RememberStates) ;
+  }
+  return (0) ;
+}
+
+bool MessageOptionApply (int Which, int Value)
+{
+  static const int ranges [moCount] [2] =
+  {
+    { 0, 1 }, { 0, MessagePaneMaxIndent }, { 0, MessagePaneMaxWrapWidth }, { MessagePaneMinMaxLines, MessagePaneMaxMaxLines }, { 0, 1 }
+  } ;
+
+  if (Which < 0 || Which >= moCount || Value < ranges [Which] [0] || Value > ranges [Which] [1])
+    return (false) ;
+  ReadSettings () ;
+  switch (Which)
+  {
+    case moWrap :       Settings.Wrap = Value != 0 ; break ;
+    case moIndent :     Settings.Indent = Value ; break ;
+    case moWrapWidth :  Settings.WrapWidth = Value ; break ;
+    case moMaxLines :   Settings.MaxLines = Value ; break ;
+    case moRemember :
+         Settings.RememberStates = Value != 0 ;
+         if (Host != NULL && Host->Remember != NULL)
+           *Host->Remember = Settings.RememberStates ;
+         break ;
+  }
+  WriteSettings () ;
+  return (true) ;
+}
+
+std::string MessageFontText (void)
+{
+  ReadSettings () ;
+  return (FontText ()) ;
+}
+
+bool MessageFontIsOwn (void)
+{
+  ReadSettings () ;
+  return (!Settings.FontName.empty () || Settings.FontSizeCenti > 0) ;
+}
+
+void MessageChooseFont (HWND Owner)
+{
+  CHOOSEFONT  cf ;
+  LOGFONT     lf ;
+
+  ReadSettings () ;
+  int centi = Settings.FontSizeCenti > 0 ? Settings.FontSizeCenti : EditConfig.FontSizeCenti ;
+  memset (&cf, 0, sizeof (cf)) ;
+  memset (&lf, 0, sizeof (lf)) ;
+  strncpy (lf.lfFaceName, Settings.FontName.empty () ? (LPCSTR) EditConfig.FontFace : Settings.FontName.c_str (), LF_FACESIZE - 1) ;
+  lf.lfHeight = -MulDiv (centi > 0 ? centi : DEF_FONTSIZECENTI, DpiForWindowOrSystem (Owner), 7200) ;
+  lf.lfWeight = FW_NORMAL ;
+  lf.lfCharSet = DEFAULT_CHARSET ;
+  cf.lStructSize = sizeof (cf) ;
+  cf.hwndOwner = Owner ;
+  cf.lpLogFont = &lf ;
+  // the weight of each kind of line is set on the page, so the dialog offers no styles
+  cf.Flags = CF_SCREENFONTS | CF_FIXEDPITCHONLY | CF_NOSTYLESEL | CF_INITTOLOGFONTSTRUCT ;
+  if (!ChooseFont (&cf))
+    return ;
+  ReadSettings () ;
+  Settings.FontName = lf.lfFaceName ;
+  Settings.FontSizeCenti = cf.iPointSize * 10 ;
+  WriteSettings () ;
+}
+
+void MessageUseEditorFont (void)
+{
+  ReadSettings () ;
+  Settings.FontName.clear () ;
+  Settings.FontSizeCenti = 0 ;
+  WriteSettings () ;
+}
+
+void MessageRestoreDefaults (void)
 {
   MessageSettingsDefaults (&Settings) ;
   if (!MessageSettingsWrite (IniFile ().c_str (), &Settings))
@@ -575,146 +664,98 @@ void MessagePageRestore (void)
   Changed () ;
 }
 
-void MessagePageLoad (HWND Page)
+INT_PTR CALLBACK MessageColoursProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
-  LoadMessagePage (Page) ;
-}
+  int id = LOWORD (wParam) ;
+  int code = HIWORD (wParam) ;
+  int row, sel ;
 
-// Enter pressed, the page left or the dialog closing: the numbers typed are taken
-void MessagePageTakeNumbers (HWND Page)
-{
-  if (Page != NULL && !Loading)
-    TakeNumbers (Page) ;
-}
-
-INT_PTR CALLBACK MessagePageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
-{
   switch (message)
   {
     case WM_INITDIALOG :
-         SetWindowLongPtr (hDlg, GWLP_USERDATA, lParam) ;
-         for (int row = 0 ; row < RowCount ; row++)
+         for (row = 0 ; row < RowCount ; row++)
          {
+           std::string of = std::string (" of: ") + RowLabels [row] ;
            SetDlgItemText (hDlg, IDC_MSG_LABEL + row, RowLabels [row]) ;
+           // (not to be seen: the box fills its control, and the sample is drawn. It is what a screen reader says.)
+           SetDlgItemText (hDlg, IDC_MSG_OWN + row, ("Own color" + of).c_str ()) ;
+           SetDlgItemText (hDlg, IDC_MSG_SWATCH + row, ("Color" + of).c_str ()) ;
            if (row != HeaderRow)
              SendDlgItemMessage (hDlg, IDC_MSG_WEIGHT + row, CB_ADDSTRING, 0, (LPARAM) FontsOwn) ;
-           for (int i = 0 ; i < WeightCount ; i++)
-             SendDlgItemMessage (hDlg, IDC_MSG_WEIGHT + row, CB_ADDSTRING, 0, (LPARAM) WeightNames [i]) ;
+           for (const char *name : WeightNames)
+             SendDlgItemMessage (hDlg, IDC_MSG_WEIGHT + row, CB_ADDSTRING, 0, (LPARAM) name) ;
          }
-         SendDlgItemMessage (hDlg, IDC_MSG_INDENTSPIN, UDM_SETRANGE32, 0, MessagePaneMaxIndent) ;
-         SendDlgItemMessage (hDlg, IDC_MSG_INDENT, EM_SETLIMITTEXT, 1, 0) ;
-         SendDlgItemMessage (hDlg, IDC_MSG_WRAPWIDTH, EM_SETLIMITTEXT, 4, 0) ;
-         SendDlgItemMessage (hDlg, IDC_MSG_MAXLINES, EM_SETLIMITTEXT, 7, 0) ;
-         CreateBlockSwitches (hDlg) ;
-         LoadMessagePage (hDlg) ;
+         ShowLook (hDlg) ;
          return (FALSE) ;
 
-    case WM_VSCROLL :
-         // a click on the indent's spin control: the number it put in the field is taken at once
-         if ((HWND) lParam == GetDlgItem (hDlg, IDC_MSG_INDENTSPIN) && !Loading)
-         {
-           TakeNumber (hDlg, IDC_MSG_INDENT, 0, MessagePaneMaxIndent, &Settings.Indent) ;
-           return (TRUE) ;
-         }
-         break ;
+    case WM_PARTREFRESH :
+         if (LookShown != LookNow ())
+           ShowLook (hDlg) ;
+         return (TRUE) ;
 
     case WM_DRAWITEM :
-         if (wParam >= IDC_MSG_SWATCH && wParam < IDC_MSG_SWATCH + RowCount)
+         if (wParam < IDC_MSG_SWATCH || wParam >= IDC_MSG_SWATCH + RowCount)
+           break ;
+         DrawSwatch ((const DRAWITEMSTRUCT *) lParam) ;
+         return (TRUE) ;
+
+    case WM_COMMAND :
+         if (Loading)
+           break ;
+         if (id >= IDC_MSG_OWN && id < IDC_MSG_OWN + RowCount && code == BN_CLICKED)
          {
-           DrawSwatch ((const DRAWITEMSTRUCT *) lParam) ;
+           // ticked: the colour in use becomes the row's own, to be changed with the swatch
+           row = id - IDC_MSG_OWN ;
+           ReadSettings () ;
+           SetRowColour (row, IsDlgButtonChecked (hDlg, id) == BST_CHECKED, RowColour (row)) ;
+           WriteSettings () ;
+           ShowLook (hDlg) ;
+           return (TRUE) ;
+         }
+         if (id >= IDC_MSG_SWATCH && id < IDC_MSG_SWATCH + RowCount && code == BN_CLICKED)
+         {
+           ChooseRowColour (hDlg, id - IDC_MSG_SWATCH) ;
+           return (TRUE) ;
+         }
+         if (id >= IDC_MSG_WEIGHT && id < IDC_MSG_WEIGHT + RowCount && code == CBN_SELCHANGE)
+         {
+           row = id - IDC_MSG_WEIGHT ;
+           sel = (int) SendDlgItemMessage (hDlg, id, CB_GETCURSEL, 0, 0) ;
+           ReadSettings () ;
+           if (row == HeaderRow && sel >= 0 && sel < WeightCount)
+             Settings.HeaderWeight = Weights [sel] ;
+           else if (row != HeaderRow && sel >= 0 && sel <= WeightCount)
+             Settings.Weights [row] = sel == 0 ? MessageWeightDefault : Weights [sel - 1] ;
+           WriteSettings () ;
+           ShowLook (hDlg) ;
            return (TRUE) ;
          }
          break ;
+  }
+  return (FALSE) ;
+}
+
+INT_PTR CALLBACK MessageBlocksProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
+{
+  int i = LOWORD (wParam) - IDC_MSG_BLOCKFIRST ;
+
+  switch (message)
+  {
+    case WM_INITDIALOG :
+         CreateBlockSwitches (hDlg) ;
+         ShowBlocks (hDlg) ;
+         return (FALSE) ;
+
+    case WM_PARTREFRESH :
+         ShowBlocks (hDlg) ;
+         return (TRUE) ;
 
     case WM_COMMAND :
-         {
-           int id = LOWORD (wParam) ;
-           int code = HIWORD (wParam) ;
-           if (Loading)
-             break ;
-           if (id >= IDC_MSG_OWN && id < IDC_MSG_OWN + RowCount && code == BN_CLICKED)
-           {
-             // ticked: the colour in use becomes the row's own, to be changed with the swatch
-             int row = id - IDC_MSG_OWN ;
-             SetRowColour (row, IsDlgButtonChecked (hDlg, id) == BST_CHECKED, RowColour (row)) ;
-             WriteSettings () ;
-             LoadMessagePage (hDlg) ;
-             return (TRUE) ;
-           }
-           if (id >= IDC_MSG_SWATCH && id < IDC_MSG_SWATCH + RowCount && code == BN_CLICKED)
-           {
-             ChooseRowColour (hDlg, id - IDC_MSG_SWATCH) ;
-             return (TRUE) ;
-           }
-           if (id >= IDC_MSG_WEIGHT && id < IDC_MSG_WEIGHT + RowCount && code == CBN_SELCHANGE)
-           {
-             int row = id - IDC_MSG_WEIGHT ;
-             int sel = (int) SendDlgItemMessage (hDlg, id, CB_GETCURSEL, 0, 0) ;
-             if (row == HeaderRow ? sel >= 0 && sel < WeightCount : sel >= 0 && sel <= WeightCount)
-             {
-               if (row == HeaderRow)
-                 Settings.HeaderWeight = Weights [sel] ;
-               else
-                 Settings.Weights [row] = sel == 0 ? MessageWeightDefault : Weights [sel - 1] ;
-               WriteSettings () ;
-               LoadMessagePage (hDlg) ;
-             }
-             return (TRUE) ;
-           }
-           if (id >= IDC_MSG_BLOCKFIRST && id <= IDC_MSG_BLOCKLAST && code == BN_CLICKED)
-           {
-             int i = id - IDC_MSG_BLOCKFIRST ;
-             if (Host != NULL && i < Host->BlockCount && Host->Blocks [i].Value != NULL)
-             {
-               *Host->Blocks [i].Value = IsDlgButtonChecked (hDlg, id) == BST_CHECKED ;
-               WriteBlocks () ;
-             }
-             return (TRUE) ;
-           }
-           switch (id)
-           {
-             case IDC_MSG_FONT :
-                  ChooseMessageFont (hDlg) ;
-                  return (TRUE) ;
-
-             case IDC_MSG_EDITORFONT :
-                  Settings.FontName.clear () ;
-                  Settings.FontSizeCenti = 0 ;
-                  WriteSettings () ;
-                  LoadMessagePage (hDlg) ;
-                  return (TRUE) ;
-
-             case IDC_MSG_WRAP :
-                  Settings.Wrap = IsDlgButtonChecked (hDlg, id) == BST_CHECKED ;
-                  WriteSettings () ;
-                  EnableWindow (GetDlgItem (hDlg, IDC_MSG_WRAPWIDTH), Settings.Wrap) ;
-                  EnableWindow (GetDlgItem (hDlg, IDC_MSG_WRAPLABEL), Settings.Wrap) ;
-                  return (TRUE) ;
-
-             case IDC_MSG_WRAPWIDTH :
-                  if (code == EN_KILLFOCUS)
-                    TakeNumber (hDlg, id, 0, MessagePaneMaxWrapWidth, &Settings.WrapWidth) ;
-                  return (TRUE) ;
-
-             case IDC_MSG_INDENT :
-                  if (code == EN_KILLFOCUS)
-                    TakeNumber (hDlg, id, 0, MessagePaneMaxIndent, &Settings.Indent) ;
-                  return (TRUE) ;
-
-             case IDC_MSG_MAXLINES :
-                  if (code == EN_KILLFOCUS)
-                    TakeNumber (hDlg, id, MessagePaneMinMaxLines, MessagePaneMaxMaxLines, &Settings.MaxLines) ;
-                  return (TRUE) ;
-
-             case IDC_MSG_REMEMBER :
-                  Settings.RememberStates = IsDlgButtonChecked (hDlg, id) == BST_CHECKED ;
-                  if (Host != NULL && Host->Remember != NULL)
-                    *Host->Remember = Settings.RememberStates ;
-                  WriteSettings () ;
-                  return (TRUE) ;
-           }
-         }
-         break ;
+         if (HIWORD (wParam) != BN_CLICKED || Host == NULL || i < 0 || i >= Host->BlockCount || Host->Blocks [i].Value == NULL)
+           break ;
+         *Host->Blocks [i].Value = IsDlgButtonChecked (hDlg, LOWORD (wParam)) == BST_CHECKED ;
+         WriteBlocks () ;
+         return (TRUE) ;
   }
   return (FALSE) ;
 }

@@ -214,6 +214,10 @@ void UnderlayCommand (UINT Id) ;
 // pvunderlaydlg.cpp: the controls of the small window, when it is open, set as the settings are; also when Windows' high
 // contrast is switched
 void UnderlayWindowFill (void) ;
+// pvunderlaydlg.cpp: the inside of one of the nine buttons for the position, whose frame is there already (its owner has got
+// NM_CUSTOMDRAW with CDDS_PREPAINT, and returns CDRF_SKIPDEFAULT): a mark where the picture stands, in place of the button's
+// text, which is its name for a screen reader
+void UnderlayDrawPosition (HWND Button, HDC Context, int Position) ;
 // pvunderlaydlg.cpp: the main message loop gives every message that UnderlayPeekFilter left alone to this. True: it was the
 // small window's, and has been handled, a key of the editor's commands among them (EditBesideKey). False: any other, and a
 // key of the main window's commands, which its accelerators handle.

@@ -38,6 +38,7 @@
 #include "keymap.h"
 #include "editorinterface.h"
 #include "..\pvedit.h"
+#include "..\pvprefs.h"
 #include "options.h"
 
 #include <string>
@@ -212,6 +213,7 @@ typedef struct
 {
   HWND          hDlg ;
   KeyMapVector  Keys ;              // ActiveKeys as last saved; every edit is made on it, saved and read back
+  KeyMapVector  Seen ;              // ActiveKeys when this page last looked at them
   int           Command ;           // selected command, -1 for none or a main-window row
   CaptureState  Capture ;
   WNDPROC       OldCaptureProc ;
@@ -351,12 +353,34 @@ static void ShowProblems (void)
   ShowWindow (GetDlgItem (Dlg->hDlg, IDC_KEYS_PROBLEMS), KeymapProblems.empty () ? SW_HIDE : SW_SHOW) ;
 }
 
+static bool SameMap (const KeyMapVector& a, const KeyMapVector& b)
+{
+  if (a.size () != b.size ())
+    return (false) ;
+  for (size_t i = 0 ; i < a.size () ; i++)
+    if (a [i].Mods != b [i].Mods || a [i].Vk != b [i].Vk || a [i].Command != b [i].Command)
+      return (false) ;
+  return (true) ;
+}
+
+// the page shows ActiveKeys: the first time, and after they were changed by something else
+static void TakeActiveKeys (void)
+{
+  Dlg->Keys = Dlg->Seen = ActiveKeys ;
+  SendDlgItemMessage (Dlg->hDlg, IDC_KEYS_SET, CB_SETCURSEL, KeySetActive, 0) ;
+  FillList () ;
+  FillCurrent () ;
+  ShowProblems () ;
+  SetStatus () ;
+}
+
 // the edited map goes to pvedit-keys.ini and back: the file is the truth, and every editor gets it at once
 static bool Commit (void)
 {
   bool ok = KeymapSave (Dlg->Keys) ;                // a failure is reported by KeymapSave (status bar, message window)
   KeymapLoad () ;
   KeymapApply () ;
+  Dlg->Seen = ActiveKeys ;
   if (ok)
     Dlg->Keys = ActiveKeys ;
   else
@@ -384,8 +408,8 @@ static void Arm (bool On)
 
 // The dialog manager (IsDialogMessage) translates a key before this window gets it, so the key's
 // WM_CHAR or WM_SYSCHAR is already waiting in the queue, and IsDialogMessage acts on a WM_SYSCHAR as one of the
-// dialog's mnemonics whatever WM_GETDLGCODE says (seen in the GUI: Alt+L pressed C&lear, Alt+N Press &New Key, Alt+E
-// &Edit File, which closed the dialog). A key the field takes leaves nothing behind.
+// dialog's mnemonics whatever WM_GETDLGCODE says (seen in the GUI: Alt+L pressed C&lear, Alt+N Press &New Key). A key the
+// field takes leaves nothing behind.
 static void DropPendingChars (HWND hWnd)
 {
   MSG m ;
@@ -470,7 +494,8 @@ static void Assign (void)
                     "' while you type in the editor, and the " + menu + " menu no longer opens with it there. The menu "
                     "still opens with the mouse, or by pressing and releasing Alt and then the letter.\n\nTake " + key +
                     " from the " + menu + " menu?" ;
-    if (MessageBox (owner, q.c_str (), "Key Bindings", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+    // (any other answer: the user said no, or the program ends, and this page is gone)
+    if (povwin::PreferencesAsk ([&] { return (MessageBox (owner, q.c_str (), "Key Bindings", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2)) ; }) != IDYES)
       return ;
     takeMenuKey = true ;
     result = KeyDialogAssign (Dlg->Keys, Dlg->Command, Dlg->Capture.Mods, Dlg->Capture.Vk, false, true) ;
@@ -481,7 +506,7 @@ static void Assign (void)
     other = Dlg->Keys [FindKey (Dlg->Keys, Dlg->Capture.Mods, Dlg->Capture.Vk)].Command ;
     std::string q = KeyToString (Dlg->Capture.Mods, Dlg->Capture.Vk) + " is used by '" + EditCommands [other].Label +
                     "'.\n\nMove it to '" + EditCommands [Dlg->Command].Label + "'?" ;
-    if (MessageBox (owner, q.c_str (), "Key Bindings", MB_YESNO | MB_ICONQUESTION) != IDYES)
+    if (povwin::PreferencesAsk ([&] { return (MessageBox (owner, q.c_str (), "Key Bindings", MB_YESNO | MB_ICONQUESTION)) ; }) != IDYES)
       return ;
     result = KeyDialogAssign (Dlg->Keys, Dlg->Command, Dlg->Capture.Mods, Dlg->Capture.Vk, true, takeMenuKey) ;
   }
@@ -513,7 +538,8 @@ static void ChangeSet (void)
     std::string q = "You have changed the keys of " + std::to_string (own) + (own == 1 ? " command" : " commands") + " from those of the " +
                     KeySetNames [KeySetActive].Label + " key set.\n\nKeep your changes on top of the " + KeySetNames [set].Label +
                     " key set?\n\nYes: your changes stay. No: they are removed, and every key is the " + KeySetNames [set].Label + " set's." ;
-    int answer = MessageBox (GetAncestor (Dlg->hDlg, GA_ROOT), q.c_str (), "Key Set", MB_YESNOCANCEL | MB_ICONQUESTION) ;
+    HWND owner = GetAncestor (Dlg->hDlg, GA_ROOT) ;
+    int answer = povwin::PreferencesAsk ([&] { return (MessageBox (owner, q.c_str (), "Key Set", MB_YESNOCANCEL | MB_ICONQUESTION)) ; }) ;
     if (answer != IDYES && answer != IDNO)
     {
       // canceled, or the program ends: then the box is gone, and this page (Dlg) too
@@ -523,12 +549,7 @@ static void ChangeSet (void)
     keep = answer == IDYES ;
   }
   KeymapChangeSet (set, keep) ;
-  Dlg->Keys = ActiveKeys ;
-  SendMessage (combo, CB_SETCURSEL, KeySetActive, 0) ;
-  FillList () ;
-  FillCurrent () ;
-  ShowProblems () ;
-  SetStatus () ;
+  TakeActiveKeys () ;
 }
 
 void KeyPageRestoreDefaults (void)
@@ -567,7 +588,6 @@ INT_PTR CALLBACK KeyPageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
          {
            Dlg = new KeyDialogData ;
            Dlg->hDlg = hDlg ;
-           Dlg->Keys = ActiveKeys ;
            Dlg->Command = FindCommandByName ("Find") ;
            Dlg->Capture.Mods = 0 ;
            Dlg->Capture.Vk = 0 ;
@@ -595,12 +615,15 @@ INT_PTR CALLBACK KeyPageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
            HWND combo = GetDlgItem (hDlg, IDC_KEYS_SET) ;
            for (int i = 0 ; i < ksCount ; i++)
              SendMessage (combo, CB_ADDSTRING, 0, (LPARAM) KeySetNames [i].Label) ;
-           SendMessage (combo, CB_SETCURSEL, KeySetActive, 0) ;
-           FillList () ;
-           ShowProblems () ;
-           SetStatus () ;
+           TakeActiveKeys () ;
          }
          return (FALSE) ;
+
+    case WM_PARTREFRESH :
+         // (while the field waits for a key, everything stays as it is)
+         if (Dlg != NULL && !Dlg->Armed && Dlg->HeldVk == 0 && !SameMap (Dlg->Seen, ActiveKeys))
+           TakeActiveKeys () ;
+         return (TRUE) ;
 
     case WM_DESTROY :
          if (Dlg != NULL && Dlg->hDlg == hDlg)
@@ -690,33 +713,10 @@ INT_PTR CALLBACK KeyPageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
                   SetStatus () ;
                 }
                 return (TRUE) ;
-
-           case IDC_KEYS_RESETALL :
-                {
-                  std::string q = std::string ("Put every key back to the keys of the ") + KeySetNames [KeySetActive].Label + " key set?\n\nThis cannot be undone." ;
-                  if (MessageBox (GetAncestor (hDlg, GA_ROOT), q.c_str (), "Key Bindings", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES)
-                    KeyPageRestoreDefaults () ;
-                }
-                return (TRUE) ;
-
-           case IDC_KEYS_EDITFILE :
-                if (!KeymapCreateFile ())
-                {
-                  ShowMessage (("Could not create " + KeysFileName ()).c_str (), MB_ICONEXCLAMATION) ;
-                  return (TRUE) ;
-                }
-                OptionsCloseAndOpen (KeysFileName ().c_str ()) ;   // the dialog closes, then the file opens in the editor
-                return (TRUE) ;
          }
          break ;
   }
   return (FALSE) ;
-}
-
-// Options > Keyboard: the Options dialog on its Keyboard page
-void ShowKeyBindingsDialog (void)
-{
-  ShowOptionsDialog (OptionsPageKeys) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------

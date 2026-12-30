@@ -232,8 +232,7 @@ enum { kaAdded, kaNeedsMove, kaRefusedPrintable, kaAlready, kaNothing, kaRefused
 int KeyDialogAssign (KeyMapVector &Map, int Command, BYTE Mods, UINT Vk, bool Move, bool TakeMenuKey = false) ;
 void KeyDialogRemove (KeyMapVector &Map, int Command, BYTE Mods, UINT Vk) ;
 void KeyDialogResetCommand (KeyMapVector &Map, int Command) ;
-void ShowKeyBindingsDialog (void) ;                                  // the Options dialog's Keyboard page
-// the Key Bindings logic as the Keyboard page of the Options dialog (keydialog.cpp)
+// the list of all commands with their keys, a part of the page Keyboard of the Preferences (keydialog.cpp)
 INT_PTR CALLBACK KeyPageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
 void KeyPageRestoreDefaults (void) ;                                  // every key back to its default, saved and applied
 void KeyPageSelectCommand (int Command) ;                             // the page shows Command, ready for a new key

@@ -46,14 +46,12 @@ void ShowFileQueue (void) ;                    // opens the window File Queue, o
 void FileQueueChanged (void) ;                 // after every change of the queue: the window shows it, if it is open
 bool FileQueueMessage (MSG *Message) ;         // for the main loop: true if the message was the window's and is done with
 INT_PTR CALLBACK PovFeatureAdviceDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
-INT_PTR CALLBACK PovSoundsDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
-INT_PTR CALLBACK PovThreadCountDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
+char *SelectSound (HWND hWnd, char *currentSound) ;       // the name of a file with a sound that the user chooses, or NULL
 INT_PTR CALLBACK PovStatusPanelDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
 INT_PTR CALLBACK RenderAlternativeFileDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam);
 
 void FeatureNotify (const char *labelStr, const char *titleStr, const char *textStr, const char *helpStr, bool checked) ;
 int HdrBrightPrompt (double headroom) ;
-INT_PTR CALLBACK PovRenderOffsetDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
 
 }
 

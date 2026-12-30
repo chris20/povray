@@ -105,7 +105,7 @@
 #include "pvcommands.h"
 #include "pvmenustate.h"
 #include "pvcontinue.h"
-#include "pvprefs.h"
+#include "pvprefsdata.h"
 #include "base/builtinfiles.h"
 #include "base/version_build.h"
 #include "backend/povray.h"
@@ -3664,7 +3664,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          break ;
 
     case CM_RENDERPLACEOFFSET :
-         DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_RENDEROFFSET), main_window, (DLGPROC) PovRenderOffsetDialogProc, (LPARAM) main_window) ;
+         ShowPreferencesAt (pcGap) ;
          break ;
 
     case CM_UNDERLAYOFF :
@@ -3864,6 +3864,9 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_HDRDISPLAY :
+         ShowPreferencesAt (pcHdr) ;
+         return (true) ;
+
     case CM_RENDERWINSETTINGS :
          ShowPreferences (ppRenderWindow) ;
          return (true) ;
@@ -3993,13 +3996,11 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_RENDERSOUNDS :
-         hh_aklink.pszKeywords = "sounds" ;
-         DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_SOUNDS), main_window, (DLGPROC) PovSoundsDialogProc, (LPARAM) main_window) ;
+         ShowPreferencesAt (pcSoundDone) ;
          return (true) ;
 
     case CM_RENDERTHREADCOUNT :
-         hh_aklink.pszKeywords = "thread count" ; // TODO
-         DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_THREADS), main_window, (DLGPROC) PovThreadCountDialogProc, (LPARAM) main_window) ;
+         ShowPreferencesAt (pcThreads) ;
          return (true) ;
 
     case CM_DEMO :
@@ -6425,9 +6426,9 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
         // Esc ends Select Area to Render wherever the keyboard is, and does nothing else then
         if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE && EndSelectArea ())
           continue ;
-        // then the two windows that stay open beside this one, the file queue and the settings of the picture behind the text:
-        // for Tab, the letters of their labels, ...
-        if (FileQueueMessage (&msg) || UnderlayWindowMessage (&msg))
+        // then the windows that stay open beside this one, the file queue, the settings of the picture behind the text and the
+        // Preferences: for Tab, the letters of their labels, ...
+        if (FileQueueMessage (&msg) || UnderlayWindowMessage (&msg) || PreferencesMessage (&msg))
           continue ;
         if (!ProgramKey (&msg))
         {

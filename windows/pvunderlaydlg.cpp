@@ -471,27 +471,6 @@ void Command (int id, int code)
     Change (s) ;
 }
 
-// One of the nine buttons, its frame being there already: a mark where the picture stands, in place of the button's text,
-// which is its name for a screen reader.
-void DrawMark (HWND button, HDC dc, int position)
-{
-  RECT r ;
-  bool chosen = SendMessage (button, BM_GETCHECK, 0, 0) == BST_CHECKED ;
-  int color = !IsWindowEnabled (button) ? COLOR_GRAYTEXT : chosen ? COLOR_HIGHLIGHT : COLOR_BTNTEXT ;
-
-  GetClientRect (button, &r) ;
-  int side = r.bottom ;
-  if (GetFocus () == button && (SendMessage (button, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS) == 0)
-  {
-    RECT focus = r ;
-    InflateRect (&focus, -side / 9, -side / 9) ;
-    DrawFocusRect (dc, &focus) ;
-  }
-  InflateRect (&r, -side / 5, -side / 5) ;
-  RECT mark = UnderlayPositionMark (position, r, side / 4) ;
-  FillRect (dc, &mark, GetSysColorBrush (color)) ;
-}
-
 INT_PTR CALLBACK SmallWindowProc (HWND dlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
   switch (message)
@@ -546,7 +525,7 @@ INT_PTR CALLBACK SmallWindowProc (HWND dlg, UINT message, WPARAM wParam, LPARAM 
          if (draw->hdr.code != NM_CUSTOMDRAW || position < 0 || position >= UnderlayPositionCount)
            break ;
          if (draw->dwDrawStage == CDDS_PREPAINT)
-           DrawMark (draw->hdr.hwndFrom, draw->hdc, position) ;
+           UnderlayDrawPosition (draw->hdr.hwndFrom, draw->hdc, position) ;
          SetWindowLongPtr (dlg, DWLP_MSGRESULT, draw->dwDrawStage == CDDS_PREPAINT ? CDRF_SKIPDEFAULT : CDRF_DODEFAULT) ;
          return (TRUE) ;
     }
@@ -599,6 +578,25 @@ void OpenWindow (void)
 
 }
 // end of the anonymous namespace
+
+void UnderlayDrawPosition (HWND Button, HDC Context, int Position)
+{
+  RECT r ;
+  bool chosen = SendMessage (Button, BM_GETCHECK, 0, 0) == BST_CHECKED ;
+  int color = !IsWindowEnabled (Button) ? COLOR_GRAYTEXT : chosen ? COLOR_HIGHLIGHT : COLOR_BTNTEXT ;
+
+  GetClientRect (Button, &r) ;
+  int side = r.bottom ;
+  if (GetFocus () == Button && (SendMessage (Button, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS) == 0)
+  {
+    RECT focus = r ;
+    InflateRect (&focus, -side / 9, -side / 9) ;
+    DrawFocusRect (Context, &focus) ;
+  }
+  InflateRect (&r, -side / 5, -side / 5) ;
+  RECT mark = UnderlayPositionMark (Position, r, side / 4) ;
+  FillRect (Context, &mark, GetSysColorBrush (color)) ;
+}
 
 void UnderlayWindowFill (void)
 {

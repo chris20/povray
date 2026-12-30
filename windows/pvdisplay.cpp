@@ -1257,6 +1257,13 @@ void WinLegacyDisplay::ScrollTo (int x, int y)
     InvalidateRect (hWnd, NULL, false) ;
   else
     ScrollWindow (hWnd, -dx, -dy, NULL, NULL) ;
+  // Another pixel is under the mouse, which has not moved: the title is to name that one. (When a zoom moves the window, Windows
+  // itself says where the mouse is.)
+  const DWORD           message = GetMessagePos () ;
+  POINT                 pt = { GET_X_LPARAM (message), GET_Y_LPARAM (message) } ;
+  m_LastMouseX = m_LastMouseY = -1 ;
+  if (GetCapture () == NULL && WindowFromPoint (pt) == hWnd && ScreenToClient (hWnd, &pt) && PtInRect (&rect, pt))
+    PostMessage (hWnd, WM_MOUSEMOVE, 0, MAKELPARAM (pt.x, pt.y)) ;
 }
 
 // How large the user can make the window: all of the picture and the frame, and beside that a scroll bar that is there for the

@@ -43,6 +43,19 @@
 namespace povwin
 {
 
+// ---- the bitmap that the window draws ---------------------------------------------------------------------------------
+
+unsigned long long BitmapRowBytes (unsigned Width, int BitsPerPixel)
+{
+  return (((unsigned long long) Width * BitsPerPixel + 31) / 32 * 4) ;
+}
+
+bool BitmapCanBeDrawn (unsigned Width, unsigned Height, int BitsPerPixel)
+{
+  // (divided, because the product of the largest sides does not fit into 64 bits)
+  return (Width > 0 && Height > 0 && BitmapRowBytes (Width, BitsPerPixel) <= 0x7fffffffull / Height) ;
+}
+
 // ---- the picture in the window ----------------------------------------------------------------------------------------
 
 // The functions below work on one side of the picture, across or down: it has Size pixels and is shown Shown pixels long.

@@ -45,6 +45,15 @@
 namespace povwin
 {
 
+// ---- the bitmap that the window draws ---------------------------------------------------------------------------------
+
+// Its rows have a multiple of four bytes each, and the last row of the picture is the first in it. With 64-bit numbers: a picture that can
+// be rendered may have more bytes than 32 bits can count.
+unsigned long long BitmapRowBytes (unsigned Width, int BitsPerPixel) ;
+inline unsigned long long BitmapRowStart (unsigned Height, unsigned y, unsigned long long RowBytes) { return ((Height - 1ull - y) * RowBytes) ; }
+// Windows draws no bitmap of 2^31 bytes or more (StretchDIBits () gives 0 then): with 24 bits a pixel none larger than 26,754 x 26,754
+bool BitmapCanBeDrawn (unsigned Width, unsigned Height, int BitsPerPixel) ;
+
 // ---- the picture in the window ----------------------------------------------------------------------------------------
 
 // Both ways of drawing the picture, StretchDIBits () with STRETCH_DELETESCANS and the HDR presenter, put at each pixel of

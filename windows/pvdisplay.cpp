@@ -260,6 +260,7 @@ static bool MeasureBeside (HWND hWnd, Beside *b)
 static void MoveWindowTo (PictureWindow& w, HWND hWnd, const Beside &b, int x, int y) ;
 
 static bool             MainMoves ;                 // the user is moving the main window (FollowMainWindow ())
+static bool             SaidWithoutWindow ;         // the message pane has said why this render has no window
 
 // The window beside the main window, its drawn frame touching the main window's (or as far from it as the gap
 // says), and attached to it. When the place cannot be found, or the window is larger than the work area, it stays where
@@ -657,6 +658,19 @@ void WinLegacyDisplay::OpeningPlace (int Dpi, int *Width, int *Height)
   }
 }
 
+// A render whose picture cannot be shown goes on without a window, as with -D. The message pane says why, for an animation only once. (Why no
+// window comes for a picture file, a message box says.)
+void WinLegacyDisplay::RendersWithoutWindow (const char *Why)
+{
+  char                  str [200] ;
+
+  if (!IsRender () || SaidWithoutWindow)
+    return ;
+  SaidWithoutWindow = true ;
+  sprintf_s (str, "The render goes on without a window, because %s a picture of %u x %u pixels.", Why, GetWidth (), GetHeight ()) ;
+  buffer_message (mIDE, str, true) ;
+}
+
 bool WinLegacyDisplay::CreateRenderWindow (void)
 {
   int                   width ;
@@ -688,6 +702,11 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
 
   delete[] m_BitmapSurface ;
   m_BitmapSurface = NULL ;
+  if (!BitmapCanBeDrawn (GetWidth (), GetHeight (), m_Depth8Bit ? 8 : 24))
+  {
+    RendersWithoutWindow ("Windows cannot draw") ;
+    return (false) ;
+  }
   m_Bitmap = m_BitmapTemplate ;
   m_Bitmap.header.biSize = sizeof (BITMAPINFOHEADER) ;
   m_Bitmap.header.biWidth = GetWidth() ;
@@ -695,24 +714,18 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   m_Bitmap.header.biPlanes = 1 ;
   m_Bitmap.header.biBitCount = m_Depth8Bit ? 8 : 24 ;
   m_Bitmap.header.biCompression = BI_RGB ;
-  if (m_Depth8Bit)
-  {
-    // round out the bits per line to a multiple of four
-    m_BytesPerLine = (GetWidth() + 3) & ~3 ;
-    m_Bitmap.header.biClrUsed = 256 ;
-  }
-  else
-  {
-    m_BytesPerLine = (GetWidth() * 3 + 3) & ~3 ;
-    m_Bitmap.header.biClrUsed = 0 ;
-  }
+  m_Bitmap.header.biClrUsed = m_Depth8Bit ? 256 : 0 ;
+  m_BytesPerLine = (int) BitmapRowBytes (GetWidth (), m_Bitmap.header.biBitCount) ;
   m_Bitmap.header.biSizeImage = m_BytesPerLine * GetHeight() ;
   m_Bitmap.header.biClrImportant = 0 ;
   // (for test tools: with this property on the main window there is no memory for it)
   if (GetPropA (main_window, "PovPicture.NoWindow") == NULL)
     m_BitmapSurface = new (std::nothrow) unsigned char [m_Bitmap.header.biSizeImage] ;
   if (m_BitmapSurface == NULL)
+  {
+    RendersWithoutWindow ("there is not enough free memory to show") ;
     return (false);
+  }
 
   Clear () ;
 
@@ -828,7 +841,7 @@ inline void WinLegacyDisplay::SetPixel (unsigned int x, unsigned int y, const po
 {
   if (m_Depth8Bit)
   {
-    unsigned char *p = m_BitmapSurface + (m_Bitmap.header.biHeight - 1 - y) * m_BytesPerLine + x ;
+    unsigned char *p = BitmapRow (y) + x ;
     unsigned char dither = dither8x8 [((x & 7) << 3) | (y & 7)] ;
     *p = 20 + div51 [colour->red] + (mod51 [colour->red] > dither) +
               mul6 [div51 [colour->green] + (mod51 [colour->green] > dither)] +
@@ -836,7 +849,7 @@ inline void WinLegacyDisplay::SetPixel (unsigned int x, unsigned int y, const po
   }
   else
   {
-    unsigned char *p = m_BitmapSurface + (m_Bitmap.header.biHeight - 1 - y) * m_BytesPerLine + x * 3 ;
+    unsigned char *p = BitmapRow (y) + x * 3 ;
     if (pov_frontend::UseAlpha && colour->alpha < 255)
     {
       uint backColor = (x & 8) == (y & 8) ? (uint) (255 - colour->alpha) * 0xff : (uint) (255 - colour->alpha) * 0xc0 ;
@@ -857,7 +870,7 @@ inline void WinLegacyDisplay::SetPixel (unsigned int x, unsigned int y, unsigned
 {
   if (m_Depth8Bit)
   {
-    unsigned char *p = m_BitmapSurface + (m_Bitmap.header.biHeight - 1 - y) * m_BytesPerLine + x ;
+    unsigned char *p = BitmapRow (y) + x ;
     unsigned char dither = dither8x8 [((x & 7) << 3) | (y & 7)] ;
     *p = 20 + div51 [colour] + (mod51 [colour] > dither) +
               mul6 [div51 [colour] + (mod51 [colour] > dither)] +
@@ -865,7 +878,7 @@ inline void WinLegacyDisplay::SetPixel (unsigned int x, unsigned int y, unsigned
   }
   else
   {
-    unsigned char *p = m_BitmapSurface + (m_Bitmap.header.biHeight - 1 - y) * m_BytesPerLine + x * 3 ;
+    unsigned char *p = BitmapRow (y) + x * 3 ;
     *p++ = colour ;
     *p++ = colour ;
     *p++ = colour ;
@@ -878,7 +891,7 @@ void WinLegacyDisplay::PutRow (unsigned y, const unsigned char *bgr)
     return ;
   if (!m_Depth8Bit)
   {
-    memcpy (m_BitmapSurface + (size_t) (GetHeight () - 1 - y) * m_BytesPerLine, bgr, (size_t) GetWidth () * 3) ;
+    memcpy (BitmapRow (y), bgr, (size_t) GetWidth () * 3) ;
     return ;
   }
   for (unsigned x = 0 ; x < GetWidth () ; x++, bgr += 3)
@@ -1923,7 +1936,7 @@ void WinLegacyDisplay::Clear()
       for (int x = 0 ; x < m_Bitmap.header.biWidth ; x++)
       {
         int colour = (x & 8) == (y & 8) ? 0xff : 0xc0 ;
-        unsigned char *p = m_BitmapSurface + (m_Bitmap.header.biHeight - 1 - y) * m_BytesPerLine + x ;
+        unsigned char *p = BitmapRow (y) + x ;
         unsigned char dither = dither8x8 [((x & 7) << 3) | (y & 7)] ;
         *p = 20 + div51 [colour] + (mod51 [colour] > dither) +
                   mul6 [div51 [colour] + (mod51 [colour] > dither)] +
@@ -1935,7 +1948,7 @@ void WinLegacyDisplay::Clear()
   {
     for (int y = 0 ; y < m_Bitmap.header.biHeight ; y++)
     {
-      unsigned char *p = m_BitmapSurface + (m_Bitmap.header.biHeight - 1 - y) * m_BytesPerLine ;
+      unsigned char *p = BitmapRow (y) ;
       for (int x = 0 ; x < m_Bitmap.header.biWidth ; x += 8)
       {
         if (x + 8 <= m_Bitmap.header.biWidth)
@@ -2810,6 +2823,7 @@ void RenderWindowInput (const MSG& Message)
 
 void RenderWindowStarts (bool HadKeyboard)
 {
+  SaidWithoutWindow = false ;
   ClosePicture (HadKeyboard) ;
   gWindows.RenderStarts (HadKeyboard) ;
   RenderWindowMenus () ;

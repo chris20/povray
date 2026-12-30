@@ -151,6 +151,47 @@ struct Drawing
 
 }
 
+// The bitmap's rows: a multiple of four bytes each, the picture's last row first. That Windows draws one of 2^31 - 1 bytes and none of 2^31
+// was tried with StretchDIBits () on Windows 11.
+TEST_GROUP (ViewBitmap)
+{
+  struct Row { unsigned Width ; int Bits ; unsigned long long Bytes ; } ;
+  static const Row rows [] =
+  {
+    { 1, 24, 4 }, { 2, 24, 8 }, { 4, 24, 12 }, { 5, 24, 16 }, { 640, 24, 1920 }, { 26755, 24, 80268 }, { 1500000000, 24, 4500000000ull }, { 4294967295u, 24, 12884901888ull },
+    { 1, 8, 4 }, { 4, 8, 4 }, { 5, 8, 8 }, { 640, 8, 640 }, { 4294967295u, 8, 4294967296ull },
+  } ;
+  for (const Row& r : rows)
+  {
+    CHECK_CONTEXT ("%u pixels of %d bits", r.Width, r.Bits) ;
+    CHECK_EQ (BitmapRowBytes (r.Width, r.Bits), r.Bytes) ;
+  }
+
+  CHECK_EQ (BitmapRowStart (480, 479, 1920), 0ull) ;
+  CHECK_EQ (BitmapRowStart (480, 478, 1920), 1920ull) ;
+  CHECK_EQ (BitmapRowStart (480, 0, 1920), 479ull * 1920) ;
+  // the first row of 26,755 x 26,755 pixels begins beyond what 31 bits can count, that of 65,536 x 65,536 beyond 32
+  CHECK_EQ (BitmapRowStart (26755, 0, 80268), 2147490072ull) ;
+  CHECK_EQ (BitmapRowStart (65536, 0, 196608), 12884705280ull) ;
+  CHECK_EQ (BitmapRowStart (65536, 65535, 196608), 0ull) ;
+
+  struct Size { unsigned Width ; unsigned Height ; int Bits ; bool Drawn ; } ;
+  static const Size sizes [] =
+  {
+    { 1, 1, 24, true }, { 0, 5, 24, false }, { 5, 0, 24, false },
+    { 16384, 16384, 24, true },                             // the largest picture file that can be opened
+    { 26754, 26754, 24, true }, { 26754, 26755, 24, true }, { 26754, 26756, 24, false }, { 26755, 26755, 24, false },
+    { 10922, 65535, 24, true }, { 10922, 65536, 24, false },            // 2^31 bytes exactly
+    { 46340, 46340, 8, true }, { 46341, 46341, 8, false }, { 46341, 46341, 24, false },
+    { 4294967295u, 1, 24, false }, { 1, 4294967295u, 8, false }, { 4294967295u, 4294967295u, 24, false },
+  } ;
+  for (const Size& s : sizes)
+  {
+    CHECK_CONTEXT ("%u x %u with %d bits", s.Width, s.Height, s.Bits) ;
+    CHECK_EQ (BitmapCanBeDrawn (s.Width, s.Height, s.Bits), s.Drawn) ;
+  }
+}
+
 TEST_GROUP (ViewMaximized)
 {
   // as large as fits: the full height, 1017 x 400 / 225 = 1808 pixels wide; the full width, 3840 x 2500 / 6000 = 1600 high

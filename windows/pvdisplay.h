@@ -269,12 +269,15 @@ namespace pov_frontend
       void SetBars (HWND hWnd) ;
       POINT LargestSize (HWND hWnd) ;
       void OpeningPlace (int Dpi, int *Width, int *Height) ;
+      void RendersWithoutWindow (const char *Why) ;
       RenderPlace PlaceAtScale (int Dpi) ;
       void TakeScale (int Dpi, int Left, int Top) ;
       bool OpensBeside (void) ;
       void PictureChanged (void) ;
       // whether the window of a picture file is in front of this one, which waits behind it
       bool Behind (void) const { return (IsRender () && gWindows.Picture () != NULL) ; }
+      // where a row of the picture begins in the bitmap
+      unsigned char *BitmapRow (unsigned y) { return (m_BitmapSurface + (size_t) BitmapRowStart (GetHeight (), y, m_BytesPerLine)) ; }
       PictureWindow& m_Window ;
       unsigned char *m_BitmapSurface ;
       BitmapInfo m_Bitmap ;

@@ -77,6 +77,9 @@ RECT ViewBlock (const RenderView& View, unsigned Width, unsigned Height, unsigne
 
 // the point of the client area nearest to At where the picture is seen: the corners of a selection stay on the picture
 POINT ViewPoint (const RenderView& View, const RECT& Client, POINT At) ;
+// Whether a drag from one point of the screen to another has gone far enough to select an area. Anything less is a click, at
+// every zoom, even where a single screen pixel stands for many of the picture.
+bool IsSelection (POINT From, POINT To) ;
 // The pixels that a selection from one point to another holds, whichever was first: left and top are the first of them,
 // right and bottom the last. A screen pixel that stands for several pixels of the picture selects them all.
 RECT ViewSelection (const RenderView& View, unsigned Width, unsigned Height, POINT From, POINT To) ;

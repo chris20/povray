@@ -2235,7 +2235,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
              // what is needed from it now, and touch no member once a box has been shown.
              width = GetWidth() ;
              height = GetHeight() ;
-             if ((x2 - x1 > 2) && (y2 - y1 > 2))
+             if (IsSelection (m_RB1, m_RB2))
              {
                EndSelectArea () ;
                sprintf (str, "Selection is %d,%d to %d,%d\n\n", x1, y1, x2, y2) ;

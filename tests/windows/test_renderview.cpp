@@ -331,6 +331,21 @@ TEST_GROUP (ViewSelections)
   }
 }
 
+TEST_GROUP (ViewClicks)
+{
+  // a click, a hand that is not quite still, and a line: nothing is selected
+  CHECK (!IsSelection (At (100, 100), At (100, 100))) ;
+  CHECK (!IsSelection (At (100, 100), At (102, 102))) ;
+  CHECK (!IsSelection (At (100, 100), At (98, 98))) ;
+  CHECK (!IsSelection (At (100, 100), At (300, 102))) ;
+  CHECK (!IsSelection (At (100, 100), At (99, 5))) ;
+  // a small area, to any side
+  CHECK (IsSelection (At (100, 100), At (103, 103))) ;
+  CHECK (IsSelection (At (100, 100), At (97, 103))) ;
+  CHECK (IsSelection (At (100, 100), At (103, 97))) ;
+  CHECK (IsSelection (At (100, 100), At (97, 97))) ;
+}
+
 // ---- the zoom ---------------------------------------------------------------------------------------------------------
 
 TEST_GROUP (ZoomTitles)

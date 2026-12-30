@@ -38,6 +38,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace povwin
 {
@@ -134,6 +135,11 @@ POINT ViewPoint (const RenderView& View, const RECT& Client, POINT At)
   p.x = std::max (std::max ((LONG) View.Left, Client.left), std::min (At.x, std::min ((LONG) (View.Left + View.Width), Client.right) - 1)) ;
   p.y = std::max (std::max ((LONG) View.Top, Client.top), std::min (At.y, std::min ((LONG) (View.Top + View.Height), Client.bottom) - 1)) ;
   return (p) ;
+}
+
+bool IsSelection (POINT From, POINT To)
+{
+  return (abs (To.x - From.x) > 2 && abs (To.y - From.y) > 2) ;
 }
 
 RECT ViewSelection (const RenderView& View, unsigned Width, unsigned Height, POINT From, POINT To)

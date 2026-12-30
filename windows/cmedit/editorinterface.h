@@ -98,7 +98,8 @@ void ShowMessage (LPCSTR str, int type = 0) ;
 void ShowErrorMessage (CStdString Title, const char *Msg, int ErrorCode = 0) ;
 void GetFileTimeFromDisk (LPCSTR Filename, FILETIME& time) ;
 bool FileExists (LPCSTR FileName) ;                // on the disk, or built into the program
-void MakeFileNames (EditTagStruct *t, LPCSTR str) ;
+bool MakeFileNames (EditTagStruct *t, LPCSTR str) ;          // false: it is too long, NameTooLongText says so
+std::string NameTooLongText (LPCSTR Name) ;
 
 // The file that a name from the "Save As" dialog stands for (Name): one without an ending gets that of the file type that
 // was chosen there (Filter, from 1), and a point at its end, which says that it has none, goes. snAsk: the ending was

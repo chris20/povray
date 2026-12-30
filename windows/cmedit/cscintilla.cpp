@@ -2345,8 +2345,7 @@ bool CCodeMax::AskFileName (EditTagStruct *t)
     TSaveName   step = FinishSaveName (szFile, ofn.nFilterIndex, name) ;
     if (step == snTooLong)
     {
-      ShowMessage (("The name '" + std::string (GetBaseName (name.c_str ())) + "' is too long: with its folder it can have at most " +
-                    std::to_string (_MAX_PATH - 1) + " characters.\n\nPlease choose a shorter name, or another folder.").c_str (), MB_ICONEXCLAMATION) ;
+      ShowMessage ((NameTooLongText (name.c_str ()) + "\n\nPlease choose a shorter name, or another folder.").c_str (), MB_ICONEXCLAMATION) ;
       str = GetFilePath (szFile) ;                  // the dialog does not open with a path that is too long, but with its two parts
       ofn.lpstrInitialDir = str ;
       strcpy (szFile, GetBaseName (szFile)) ;

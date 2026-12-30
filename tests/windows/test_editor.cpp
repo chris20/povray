@@ -1630,6 +1630,25 @@ TEST_GROUP (EditorOpenChosen)
   CHECK_EQ (tabs.Names (), std::string ("Messages | new.pov | one.pov | missing.pov | two.inc | three.pov")) ;
   CloseHandle (locked) ;
 
+  // a name has room for _MAX_PATH - 1 characters, with its folder. Windows' dialog returns longer ones as well
+  EditQuietOpenErrors (true) ;
+  for (size_t length : { _MAX_PATH - 1, _MAX_PATH, _MAX_PATH + 7, _MAX_PATH + 8, _MAX_PATH + 40, 20000 })
+  {
+    CHECK_CONTEXT ("a name of %d characters", (int) length) ;
+    std::string name = tree.Name (std::string (length - 4 - tree.Name ("").size (), 'a') + ".pov") ;
+    bool        fits = length < _MAX_PATH ;
+    int         count = EditorCount ;
+    EditNoticeKeyPressed () ;
+    SendMessage (hStatusWindow, SB_SETTEXT, 0, (LPARAM) "") ;
+    names = name + end + end ;
+    CHECK_EQ (name.size (), length) ;
+    CHECK_EQ (OpenChosenFiles (names.data (), (int) tree.Name ("").size ()), fits ? 1 : 0) ;
+    CHECK_EQ (EditorCount, count + (fits ? 1 : 0)) ;
+    CHECK_EQ (tabs.Status ().find ("is too long: with its folder it can have at most 259 characters") != std::string::npos, !fits) ;
+    CHECK (fits || tabs.Status ().size () < 200) ;    // a box as wide as such a name would not fit on the screen
+  }
+  EditQuietOpenErrors (false) ;
+
   EditNoticeKeyPressed () ;
   RecentFiles.Clear () ;
   InitialDir = folder ;

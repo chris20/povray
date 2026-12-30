@@ -494,7 +494,9 @@ CStdString GetFullPath (LPCSTR str)
 
   if (IsBuiltinName (str))
     return (str) ;
-  if (GetFullPathName (str, _MAX_PATH, path, &filename))
+  // for a name that does not fit it returns the length that is needed
+  DWORD length = GetFullPathName (str, sizeof (path), path, &filename) ;
+  if (length > 0 && length < sizeof (path))
     return (path) ;
   return (str) ;
 }
@@ -766,29 +768,39 @@ DWORD InsertThread (LPDWORD lpdwParam)
 
 //------------------------------------------------------------------------------------------------------------------------
 
-void MakeFileNames (EditTagStruct *t, LPCSTR str)
+bool MakeFileNames (EditTagStruct *t, LPCSTR str)
 {
   char        path [_MAX_PATH] ;
   char        *filename ;
+  DWORD       length = GetFullPathName (str, sizeof (path), path, &filename) ;
 
-  if (GetFullPathName (str, _MAX_PATH, path, &filename))
-  {
-    if (filename == NULL)
-    {
-      t->LongName[0] = '\0';
-      t->ShortName[0] = '\0';
-    }
-    else
-    {
-      strcpy (t->LongName, path) ;
-      strcpy (t->ShortName, filename) ;
-    }
-  }
-  else
+  if (length >= sizeof (path) || (length == 0 && strlen (str) >= sizeof (t->LongName)))
+    return (false) ;
+  if (length == 0)
   {
     strcpy (t->LongName, str) ;
     strcpy (t->ShortName, GetBaseName (str)) ;
   }
+  else if (filename == NULL)
+  {
+    t->LongName[0] = '\0';
+    t->ShortName[0] = '\0';
+  }
+  else
+  {
+    strcpy (t->LongName, path) ;
+    strcpy (t->ShortName, filename) ;
+  }
+  return (true) ;
+}
+
+std::string NameTooLongText (LPCSTR Name)
+{
+  std::string name = GetBaseName (Name) ;
+
+  if (name.size () > 60)
+    name = name.substr (0, 57) + "..." ;
+  return ("The name '" + name + "' is too long: with its folder it can have at most " + std::to_string (_MAX_PATH - 1) + " characters.") ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -835,9 +847,18 @@ CCodeMax *FindEditor (LPCSTR FileName)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+// why a file is not opened: in the status line while the program starts, otherwise in a box
+static void SayNotOpened (const std::string &Text)
+{
+  if (QuietOpenErrors)
+    EditNotice (Text.c_str (), std::vector<std::string> ()) ;
+  else
+    ShowMessage (Text.c_str (), MB_ICONEXCLAMATION) ;
+}
+
 // Opens a file, or a new one without a name (FileName is NULL), in a tab of its own. If it is open, its tab comes to the
 // front and NULL is returned. IgnoreMissing: a name on the disk that has no file yet is a new file, and it is said if there
-// is no built-in file of this name; otherwise NULL is returned for both.
+// is no built-in file of this name or if the name is too long; otherwise NULL is returned for all of them.
 CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool IgnoreMissing)
 {
   int                   lastError ;
@@ -869,13 +890,7 @@ CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool 
       if (!ReadBuiltinFile (builtinName, builtinText))
       {
         if (IgnoreMissing)
-        {
-          std::string message = "This version of POV-Ray has no built-in text file '" + std::string (GetBaseName (FileName)) + "'." ;
-          if (QuietOpenErrors)
-            EditNotice (message.c_str (), std::vector<std::string> ()) ;
-          else
-            ShowMessage (message.c_str (), MB_ICONEXCLAMATION) ;
-        }
+          SayNotOpened ("This version of POV-Ray has no built-in text file '" + std::string (GetBaseName (FileName)) + "'.") ;
         return (NULL) ;
       }
       strcpy (tag.LongName, builtinName.c_str ()) ;
@@ -883,7 +898,12 @@ CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool 
     }
     else
     {
-      MakeFileNames (&tag, FileName) ;
+      if (!MakeFileNames (&tag, FileName))
+      {
+        if (IgnoreMissing)
+          SayNotOpened (NameTooLongText (FileName)) ;
+        return (NULL) ;
+      }
       if (!IgnoreMissing && !FileExists (tag.LongName))
         return (NULL) ;
     }

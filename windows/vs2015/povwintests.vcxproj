@@ -149,6 +149,7 @@
     <ClCompile Include="..\pvdpi.cpp" />
     <ClCompile Include="..\pvfilename.cpp" />
     <ClCompile Include="..\pvfolder.cpp" />
+    <ClCompile Include="..\pvpermitted.cpp" />
     <ClCompile Include="..\pvhdr.cpp" />
     <ClCompile Include="..\pvbeside.cpp" />
     <ClCompile Include="..\pvqueue.cpp" />
@@ -317,6 +318,7 @@
       <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="..\..\tests\windows\test_picture.cpp" />
+    <ClCompile Include="..\..\tests\windows\test_permitted.cpp" />
     <ClCompile Include="..\..\tests\windows\test_renderview.cpp" />
     <ClCompile Include="..\..\tests\windows\test_renderwin.cpp" />
     <ClCompile Include="..\..\tests\windows\test_editor.cpp">

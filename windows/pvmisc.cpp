@@ -60,6 +60,7 @@
 #include <climits>
 #include "resource.h"
 #include "renderpos.h"
+#include "pvpermitted.h"
 #include "pvqueue.h"
 #include "pvsections.h"
 #include "pvtoolcmd.h"
@@ -176,9 +177,9 @@ extern HMENU                                hMenuBar ;
 extern HH_AKLINK                            hh_aklink ;
 extern WINDOWPLACEMENT                      mainwin_placement ;
 
-#define MAX_DIRSPEC 70
-char *WriteDirSpecs [MAX_DIRSPEC] ;
-char *ReadDirSpecs [MAX_DIRSPEC] ;
+#define MAX_DIRSPEC 70                          // the numbers of the entries go up to this
+std::vector<PermittedFolder> WriteFolders ;     // where scenes may write, as pvengine.ini says
+std::vector<PermittedFolder> ReadFolders ;
 
 typedef struct
 {
@@ -334,10 +335,17 @@ bool dirExists (const char *filename)
   return stat(filename, &statBuf) == 0 && (statBuf.st_mode & _S_IFDIR) != 0;
 }
 
-void read_dir_restriction (char *iniSection, char **store)
+static std::vector<PermittedFolder> read_permitted_folders (const char *Section)
 {
-  int         i ;
+  static const struct { const char *Word ; const char *Folder ; } places [] =
+  {
+    { "%INSTALLDIR%",   BinariesPath },
+    { "%PROFILEDIR%",   DocumentsPath },
+    { "%FONTDIR%",      FontPath }
+  } ;
+  std::vector<PermittedFolder> folders ;
   char        EntryName [16] ;
+  char        text [_MAX_PATH + 64] ;           // (a name, and the mark behind it: without its end an entry would permit more)
   char        str1 [_MAX_PATH] ;
   char        str2 [_MAX_PATH] ;
   char        *s ;
@@ -345,52 +353,53 @@ void read_dir_restriction (char *iniSection, char **store)
   // we can afford to be generous with respect to errors here - if an entry
   // doesn't make it into the list, it won't reduce security, since the system
   // defaults to denying access.
-  for (i = 0 ; i < MAX_DIRSPEC - 1 ; i++)
+  for (int i = 0 ; i < MAX_DIRSPEC - 1 ; i++)
   {
     sprintf (EntryName, "%d", i) ;
-    GetHKCU(iniSection, EntryName, "", str1, sizeof (str1)) ;
-    if (str1 [0] == '\0')
+    GetHKCU(Section, EntryName, "", text, sizeof (text)) ;
+    const PermittedFolder entry = PermittedFolderOf (text) ;
+    std::string folder = entry.Folder ;
+    for (size_t n = 0 ; n < sizeof (places) / sizeof (places [0]) ; n++)
+      if (_strnicmp (folder.c_str (), places [n].Word, strlen (places [n].Word)) == 0)
+      {
+        strcpy (str1, places [n].Folder) ;
+        trimTrailingPathSeparator (str1) ;
+        folder = str1 + folder.substr (strlen (places [n].Word)) ;
+        break ;
+      }
+    if (folder.empty () || folder.size () >= sizeof (str1) - 1)
       continue ;
-    if (_strnicmp (str1, "%INSTALLDIR%", 12) == 0)
-    {
-      strcpy (str2, str1) ;
-      strcpy (str1, BinariesPath) ;
-      trimTrailingPathSeparator (str1) ;
-      strcat (str1, str2 + 12) ;
-    }
-    else if (_strnicmp (str1, "%PROFILEDIR%", 12) == 0)
-    {
-      strcpy (str2, str1) ;
-      strcpy (str1, DocumentsPath) ;
-      trimTrailingPathSeparator (str1) ;
-      strcat (str1, str2 + 12) ;
-    }
-    else if (_strnicmp (str1, "%FONTDIR%", 9) == 0)
-    {
-      strcpy (str2, str1 + 9) ;
-      strcpy (str1, FontPath) ;
-      trimTrailingPathSeparator (str1) ;
-      strcat (str1, str2) ;
-    }
+    strcpy (str1, folder.c_str ()) ;
     appendPathSeparator (str1) ;
-    if (GetFullPathName (str1, sizeof (str2), str2, &s) == 0)
-      continue ;
-    _strupr (str2) ;
-    if ((s = (char *) malloc (strlen (str2) + 1)) == NULL)
-      continue ;
-    strcpy (s, str2) ;
-    *store++ = s ;
+    const DWORD length = GetFullPathName (str1, sizeof (str2), str2, &s) ;
+    if (length > 0 && length < sizeof (str2))
+      folders.push_back (PermittedFolder (str2, entry.WithFolders)) ;
   }
+  return (folders) ;
 }
 
 void read_dir_restrictions (void)
 {
   io_restrictions = GetHKCU("Scripting", "IO Restrictions", 1) ;
-  read_dir_restriction ("Permitted Input Paths", ReadDirSpecs) ;
-  read_dir_restriction ("Permitted Output Paths", WriteDirSpecs) ;
+  ReadFolders = read_permitted_folders ("Permitted Input Paths") ;
+  WriteFolders = read_permitted_folders ("Permitted Output Paths") ;
 }
 
-// From now on scenes may write into this folder, and into those in it; the caller tells the session (SetupFrontend). False: there is no
+// Whether the program may offer to permit this folder (pvpermitted.h), whichever way it is named.
+bool can_offer_folder (const char *Folder)
+{
+  char        program [_MAX_PATH] = "" ;
+  char        *s ;
+
+  GetModuleFileName (NULL, program, sizeof (program) - 1) ;
+  if ((s = findLastPathSeparator (program)) != NULL)
+    *s = '\0' ;
+  const std::vector<std::string> closed = FoldersOfPrograms () ;
+  const std::vector<std::string> alone = { FolderOfUser (), BinariesPath, program } ;
+  return (CanOfferFolder (Folder, closed, alone) && CanOfferFolder (FolderItLeadsTo (Folder), closed, alone)) ;
+}
+
+// From now on scenes may write into this folder, but not into those in it; the caller tells the session (SetupFrontend). False: there is no
 // room for one more.
 bool permit_output_folder (const char *Folder)
 {
@@ -403,23 +412,12 @@ bool permit_output_folder (const char *Folder)
     GetHKCU("Permitted Output Paths", EntryName, "", str, sizeof (str)) ;
     if (str [0] == '\0')
     {
-      PutHKCU("Permitted Output Paths", EntryName, Folder) ;
-      clear_dir_restrictions () ;
+      PutHKCU("Permitted Output Paths", EntryName, PermittedText (PermittedFolder (Folder, false))) ;
       read_dir_restrictions () ;
       return (true) ;
     }
   }
   return (false) ;
-}
-
-void clear_dir_restrictions (void)
-{
-  for (char **dirspec = ReadDirSpecs ; *dirspec != NULL ; dirspec++)
-    free (*dirspec) ;
-  for (char **dirspec = WriteDirSpecs ; *dirspec != NULL ; dirspec++)
-    free (*dirspec) ;
-  memset (ReadDirSpecs, 0, sizeof (ReadDirSpecs)) ;
-  memset (WriteDirSpecs, 0, sizeof (WriteDirSpecs)) ;
 }
 
 // window positions can be negative (a monitor left of or above the primary one). GetPrivateProfileInt

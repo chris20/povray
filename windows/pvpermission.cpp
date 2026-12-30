@@ -152,7 +152,7 @@ bool AskForFolder (HWND Owner, const char *Folder, unsigned Seconds)
 {
   const TASKDIALOG_BUTTON buttons [] =
   {
-    { AlwaysButton,     L"&Allow this folder\nScenes may write into it, and into the folders in it, from now on. You can change that at any time under "
+    { AlwaysButton,     L"&Allow this folder\nScenes may write into it from now on, but not into the folders in it. You can change that at any time under "
                         L"Options > Scene Permissions." },
     { NoButton,         L"&Do not allow it\nThe scene is not rendered." }
   } ;

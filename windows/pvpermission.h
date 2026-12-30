@@ -54,7 +54,7 @@ enum CameraAnswer
 // wait in the queue and the user may have left them to it; 0: the question stays until it is answered.
 CameraAnswer AskForCamera (HWND Owner, const char *Scene, unsigned Seconds) ;
 
-// Asks whether scenes may write into a folder, and into those in it, from now on: the picture of the next render is meant for it.
+// Asks whether scenes may write into a folder from now on, though not into those in it: the picture of the next render is meant for it.
 bool AskForFolder (HWND Owner, const char *Folder, unsigned Seconds) ;
 
 }

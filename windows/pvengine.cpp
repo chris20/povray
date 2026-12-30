@@ -2113,6 +2113,13 @@ static void ask_for_picture_folder (const vfeSession& Session, const std::string
       return ;
   if (Session.TestAccessAllowed (Path (std::string (folder) + "x"), true))
     return ;
+  // nor is a yes offered where it would give a scene from somebody else a way into other programs
+  if (!can_offer_folder (folder))
+  {
+    wrapped_printf ("The picture cannot go into '%s': Windows or other programs keep files there that scenes must not change. Choose another "
+                    "folder, for example a new one.\n", folder) ;
+    return ;
+  }
   if (AskForFolder (main_window, folder, TheFileQueue.Ready (auto_render != 0) ? 60 : 0))
     if (permit_output_folder (folder))
       SetupFrontend () ;
@@ -5203,7 +5210,6 @@ void cleanup_all (void)
   if (use_taskbar)
     TaskBarDeleteIcon (main_window, 0) ;
   clear_messages (false) ;
-  clear_dir_restrictions () ;
   gWindows.ClosePicture () ;
   display_cleanup (true) ;
   if (hBmpRendering != NULL)

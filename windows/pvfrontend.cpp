@@ -44,6 +44,7 @@
 #include "pvengine.h"
 #include "resource.h"
 #include "pvdisplay.h"
+#include "pvpermitted.h"
 #include "cmedit\msgpane.h"
 #include "pvmsgmodel.h"
 
@@ -54,8 +55,8 @@ namespace povwin
 {
   bool                  ListenMode ;
   extern int            io_restrictions ;
-  extern char           *WriteDirSpecs [] ;
-  extern char           *ReadDirSpecs [] ;
+  extern std::vector<PermittedFolder> WriteFolders ;
+  extern std::vector<PermittedFolder> ReadFolders ;
   extern bool           first_frame ;
   extern bool           rendering_animation ;
   extern bool           preserve_bitmap ;
@@ -183,8 +184,8 @@ void SetupFrontend (void)
   gSession->ClearPaths();
   if (io_restrictions != 0)
   {
-    for (char **dirspec = WriteDirSpecs ; *dirspec != NULL ; dirspec++)
-      gSession->AddWritePath (string (*dirspec), true);
+    for (const PermittedFolder& entry : WriteFolders)
+      gSession->AddWritePath (entry.Folder, entry.WithFolders);
     if (io_restrictions > 1)
     {
       gSession->AddReadPath(string(DocumentsPath), true);
@@ -192,8 +193,8 @@ void SetupFrontend (void)
       // the restrictions hold for these as well
       gSession->AddReadPath(string(SettingsPath), false);
       gSession->AddReadPath(string(FontPath) + "\\", false);
-      for (char **dirspec = ReadDirSpecs ; *dirspec != NULL ; dirspec++)
-        gSession->AddReadPath (string (*dirspec), true);
+      for (const PermittedFolder& entry : ReadFolders)
+        gSession->AddReadPath (entry.Folder, entry.WithFolders);
     }
 
     // allow write to the insert menu directory

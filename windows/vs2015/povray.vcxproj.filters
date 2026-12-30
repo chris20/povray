@@ -118,6 +118,9 @@
     <ClInclude Include="..\pvcontinue.h">
       <Filter>Headers</Filter>
     </ClInclude>
+    <ClInclude Include="..\pvsizes.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
     <ClInclude Include="..\pvprefs.h">
       <Filter>Headers</Filter>
     </ClInclude>
@@ -203,6 +206,9 @@
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvcontinuefile.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvsizes.cpp">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvprefs.cpp">

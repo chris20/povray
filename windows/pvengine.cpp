@@ -3394,6 +3394,12 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     return (true) ;
   }
 
+  if (LOWORD (wParam) >= CM_FIRSTSIZE && LOWORD (wParam) <= CM_LASTSIZE)
+  {
+    ChooseSize (LOWORD (wParam) - CM_FIRSTSIZE) ;
+    return (true) ;
+  }
+
 #ifdef RTR_SUPPORT
   if (LOWORD (wParam) >= CM_FIRSTVIDEOSOURCE && LOWORD (wParam) <= CM_LASTVIDEOSOURCE)
   {
@@ -3821,6 +3827,10 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
 
     case CM_MANAGEMACROS :
          ShowPreferences (ppMacros) ;
+         return (true) ;
+
+    case CM_SMOOTHEDGES :
+         ToggleSmoothEdges () ;
          return (true) ;
 
     case CM_MORESIZES :
@@ -6074,11 +6084,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     ShowWindow (rebar_window, SW_HIDE) ;
     toolheight = 0 ;
   }
-  extract_ini_sections_ex (SecondaryRenderIniFileName, toolbar_combobox) ;
-  SendMessage (toolbar_combobox, CB_ADDSTRING, 0, (LPARAM) "More Resolutions ...") ;
-  tb_combo_sel = select_combo_item_ex (toolbar_combobox, SecondaryRenderIniFileSection) ;
-  if (tb_combo_sel == -1)
-    tb_combo_sel = 0 ;
+  FillSizeList () ;
 
   set_toggles () ;
 

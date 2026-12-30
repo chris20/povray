@@ -43,6 +43,8 @@
 #include <string.h>
 
 #include <algorithm>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -52,6 +54,8 @@
 #include "pvedit.h"
 #include "pvdisplay.h"
 #include "pvmenustate.h"
+#include "pvsections.h"
+#include "pvsizes.h"
 #include "pvunderlaygui.h"
 #include "cmedit\msgpane.h"
 #include "base/builtinfiles.h"
@@ -73,6 +77,10 @@ HMENU                   hMenuBar ;              // the menu bar of the main wind
 extern HWND             main_window ;
 extern HWND             toolbar_window ;
 extern HWND             rebar_window ;
+extern HWND             toolbar_combobox ;
+extern int              tb_combo_sel ;
+extern char             SecondaryRenderIniFileName [_MAX_PATH] ;
+extern char             SecondaryRenderIniFileSection [SectionNameSize] ;
 extern bool             rendering ;
 extern bool             rendersleep ;
 extern bool             use_taskbar ;
@@ -130,6 +138,86 @@ std::string LastPictureFile (void)
   return (LastPicture (name, directory)) ;
 }
 
+// ---- the menu Size and Quality: the sizes of the list on the toolbar
+
+static std::vector<SizeSection> Sizes ;         // the sections of the file with the sizes
+static int              ChosenSize = -1 ;       // the one that is chosen on the toolbar
+static std::vector<SizeEntry> SizeMenu ;        // what the menu shows of them
+static int              ChosenSizeEntry = -1 ;
+
+// fills the list on the toolbar from the file, and selects the chosen section, or the first when it is not there
+void FillSizeList (void)
+{
+  extract_ini_sections_ex (SecondaryRenderIniFileName, toolbar_combobox) ;
+  SendMessage (toolbar_combobox, CB_ADDSTRING, 0, (LPARAM) "More Resolutions ...") ;
+  tb_combo_sel = std::max (select_combo_item_ex (toolbar_combobox, SecondaryRenderIniFileSection), 0) ;
+}
+
+// The menu follows the list on the toolbar. The file is read again when it has been changed, and then the list shows what is in
+// it as well: one of the tools that come with the program opens the file in the editor.
+static void UpdateSizes (void)
+{
+  static std::string        file ;              // what was read last
+  static FILETIME           written ;
+  WIN32_FILE_ATTRIBUTE_DATA now ;
+  char                      name [256] = "" ;
+  int                       chosen ;
+
+  if (!GetFileAttributesEx (SecondaryRenderIniFileName, GetFileExInfoStandard, &now))
+    return ;
+  const bool  changed = file != SecondaryRenderIniFileName || CompareFileTime (&written, &now.ftLastWriteTime) != 0 ;
+  if (changed)
+  {
+    std::ifstream in (SecondaryRenderIniFileName, std::ios::binary) ;
+    Sizes = ReadSizes (std::string (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char> ())) ;
+    if (file == SecondaryRenderIniFileName)
+      FillSizeList () ;
+    file = SecondaryRenderIniFileName ;
+    written = now.ftLastWriteTime ;
+  }
+
+  const LRESULT selected = SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0) ;
+  if (SendMessage (toolbar_combobox, CB_GETLBTEXTLEN, selected, 0) < (LRESULT) sizeof (name))
+    SendMessage (toolbar_combobox, CB_GETLBTEXT, selected, (LPARAM) name) ;
+  for (chosen = (int) Sizes.size () - 1 ; chosen >= 0 && _stricmp (Sizes [chosen].Name.c_str (), name) != 0 ; chosen--) ;
+  if (!changed && chosen == ChosenSize)
+    return ;
+
+  std::vector<MenuListEntry> entries ;
+  ChosenSize = chosen ;
+  SizeMenu = SizeEntries (Sizes) ;
+  LimitEntries (SizeMenu, CM_LASTSIZE - CM_FIRSTSIZE + 1, EntryOfSection (SizeMenu, Sizes, chosen)) ;
+  ChosenSizeEntry = EntryOfSection (SizeMenu, Sizes, chosen) ;
+  for (int i = 0 ; i < (int) SizeMenu.size () ; i++)
+  {
+    MenuListEntry entry = { SizeMenu [i].Text, CM_FIRSTSIZE + i, NULL, MFT_RADIOCHECK, i == ChosenSizeEntry ? (UINT) MFS_CHECKED : 0 } ;
+    entries.push_back (entry) ;
+  }
+  SetMenuList (hMenuBar, CM_LISTSIZES, entries) ;
+}
+
+// as if it had been chosen in the list on the toolbar
+static void ChooseSection (int Section)
+{
+  if (select_combo_item_ex (toolbar_combobox, &Sizes [Section].Name [0]) >= 0)
+    SendMessage (main_window, WM_COMMAND, MAKEWPARAM (0, CBN_SELCHANGE), (LPARAM) toolbar_combobox) ;
+}
+
+// an entry of the menu; smooth edges stay as they are if the size has both
+void ChooseSize (int Entry)
+{
+  UpdateSizes () ;
+  if (Entry < (int) SizeMenu.size ())
+    ChooseSection (SectionOfEntry (SizeMenu [Entry], ChosenSize >= 0 && Sizes [ChosenSize].Smooth)) ;
+}
+
+void ToggleSmoothEdges (void)
+{
+  UpdateSizes () ;
+  if (ChosenSizeEntry >= 0)
+    ChooseSection (SectionOfEntry (SizeMenu [ChosenSizeEntry], !Sizes [ChosenSize].Smooth)) ;
+}
+
 // what the states of the program's entries depend on, as it is at this moment
 static MenuFacts FactsNow (void)
 {
@@ -159,6 +247,8 @@ static MenuFacts FactsNow (void)
   facts.RenderWindowShown = facts.RenderWindow && IsWindowVisible (GetRenderwinHandle ()) ;
   facts.LastPicture = !LastPictureFile ().empty () ;
   facts.SampleScenes = (flags & EDIT_CAN_OPEN) != 0 && !SampleScenes (DocumentsPath).empty () ;
+  facts.SmoothPair = ChosenSizeEntry >= 0 && SizeMenu [ChosenSizeEntry].Plain >= 0 && SizeMenu [ChosenSizeEntry].Smooth >= 0 ;
+  facts.Smooth = ChosenSize >= 0 && Sizes [ChosenSize].Smooth ;
   facts.Messages = !MessagePaneIsEmpty () ;
   facts.Toolbar = rebar_window != NULL ;
   facts.ToolbarShown = use_toolbar ;
@@ -175,6 +265,7 @@ static MenuFacts FactsNow (void)
 // of them (Windows asks for the states then too, and a gray entry makes its key dead).
 void UpdateMenuBar (void)
 {
+  UpdateSizes () ;
   for (const MenuEntryState& s : MenuStates (FactsNow ()))
   {
     EnableMenuItem (hMenuBar, s.Id, MF_BYCOMMAND | (s.Enabled ? MF_ENABLED : MF_GRAYED)) ;

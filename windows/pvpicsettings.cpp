@@ -629,11 +629,7 @@ bool SettingsWindow::TakeOver (void)
 
   // the toolbar shows the same
   SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
-  extract_ini_sections_ex (SecondaryRenderIniFileName, toolbar_combobox) ;
-  SendMessage (toolbar_combobox, CB_ADDSTRING, 0, (LPARAM) "More Resolutions ...") ;
-  tb_combo_sel = select_combo_item_ex (toolbar_combobox, SecondaryRenderIniFileSection) ;
-  if (tb_combo_sel == -1)
-    tb_combo_sel = 0 ;
+  FillSizeList () ;
   return (true) ;
 }
 

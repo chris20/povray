@@ -256,6 +256,7 @@
     <ClCompile Include="..\pvplaces.cpp" />
     <ClCompile Include="..\pvcommands.cpp" />
     <ClCompile Include="..\pvmenustate.cpp" />
+    <ClCompile Include="..\pvcontinue.cpp" />
   </ItemGroup>
   <!-- The tests: main.cpp, the host stubs, then one entry per test file, each added at the end of this group. A test
        file that includes cmedit headers carries the cmedit block above, so that it sees those headers as the cmedit
@@ -327,6 +328,7 @@
       <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="..\..\tests\windows\test_menustate.cpp" />
+    <ClCompile Include="..\..\tests\windows\test_continue.cpp" />
     <ClCompile Include="..\..\tests\windows\test_menubar.cpp">
       <UndefinePreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX</UndefinePreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;$(ScintillaRoot)lexilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>

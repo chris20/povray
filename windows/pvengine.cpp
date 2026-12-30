@@ -104,6 +104,7 @@
 #include "pvstartupfiles.h"
 #include "pvcommands.h"
 #include "pvmenustate.h"
+#include "pvcontinue.h"
 #include "pvprefs.h"
 #include "base/builtinfiles.h"
 #include "base/version_build.h"
@@ -2047,6 +2048,7 @@ void cancel_render (void)
 static struct
 {
   bool                  IgnoreSource ;
+  bool                  GoOn ;                  // with a picture that is not finished
   bool                  OwnCommandLine ;        // not the one in the toolbar
   bool                  OwnRegion ;             // a region selected for that render only
   char                  CommandLine [sizeof (command_line)] ;
@@ -2055,9 +2057,10 @@ static struct
 } LastStart ;
 static bool             CameraGranted ;         // the render that starts next may use the camera
 
-static void note_start (bool ignore_source_file)
+static void note_start (bool ignore_source_file, bool go_on)
 {
   LastStart.IgnoreSource = ignore_source_file ;
+  LastStart.GoOn = go_on ;
   LastStart.OwnCommandLine = restore_command_line ;
   LastStart.OwnRegion = temp_render_region ;
   strcpy (LastStart.CommandLine, command_line) ;
@@ -2079,7 +2082,7 @@ static void start_again (void)
   strcpy (source_file_name, LastStart.SourceFile) ;
   strcpy (RegionStr, LastStart.Region) ;
   temp_render_region = LastStart.OwnRegion ;
-  start_rendering (LastStart.IgnoreSource) ;
+  start_rendering (LastStart.IgnoreSource, LastStart.GoOn) ;
   temp_render_region = false ;
 }
 
@@ -2128,7 +2131,8 @@ static void ask_for_picture_folder (const vfeSession& Session, const std::string
 // For that reason display_cleanup() is called before StartRender(), not after it.
 static void hdr_render_starts (void) ;
 
-bool start_rendering (bool ignore_source_file)
+// go_on: with an unfinished render of the same picture, if there is one
+bool start_rendering (bool ignore_source_file, bool go_on)
 {
   int                   threadCount = ThreadCount ;
   char                  str [sizeof (command_line)] ;
@@ -2147,7 +2151,7 @@ bool start_rendering (bool ignore_source_file)
   }
 
 #ifdef RTR_SUPPORT
-  note_start (ignore_source_file) ;
+  note_start (ignore_source_file, go_on) ;
 #endif
   Session.Clear();
   Session.ClearOptions();
@@ -2320,6 +2324,8 @@ bool start_rendering (bool ignore_source_file)
       sprintf (str, "Images.ini[%d]", section) ;
       opts.AddINI (str);
     }
+    if (go_on)
+      opts.AddCommand ("+C");
 
     int result = Session.SetOptions (opts) ;
     if (result == vfeNoInputFile)
@@ -2336,6 +2342,22 @@ bool start_rendering (bool ignore_source_file)
     // TODO FIXME - magic values
     if (opts.GetOptions().TryGetInt(kPOVAttrib_RenderBlockSize, 32) < 4)
       throw POV_EXCEPTION (kParseErr, "Minimum permitted render block size is 4 (+BS4 or Render_Block_Size=4)") ;
+
+    if (go_on)
+    {
+      const ContinueFacts left = FindUnfinished (opts.GetOptions (), render_width, render_height) ;
+      wrapped_printf ("%s", ContinueText (left).c_str ()) ;
+      if (!ToContinue (left))
+      {
+        // the picture and the unfinished render stay as they are, and so does what the render window shows
+        PVEnableMenuItem (CM_RENDERSHOW, MF_ENABLED) ;
+        update_menu_for_render (false) ;
+        EditShowMessages (true) ;
+        say_status_message (StatusMessage, ContinueText (left).c_str ()) ;
+        msgmodel_render_end (roCancelled, 0) ;
+        return (false) ;
+      }
+    }
 
     output_to_file = opts.GetOptions().TryGetBool(kPOVAttrib_OutputToFile, true) ;
     if (output_to_file && !StartInsertRender && !UnattendedStart ())
@@ -3707,6 +3729,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          }
          return (true) ;
 
+    case CM_CONTINUERENDER :
     case CM_STARTRENDER :
          // Start rendering (the key map's StartRendering, F5) never stops a render: Shift+F5 does, or Alt+G
          if (rendering)
@@ -3731,12 +3754,12 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
              }
              n = get_file_type (s) ;
              if (n == filePOV || n == fileINI || !ExternalDragFunction (s, dfRenderEditor))
-               PostMessage (main_window, EDITOR_RENDER_MESSAGE, 0, (LPARAM) s) ;
+               PostMessage (main_window, EDITOR_RENDER_MESSAGE, LOWORD (wParam) == CM_CONTINUERENDER, (LPARAM) s) ;
              return (true) ;
            }
            SetForegroundWindow (main_window) ;
            if (!ExternalDragFunction (source_file_name, dfRenderMessage))
-             start_rendering (false) ;
+             start_rendering (false, LOWORD (wParam) == CM_CONTINUERENDER) ;
          }
          else
          {
@@ -4293,7 +4316,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          }
          splitpath (source_file_name, lastRenderPath, lastRenderName) ;
          if (!ExternalDragFunction (source_file_name, dfRenderEditor))
-           start_rendering (false) ;
+           start_rendering (false, wParam != 0) ;
          return (0) ;
 
     case CREATE_RENDERWIN_MESSAGE :

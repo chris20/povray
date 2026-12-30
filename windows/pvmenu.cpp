@@ -146,9 +146,12 @@ static MenuFacts FactsNow (void)
   // the file in front is what Start Rendering renders: one that has changed is saved first, and gets its name then. On the
   // Messages tab it is the scene that was rendered last, or what the toolbar's command line names.
   if ((flags & EDIT_MSG_SELECTED) != 0)
-    facts.ToRender = source_file_name [0] != '\0' || command_line [0] != '\0' ;
+  {
+    facts.SceneInFront = source_file_name [0] != '\0' ;
+    facts.ToRender = facts.SceneInFront || command_line [0] != '\0' ;
+  }
   else if ((flags & EDIT_HAS_NAME) != 0)
-    facts.ToRender = !IsBuiltinFilePath (ASCIItoUCS2String (EditGetFilename (false))) ;
+    facts.SceneInFront = facts.ToRender = !IsBuiltinFilePath (ASCIItoUCS2String (EditGetFilename (false))) ;
   else
     facts.ToRender = (flags & EDIT_CURRENT_MODIFIED) != 0 ;
 

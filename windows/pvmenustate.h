@@ -54,7 +54,7 @@ struct MenuFacts
   bool Pausable = false ;           // it can be paused, or is
   bool Paused = false ;
   bool ToRender = false ;           // there is something that Start Rendering would render
-  bool SceneInFront = false ;       // the file in front has a name, and is one of the user's
+  bool SceneInFront = false ;       // it is a file that has a name, so that an earlier render of it can be unfinished
   bool RenderWindow = false ;       // there is a render window, shown or not
   bool RenderWindowShown = false ;
   bool FinishedPicture = false ;    // the render window has a picture, and no render is changing it

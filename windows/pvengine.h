@@ -302,7 +302,7 @@ void validatePath (char *s) ;
 int joinPath (char *out, const char *path, const char *name) ;
 void UpdateTabbedWindow (int current, bool force) ;
 void CalculateClientWindows (bool redraw) ;
-bool start_rendering (bool ignore_source_file) ;
+bool start_rendering (bool ignore_source_file, bool go_on = false) ;
 bool HaveWin95 (void) ;
 void render_stopped (void) ;
 void cancel_render (void) ;

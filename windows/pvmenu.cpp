@@ -159,18 +159,19 @@ static void UpdateSizes (void)
 {
   static std::string        file ;              // what was read last
   static FILETIME           written ;
-  WIN32_FILE_ATTRIBUTE_DATA now ;
+  WIN32_FILE_ATTRIBUTE_DATA now = { 0 } ;
   char                      name [256] = "" ;
   int                       chosen ;
 
-  if (!GetFileAttributesEx (SecondaryRenderIniFileName, GetFileExInfoStandard, &now))
-    return ;
-  const bool  changed = file != SecondaryRenderIniFileName || CompareFileTime (&written, &now.ftLastWriteTime) != 0 ;
+  // (another file that is not there has no sizes; one that has been taken away meanwhile leaves its own in the list and in the menu)
+  const bool  there = GetFileAttributesEx (SecondaryRenderIniFileName, GetFileExInfoStandard, &now) != 0 ;
+  const bool  other = file != SecondaryRenderIniFileName ;
+  const bool  changed = other || (there && CompareFileTime (&written, &now.ftLastWriteTime) != 0) ;
   if (changed)
   {
     std::ifstream in (SecondaryRenderIniFileName, std::ios::binary) ;
     Sizes = ReadSizes (std::string (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char> ())) ;
-    if (file == SecondaryRenderIniFileName)
+    if (!other)
       FillSizeList () ;
     file = SecondaryRenderIniFileName ;
     written = now.ftLastWriteTime ;

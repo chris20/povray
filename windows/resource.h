@@ -230,12 +230,19 @@
 #define IDC_PREFS_SEARCH                5005
 #define IDC_PREFS_HITS                  5006
 #define IDC_PREFS_NOTHING               5007
+// Find a Command or Setting (pvfind.cpp)
+#define IDC_FIND_LABEL                  5010
+#define IDC_FIND_TEXT                   5011
+#define IDC_FIND_HITS                   5012
+#define IDC_FIND_NOTE                   5013
+#define IDC_FIND_LOOKUP                 5014
 #define IDD_PREFERENCES                 6070
 #define IDD_PREFSKEYS                   6071
 #define IDD_PREFSCOLORS                 6072
 #define IDD_PREFSMACROS                 6073
 #define IDD_PREFSPANECOLORS             6074
 #define IDD_PREFSPANEBLOCKS             6075
+#define IDD_FINDCOMMAND                 6076
 #define IDI_PVENGINE_XP                 6500
 #define IDI_RENDERWINDOW_XP             6505
 #define IDI_PVENGINE                    6510

@@ -106,6 +106,7 @@
 #include "pvmenustate.h"
 #include "pvcontinue.h"
 #include "pvprefsdata.h"
+#include "pvfind.h"
 #include "base/builtinfiles.h"
 #include "base/version_build.h"
 #include "backend/povray.h"
@@ -4126,6 +4127,10 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
          return (true) ;
 
+    case CM_FINDCOMMAND :
+         ShowFindCommand () ;
+         return (true) ;
+
     case CM_GOPOVRAYORG :
          ShellExecute (NULL, NULL, "http://www.povray.org/", NULL, NULL, SW_SHOWNORMAL) ;
          return (true) ;
@@ -6426,9 +6431,9 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
         // Esc ends Select Area to Render wherever the keyboard is, and does nothing else then
         if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE && EndSelectArea ())
           continue ;
-        // then the windows that stay open beside this one, the file queue, the settings of the picture behind the text and the
-        // Preferences: for Tab, the letters of their labels, ...
-        if (FileQueueMessage (&msg) || UnderlayWindowMessage (&msg) || PreferencesMessage (&msg))
+        // then the windows that stay open beside this one, the file queue, the settings of the picture behind the text, the
+        // Preferences and the search for a command: for Tab, the letters of their labels, ...
+        if (FileQueueMessage (&msg) || UnderlayWindowMessage (&msg) || PreferencesMessage (&msg) || FindCommandMessage (&msg))
           continue ;
         if (!ProgramKey (&msg))
         {

@@ -140,6 +140,7 @@
 #define CM_PANEFOLDER                   2775
 #define CM_PANENAME                     2776
 #define CM_PANEPATH                     2777
+#define CM_FINDCOMMAND                  2778    // a command or a setting, by words (pvfind.h)
 #define CM_FIRSTSIZE                    2780    // the entries of CM_LISTSIZES
 #define CM_LASTSIZE                     2799
 

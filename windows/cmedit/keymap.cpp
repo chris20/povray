@@ -61,7 +61,7 @@ static void BuildAccelerators (void) ;
 // 9 default keys were added (zoom on Ctrl + keypad plus / minus / divide, rectangular selection on
 // Alt+Shift+arrows / Home / End: Scintilla's own defaults). Zoom also has the keys of the main keyboard (Ctrl+=, Ctrl+-,
 // and Ctrl+0 or Ctrl+Num0 to reset), first so that the menu shows a key a laptop has. With the main window's commands
-// (Exit, and the 14 rows from Render on, 14 keys) the defaults are 122 keys. Every command of the menus has a row.
+// (Exit, the 14 rows from Render on, 14 keys, and FindCommand) the defaults are 123 keys. Every command of the menus has a row.
 
 const char *EditCategoryNames [] =
 {
@@ -387,6 +387,7 @@ const EditCommand EditCommands [] =
   { "WebSite",                  "Program web site",                            ccMainWindow, 0, CM_GOPOVRAYORG,                CM_GOPOVRAYORG,                0, "" },
   { "ReportBug",                "Report a bug",                                ccMainWindow, 0, CM_HELPBUGS,                   CM_HELPBUGS,                   0, "" },
   { "License",                  "License",                                     ccMainWindow, 0, CM_POVLEGAL,                   CM_POVLEGAL,                   0, "" },
+  { "FindCommand",              "Find a command or setting ...",               ccMainWindow, 0, CM_FINDCOMMAND,                CM_FINDCOMMAND,                0, "Ctrl+Shift+P" },
 } ;
 
 const int EditCommandCount = sizeof (EditCommands) / sizeof (EditCommands [0]) ;
@@ -1053,6 +1054,8 @@ static const KeySetChange NotepadPlusPlusKeys [] =
   // Notepad++'s Ctrl+Tab and Ctrl+Shift+Tab are theirs already, and it uses Alt+Right and Alt+Left for nothing)
   { "NextTab",                "Ctrl+PageDown" },
   { "PreviousTab",            "Ctrl+PageUp" },
+  // (its key in the table plays a macro in Notepad++)
+  { "FindCommand",            "Ctrl+Shift+A" },
   { NULL,                     NULL }
 } ;
 

@@ -81,9 +81,16 @@ void                    FindAddCommands (FindIndex &Index, const FindListFunctio
 // a word too, and within a longer one with less weight. Nothing for a text without a word.
 std::vector<int>        FindIn (const FindIndex &Index, const std::string &Typed, int Most) ;
 
+std::vector<std::string> FindWords (const std::string &Typed) ;                     // without the little ones, such as "the"
+
+// what "Find a Command or Setting" says below the name of a hit: "Command: Render > Size and Quality"
+std::string             FindPlaceText (const FindEntry &Entry, bool Possible) ;
+
+// and on its button for the help: "&Look Up "light_source" in the Scene Language Help"
+std::string             FindLookUpText (const std::string &Typed) ;
+
 // ---- for the tests -----------------------------------------------------------------------------------------------------
 
-std::vector<std::string> FindWords (const std::string &Typed) ;                     // without the little ones, such as "the"
 double                  FindHit (const std::string &Text, const std::string &Word) ; // how well a word fits: 0, 0.4, 2, 3
 
 struct OldName

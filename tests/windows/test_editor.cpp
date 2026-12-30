@@ -1398,7 +1398,7 @@ const char LeaveTheText [] =
   " PreferencesMacros PreferencesPrinting PreferencesRendering PreferencesRenderEnd PreferencesRenderWindow PreferencesPicture"
   " PreferencesMessages PreferencesInclude PreferencesPermissions PreferencesTools Benchmark BenchmarkOneProcessor ReloadTools"
   " RebuildInsertPictures RenderWindow RenderWindowInFront RenderWindowSettings ProgramHelp SceneLanguageHelp WhatsNew"
-  " CheckForUpdates Demo WebSite ReportBug License " ;
+  " CheckForUpdates Demo WebSite ReportBug License FindCommand " ;
 const char ChangeTheText [] = " Save Replace CodeList SentenceCut Cut Paste LineCut CutAllowLine " ;
 // run by the editor itself, not by Scintilla or in editcmds.cpp
 const char RunHere [] =

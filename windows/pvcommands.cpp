@@ -300,6 +300,7 @@ static const std::vector<MenuRow> BarTable =
   { 1, mrEntry,   CM_CONTEXTHELP,             "&Help on This Word", "Explains the word at the caret.", "keyword context what is isosurface" },
   { 1, mrEntry,   CM_HELPPOVWIN,              "&Program Help", "How to use the program.", "manual documentation pov-ray" },
   { 1, mrEntry,   CM_HELPSCENE,               "&Scene Language Reference", "All words of the scene language, with examples.", "manual documentation sdl keywords" },
+  { 1, mrEntry,   CM_FINDCOMMAND,             "&Find a Command or Setting ...", "Type a word and see every command and every setting that has to do with it.", "search command palette" },
   { 1, mrLine },
   { 1, mrEntry,   CM_HELPCHANGES,             "&What's New in This Version", "The list of what has changed.", "changes new release notes news" },
   { 1, mrEntry,   CM_CHECKUPDATENOW,          "Check for &Updates", "Asks povray.org whether there is a newer version. Nothing is downloaded.", "update newer check" },

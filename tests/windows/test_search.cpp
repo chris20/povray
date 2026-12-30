@@ -187,6 +187,43 @@ const struct
   { "peek image", 1, "Picture in Place of the Text" },
 } ;
 
+// The Insert menu that comes with the program, made from its folder as the program does it: a number in front of a name
+// only sorts it, and a name of lines is a line. These are about a thousand names, and many of them are words of the menus.
+void AddInsertEntries (const std::string& folder, const std::string& place, std::vector<MenuListCommand>& entries)
+{
+  WIN32_FIND_DATAA data ;
+  HANDLE handle = FindFirstFileA ((folder + "\\*").c_str (), &data) ;
+
+  if (handle == INVALID_HANDLE_VALUE)
+    return ;
+  do
+  {
+    std::string name = data.cFileName ;
+    std::string shown = name.size () > 5 && name.compare (2, 3, " - ") == 0 ? name.substr (5) : name ;
+    if (name == "." || name == ".." || shown == "-.txt" || shown.compare (0, 10, "----------") == 0)
+      continue ;
+    if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+      AddInsertEntries (folder + "\\" + name, place + (place.empty () ? "" : " > ") + shown, entries) ;
+    else if (shown.size () > 4 && shown.substr (shown.size () - 4) == ".txt")
+    {
+      MenuListCommand entry = { CM_FIRSTINSERTMENUITEM + (int) entries.size (), shown.substr (0, shown.size () - 4), place } ;
+      entries.push_back (entry) ;
+    }
+  } while (FindNextFileA (handle, &data)) ;
+  FindClose (handle) ;
+}
+
+std::vector<MenuListCommand> InsertEntries (void)
+{
+  std::vector<MenuListCommand> entries ;
+  std::string source = __FILE__ ;                   // tests\windows\test_search.cpp in the folder of the source
+
+  for (int i = 0 ; i < 3 ; i++)
+    source.erase (source.find_last_of ("\\/")) ;
+  AddInsertEntries (source + "\\distribution\\platform-specific\\windows\\Insert Menu", "", entries) ;
+  return (entries) ;
+}
+
 // some of what the lists of the menu bar have while the program runs
 std::vector<MenuListCommand> Lists (int list)
 {
@@ -194,8 +231,7 @@ std::vector<MenuListCommand> Lists (int list)
   {
     case CM_LISTRECENT : return { { CM_FIRSTRECENTFILE, "castle.pov", "" }, { CM_FIRSTRECENTFILE + 1, "start.pov", "" } } ;
     case CM_LISTTABS :   return { { CM_FIRSTWINDOW, "castle.pov", "" } } ;
-    case CM_LISTINSERT : return { { CM_FIRSTINSERTMENUITEM, "Point light", "Light sources" }, { CM_FIRSTINSERTMENUITEM + 1, "Spotlight", "Light sources" },
-                                  { CM_FIRSTINSERTMENUITEM + 2, "Isosurface", "Special shapes" }, { CM_FIRSTINSERTMENUITEM + 3, "Sphere", "Basic shapes round" } } ;
+    case CM_LISTINSERT : return (InsertEntries ()) ;
     case CM_LISTSIZES :  return { { CM_FIRSTSIZE, "640 x 480", "" }, { CM_FIRSTSIZE + 1, "1280 x 720", "" } } ;
     case CM_LISTTOOLS :  return { { CM_FIRSTTOOL, "Open the Last Picture", "" } } ;
     case CM_LISTMACROS : return { { CM_PLAYMACRO1, "Swap two words", "" } } ;
@@ -332,16 +368,28 @@ TEST_GROUP (SearchEntries)
   {
     const PrefRow& row = PrefRows [i] ;
     CHECK_CONTEXT ("%s (%d)", PrefName (row).c_str (), row.Id) ;
-    if (row.Id != 0 && row.Family != pfNone)
+    if (row.Id != 0 && row.Family != pfNone && row.Kind != pkButton)
       CHECK (settings.count (row.Id) != 0) ;
   }
   // the lists of the bar
-  CHECK_EQ (First (All (), "point light"), std::string ("Point light")) ;
-  CHECK_EQ (All () [FindIn (All (), "point light", 1) [0]].Place, std::string ("Insert > Light sources")) ;
+  CHECK (InsertEntries ().size () > 500) ;
+  CHECK_EQ (First (All (), "point light"), std::string ("point light")) ;
+  // the program's own come before what is ready to insert, but not before what has the whole name
+  CHECK_EQ (First (All (), "smooth"), std::string ("Smooth Edges")) ;
+  CHECK_EQ (First (All (), "smooth_triangle"), std::string ("smooth_triangle")) ;
+  CHECK_EQ (First (All (), "switch"), std::string ("switch")) ;
+  CHECK_EQ (First (All (), "open"), std::string ("Open")) ;
+  CHECK_EQ (First (All (), "messages"), std::string ("Messages")) ;
+  CHECK_EQ (All () [FindIn (All (), "point light", 1) [0]].Place, CommandName (CM_MENUINSERT) + " > Light sources") ;
   CHECK_EQ (First (All (), "castle"), std::string ("castle.pov")) ;
   CHECK_EQ (First (All (), "1280"), std::string ("1280 x 720")) ;
   // a file with the name of a command comes after the command
   CHECK_EQ (First (All (), "start"), std::string ("Start Rendering")) ;
+  // a button of the Preferences for a command is not there beside the command, but the Preferences find it
+  for (const FindEntry& entry : All ())
+    CHECK (entry.Kind != fkSetting || entry.Id != pcPicture) ;
+  CHECK_EQ (Settings () [FindIn (Settings (), "picture settings", 1) [0]].Id, (int) pcPicture) ;
+  CHECK_EQ (First (All (), "image size"), std::string ("Picture Settings")) ;
   // the place is where it stands, without its own name
   for (int i : FindIn (All (), "smooth edges", 1))
     CHECK_EQ (All () [i].Place, std::string ("Render > Size and Quality")) ;
@@ -349,6 +397,7 @@ TEST_GROUP (SearchEntries)
 
 TEST_GROUP (SearchByName)
 {
+  std::string           buried ;                    // under eight others
   std::vector<std::string> notFirst ;
   int                   first = 0 ;
   int                   all = 0 ;
@@ -362,12 +411,20 @@ TEST_GROUP (SearchByName)
       while (at < found.size () && (*index) [found [at]].Name != entry.Name)
         at++ ;
       CHECK_CONTEXT ("%s: %s", entry.Name.c_str (), Names (*index, found).c_str ()) ;
+      // (what is ready to insert has such names as "open" and "color")
+      if (entry.Kind == fkCommand && entry.Id >= CM_FIRSTINSERTMENUITEM)
+      {
+        if (at >= found.size ())
+          buried += entry.Name + "; " ;
+        continue ;
+      }
       CHECK (at < 3) ;
       first += at == 0 ;
       all++ ;
     }
   CHECK_CONTEXT ("%d of %d", first, all) ;
   CHECK (first * 100 >= all * 97) ;
+  CHECK_EQ (buried, std::string ("open; messages; ")) ;
 
   // by the names of earlier versions
   for (int i = 0 ; i < OldNameCount ; i++)
@@ -528,6 +585,42 @@ TEST_GROUP (SearchMenuLists)
   FindIndex index ;
   FindAddCommands (index, [bar] (int list) { return (MenuListCommands (bar, list)) ; }) ;
   CHECK_EQ (First (index, "sphere"), std::string ("Sphere")) ;
-  CHECK_EQ (First (index, "moat"), std::string ("1 castle & moat.pov")) ;
+  // (a file without the number that it has in the menu)
+  CHECK_EQ (First (index, "moat"), std::string ("castle & moat.pov")) ;
+  SetMenuList (bar, CM_LISTRECENT, { { "&3. 12 balls.pov", CM_FIRSTRECENTFILE, NULL, 0, 0 }, { "&4. 5", CM_FIRSTRECENTFILE + 1, NULL, 0, 0 } }) ;
+  SetMenuList (bar, CM_LISTTABS, { { "1&0 100.pov", CM_FIRSTWINDOW, NULL, 0, 0 }, { "11 Messages", CM_FIRSTWINDOW + 1, NULL, 0, 0 } }) ;
+  index.clear () ;
+  FindAddCommands (index, [bar] (int list) { return (MenuListCommands (bar, list)) ; }) ;
+  CHECK_EQ (First (index, "balls"), std::string ("12 balls.pov")) ;
+  CHECK_EQ (First (index, "100.pov"), std::string ("100.pov")) ;
+  CHECK_EQ (First (index, "5"), std::string ("5")) ;
   DestroyMenu (bar) ;
+}
+
+// what the window Find a Command or Setting says of a hit, and of the way to the help
+TEST_GROUP (SearchTexts)
+{
+  for (const FindEntry& entry : All ())
+  {
+    CHECK_CONTEXT ("%s", entry.Name.c_str ()) ;
+    std::string text = FindPlaceText (entry, true) ;
+    if (entry.Kind == fkPage)
+      CHECK_EQ (text, std::string ("A page of the Preferences")) ;
+    else
+      CHECK_EQ (text, (entry.Kind == fkCommand ? "Command: " : "Setting: ") + entry.Place) ;
+    CHECK_EQ (FindPlaceText (entry, false), text + " (not possible now)") ;
+  }
+  CHECK_CONTEXT ("") ;
+  CHECK_EQ (FindPlaceText (All () [FindIn (All (), "smooth edges", 1) [0]], true), std::string ("Command: Render > Size and Quality")) ;
+  CHECK_EQ (FindPlaceText (All () [FindIn (All (), "tab size columns", 1) [0]], true), std::string ("Setting: Preferences > Editing")) ;
+
+  CHECK_EQ (FindLookUpText ("light_source"), std::string ("&Look Up \"light_source\" in the Scene Language Help")) ;
+  CHECK_EQ (FindLookUpText ("  union  "), std::string ("&Look Up \"union\" in the Scene Language Help")) ;
+  CHECK_EQ (FindLookUpText (""), std::string ("&Look Up a Word in the Scene Language Help")) ;
+  CHECK_EQ (FindLookUpText ("   "), std::string ("&Look Up a Word in the Scene Language Help")) ;
+  CHECK_EQ (FindLookUpText ("a && b"), std::string ("&Look Up \"a &&&& b\" in the Scene Language Help")) ;
+  // no longer than the button
+  CHECK_EQ (FindLookUpText ("123456789 123456789 123456789 "), std::string ("&Look Up \"123456789 123456789 123456789\" in the Scene Language Help")) ;
+  CHECK_EQ (FindLookUpText ("123456789 123456789 123456789 12345"), std::string ("&Look Up \"123456789 123456789 123456789 ...\" in the Scene Language Help")) ;
+  CHECK (FindLookUpText (std::string (200, 'w')).size () < 80) ;
 }

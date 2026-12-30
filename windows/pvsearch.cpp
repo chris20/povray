@@ -70,8 +70,10 @@ const double            WeightPage = 1.05 ;
 const double            WeightSetting = 0.97 ;
 const double            WeightInner = 0.75 ;        // a button or a field of a list on a page: the list itself comes first
 const double            WeightState = 0.8 ;         // a tick or a bullet in a menu: a setting too, or for the moment only
-const double            WeightList = 0.9 ;          // what the user has put into a menu, or what is ready to insert ...
-const double            WeightFile = 0.7 ;          // ... and names of files: they come after the program's own
+const double            WeightList = 0.9 ;          // what the user has put into a menu
+const double            WeightFile = 0.7 ;          // names of files: they come after the program's own
+const double            WeightInsert = 0.35 ;       // what is ready to insert: a thousand names, which are words of the menus too
+const double            WeightWholeName = 0.45 ;    // the least, if the whole name was typed
 const double            WeightMain = 1.45 ;
 
 // the commands that somebody who types a single word means most often
@@ -234,12 +236,16 @@ void FindAddSettings (FindIndex &Index)
     // (a button that chooses the path before it is found with that path)
     if (row.Id == 0 || PrefName (row).empty () || PrefPlain (row.Label) == "Browse ...")
       continue ;
+    // a button for a command that can be found itself would only be a longer way to it
+    int command = row.Kind == pkButton && row.Commands [0] != 0 ? CommandInBar (row.Commands [0]) : 0 ;
+    if (command != 0 && std::any_of (Index.begin (), Index.end (), [command] (const FindEntry &e) { return (e.Kind == fkCommand && e.Id == command) ; }))
+      continue ;
     FindEntry entry = Entry (fkSetting, row.Id, PrefName (row), "Preferences > " + PrefPageName (row.Page),
                              row.Kind == pkInner ? WeightInner : WeightSetting) ;
     std::string words = row.Words != NULL ? row.Words : "" ;
-    for (int command : row.Commands)
-      if (command != 0)
-        words += std::string (" ") + CommandWords (command) ;
+    for (int id : row.Commands)
+      if (id != 0)
+        words += std::string (" ") + CommandWords (id) ;
     AddField (entry, words, InWords) ;
     AddField (entry, OldNamesOf ([&row] (int id) { return (std::count (row.Commands, row.Commands + PrefMostChoices, id) != 0) ; }),
               InOldName) ;
@@ -248,6 +254,17 @@ void FindAddSettings (FindIndex &Index)
       AddField (entry, PrefPlain (row.Choices), InChoices) ;
     Index.push_back (entry) ;
   }
+}
+
+// "scene.pov" for "1. scene.pov" and "10 scene.pov": files stand in the menus with a number in front
+static std::string WithoutNumber (const std::string &text)
+{
+  size_t at = text.find_first_not_of ("0123456789") ;
+
+  if (at == 0 || at == std::string::npos)
+    return (text) ;
+  at += text [at] == '.' ? 1 : 0 ;
+  return (at + 1 < text.size () && text [at] == ' ' ? text.substr (at + 1) : text) ;
 }
 
 void FindAddCommands (FindIndex &Index, const FindListFunction &Entries)
@@ -271,16 +288,44 @@ void FindAddCommands (FindIndex &Index, const FindListFunction &Entries)
     else if (row.Kind == mrList && Entries)
     {
       bool files = row.Id == CM_LISTRECENT || row.Id == CM_LISTOLDER || row.Id == CM_LISTTABS ;
+      double weight = files ? WeightFile : row.Id == CM_LISTINSERT ? WeightInsert : WeightList ;
       for (const MenuListCommand &command : Entries (row.Id))
       {
         std::string place = PlaceOf (row.Id) + (command.Place.empty () ? "" : " > " + command.Place) ;
-        FindEntry entry = Entry (fkCommand, command.Id, command.Text, place, files ? WeightFile : WeightList) ;
+        FindEntry entry = Entry (fkCommand, command.Id, files ? WithoutNumber (command.Text) : command.Text, place, weight) ;
         AddField (entry, CommandWords (row.Id), InWords) ;
         AddField (entry, place, InPath) ;
         Index.push_back (entry) ;
       }
     }
   }
+}
+
+std::string FindPlaceText (const FindEntry &Entry, bool Possible)
+{
+  return ((Entry.Kind == fkCommand ? "Command: " : Entry.Kind == fkSetting ? "Setting: " : "") + Entry.Place + (Possible ? "" : " (not possible now)")) ;
+}
+
+std::string FindLookUpText (const std::string &Typed)
+{
+  const size_t          most = 30 ;                 // (the button is as wide as the window)
+  size_t                begin = Typed.find_first_not_of (' ') ;
+  std::string           word, text ;
+
+  if (begin == std::string::npos)
+    return ("&Look Up a Word in the Scene Language Help") ;
+  word = Typed.substr (begin, Typed.find_last_not_of (' ') + 1 - begin) ;
+  if (word.size () > most)
+  {
+    // (a letter can have two bytes)
+    const char *at = word.c_str () ;
+    while (CharNextA (at) - word.c_str () <= (ptrdiff_t) most)
+      at = CharNextA (at) ;
+    word = word.substr (0, at - word.c_str ()) + "..." ;
+  }
+  for (char c : word)
+    text += c == '&' ? std::string ("&&") : std::string (1, c) ;
+  return ("&Look Up \"" + text + "\" in the Scene Language Help") ;
 }
 
 std::vector<std::string> FindWords (const std::string &Typed)
@@ -361,7 +406,7 @@ std::vector<int> FindIn (const FindIndex &Index, const std::string &Typed, int M
     else if (std::any_of (entry.Fields.begin (), entry.Fields.end (), [&joined] (const std::pair<std::string, double> &field)
                           { return (field.second > InSentence && FindHit (field.first, joined) > 1) ; }))
       hit.Score += 7 ;                              // all words stand together somewhere
-    hit.Score *= entry.Weight ;
+    hit.Score *= name == typed ? std::max (entry.Weight, WeightWholeName) : entry.Weight ;
     mostWords = std::max (mostWords, hit.Words) ;
     hits.push_back (hit) ;
   }

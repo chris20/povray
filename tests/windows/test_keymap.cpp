@@ -52,7 +52,7 @@
 
 // What these groups rely on:
 // - The rules are those written in keymap.h and keymap.cpp: the key string form (modifiers in the order Ctrl, Alt,
-//   Shift, then the key, the names of pvedit-keys.ini's header), the command table and its comment (122 default keys),
+//   Shift, then the key, the names of pvedit-keys.ini's header), the command table and its comment (123 default keys),
 //   the three key sets and the rules above KeySetDefaultKeys, the rules of KeymapParse (a line replaces the command's
 //   keys, an empty value means no key, a line of unusable keys is a typo and changes nothing, a later line wins, a file
 //   without a Base line keeps the main window's former keys), the dialog's rules in keydialog.cpp and the CodeMax
@@ -75,7 +75,7 @@ const BYTE S_ = HOTKEYF_SHIFT ;
 
 // the number of rows of the command table and of keys and commands with keys in each key set, counted from
 // keymap.cpp's tables (see the KeymapKeySets group)
-const int CommandRows = 292 ;
+const int CommandRows = 293 ;
 
 //------------------------------------------------------------------------------------------------------------------------
 // helpers
@@ -325,8 +325,8 @@ std::string NoSuchKey (void)
 // The table's own rules: each row has a unique name that FindCommandByName finds, a label, a category below ccCount, a
 // WM_COMMAND id or local action (Post) or a Scintilla command (Sci); a row a macro may record (Macro) is a host command,
 // so it has a Post id; every local action is at or above ID_FIRSTLOCAL; every default key is a key string KeyFromString
-// reads. The comment above the table: 122 default keys, the first 87 of them on the rows up to Cancel. The main window
-// runs 74 of the rows: Exit, the 14 from Render on that have keys, and 59 that only have a menu entry.
+// reads. The comment above the table: 123 default keys, the first 87 of them on the rows up to Cancel. The main window
+// runs 75 of the rows: Exit, the 14 from Render on that have keys, 59 that only have a menu entry, and FindCommand.
 TEST_GROUP (KeymapTable)
 {
   CHECK_EQ (EditCommandCount, CommandRows) ;
@@ -371,9 +371,9 @@ TEST_GROUP (KeymapTable)
   CHECK_EQ (badNames, std::string ("")) ;
   CHECK_EQ (badRows, std::string ("")) ;
   CHECK_EQ (badKeys, std::string ("")) ;
-  CHECK_EQ (keys, 122) ;
+  CHECK_EQ (keys, 123) ;
   CHECK_EQ (keysToCancel, 87) ;
-  CHECK_EQ (mainRows, 74) ;
+  CHECK_EQ (mainRows, 75) ;
   // the 13 ID_* local actions of keymap.h, each on one row
   CHECK_EQ (localRows, 13) ;
   CHECK (macroRows > 0) ;
@@ -1047,14 +1047,14 @@ TEST_GROUP (KeymapBeside)
 // in a set, and no key of a set is one KeymapParse would refuse.
 //
 // The counts, from the tables (by hand for Standard, by a script that applies these rules for Notepad++):
-//   classic:   122 keys on 107 commands (the table's comment says 122).
+//   classic:   123 keys on 108 commands (the table's comment says 123).
 //   standard:  the list's 32 rows each change a command (so all 32 names are known: a misspelt one would change
 //              nothing); 12 commands lose their only key, 12 gain one, Replace and Cut lose one each, Redo,
-//              MoveSelectedLinesUp, MoveSelectedLinesDown and ToggleLineComment gain one each: 122 - 12 - 2 + 4 + 12 =
-//              124 keys on 107 - 12 + 12 = 107 commands.
-//   notepad++: the list's 109 rows all have keys; with the 13 main-window rows that keep theirs (NextTab and PreviousTab
-//              are on the list) and the 3 zoom rows, 125 commands have keys (all 109 names known), 138 keys in all.
-//   differences: classic and standard 32 commands, classic and Notepad++ 60, standard and Notepad++ 44.
+//              MoveSelectedLinesUp, MoveSelectedLinesDown and ToggleLineComment gain one each: 123 - 12 - 2 + 4 + 12 =
+//              125 keys on 108 - 12 + 12 = 108 commands.
+//   notepad++: the list's 110 rows all have keys; with the 13 main-window rows that keep theirs (NextTab and PreviousTab
+//              are on the list) and the 3 zoom rows, 126 commands have keys (all 110 names known), 139 keys in all.
+//   differences: classic and standard 32 commands, classic and Notepad++ 61, standard and Notepad++ 45.
 
 namespace
 {
@@ -1068,9 +1068,9 @@ struct SetCount
 
 const SetCount SetCounts [] =
 {
-  { ksClassic,          122, 107 },
-  { ksStandard,         124, 107 },
-  { ksNotepadPlusPlus,  138, 125 },
+  { ksClassic,          123, 108 },
+  { ksStandard,         125, 108 },
+  { ksNotepadPlusPlus,  139, 126 },
 } ;
 
 struct SetKeysCase
@@ -1252,6 +1252,7 @@ const MenuKeyCase MenuKeyCases [] =
   { CM_SHIFTRIGHT,         "Ctrl+Shift+PageDown", "Ctrl+Shift+PageDown", "Ctrl+Shift+PageDown" },
   { CM_SHOWMAINWINDOW,     "Alt+Y",               "Alt+Y",               "Alt+Y" },
   { CM_CONTEXTHELP,        "F1",                  "F1",                  "F1" },
+  { CM_FINDCOMMAND,        "Ctrl+Shift+P",        "Ctrl+Shift+P",        "Ctrl+Shift+A" },
   { CM_HELPABOUT,          "Alt+B",               "Alt+B",               "Alt+B" },
 } ;
 
@@ -1318,9 +1319,9 @@ TEST_GROUP (KeymapKeySetDifferences)
   {
     { ksClassic, ksClassic, 0 },                    { ksStandard, ksStandard, 0 },
     { ksNotepadPlusPlus, ksNotepadPlusPlus, 0 },    { ksClassic, ksStandard, 32 },
-    { ksStandard, ksClassic, 32 },                  { ksClassic, ksNotepadPlusPlus, 60 },
-    { ksNotepadPlusPlus, ksClassic, 60 },           { ksStandard, ksNotepadPlusPlus, 44 },
-    { ksNotepadPlusPlus, ksStandard, 44 },
+    { ksStandard, ksClassic, 32 },                  { ksClassic, ksNotepadPlusPlus, 61 },
+    { ksNotepadPlusPlus, ksClassic, 61 },           { ksStandard, ksNotepadPlusPlus, 45 },
+    { ksNotepadPlusPlus, ksStandard, 45 },
   } ;
   for (size_t i = 0 ; i < sizeof (Counts) / sizeof (Counts [0]) ; i++)
   {
@@ -1372,38 +1373,38 @@ struct ParseCase
 const ParseCase ParseCases [] =
 {
   // no lines: the set's keys
-  { "no lines",                 ksClassic,  { NULL },                                         0, NULL, "Find", FIND_DEFAULT, "Exit", "Alt+X", 122 },
-  { "Base only",                ksClassic,  { "Base=classic", NULL },                         0, NULL, "Find", FIND_DEFAULT, NULL, NULL, 122 },
-  { "Version 1",                ksClassic,  { "Version=1", "Base=classic", NULL },            0, NULL, "Find", FIND_DEFAULT, NULL, NULL, 122 },
-  { "Version 2",                ksClassic,  { "Version=2", "Base=classic", NULL },            1, "Version 2 is not known; read as version 1", "Find", FIND_DEFAULT, NULL, NULL, 122 },
-  { "standard set",             ksStandard, { "Base=standard", NULL },                        0, NULL, "SaveAs", "Ctrl+Shift+S", NULL, NULL, 124 },
-  { "notepad++ set",            ksNotepadPlusPlus, { "Base=notepad++", NULL },                0, NULL, "Find", "Ctrl+F", NULL, NULL, 138 },
+  { "no lines",                 ksClassic,  { NULL },                                         0, NULL, "Find", FIND_DEFAULT, "Exit", "Alt+X", 123 },
+  { "Base only",                ksClassic,  { "Base=classic", NULL },                         0, NULL, "Find", FIND_DEFAULT, NULL, NULL, 123 },
+  { "Version 1",                ksClassic,  { "Version=1", "Base=classic", NULL },            0, NULL, "Find", FIND_DEFAULT, NULL, NULL, 123 },
+  { "Version 2",                ksClassic,  { "Version=2", "Base=classic", NULL },            1, "Version 2 is not known; read as version 1", "Find", FIND_DEFAULT, NULL, NULL, 123 },
+  { "standard set",             ksStandard, { "Base=standard", NULL },                        0, NULL, "SaveAs", "Ctrl+Shift+S", NULL, NULL, 125 },
+  { "notepad++ set",            ksNotepadPlusPlus, { "Base=notepad++", NULL },                0, NULL, "Find", "Ctrl+F", NULL, NULL, 139 },
   // a line replaces the command's keys
-  { "one key",                  ksClassic,  { "Base=classic", "Find=Ctrl+K", NULL },          0, NULL, "Find", "Ctrl+K", "Replace", "Ctrl+H, Ctrl+Alt+F3", 121 },
-  { "two keys",                 ksClassic,  { "Base=classic", "Find=Ctrl+K, Alt+F7", NULL },  0, NULL, "Find", "Ctrl+K, Alt+F7", NULL, NULL, 122 },
-  { "blanks",                   ksClassic,  { "  Base = classic ", "  Find =  Ctrl + K ,  Alt+F7  ", NULL }, 0, NULL, "Find", "Ctrl+K, Alt+F7", NULL, NULL, 122 },
-  { "empty value",              ksClassic,  { "Base=classic", "Find=", NULL },                0, NULL, "Find", "", NULL, NULL, 120 },
-  { "name in any case",         ksClassic,  { "Base=classic", "FIND=ctrl+k", NULL },          0, NULL, "Find", "Ctrl+K", NULL, NULL, 121 },
-  { "a former name",            ksClassic,  { "Base=classic", "ShiftTabLeft=Ctrl+K", NULL },  0, NULL, "MoveTabLeft", "Ctrl+K", NULL, NULL, 122 },
-  { "same key twice on a line", ksClassic,  { "Base=classic", "Find=Ctrl+K, ctrl+k", NULL },  0, NULL, "Find", "Ctrl+K", NULL, NULL, 121 },
-  { "a set's line",             ksStandard, { "Base=standard", "Replace=Ctrl+H, Ctrl+Alt+F3", NULL }, 0, NULL, "Replace", "Ctrl+H, Ctrl+Alt+F3", NULL, NULL, 125 },
-  { "main-window function key", ksClassic,  { "Base=classic", "Render=F11", NULL },            0, NULL, "Render", "F11", NULL, NULL, 122 },
+  { "one key",                  ksClassic,  { "Base=classic", "Find=Ctrl+K", NULL },          0, NULL, "Find", "Ctrl+K", "Replace", "Ctrl+H, Ctrl+Alt+F3", 122 },
+  { "two keys",                 ksClassic,  { "Base=classic", "Find=Ctrl+K, Alt+F7", NULL },  0, NULL, "Find", "Ctrl+K, Alt+F7", NULL, NULL, 123 },
+  { "blanks",                   ksClassic,  { "  Base = classic ", "  Find =  Ctrl + K ,  Alt+F7  ", NULL }, 0, NULL, "Find", "Ctrl+K, Alt+F7", NULL, NULL, 123 },
+  { "empty value",              ksClassic,  { "Base=classic", "Find=", NULL },                0, NULL, "Find", "", NULL, NULL, 121 },
+  { "name in any case",         ksClassic,  { "Base=classic", "FIND=ctrl+k", NULL },          0, NULL, "Find", "Ctrl+K", NULL, NULL, 122 },
+  { "a former name",            ksClassic,  { "Base=classic", "ShiftTabLeft=Ctrl+K", NULL },  0, NULL, "MoveTabLeft", "Ctrl+K", NULL, NULL, 123 },
+  { "same key twice on a line", ksClassic,  { "Base=classic", "Find=Ctrl+K, ctrl+k", NULL },  0, NULL, "Find", "Ctrl+K", NULL, NULL, 122 },
+  { "a set's line",             ksStandard, { "Base=standard", "Replace=Ctrl+H, Ctrl+Alt+F3", NULL }, 0, NULL, "Replace", "Ctrl+H, Ctrl+Alt+F3", NULL, NULL, 126 },
+  { "main-window function key", ksClassic,  { "Base=classic", "Render=F11", NULL },            0, NULL, "Render", "F11", NULL, NULL, 123 },
   // comments and blank lines are skipped
-  { "comments",                 ksClassic,  { "Base=classic", "; Find=Ctrl+K", "# Find=Ctrl+K", "   ", NULL }, 0, NULL, "Find", FIND_DEFAULT, NULL, NULL, 122 },
+  { "comments",                 ksClassic,  { "Base=classic", "; Find=Ctrl+K", "# Find=Ctrl+K", "   ", NULL }, 0, NULL, "Find", FIND_DEFAULT, NULL, NULL, 123 },
   // lines that are refused, and how
-  { "no '='",                   ksClassic,  { "Base=classic", "Find Ctrl+K", NULL },          1, "'Find Ctrl+K' has no '='", "Find", FIND_DEFAULT, NULL, NULL, 122 },
-  { "unknown command",          ksClassic,  { "Base=classic", "Frobnicate=Ctrl+K", NULL },    1, "unknown command 'Frobnicate'", "Find", FIND_DEFAULT, NULL, NULL, 122 },
-  { "unknown key",              ksClassic,  { "Base=classic", "Find=Ctrl+Foo", NULL },        1, "Find: 'Ctrl+Foo' is not a key" NOTHING_USED ("Find"), "Find", FIND_DEFAULT, NULL, NULL, 122 },
-  { "unknown key and a key",    ksClassic,  { "Base=classic", "Find=Ctrl+Foo, Ctrl+K", NULL }, 1, "Find: 'Ctrl+Foo' is not a key", "Find", "Ctrl+K", NULL, NULL, 121 },
-  { "printable key",            ksClassic,  { "Base=classic", "find=Shift+K", NULL },         1, "find: Shift+K types a character and cannot be bound" NOTHING_USED ("Find"), "Find", FIND_DEFAULT, NULL, NULL, 122 },
-  { "system key",               ksClassic,  { "Base=classic", "Find=Alt+F4", NULL },          1, "Find: Alt+F4 cannot be bound (Windows: closes POV-Ray)" NOTHING_USED ("Find"), "Find", FIND_DEFAULT, NULL, NULL, 122 },
-  { "main-window plain key",    ksClassic,  { "Base=classic", "Render=Enter", NULL },         1, "Render: Enter has neither Ctrl nor Alt, which a main-window command needs (it would take the key from every field)" NOTHING_USED ("Render"), "Render", "Alt+G", NULL, NULL, 122 },
-  { "listed twice",             ksClassic,  { "Base=classic", "Find=Ctrl+K", "Find=Alt+F7", NULL }, 1, "Find is listed twice; the later line is used", "Find", "Alt+F7", NULL, NULL, 121 },
+  { "no '='",                   ksClassic,  { "Base=classic", "Find Ctrl+K", NULL },          1, "'Find Ctrl+K' has no '='", "Find", FIND_DEFAULT, NULL, NULL, 123 },
+  { "unknown command",          ksClassic,  { "Base=classic", "Frobnicate=Ctrl+K", NULL },    1, "unknown command 'Frobnicate'", "Find", FIND_DEFAULT, NULL, NULL, 123 },
+  { "unknown key",              ksClassic,  { "Base=classic", "Find=Ctrl+Foo", NULL },        1, "Find: 'Ctrl+Foo' is not a key" NOTHING_USED ("Find"), "Find", FIND_DEFAULT, NULL, NULL, 123 },
+  { "unknown key and a key",    ksClassic,  { "Base=classic", "Find=Ctrl+Foo, Ctrl+K", NULL }, 1, "Find: 'Ctrl+Foo' is not a key", "Find", "Ctrl+K", NULL, NULL, 122 },
+  { "printable key",            ksClassic,  { "Base=classic", "find=Shift+K", NULL },         1, "find: Shift+K types a character and cannot be bound" NOTHING_USED ("Find"), "Find", FIND_DEFAULT, NULL, NULL, 123 },
+  { "system key",               ksClassic,  { "Base=classic", "Find=Alt+F4", NULL },          1, "Find: Alt+F4 cannot be bound (Windows: closes POV-Ray)" NOTHING_USED ("Find"), "Find", FIND_DEFAULT, NULL, NULL, 123 },
+  { "main-window plain key",    ksClassic,  { "Base=classic", "Render=Enter", NULL },         1, "Render: Enter has neither Ctrl nor Alt, which a main-window command needs (it would take the key from every field)" NOTHING_USED ("Render"), "Render", "Alt+G", NULL, NULL, 123 },
+  { "listed twice",             ksClassic,  { "Base=classic", "Find=Ctrl+K", "Find=Alt+F7", NULL }, 1, "Find is listed twice; the later line is used", "Find", "Alt+F7", NULL, NULL, 122 },
   // a key on another command moves to the line's command, with a note
-  { "takes a default key",      ksClassic,  { "Base=classic", "Find=Ctrl+J", NULL },          1, "Ctrl+J was a default of (JoinLines); it goes to Find", "Find", "Ctrl+J", "JoinLines", "", 120 },
-  { "one key on two lines",     ksClassic,  { "Base=classic", "Find=Ctrl+K", "Replace=Ctrl+K", NULL }, 1, "Ctrl+K is on two lines (Find); it goes to Replace", "Find", "", "Replace", "Ctrl+K", 119 },
-  { "F5 with a Base line",      ksClassic,  { "Base=classic", "Find=F5", NULL },              1, "F5 was a default of (StartRendering); it goes to Find", "Find", "F5", "StartRendering", "", 120 },
-  { "a former key, Base line",  ksClassic,  { "Base=classic", "Find=Alt+G", NULL },           1, "Alt+G was a default of (Render); it goes to Find", "Find", "Alt+G", "Render", "", 120 },
+  { "takes a default key",      ksClassic,  { "Base=classic", "Find=Ctrl+J", NULL },          1, "Ctrl+J was a default of (JoinLines); it goes to Find", "Find", "Ctrl+J", "JoinLines", "", 121 },
+  { "one key on two lines",     ksClassic,  { "Base=classic", "Find=Ctrl+K", "Replace=Ctrl+K", NULL }, 1, "Ctrl+K is on two lines (Find); it goes to Replace", "Find", "", "Replace", "Ctrl+K", 120 },
+  { "F5 with a Base line",      ksClassic,  { "Base=classic", "Find=F5", NULL },              1, "F5 was a default of (StartRendering); it goes to Find", "Find", "F5", "StartRendering", "", 121 },
+  { "a former key, Base line",  ksClassic,  { "Base=classic", "Find=Alt+G", NULL },           1, "Alt+G was a default of (Render); it goes to Find", "Find", "Alt+G", "Render", "", 121 },
 } ;
 
 // A file without a Base line was written while the main window's keys were fixed accelerators: those keys stay refused
@@ -1411,13 +1412,13 @@ const ParseCase ParseCases [] =
 // (after the line's own keys), and F5 moves from StartRendering without a note.
 const ParseCase NoBaseCases [] =
 {
-  { "a fixed key",              ksClassic,  { "Find=Alt+G", NULL },                           1, "Find: Alt+G is fixed (main window: Start rendering)" NOTHING_USED ("Find"), "Find", FIND_DEFAULT, "Render", "Alt+G", 122 },
-  { "a fixed key with Shift",   ksClassic,  { "Find=Alt+Shift+G", NULL },                     1, "Find: Alt+Shift+G is fixed (main window: Start rendering)" NOTHING_USED ("Find"), "Find", FIND_DEFAULT, "Render", "Alt+G", 122 },
-  { "a fixed key, Ctrl+Tab",    ksClassic,  { "Find=Ctrl+Tab", NULL },                        1, "Find: Ctrl+Tab is fixed (main window: Next window)" NOTHING_USED ("Find"), "Find", FIND_DEFAULT, NULL, NULL, 122 },
-  { "main window keeps its key",ksClassic,  { "Exit=Ctrl+K", NULL },                          0, NULL, "Exit", "Ctrl+K, Alt+X", NULL, NULL, 123 },
-  { "empty main-window line",   ksClassic,  { "Render=", NULL },                              0, NULL, "Render", "Alt+G", NULL, NULL, 122 },
-  { "F5 moves without a note",  ksClassic,  { "Find=F5", NULL },                              0, NULL, "Find", "F5", "StartRendering", "", 120 },
-  { "an editor line",           ksClassic,  { "Version=1", "Find=Ctrl+K", NULL },             0, NULL, "Find", "Ctrl+K", NULL, NULL, 121 },
+  { "a fixed key",              ksClassic,  { "Find=Alt+G", NULL },                           1, "Find: Alt+G is fixed (main window: Start rendering)" NOTHING_USED ("Find"), "Find", FIND_DEFAULT, "Render", "Alt+G", 123 },
+  { "a fixed key with Shift",   ksClassic,  { "Find=Alt+Shift+G", NULL },                     1, "Find: Alt+Shift+G is fixed (main window: Start rendering)" NOTHING_USED ("Find"), "Find", FIND_DEFAULT, "Render", "Alt+G", 123 },
+  { "a fixed key, Ctrl+Tab",    ksClassic,  { "Find=Ctrl+Tab", NULL },                        1, "Find: Ctrl+Tab is fixed (main window: Next window)" NOTHING_USED ("Find"), "Find", FIND_DEFAULT, NULL, NULL, 123 },
+  { "main window keeps its key",ksClassic,  { "Exit=Ctrl+K", NULL },                          0, NULL, "Exit", "Ctrl+K, Alt+X", NULL, NULL, 124 },
+  { "empty main-window line",   ksClassic,  { "Render=", NULL },                              0, NULL, "Render", "Alt+G", NULL, NULL, 123 },
+  { "F5 moves without a note",  ksClassic,  { "Find=F5", NULL },                              0, NULL, "Find", "F5", "StartRendering", "", 121 },
+  { "an editor line",           ksClassic,  { "Version=1", "Find=Ctrl+K", NULL },             0, NULL, "Find", "Ctrl+K", NULL, NULL, 122 },
 } ;
 
 void RunParseCases (const ParseCase *Cases, size_t Count)
@@ -1464,7 +1465,7 @@ TEST_GROUP (KeymapParseLines)
   // no section at all: the set's keys
   problems.clear () ;
   KeymapParse (NULL, map, problems) ;
-  CHECK_EQ ((int) map.size (), 122) ;
+  CHECK_EQ ((int) map.size (), 123) ;
   CHECK (problems.empty ()) ;
 }
 
@@ -1499,32 +1500,32 @@ struct AssignStep
 // one map, the steps in order; the menu bar has File, Edit, Search and Text
 const AssignStep AssignSteps [] =
 {
-  { "Find",                 0,        0,          false, false, kaNothing,              FIND_DEFAULT, NULL, NULL, 122 },
-  { "Find",                 A_,       VK_F4,      false, false, kaRefusedSystem,        FIND_DEFAULT, NULL, NULL, 122 },
-  { "Find",                 S_,       VK_F10,     true,  true,  kaRefusedSystem,        FIND_DEFAULT, NULL, NULL, 122 },
-  { "Render",               A_,       VK_F4,      false, false, kaRefusedSystem,        "Alt+G", NULL, NULL, 122 },
-  { "Find",                 0,        'K',        false, false, kaRefusedPrintable,     FIND_DEFAULT, NULL, NULL, 122 },
-  { "Find",                 S_,       'K',        true,  true,  kaRefusedPrintable,     FIND_DEFAULT, NULL, NULL, 122 },
-  { "Render",               0,        'K',        false, false, kaRefusedPrintable,     "Alt+G", NULL, NULL, 122 },
-  { "Render",               0,        VK_RETURN,  false, false, kaRefusedPlain,         "Alt+G", NULL, NULL, 122 },
-  { "Render",               S_,       VK_HOME,    true,  true,  kaRefusedPlain,         "Alt+G", NULL, NULL, 122 },
-  { "Render",               0,        VK_F11,     false, false, kaAdded,                "Alt+G, F11", NULL, NULL, 123 },
-  { "Find",                 C_,       'K',        false, false, kaAdded,                "Ctrl+F, Alt+F3, Ctrl+K", NULL, NULL, 124 },
-  { "Find",                 C_,       'K',        false, false, kaAlready,              "Ctrl+F, Alt+F3, Ctrl+K", NULL, NULL, 124 },
-  { "Find",                 C_,       'J',        false, false, kaNeedsMove,            "Ctrl+F, Alt+F3, Ctrl+K", "JoinLines", "Ctrl+J", 124 },
-  { "Find",                 C_,       'J',        true,  false, kaAdded,                "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J", "JoinLines", "", 124 },
-  { "Find",                 A_,       'E',        false, false, kaNeedsMenuKeyConfirm,  "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J", NULL, NULL, 124 },
-  { "Find",                 A_ | S_,  'E',        true,  false, kaNeedsMenuKeyConfirm,  "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J", NULL, NULL, 124 },
-  { "Find",                 A_,       'E',        false, true,  kaAdded,                "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J, Alt+E", NULL, NULL, 125 },
-  { "Find",                 A_,       'E',        false, false, kaAlready,              "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J, Alt+E", NULL, NULL, 125 },
-  { "Replace",              A_,       'E',        false, false, kaNeedsMenuKeyConfirm,  "Ctrl+H, Ctrl+Alt+F3", NULL, NULL, 125 },
-  { "Replace",              A_,       'E',        false, true,  kaNeedsMove,            "Ctrl+H, Ctrl+Alt+F3", NULL, NULL, 125 },
-  { "Replace",              A_,       'E',        true,  true,  kaAdded,                "Ctrl+H, Ctrl+Alt+F3, Alt+E", "Find", "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J", 125 },
-  { "Find",                 C_ | A_,  'Z',        false, false, kaAdded,                "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J, Ctrl+Alt+Z", NULL, NULL, 126 },
-  { "Find",                 C_,       'E',        false, false, kaAdded,                "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J, Ctrl+Alt+Z, Ctrl+E", NULL, NULL, 127 },
-  { "Find",                 A_,       'Z',        false, false, kaAdded,                "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J, Ctrl+Alt+Z, Ctrl+E, Alt+Z", NULL, NULL, 128 },
-  { "Exit",                 A_,       'S',        false, false, kaNeedsMenuKeyConfirm,  "Alt+X", "SelectFileAndRender", "Alt+S", 128 },
-  { "SelectFileAndRender",  A_,       'S',        false, false, kaAlready,              "Alt+S", NULL, NULL, 128 },
+  { "Find",                 0,        0,          false, false, kaNothing,              FIND_DEFAULT, NULL, NULL, 123 },
+  { "Find",                 A_,       VK_F4,      false, false, kaRefusedSystem,        FIND_DEFAULT, NULL, NULL, 123 },
+  { "Find",                 S_,       VK_F10,     true,  true,  kaRefusedSystem,        FIND_DEFAULT, NULL, NULL, 123 },
+  { "Render",               A_,       VK_F4,      false, false, kaRefusedSystem,        "Alt+G", NULL, NULL, 123 },
+  { "Find",                 0,        'K',        false, false, kaRefusedPrintable,     FIND_DEFAULT, NULL, NULL, 123 },
+  { "Find",                 S_,       'K',        true,  true,  kaRefusedPrintable,     FIND_DEFAULT, NULL, NULL, 123 },
+  { "Render",               0,        'K',        false, false, kaRefusedPrintable,     "Alt+G", NULL, NULL, 123 },
+  { "Render",               0,        VK_RETURN,  false, false, kaRefusedPlain,         "Alt+G", NULL, NULL, 123 },
+  { "Render",               S_,       VK_HOME,    true,  true,  kaRefusedPlain,         "Alt+G", NULL, NULL, 123 },
+  { "Render",               0,        VK_F11,     false, false, kaAdded,                "Alt+G, F11", NULL, NULL, 124 },
+  { "Find",                 C_,       'K',        false, false, kaAdded,                "Ctrl+F, Alt+F3, Ctrl+K", NULL, NULL, 125 },
+  { "Find",                 C_,       'K',        false, false, kaAlready,              "Ctrl+F, Alt+F3, Ctrl+K", NULL, NULL, 125 },
+  { "Find",                 C_,       'J',        false, false, kaNeedsMove,            "Ctrl+F, Alt+F3, Ctrl+K", "JoinLines", "Ctrl+J", 125 },
+  { "Find",                 C_,       'J',        true,  false, kaAdded,                "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J", "JoinLines", "", 125 },
+  { "Find",                 A_,       'E',        false, false, kaNeedsMenuKeyConfirm,  "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J", NULL, NULL, 125 },
+  { "Find",                 A_ | S_,  'E',        true,  false, kaNeedsMenuKeyConfirm,  "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J", NULL, NULL, 125 },
+  { "Find",                 A_,       'E',        false, true,  kaAdded,                "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J, Alt+E", NULL, NULL, 126 },
+  { "Find",                 A_,       'E',        false, false, kaAlready,              "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J, Alt+E", NULL, NULL, 126 },
+  { "Replace",              A_,       'E',        false, false, kaNeedsMenuKeyConfirm,  "Ctrl+H, Ctrl+Alt+F3", NULL, NULL, 126 },
+  { "Replace",              A_,       'E',        false, true,  kaNeedsMove,            "Ctrl+H, Ctrl+Alt+F3", NULL, NULL, 126 },
+  { "Replace",              A_,       'E',        true,  true,  kaAdded,                "Ctrl+H, Ctrl+Alt+F3, Alt+E", "Find", "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J", 126 },
+  { "Find",                 C_ | A_,  'Z',        false, false, kaAdded,                "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J, Ctrl+Alt+Z", NULL, NULL, 127 },
+  { "Find",                 C_,       'E',        false, false, kaAdded,                "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J, Ctrl+Alt+Z, Ctrl+E", NULL, NULL, 128 },
+  { "Find",                 A_,       'Z',        false, false, kaAdded,                "Ctrl+F, Alt+F3, Ctrl+K, Ctrl+J, Ctrl+Alt+Z, Ctrl+E, Alt+Z", NULL, NULL, 129 },
+  { "Exit",                 A_,       'S',        false, false, kaNeedsMenuKeyConfirm,  "Alt+X", "SelectFileAndRender", "Alt+S", 129 },
+  { "SelectFileAndRender",  A_,       'S',        false, false, kaAlready,              "Alt+S", NULL, NULL, 129 },
 } ;
 
 } // namespace
@@ -1539,7 +1540,7 @@ TEST_GROUP (KeymapDialogAssign)
 
   CHECK_EQ (KeyDialogAssign (map, -1, C_, 'K', true, true), (int) kaNothing) ;
   CHECK_EQ (KeyDialogAssign (map, EditCommandCount, C_, 'K', true, true), (int) kaNothing) ;
-  CHECK_EQ ((int) map.size (), 122) ;
+  CHECK_EQ ((int) map.size (), 123) ;
   for (size_t i = 0 ; i < sizeof (AssignSteps) / sizeof (AssignSteps [0]) ; i++)
   {
     const AssignStep &a = AssignSteps [i] ;
@@ -1571,7 +1572,7 @@ TEST_GROUP (KeymapDialogEdits)
   KeyDialogRemove (map, Cmd ("Find"), C_, 'J') ;          // JoinLines's key
   CHECK_EQ (Keys (map, "JoinLines"), std::string ("Ctrl+J")) ;
   KeyDialogRemove (map, Cmd ("Find"), C_, 'K') ;          // nobody's
-  CHECK_EQ ((int) map.size (), 121) ;
+  CHECK_EQ ((int) map.size (), 122) ;
 
   CHECK_EQ (KeyDialogAssign (map, Cmd ("Find"), C_, 'K', false), (int) kaAdded) ;
   CHECK_EQ (KeyDialogAssign (map, Cmd ("Replace"), A_, VK_F3, true), (int) kaAdded) ;
@@ -1639,7 +1640,7 @@ TEST_GROUP (KeymapDialogEdits)
   for (size_t i = 0 ; i < mainRows.size () ; i++)
     if (!IsMainWindowCommand (mainRows [i]))
       notMain += std::string (EditCommands [mainRows [i]].Name) + " " ;
-  CHECK_EQ ((int) mainRows.size (), 74) ;
+  CHECK_EQ ((int) mainRows.size (), 75) ;
   CHECK_EQ (notMain, std::string ("")) ;
 
   // the capture field (the modifiers come from the keyboard's state and are not checked)
@@ -1873,7 +1874,7 @@ TEST_GROUP (KeymapCodeMaxImport)
     keys.erase (keys.begin () + i) ;
     skipped.clear () ;
     int changes = ImportCodeMaxKeys (keys, map, skipped) ;
-    if (changes != 1 || FindKey (map, defaults [i].Mods1, defaults [i].Vk1) >= 0 || map.size () != 121 || !skipped.empty ())
+    if (changes != 1 || FindKey (map, defaults [i].Mods1, defaults [i].Vk1) >= 0 || map.size () != 122 || !skipped.empty ())
       notRemoved += std::to_string (defaults [i].Cmd) + " " + CodeMaxDefaults [i].Key + "; " ;
   }
   CHECK_EQ (notRemoved, std::string ("")) ;
@@ -1928,7 +1929,7 @@ TEST_GROUP (KeymapCodeMaxImport)
   CHECK_EQ (ImportCodeMaxKeys (keys, map, skipped), 2) ;
   CHECK_EQ (Keys (map, "Undo"), std::string ("Ctrl+Z")) ;
   CHECK_EQ (Keys (map, "Redo"), std::string ("Ctrl+Y, Alt+Backspace")) ;
-  CHECK_EQ ((int) map.size (), 122) ;
+  CHECK_EQ ((int) map.size (), 123) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -2006,7 +2007,7 @@ TEST_GROUP (KeymapSave)
   KeySetActive = ksClassic ;
   KeymapLoad () ;
   CHECK_EQ (KeySetActive, (int) ksStandard) ;
-  CHECK_EQ ((int) ActiveKeys.size (), 124) ;
+  CHECK_EQ ((int) ActiveKeys.size (), 125) ;
   CHECK (KeymapProblems.empty ()) ;
   // the classic keys saved against the standard set: each command that differs gets its line (32 of them)
   CHECK (KeymapSave (SetMap (ksClassic))) ;

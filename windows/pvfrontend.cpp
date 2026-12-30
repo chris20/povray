@@ -185,26 +185,26 @@ void SetupFrontend (void)
   if (io_restrictions != 0)
   {
     for (const PermittedFolder& entry : WriteFolders)
-      gSession->AddWritePath (entry.Folder, entry.WithFolders);
+      gSession->AddWritePath (FolderAsCompared (entry.Folder), entry.WithFolders);
     if (io_restrictions > 1)
     {
-      gSession->AddReadPath(string(DocumentsPath), true);
+      gSession->AddReadPath(FolderAsCompared (DocumentsPath), true);
       // the settings folder itself, wherever it is: a render reads its INI files there (povray.ini, quickres.ini), and
       // the restrictions hold for these as well
-      gSession->AddReadPath(string(SettingsPath), false);
-      gSession->AddReadPath(string(FontPath) + "\\", false);
+      gSession->AddReadPath(FolderAsCompared (SettingsPath), false);
+      gSession->AddReadPath(FolderAsCompared (string(FontPath) + "\\"), false);
       for (const PermittedFolder& entry : ReadFolders)
-        gSession->AddReadPath (entry.Folder, entry.WithFolders);
+        gSession->AddReadPath (FolderAsCompared (entry.Folder), entry.WithFolders);
     }
 
     // allow write to the insert menu directory
     string str(DocumentsPath);
     str += "Insert Menu\\";
-    gSession->AddWritePath (str, true);
+    gSession->AddWritePath (FolderAsCompared (str), true);
 
     // now add excluded write paths (e.g. the path containing the restrictions INI file)
     for (const std::string& folder : FoldersClosedToScenes ())
-      gSession->AddExcludedPath(folder, true);
+      gSession->AddExcludedPath(FolderAsCompared (folder), true);
   }
 }
 

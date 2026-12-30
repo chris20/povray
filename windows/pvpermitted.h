@@ -53,8 +53,9 @@ struct PermittedFolder
 } ;
 
 // An entry as pvengine.ini has it. A name alone stands for the folder and for all folders in it, as in every version before 3.8. A mark behind
-// the name says that only the folder itself is meant. No name can have the character that the mark begins with, so a version that does not
-// know the mark permits nothing with such an entry.
+// the name says that only the folder itself is meant. No folder can have the character that the mark begins with in its name, so a version that
+// does not know the mark permits nothing with such an entry. A scene can still ask for a folder with that name: there is no text for it (it would
+// be read as that of another folder).
 std::string PermittedText (const PermittedFolder& Entry) ;
 PermittedFolder PermittedFolderOf (const std::string& Text) ;
 
@@ -68,6 +69,13 @@ bool CanOfferFolder (const std::string& Folder, const std::vector<std::string>& 
 // folder of this computer too ("\\localhost\c$\Users"), and which one it is cannot be seen without asking the other computer, which would tell
 // it who the user is. So the program does not offer to permit it.
 bool FolderIsElsewhere (const std::string& Folder) ;
+
+// The name under which a folder is kept that the user permits: without short names. Empty if there is no such folder.
+std::string FolderToPermit (const std::string& Folder) ;
+
+// The name that a permitted folder must have for the engine, which looks at the long name of the folder that a file is in, in the code page
+// (Platform.TestAccessAllowed, vfe/win/vfeplatform.cpp). The name itself if there is no such folder, or if another computer would have to be asked.
+std::string FolderAsCompared (const std::string& Folder) ;
 
 // For Closed: the folders of programs and of their settings, as this Windows has them. For Alone: the user's folder.
 std::vector<std::string> FoldersOfPrograms (void) ;

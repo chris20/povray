@@ -400,19 +400,20 @@ bool can_offer_folder (const char *Folder)
 }
 
 // From now on scenes may write into this folder, but not into those in it; the caller tells the session (SetupFrontend). False: there is no
-// room for one more.
+// room for one more, or no folder can have this name.
 bool permit_output_folder (const char *Folder)
 {
   char        EntryName [16] ;
   char        str [_MAX_PATH] ;
+  const std::string entry = PermittedText (PermittedFolder (Folder, false)) ;
 
-  for (int i = 0 ; i < MAX_DIRSPEC - 1 ; i++)
+  for (int i = 0 ; i < MAX_DIRSPEC - 1 && !entry.empty () ; i++)
   {
     sprintf (EntryName, "%d", i) ;
     GetHKCU("Permitted Output Paths", EntryName, "", str, sizeof (str)) ;
     if (str [0] == '\0')
     {
-      PutHKCU("Permitted Output Paths", EntryName, PermittedText (PermittedFolder (Folder, false))) ;
+      PutHKCU("Permitted Output Paths", EntryName, entry) ;
       read_dir_restrictions () ;
       return (true) ;
     }

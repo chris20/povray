@@ -101,6 +101,10 @@ TEST_GROUP (PermittedEntries)
   CHECK_CONTEXT ("as it is written") ;
   CHECK_EQ (PermittedText (PermittedFolder ("C:\\pics\\")), std::string ("C:\\pics\\")) ;
   CHECK_EQ (PermittedText (PermittedFolder ("C:\\pics\\", false)), std::string ("C:\\pics\\|this folder only")) ;
+
+  CHECK_CONTEXT ("a name that no folder can have, and that would be read as the folder of the user") ;
+  CHECK_EQ (PermittedText (PermittedFolder ("C:\\Users\\me|\\pictures\\", false)), std::string ("")) ;
+  CHECK_EQ (PermittedText (PermittedFolder ("C:\\Users\\me|\\pictures\\")), std::string ("")) ;
 }
 
 TEST_GROUP (PermittedOffers)
@@ -153,6 +157,40 @@ TEST_GROUP (PermittedElsewhere)
     CHECK_CONTEXT ("%s", cases [i].Folder) ;
     CHECK_EQ (FolderIsElsewhere (cases [i].Folder), cases [i].Elsewhere) ;
   }
+}
+
+// under which name a folder is kept, and compared by the engine
+
+TEST_GROUP (PermittedNames)
+{
+  static const char * const none [] = { "\\there is no such folder\\", "\\there is no such folder\\a\\", "|\\pictures\\", "\\a?b\\" } ;
+  const std::string     user = Environment ("USERPROFILE") ;
+  const std::string     programs = Environment ("ProgramFiles") + "\\" ;
+  char                  text [MAX_PATH] = "" ;
+
+  CHECK_CONTEXT ("a folder that is there") ;
+  CHECK_EQ (FolderToPermit (programs), programs) ;
+  CHECK_EQ (FolderAsCompared (programs), programs) ;
+  CHECK_CONTEXT ("the short name of %s", programs.c_str ()) ;
+  if (GetShortPathName (programs.c_str (), text, sizeof (text)) != 0 && strchr (text, '~') != NULL)
+  {
+    CHECK (Same (FolderToPermit (text), programs)) ;
+    CHECK (Same (FolderAsCompared (text), programs)) ;
+  }
+  for (size_t i = 0 ; i < sizeof (none) / sizeof (none [0]) ; i++)
+  {
+    const std::string folder = user + none [i] ;
+    CHECK_CONTEXT ("no folder: %s", folder.c_str ()) ;
+    CHECK_EQ (FolderToPermit (folder), std::string ("")) ;
+    CHECK_EQ (FolderAsCompared (folder), folder) ;
+  }
+  CHECK_CONTEXT ("a file") ;
+  CHECK_EQ (FolderToPermit (Environment ("SystemRoot") + "\\explorer.exe\\"), std::string ("")) ;
+  CHECK_CONTEXT ("another computer") ;
+  CHECK_EQ (FolderAsCompared ("\\\\there-is-no-such-computer\\pics\\"), std::string ("\\\\there-is-no-such-computer\\pics\\")) ;
+  CHECK_CONTEXT ("nothing") ;
+  CHECK_EQ (FolderToPermit (""), std::string ("")) ;
+  CHECK_EQ (FolderAsCompared (""), std::string ("")) ;
 }
 
 TEST_GROUP (PermittedOnThisWindows)

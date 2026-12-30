@@ -2122,14 +2122,22 @@ static void ask_for_picture_folder (const vfeSession& Session, const std::string
                     "allow the folder. You can allow it yourself under Options > Scene Permissions.\n", folder) ;
     return ;
   }
-  if (!can_offer_folder (folder))
+  const bool            offered = can_offer_folder (folder) ;
+  const std::string     kept = FolderToPermit (folder) ;
+  if (offered && kept.empty ())
+  {
+    // (the engine's message would speak of permissions only)
+    wrapped_printf ("The picture cannot go into '%s': there is no such folder, or it cannot be opened.\n", folder) ;
+    return ;
+  }
+  if (!offered || !can_offer_folder (kept.c_str ()))
   {
     wrapped_printf ("The picture cannot go into '%s': Windows or other programs keep files there that scenes must not change. Choose another "
                     "folder, for example a new one.\n", folder) ;
     return ;
   }
-  if (AskForFolder (main_window, folder, TheFileQueue.Ready (auto_render != 0) ? 60 : 0))
-    if (permit_output_folder (folder))
+  if (AskForFolder (main_window, kept.c_str (), TheFileQueue.Ready (auto_render != 0) ? 60 : 0))
+    if (permit_output_folder (kept.c_str ()))
       SetupFrontend () ;
 }
 

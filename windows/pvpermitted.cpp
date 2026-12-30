@@ -46,7 +46,6 @@ namespace povwin
 namespace
 {
 
-// (a name cannot have the first of these characters)
 const char              ThisFolderOnly [] = "|this folder only" ;
 
 // empty if this Windows has no such folder, or none that the program can name
@@ -66,6 +65,8 @@ std::string KnownFolder (const KNOWNFOLDERID& Id)
 
 std::string PermittedText (const PermittedFolder& Entry)
 {
+  if (Entry.Folder.find (ThisFolderOnly [0]) != std::string::npos)
+    return (std::string ()) ;
   return (Entry.WithFolders ? Entry.Folder : Entry.Folder + ThisFolderOnly) ;
 }
 
@@ -89,6 +90,29 @@ bool CanOfferFolder (const std::string& Folder, const std::vector<std::string>& 
     if (InsideFolder (Folder, Alone [i]) && InsideFolder (Alone [i], Folder))   // (each in the other: it is the same one)
       return (false) ;
   return (true) ;
+}
+
+std::string FolderToPermit (const std::string& Folder)
+{
+  const std::wstring    name = WideText (Folder.c_str ()) ;
+  std::vector<wchar_t>  path (32768) ;
+  const DWORD           attributes = GetFileAttributesW (name.c_str ()) ;
+
+  if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0)
+    return (std::string ()) ;
+  const DWORD           length = GetLongPathNameW (name.c_str (), path.data (), (DWORD) path.size ()) ;
+  return (length == 0 || length >= path.size () ? std::string () : NameToUse (path.data ())) ;
+}
+
+std::string FolderAsCompared (const std::string& Folder)
+{
+  char                  path [_MAX_PATH] ;
+
+  // (a drive that is on another computer can keep the program waiting for half a minute if that one is switched off)
+  if (Folder.size () < 3 || Folder [1] != ':' || GetDriveType (Folder.substr (0, 3).c_str ()) == DRIVE_REMOTE)
+    return (Folder) ;
+  const DWORD           length = GetLongPathName (Folder.c_str (), path, sizeof (path)) ;
+  return (length == 0 || length >= sizeof (path) ? Folder : std::string (path)) ;
 }
 
 bool FolderIsElsewhere (const std::string& Folder)

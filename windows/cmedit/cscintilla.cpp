@@ -331,6 +331,7 @@ CScintilla::CScintilla (HWND parent)
   m_Language = tlNone ;
   m_Index = 0 ;
   m_BackedUp = false ;
+  m_FileMissing = false ;
   m_LButtonDown = false ;
   m_RMBDownX = m_RMBDownY = 0 ;
   m_RMBDownLine = m_RMBDownCol = -1 ;
@@ -875,6 +876,20 @@ LRESULT CScintilla::OpenFile (LPCTSTR File)
     return (0) ;
   LoadText (text) ;
   return (CODEMAX_SUCCESS) ;
+}
+
+// The file's text again, after another program has changed it; false if it cannot be read, and the text stays. The file's
+// time is taken first, so that a change made while it is read is noticed later.
+bool CScintilla::ReloadFile (void)
+{
+  FILETIME    time ;
+
+  GetFileTimeFromDisk (m_Tag.LongName, time) ;
+  if (OpenFile (m_Tag.LongName) != CODEMAX_SUCCESS)
+    return (false) ;
+  m_Tag.TimeSaved = time ;
+  UnderlayTextChanged () ;
+  return (true) ;
 }
 
 // the whole text, as it comes from a file (or is built into the program): nothing to undo, nothing modified
@@ -2442,24 +2457,6 @@ TSaveType CCodeMax::TrySave (bool ContinueOption)
 void CCodeMax::UpdateFileTime (void)
 {
   GetFileTimeFromDisk (m_Tag.LongName, m_Tag.TimeSaved) ;
-}
-
-// IsCodeUpToDate() will check to see the file on disk is newer than the window contents.
-// If Stale is TRUE, then the code is not up to date if the file on disk is newer.
-// If Stale is FALSE, then the code is not up to date if the file on disk is newer or older
-bool CCodeMax::IsCodeUpToDate (bool Stale)
-{
-  int                   compare ;
-  bool                  upToDate = true ;
-  FILETIME              time ;
-
-  if (m_Tag.LongName [0] != '\0')
-  {
-    GetFileTimeFromDisk (m_Tag.LongName, time) ;
-    compare = CompareFileTime (&time, &m_Tag.TimeSaved) ;
-    upToDate = Stale ? (compare <= 0) : (compare == 0) ;
-  }
-  return (upToDate) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------

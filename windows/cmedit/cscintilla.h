@@ -200,6 +200,7 @@ public:
   int                   m_RMBDownCol;
   bool                  m_Opened;
   bool                  m_BackedUp;
+  bool                  m_FileMissing;                // the file could not be read again, and that has been said
   bool                  m_LButtonDown;
   HWND                  m_hWnd;
   char                  m_LanguageName [64];
@@ -219,7 +220,6 @@ public:
   CStdString LocateIncludeFilename (int line, int col);
   CStdString LocateCommandLine (int line);
   LRESULT WndProc (UINT message, WPARAM wParam, LPARAM lParam);
-  bool IsCodeUpToDate (bool Stale);
   bool AskFileName (EditTagStruct *t = NULL);
   void SetLanguageBasedOnFileType (void);
   void SetupEditor (const struct _EditConfigStruct *ec, bool PropsChange, bool InitCM);
@@ -237,6 +237,7 @@ public:
 
   // ---- files -----------------------------------------------------------------
   LRESULT OpenFile (LPCTSTR File);
+  bool ReloadFile (void);
   void LoadText (const std::string &text);
   LRESULT SaveFile (LPCTSTR pszFileName, BOOL bClearUndo = TRUE);
   LRESULT InsertFile (LPCTSTR FileName, const CodemaxPos *pPos = NULL);

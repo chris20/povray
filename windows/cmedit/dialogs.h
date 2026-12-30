@@ -55,7 +55,7 @@
 #define DONTASKAGAINFLAG        0x80000000
 
 int ShowFileChangedDialog (char *FileName, bool HasSaveAll = true) ;
-int ShowReloadDialog (char *FileName) ;
+int ShowReloadDialog (const char *FileName, bool Modified) ;
 int ShowSaveBeforeRenderDialog (char *FileName) ;
 int ShowEnterValueDialog (char *caption, unsigned short min, unsigned short max, unsigned int initial) ;
 UINT_PTR CALLBACK PageSetupHook (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;

@@ -148,6 +148,12 @@ bool MoveEditorTab (int FromTab, int ToTab) ;         // tab indices; false if n
 void SetMultiLineTabs (bool MultiLine) ;
 bool GetMultiLineTabs (void) ;
 
+// What is done about a file when the program comes to the front (CheckReload). Setting is AutoReload: 0 never, 1 ask, 2
+// always. Known is the time the file had when its text was read or saved, OnDisk the one it has; zero is a file that
+// cannot be opened. A text with changes that are not saved is replaced only after a question, whatever the setting.
+enum TReloadStep { rlNothing, rlReload, rlAsk, rlMissing } ;
+TReloadStep ReloadStep (int Setting, const FILETIME &Known, const FILETIME &OnDisk, bool Modified) ;
+
 // the DPI the editor's own pixel constants (pane limits, divider, margin) are scaled for
 int EditCurrentDpi (void) ;
 extern "C" void EditorDpiChanged (int Dpi) ;      // new DPI: tab font, margins, divider, pane height, layout

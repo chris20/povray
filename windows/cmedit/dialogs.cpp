@@ -220,34 +220,47 @@ int ShowFileChangedDialog (char *FileName, bool HasSaveAll)
                                 (LPARAM) FileName)) ;
 }
 
+struct TReloadQuestion
+{
+  const char            *FileName ;
+  bool                  Modified ;                  // the text in the editor has changes that are not saved
+} ;
+
 INT_PTR CALLBACK ReloadFileDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
-  int                   width, width1, width2, width3 ;
+  int                   width = 0 ;
   int                   diff ;
-  char                  str [_MAX_FNAME + 64] ;
+  std::string           lines [4] ;                 // as many as IDC_MESSAGE has room for
+  std::string           str ;
   RECT                  rect ;
   HWND                  hText ;
-  SIZE                  extent ;
+  const TReloadQuestion *question ;
 
   switch (message)
   {
     case WM_INITDIALOG :
          CCodeMax::SaveDialogActive = true ;
+         question = (const TReloadQuestion *) lParam ;
          hText = GetDlgItem (hDlg, IDC_MESSAGE) ;
-         sprintf (str, "File '%s' has changed on disk.", (LPCSTR) lParam) ;
-         extent = *GetTextExtent (hText, str) ;
-         width1 = extent.cx ;
-         width2 = GetTextWidth (hText, "This file was modified outside POVWIN. Should it be reloaded ?") ;
-         width3 = GetTextWidth (hText, "(See the help file for more information about this feature and how to control it.)") ;
-         width = max (width3, max (width1, width2)) ;
+         lines [0] = std::string ("File '") + question->FileName + "' has changed on disk." ;
+         if (question->Modified)
+           lines [1] = "The text in the editor has changes that are not saved. Reloading the file discards them." ;
+         lines [2] = "This file was modified outside POVWIN. Should it be reloaded ?" ;
+         lines [3] = "(See the help file for more information about this feature and how to control it.)" ;
+         for (int i = 0 ; i < 4 ; i++)
+         {
+           width = max (width, GetTextWidth (hText, lines [i].c_str ())) ;
+           str += (i > 0 ? "\n" : "") + lines [i] ;
+         }
+         SetDlgItemText (hDlg, IDC_MESSAGE, str.c_str ()) ;
+         if (question->Modified)
+         {
+           // Enter must not throw work away
+           SendMessage (hDlg, DM_SETDEFID, IDDISCARD, 0) ;
+           SetFocus (GetDlgItem (hDlg, IDDISCARD)) ;
+         }
 
          GetClientRect (hText, &rect) ;
-         if (rect.bottom >= extent.cy * 4)
-           strcat (str, "\n") ;
-
-         strcat (str, "\nThis file was modified outside POVWIN. Should it be reloaded ?\n(See the help file for more information about this feature and how to control it.)") ;
-         SetDlgItemText (hDlg, IDC_MESSAGE, str) ;
-
          if (width == 0)
            return (false) ;
          if (rect.right >= width + 10)
@@ -293,13 +306,15 @@ INT_PTR CALLBACK ReloadFileDialogProc (HWND hDlg, UINT message, WPARAM wParam, L
   return (false) ;
 }
 
-int ShowReloadDialog (char *FileName)
+int ShowReloadDialog (const char *FileName, bool Modified)
 {
+  TReloadQuestion       question = { FileName, Modified } ;
+
   return ((int) DialogBoxParam (hInstance,
                                 MAKEINTRESOURCE (IDD_RELOADFILE),
                                 hMainWindow,
                                 (DLGPROC) ReloadFileDialogProc,
-                                (LPARAM) FileName)) ;
+                                (LPARAM) &question)) ;
 }
 
 INT_PTR CALLBACK SaveBeforeRenderDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)

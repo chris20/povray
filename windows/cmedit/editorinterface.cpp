@@ -1401,64 +1401,59 @@ bool ShowBuiltinText (const char *Name, const char *Text)
   return (true) ;
 }
 
+TReloadStep ReloadStep (int Setting, const FILETIME &Known, const FILETIME &OnDisk, bool Modified)
+{
+  if (Setting == 0 || CompareFileTime (&Known, &OnDisk) == 0)
+    return (rlNothing) ;
+  if (OnDisk.dwLowDateTime == 0 && OnDisk.dwHighDateTime == 0)
+    return (rlMissing) ;
+  return (Modified || Setting == 1 ? rlAsk : rlReload) ;
+}
+
 void CheckReload (void)
 {
-  bool                  cancel = false ;
+  bool                  ask = true ;
   CCodeMax              *e ;
-  CStdString            str ;
+  FILETIME              time ;
+  TReloadStep           step ;
   static bool           active = false ;
 
-  if (active)
+  if (active || AutoReload == 0)
     return ;
   active = true ;
-  if (AutoReload != 0)
+  for (int i = 0 ; i < EditorCount ; i++)
   {
-    if (AutoReload == 2)
+    e = Editors [i] ;
+    GetFileTimeFromDisk (e->m_Tag.LongName, time) ;
+    step = ReloadStep (AutoReload, e->m_Tag.TimeSaved, time, e->IsModified ()) ;
+    if (step == rlAsk)
     {
-      // always
-      for (int i = 0 ; i < EditorCount ; i++)
+      // "Ignore All" ends the questions. the files that need none are still loaded
+      if (ask)
       {
-        e = Editors [i] ;
-        if (!e->IsCodeUpToDate (false))
+        switch (ShowReloadDialog (e->m_Tag.ShortName, e->IsModified ()))
         {
-          e->OpenFile (e->m_Tag.LongName) ;
-          e->UnderlayTextChanged () ;
+          case IDRELOAD :
+               step = rlReload ;
+               break ;
+
+          case IDDISCARD :
+               break ;
+
+          default :
+               ask = false ;
+               break ;
         }
       }
+      if (step == rlAsk)
+        e->m_Tag.TimeSaved = time ;                 // not wanted: this state of the file is not asked about again
     }
-    else
-    {
-      // ask
-      for (int i = 0 ; i < EditorCount ; i++)
-      {
-        e = Editors [i] ;
-        if (!e->IsCodeUpToDate (false))
-        {
-          if (!cancel)
-          {
-            switch (ShowReloadDialog (e->m_Tag.ShortName))
-            {
-              case IDRELOAD :
-                   e->OpenFile (e->m_Tag.LongName) ;
-                   e->UnderlayTextChanged () ;
-                   break ;
-
-              case IDDISCARD :
-                   break ;
-
-              case IDCANCEL :
-                   cancel = true ;
-                   break ;
-
-              default :
-                   cancel = true ;
-                   break ;
-            }
-          }
-          e->UpdateFileTime () ;
-        }
-      }
-    }
+    if (step == rlReload && !e->ReloadFile ())
+      step = rlMissing ;
+    if (step == rlMissing && !e->m_FileMissing)
+      EditNotice ((std::string ("File '") + e->m_Tag.ShortName + "' was removed or cannot be read. The editor keeps its text.").c_str (),
+                  std::vector<std::string> (1, e->m_Tag.LongName)) ;
+    e->m_FileMissing = step == rlMissing ;
   }
   active = false ;
 }

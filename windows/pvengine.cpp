@@ -4816,6 +4816,7 @@ static void message_pane_menu (LPARAM lParam)
   if (hasRef)
   {
     size_t i = ref.File.find_last_of ("\\/") ;
+    UINT onDisk = IsBuiltinFilePath (ASCIItoUCS2String (ref.File.c_str ())) ? MF_GRAYED : MF_ENABLED ;
     text = "&Go to \"" + menu_text (i == std::string::npos ? ref.File : ref.File.substr (i + 1)) + "\"" ;
     if (ref.Line > 0)
     {
@@ -4823,9 +4824,9 @@ static void message_pane_menu (LPARAM lParam)
       text += str ;
     }
     AppendMenu (menu, MF_STRING, MESSAGE_MENU_GOTO, text.c_str ()) ;
-    AppendMenu (menu, MF_STRING | (i == std::string::npos ? MF_GRAYED : MF_ENABLED), MESSAGE_MENU_FOLDER, "Open Fold&er") ;
+    AppendMenu (menu, MF_STRING | (i == std::string::npos ? MF_GRAYED : onDisk), MESSAGE_MENU_FOLDER, "Open Fold&er") ;
     AppendMenu (menu, MF_STRING, MESSAGE_MENU_COPYNAME, "Copy File &Name") ;
-    AppendMenu (menu, MF_STRING, MESSAGE_MENU_COPYPATH, "Copy F&ull Path") ;
+    AppendMenu (menu, MF_STRING | onDisk, MESSAGE_MENU_COPYPATH, "Copy F&ull Path") ;
     AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
   }
   empty = MessagePaneIsEmpty () ;

@@ -56,6 +56,7 @@
 #include "pvedit.h"
 #include "pvmsgmodel.h"
 #include "pvmsgparts.h"
+#include "base/builtinfiles.h"
 
 // this must be the last file included
 #include "syspovdebug.h"
@@ -529,6 +530,11 @@ std::string BaseName (const std::string &path)
 std::string FullPath (const std::string &file)
 {
   char        str [_MAX_PATH * 4] ;
+
+  // the name of a file that is built into the program is complete: it is not relative to a folder
+  if (pov_base::IsBuiltinFilePath (pov_base::ASCIItoUCS2String (file.c_str ())))
+    return (file) ;
+
   DWORD       n = GetFullPathNameA (file.c_str (), sizeof (str), str, NULL) ;
 
   return (n > 0 && n < sizeof (str) ? std::string (str) : file) ;

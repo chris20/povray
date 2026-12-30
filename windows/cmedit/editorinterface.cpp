@@ -2623,6 +2623,11 @@ bool CopyTextToClipboard(CStdString str)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+UINT TabMenuFlags (bool RightAligned)
+{
+  return ((RightAligned ? TPM_RIGHTALIGN : TPM_LEFTALIGN) | TPM_RIGHTBUTTON | TPM_RETURNCMD) ;
+}
+
 bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD *rVal)
 {
   char                  str [1024] ;
@@ -2677,7 +2682,7 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
                       EnableMenuItem (hTabMenu, cmShiftTabLeft, MF_BYCOMMAND | (tab == 1 ? MF_DISABLED : MF_ENABLED)) ;
                       EnableMenuItem (hTabMenu, cmShiftTabRight, MF_BYCOMMAND | (tab == EditorCount ? MF_DISABLED : MF_ENABLED)) ;
                       int id = TrackPopupMenuEx(hTabMenu,
-                                                GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD,
+                                                TabMenuFlags(GetSystemMetrics(SM_MENUDROPALIGNMENT) != 0),
                                                 GET_X_LPARAM(pos),
                                                 GET_Y_LPARAM(pos),
                                                 hTabWindow,

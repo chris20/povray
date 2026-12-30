@@ -392,3 +392,11 @@ TEST_GROUP (EditorInsertMenu)
     remove ((std::string (folder) + names [i]).c_str ()) ;
   CHECK (RemoveDirectory ((std::string (folder) + "\\10 - Shapes").c_str ()) && RemoveDirectory (folder)) ;
 }
+
+// The menu of a tab returns the entry that was chosen, on whichever side of the pointer it opens.
+
+TEST_GROUP (EditorTabMenuFlags)
+{
+  CHECK_EQ (TabMenuFlags (false), (UINT) (TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD)) ;
+  CHECK_EQ (TabMenuFlags (true), (UINT) (TPM_RIGHTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD)) ;
+}

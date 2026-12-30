@@ -153,6 +153,7 @@ bool RefreshInsertMenu (void) ;
 bool MoveEditorTab (int FromTab, int ToTab) ;         // tab indices; false if not a move between file tabs
 void SetMultiLineTabs (bool MultiLine) ;
 bool GetMultiLineTabs (void) ;
+UINT TabMenuFlags (bool RightAligned) ;               // how the menu of a tab is shown (TrackPopupMenuEx)
 
 // What is done about a file when the program comes to the front (CheckReload). Setting is AutoReload: 0 never, 1 ask, 2
 // always. Known is the time the file had when its text was read or saved, OnDisk the one it has; zero is a file that

@@ -44,7 +44,8 @@ namespace povwin
 {
 
 // The settings of a render: their names in an INI file, spelled as Create_Ini writes them ("Width", "Antialias_Threshold"),
-// with their values ("800", "On"). The names of files stand without quotes.
+// with their values ("800", "On"). The names of files stand without quotes. That of the picture is the name itself; in the others a
+// $ or % may be written twice, as in an INI file.
 typedef std::map<std::string, std::string> RenderSettings ;
 
 // The line of options, as the user types it on the toolbar. What its words mean is asked of POV-Ray's own parser, so there

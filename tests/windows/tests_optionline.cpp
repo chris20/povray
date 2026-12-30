@@ -410,6 +410,42 @@ BOOST_AUTO_TEST_SUITE( PictureSettings )
     }
 
     //--------------------------------------------------------------------------
+    // The name of the picture is shown as the line has to give it. In a file, `~/` and variables are replaced, and a `$` or a `%` that would
+    // start a variable is written twice; in the line these two are characters like any other.
+    BOOST_AUTO_TEST_CASE( NamesOfPictures )
+    {
+        for (const std::string name : { "a$b.png", "a$$b.png", "${b}.png", "100% $5.png", "%TEMP%.png", "%%TEMP%.png", "a%20b%20c.png", "~x.png" })
+        {
+            const std::string option = "+O\"" + name + "\"";
+            PictureFields f = Fields(kNoFiles, option);
+            BOOST_CHECK_EQUAL(f.Folder + "|" + f.FileName, "|" + name);
+            // so it stays the same when only its folder changes
+            const std::string changed = Changed(pfFileName, kNoFiles, option, [](PictureFields& f) { f.Folder = "pics"; });
+            f = Fields(kNoFiles, changed);
+            BOOST_CHECK_EQUAL(f.Folder + "|" + f.FileName, "pics\\|" + name);
+        }
+
+        const std::string home = std::getenv("USERPROFILE");
+        BOOST_CHECK_EQUAL(Fields(kNoFiles, "+O~\\pics\\a.png").Folder, home + "\\pics\\");
+
+        (void)_putenv_s("POVTESTS_WORD", "my word");
+        const TestFile file("names.ini", "[home]\nOutput_File_Name=\"~/pics/a.png\"\n"
+                                         "[variables]\nOutput_File_Name=\"$POVTESTS_WORD/%POVTESTS_WORD%.png\"\n"
+                                         "[signs]\nOutput_File_Name=\"$$POVTESTS_WORD/%%POVTESTS_WORD%.png\"\n");
+        PictureFields f = Fields({ "", file.Name() + "[home]" }, "");
+        BOOST_CHECK_EQUAL(f.Folder + "|" + f.FileName, home + "/pics/|a.png");
+        f = Fields({ "", file.Name() + "[variables]" }, "");
+        BOOST_CHECK_EQUAL(f.Folder + "|" + f.FileName, "my word/|my word.png");
+        const RenderFiles signs("", file.Name() + "[signs]");
+        f = Fields(signs, "");
+        BOOST_CHECK_EQUAL(f.Folder + "|" + f.FileName, "$POVTESTS_WORD/|%POVTESTS_WORD%.png");
+        // another name in the same folder, and back to what the file says
+        BOOST_CHECK_EQUAL(Changed(pfFileName, signs, "", [](PictureFields& f) { f.FileName = "b.png"; }), "+O$POVTESTS_WORD/b.png");
+        BOOST_CHECK_EQUAL(Changed(pfFileName, signs, "+Ob.png", [](PictureFields& f) { f.Folder = "$POVTESTS_WORD/"; f.FileName = "%POVTESTS_WORD%.png"; }), "");
+        (void)_putenv_s("POVTESTS_WORD", "");
+    }
+
+    //--------------------------------------------------------------------------
     // A change writes the option, and takes it out again when the files alone say the same.
     BOOST_AUTO_TEST_CASE( ChangesInTheLine )
     {

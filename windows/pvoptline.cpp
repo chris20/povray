@@ -88,9 +88,10 @@ class OptionReader : public pov_frontend::ProcessRenderOptions
         (void) ParseString (Line.c_str (), &m_Object) ;
     }
 
-    RenderSettings Settings (void) const
+    RenderSettings Settings (void)
     {
       RenderSettings        settings ;
+      int                   length = 0 ;
 
       for (size_t i = 0 ; i < m_Records.size () ; i++)
       {
@@ -98,6 +99,15 @@ class OptionReader : public pov_frontend::ProcessRenderOptions
         if (value.size () >= 2 && value [0] == '"' && value [value.size () - 1] == '"')
           value = value.substr (1, value.size () - 2) ;
         settings [m_Records [i].keyword] = value ;
+      }
+
+      // The records are meant for an INI file, where a $ or % in a name may have to be written twice. The option itself has the name.
+      const RenderSettings::iterator picture = settings.find ("Output_File_Name") ;
+      if (picture != settings.end () && POVMSUtil_GetUCS2StringLength (&m_Object, kPOVAttrib_OutputFile, &length) == pov_base::kNoErr && length > 0)
+      {
+        std::vector<POVMSUCS2> name (length) ;
+        if (POVMSUtil_GetUCS2String (&m_Object, kPOVAttrib_OutputFile, name.data (), &length) == pov_base::kNoErr)
+          picture->second = pov_base::UCS2toASCIIString (name.data ()) ;
       }
       return (settings) ;
     }

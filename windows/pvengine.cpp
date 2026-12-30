@@ -3828,8 +3828,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
                  if (!restore_command_line)
                    strcpy (old_command_line, command_line) ;
                  restore_command_line = true ;
-                 sprintf (command_line, "Include_Ini='%s' Input_File_Name='%s' ", demo_ini_name, demo_file_name) ;
-                 _strupr (command_line) ;
+                 sprintf (command_line, "Include_Ini=\"%s\" Input_File_Name=\"%s\" ", demo_ini_name, demo_file_name) ;
                  strcat (command_line, old_command_line) ;
                  ignore_auto_ini = true ;
                  start_rendering (true) ;
@@ -3840,7 +3839,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
                if (!restore_command_line)
                  strcpy (old_command_line, command_line) ;
                restore_command_line = true ;
-               sprintf (command_line, "Include_Ini='%s' Input_File_Name='%s' ", demo_ini_name, demo_file_name) ;
+               sprintf (command_line, "Include_Ini=\"%s\" Input_File_Name=\"%s\" ", demo_ini_name, demo_file_name) ;
                running_demo = true ;
                start_rendering (true) ;
              }

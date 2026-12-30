@@ -93,8 +93,6 @@ extern "C"
   bool CanClose (bool AllFiles) ;
   bool SaveModified (char *FileName) ;
   bool ShowMessages (bool on) ;
-  void DispatchMenuId (DWORD id) ;
-  HMENU GetMenuHandle (int which) ;
   void SetNotifyBase (HWND WindowHandle, int MessageBase) ;
   void UpdateMenus (HMENU MenuHandle) ;
   void GetContextHelp (void) ;
@@ -107,8 +105,6 @@ extern "C"
   void SaveMessageBlocks (void) ;
   bool MessageOldFontPending (void) ;
   void CarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault) ;
-  void ShowMessageOptions (void) ;
-  void ShowPreferences (void) ;
   bool MessagePaneKey (UINT Vk) ;
   void MessagePaneFindDialog (void) ;
   void MessagePaneFindNext (bool Reverse) ;
@@ -121,7 +117,7 @@ extern "C"
   void ForwardToEditors (UINT message, WPARAM wParam, LPARAM lParam) ;
   void SetSettingsFolder (const char *Folder, bool NoEarlierInstallation, bool MayCreate) ;
   HACCEL GetAccelerators (void) ;
-  const char *GetKeyText (const char *Command) ;
+  const char *GetMenuKeyText (int Id) ;
   void AskKeySet (void) ;
   bool BesideKey (UINT Vk) ;
 }
@@ -399,11 +395,6 @@ bool EditShowMessages (bool on)
   return (ShowMessages (on)) ;
 }
 
-void EditDispatchMenuId (DWORD id)
-{
-  DispatchMenuId (id) ;
-}
-
 void EditUpdateMenus (HMENU MenuHandle)
 {
   UpdateMenus (MenuHandle) ;
@@ -412,11 +403,6 @@ void EditUpdateMenus (HMENU MenuHandle)
 void EditSetFocus (void)
 {
   SetTabFocus () ;
-}
-
-HMENU EditGetMenu (int which)
-{
-  return (GetMenuHandle (which)) ;
 }
 
 void EditSetNotifyBase (HWND WindowHandle, int MessageBase)
@@ -475,16 +461,6 @@ void EditCarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault)
   CarryOverMessageFont (Face, SizeCenti, IsDefault) ;
 }
 
-void EditShowMessageOptions (void)
-{
-  ShowMessageOptions () ;
-}
-
-void EditShowPreferences (void)
-{
-  ShowPreferences () ;
-}
-
 // a key pressed in the message pane: true if it is bound to a command that acts on the pane
 bool EditMessagePaneKey (UINT Vk)
 {
@@ -541,9 +517,9 @@ bool EditBesideKey (UINT Vk)
   return (BesideKey (Vk)) ;
 }
 
-const char *EditKeyText (const char *Command)
+const char *EditMenuKeyText (int Id)
 {
-  return (GetKeyText (Command)) ;
+  return (GetMenuKeyText (Id)) ;
 }
 
 // asks which key set the editor is to use, once, if the keys file does not say yet (not called for unattended runs)

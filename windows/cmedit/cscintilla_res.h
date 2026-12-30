@@ -107,7 +107,7 @@
 #define CM_EOLLF                        4135
 #define CM_SYNTAXHIGHLIGHT              4136
 #define CM_BOOKMARKMARGIN               4137
-#define CM_PREFERENCESDIALOG            4190    // Edit > Preferences: the Preferences dialog on the page shown last
+#define CM_PREFERENCESDIALOG            4190    // Options > Preferences, on the page shown last
 #define CM_FIRSTEDITCMD                 CM_LINEDUPLICATE
 #define CM_LASTEDITCMD                  CM_BOOKMARKMARGIN
 

@@ -498,8 +498,12 @@ LRESULT CScintilla::WndProc (UINT message, WPARAM wParam, LPARAM lParam)
       return (0) ;
     GetCursorPos (&point) ;
     PopupMenuPopup () ;
-    TrackPopupMenuEx (hPopupMenu, 0, point.x, point.y, hMainWindow, NULL) ;
+    int id = TrackPopupMenuEx (hPopupMenu, TPM_RETURNCMD, point.x, point.y, hMainWindow, NULL) ;
     m_RMBDownLine = m_RMBDownCol = -1 ;
+    if (id == CM_OPENFILEUNDERCURSOR)
+      OpenFileUnderCursorClick (id, 0) ;            // the file or the command line at the place that was clicked
+    else if (id != 0)
+      PostMessage (hMainWindow, WM_COMMAND, id, 0) ;
     return (0) ;
   }
   if (message == WM_CHAR && MessagePaneVisible && wParam == 0x1b)
@@ -2264,7 +2268,7 @@ void CCodeMax::SetupEditor (const EditConfigStruct *ec, bool PropsChange, bool I
 
 void CCodeMax::GetConfigFromInstance (EditConfigStruct *ec)
 {
-  ec->AutoIndent = GetAutoIndent () ;
+  // (the tab size and the auto-indent can be another one for a single file: they are not taken from it)
   ec->SyntaxHighlighting = IsColorSyntaxEnabled () ;
   ec->WhiteSpaceDisplay = IsWhitespaceDisplayEnabled () ;
   ec->TabExpand = IsTabExpandEnabled () ;
@@ -2277,7 +2281,6 @@ void CCodeMax::GetConfigFromInstance (EditConfigStruct *ec)
   ec->OvertypeCaret = IsOvertypeCaretEnabled () ;
   ec->SelBoundsEnabled = IsSelBoundsEnabled () ;
   ec->ScrollBars = GetScrollBars () ;
-  ec->TabSize = GetTabSize () ;
   GetFontSpec (ec->FontFace, ec->FontSizeCenti, ec->FontWeight, ec->FontItalic) ;
   GetColors (&ec->Colours) ;
   GetFontStyles (&ec->FontStyles) ;

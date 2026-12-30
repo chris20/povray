@@ -42,6 +42,8 @@
 #include "editorinterface.h"
 #include "settings.h"
 #include "..\pvedit.h"
+#include "..\resource.h"
+#include "..\pvcommands.h"
 
 #include <string>
 #include <vector>
@@ -61,7 +63,7 @@ static void BuildAccelerators (void) ;
 // 9 default keys were added (zoom on Ctrl + keypad plus / minus / divide, rectangular selection on
 // Alt+Shift+arrows / Home / End: Scintilla's own defaults). Zoom also has the keys of the main keyboard (Ctrl+=, Ctrl+-,
 // and Ctrl+0 or Ctrl+Num0 to reset), first so that the menu shows a key a laptop has. With the main window's commands
-// (the rows at the end of the table, 14 keys) the defaults are 122 keys.
+// (Exit, and the 14 rows from Render on, 14 keys) the defaults are 122 keys. Every command of the menus has a row.
 
 const char *EditCategoryNames [] =
 {
@@ -81,45 +83,45 @@ const EditCommand EditCommands [] =
   { "CloseFile",                "Close file",                                  ccFile,      0, CM_CLOSECURRENTFILE,                  CM_CLOSECURRENTFILE,  0, "Ctrl+W" },
   { "Print",                    "Print ...",                                   ccFile,      0, CM_PRINT,                             CM_PRINT,             0, "Ctrl+P" },
   // CodeMax default keys that run host (cmedit) code
-  { "Find",                     "Find ...",                                    ccSearch,    0, CODEMAX_CMD_FIND,                     CM_FIND,              0, "Ctrl+F, Alt+F3" },
-  { "FindNext",                 "Find next",                                   ccSearch,    0, CODEMAX_CMD_FINDNEXT,                 CM_FINDNEXT,          0, "F3" },
+  { "Find",                     "Find ...",                                    ccSearch,    0, CM_FIND,                              CM_FIND,              0, "Ctrl+F, Alt+F3" },
+  { "FindNext",                 "Find next",                                   ccSearch,    0, CM_FINDNEXT,                          CM_FINDNEXT,          0, "F3" },
   { "FindPrevious",             "Find previous",                               ccSearch,    0, CM_FINDPREVIOUS,                      ID_FINDPREV,          0, "Shift+F3" },
   { "FindWordNext",             "Find next: the word at the caret",            ccSearch,    1, CM_FINDWORDNEXT,                      ID_FINDNEXTWORD,      0, "Ctrl+F3" },
   { "FindWordPrevious",         "Find previous: the word at the caret",        ccSearch,    1, CM_FINDWORDPREV,                      ID_FINDPREVWORD,      0, "Ctrl+Shift+F3" },
-  { "Replace",                  "Replace ...",                                 ccSearch,    0, CODEMAX_CMD_FINDREPLACE,              CM_REPLACE,           0, "Ctrl+H, Ctrl+Alt+F3" },
-  { "GoToLine",                 "Go to line ...",                              ccNavigate,  0, CODEMAX_CMD_GOTOLINE,                 CM_GOTOLINE,          0, "Ctrl+G" },
-  { "GoToMatchingBrace",        "Go to the matching brace",                    ccNavigate,  1, CODEMAX_CMD_GOTOMATCHBRACE,           CM_MATCHBRACE,        0, "Ctrl+]" },
-  { "SpacesToTabs",             "Spaces to tabs in the selected lines",        ccEdit,      1, CODEMAX_CMD_TABIFYSELECTION,          CM_SPACESTOTABS,      0, "Ctrl+Shift+T" },
-  { "TabsToSpaces",             "Tabs to spaces in the selected lines",        ccEdit,      1, CODEMAX_CMD_UNTABIFYSELECTION,        CM_TABSTOSPACES,      0, "Ctrl+Shift+Space" },
-  { "ShowWhiteSpace",           "Show white space",                            ccView,      0, CODEMAX_CMD_TOGGLEWHITESPACEDISPLAY,  CM_SHOWWHITESPACE,    0, "Ctrl+Alt+T" },
-  { "ToggleBookmark",           "Toggle bookmark",                             ccBookmarks, 1, CODEMAX_CMD_BOOKMARKTOGGLE,           CM_TOGGLEBOOKMARK,    0, "Ctrl+F2" },
-  { "NextBookmark",             "Next bookmark",                               ccBookmarks, 1, CODEMAX_CMD_BOOKMARKNEXT,             CM_NEXTBOOKMARK,      0, "F2" },
-  { "PreviousBookmark",         "Previous bookmark",                           ccBookmarks, 1, CODEMAX_CMD_BOOKMARKPREV,             CM_PREVIOUSBOOKMARK,  0, "Shift+F2" },
-  { "Options",                  "Editor preferences ...",                      ccView,      0, CODEMAX_CMD_PROPERTIES,               CM_PROPERTIES,        0, "Alt+Enter" },
-  { "Preferences",              "Preferences ...",                             ccView,      0, CM_PREFERENCESDIALOG,                 CM_PREFERENCESDIALOG, 0, "" },
+  { "Replace",                  "Replace ...",                                 ccSearch,    0, CM_REPLACE,                           CM_REPLACE,           0, "Ctrl+H, Ctrl+Alt+F3" },
+  { "GoToLine",                 "Go to line ...",                              ccNavigate,  0, CM_GOTOLINE,                          CM_GOTOLINE,          0, "Ctrl+G" },
+  { "GoToMatchingBrace",        "Go to the matching brace",                    ccNavigate,  1, CM_MATCHBRACE,                        CM_MATCHBRACE,        0, "Ctrl+]" },
+  { "SpacesToTabs",             "Spaces to tabs in the selected lines",        ccEdit,      1, CM_SPACESTOTABS,                      CM_SPACESTOTABS,      0, "Ctrl+Shift+T" },
+  { "TabsToSpaces",             "Tabs to spaces in the selected lines",        ccEdit,      1, CM_TABSTOSPACES,                      CM_TABSTOSPACES,      0, "Ctrl+Shift+Space" },
+  { "ShowWhiteSpace",           "Show white space",                            ccView,      0, CM_SHOWWHITESPACE,                    CM_SHOWWHITESPACE,    0, "Ctrl+Alt+T" },
+  { "ToggleBookmark",           "Toggle bookmark",                             ccBookmarks, 1, CM_TOGGLEBOOKMARK,                    CM_TOGGLEBOOKMARK,    0, "Ctrl+F2" },
+  { "NextBookmark",             "Next bookmark",                               ccBookmarks, 1, CM_NEXTBOOKMARK,                      CM_NEXTBOOKMARK,      0, "F2" },
+  { "PreviousBookmark",         "Previous bookmark",                           ccBookmarks, 1, CM_PREVIOUSBOOKMARK,                  CM_PREVIOUSBOOKMARK,  0, "Shift+F2" },
+  { "Options",                  "Editor preferences ...",                      ccView,      0, CM_PROPERTIES,                        CM_PROPERTIES,        0, "Alt+Enter" },
+  { "Preferences",              "Preferences ...",                             ccMainWindow, 0, CM_PREFERENCES,                       CM_PREFERENCES,       0, "" },
   { "CodeList",                 "Keyword list",                                ccEdit,      0, 0,                                    ID_CODELIST,          0, "Ctrl+Space" },
   { "LineOpenAbove",            "Open a line above",                           ccEdit,      1, CM_LINEBLANKABOVE,                    ID_LINEOPENABOVE,     0, "Ctrl+Shift+N" },
   { "SelectLine",               "Select the line text",                        ccSelect,    1, CM_SELECTLINE,                        ID_SELECTLINE,        0, "Ctrl+Alt+F8" },
   { "ScrollLeft",               "Scroll left",                                 ccView,      0, 0,                                    ID_SCROLLLEFT,        0, "Ctrl+PageUp" },
   { "ScrollRight",              "Scroll right",                                ccView,      0, 0,                                    ID_SCROLLRIGHT,       0, "Ctrl+PageDown" },
   { "SentenceCut",              "Cut the paragraph",                           ccEdit,      1, 0,                                    ID_SENTENCECUT,       0, "Ctrl+Alt+K" },
-  { "RecordMacro",              "Record a macro, or stop recording",           ccMacros,    0, CODEMAX_CMD_RECORDMACRO,              ID_RECORDMACRO,       0, "Ctrl+Shift+R" },
-  { "SetRepeatCount",           "Set the repeat count of the next macro",      ccMacros,    0, CODEMAX_CMD_SETREPEATCOUNT,           ID_REPEATCOUNT,       0, "Ctrl+R" },
+  { "RecordMacro",              "Record a macro, or stop recording",           ccMacros,    0, CM_RECORDMACRO,                       ID_RECORDMACRO,       0, "Ctrl+Shift+R" },
+  { "SetRepeatCount",           "Set the repeat count of the next macro",      ccMacros,    0, CM_SETREPEATCOUNT,                    ID_REPEATCOUNT,       0, "Ctrl+R" },
   // CodeMax default keys that Scintilla runs (SCI_ASSIGNCMDKEY)
-  { "Undo",                     "Undo",                                        ccEdit,      0, CODEMAX_CMD_UNDO,                     0, SCI_UNDO,                 "Ctrl+Z, Alt+Backspace" },
-  { "Redo",                     "Redo",                                        ccEdit,      0, CODEMAX_CMD_REDO,                     0, SCI_REDO,                 "Ctrl+Y" },
-  { "Cut",                      "Cut",                                         ccEdit,      0, CODEMAX_CMD_CUT,                      0, SCI_CUT,                  "Ctrl+X, Shift+Delete, Ctrl+Alt+W" },
-  { "Copy",                     "Copy",                                        ccEdit,      0, CODEMAX_CMD_COPY,                     0, SCI_COPY,                 "Ctrl+C, Ctrl+Insert" },
-  { "Paste",                    "Paste",                                       ccEdit,      0, CODEMAX_CMD_PASTE,                    0, SCI_PASTE,                "Ctrl+V, Shift+Insert" },
-  { "Clear",                    "Delete the selection or the next character",  ccEdit,      0, CODEMAX_CMD_DELETE,                   0, SCI_CLEAR,                "Delete" },
+  { "Undo",                     "Undo",                                        ccEdit,      0, CM_UNDO,                              0, SCI_UNDO,                 "Ctrl+Z, Alt+Backspace" },
+  { "Redo",                     "Redo",                                        ccEdit,      0, CM_REDO,                              0, SCI_REDO,                 "Ctrl+Y" },
+  { "Cut",                      "Cut",                                         ccEdit,      0, CM_CUT,                               0, SCI_CUT,                  "Ctrl+X, Shift+Delete, Ctrl+Alt+W" },
+  { "Copy",                     "Copy",                                        ccEdit,      0, CM_COPY,                              0, SCI_COPY,                 "Ctrl+C, Ctrl+Insert" },
+  { "Paste",                    "Paste",                                       ccEdit,      0, CM_PASTE,                             0, SCI_PASTE,                "Ctrl+V, Shift+Insert" },
+  { "Clear",                    "Delete the selection or the next character",  ccEdit,      0, CM_DELETE,                            0, SCI_CLEAR,                "Delete" },
   { "DeleteBack",               "Delete the previous character",               ccEdit,      0, 0,                                    0, SCI_DELETEBACK,           "Backspace, Shift+Backspace" },
   { "DelWordLeft",              "Delete to the start of the word",             ccEdit,      0, 0,                                    0, SCI_DELWORDLEFT,          "Ctrl+Backspace" },
   { "DelWordRight",             "Delete to the start of the next word",        ccEdit,      0, 0,                                    0, SCI_DELWORDRIGHT,         "Ctrl+Delete" },
-  { "SelectAll",                "Select all",                                  ccSelect,    0, CODEMAX_CMD_SELECTALL,                0, SCI_SELECTALL,            "Ctrl+A" },
-  { "UpperCase",                "Upper case",                                  ccEdit,      0, CODEMAX_CMD_UPPERCASESELECTION,       0, SCI_UPPERCASE,            "Ctrl+Shift+U" },
-  { "LowerCase",                "Lower case",                                  ccEdit,      0, CODEMAX_CMD_LOWERCASESELECTION,       0, SCI_LOWERCASE,            "Ctrl+U" },
-  { "Tab",                      "Tab, or indent the selected lines",           ccEdit,      0, CODEMAX_CMD_INDENTSELECTION,          0, SCI_TAB,                  "Tab" },
-  { "BackTab",                  "Unindent the selected lines",                 ccEdit,      0, CODEMAX_CMD_UNINDENTSELECTION,        0, SCI_BACKTAB,              "Shift+Tab" },
+  { "SelectAll",                "Select all",                                  ccSelect,    0, CM_SELECTALL,                         0, SCI_SELECTALL,            "Ctrl+A" },
+  { "UpperCase",                "Upper case",                                  ccEdit,      0, CM_UPPERCASESELECTION,                0, SCI_UPPERCASE,            "Ctrl+Shift+U" },
+  { "LowerCase",                "Lower case",                                  ccEdit,      0, CM_LOWERCASESELECTION,                0, SCI_LOWERCASE,            "Ctrl+U" },
+  { "Tab",                      "Tab, or indent the selected lines",           ccEdit,      0, CM_INDENTSELECTION,                   0, SCI_TAB,                  "Tab" },
+  { "BackTab",                  "Unindent the selected lines",                 ccEdit,      0, CM_UNDENTSELECTION,                   0, SCI_BACKTAB,              "Shift+Tab" },
   { "EditToggleOvertype",       "Insert or overtype",                          ccEdit,      0, 0,                                    0, SCI_EDITTOGGLEOVERTYPE,   "Insert" },
   { "SwapMainAnchorCaret",      "Swap the ends of the selection",              ccSelect,    0, 0,                                    0, SCI_SWAPMAINANCHORCARET,  "Ctrl+Shift+X" },
   { "CharLeft",                 "Left",                                        ccNavigate,  0, 0,                                    0, SCI_CHARLEFT,             "Left" },
@@ -160,10 +162,10 @@ const EditCommand EditCommands [] =
 
   // ---- no default key from here on ----
   // host commands that only had a menu item
-  { "IndentToPrevious",         "Indent to the words of the line above",       ccEdit,      1, CODEMAX_CMD_INDENTTOPREV,             CM_INDENTSELECTIONPREVIOUS, 0, "" },
-  { "FirstBookmark",            "First bookmark",                              ccBookmarks, 1, CODEMAX_CMD_BOOKMARKJUMPTOFIRST,      CM_FIRSTBOOKMARK,     0, "" },
-  { "LastBookmark",             "Last bookmark",                               ccBookmarks, 1, CODEMAX_CMD_BOOKMARKJUMPTOLAST,       CM_LASTBOOKMARK,      0, "" },
-  { "ClearBookmarks",           "Clear all bookmarks",                         ccBookmarks, 1, CODEMAX_CMD_BOOKMARKCLEARALL,         CM_CLEARALLBOOKMARKS, 0, "" },
+  { "IndentToPrevious",         "Indent to the words of the line above",       ccEdit,      1, CM_INDENTSELECTIONPREVIOUS,             CM_INDENTSELECTIONPREVIOUS, 0, "" },
+  { "FirstBookmark",            "First bookmark",                              ccBookmarks, 1, CM_FIRSTBOOKMARK,                     CM_FIRSTBOOKMARK,     0, "" },
+  { "LastBookmark",             "Last bookmark",                               ccBookmarks, 1, CM_LASTBOOKMARK,                      CM_LASTBOOKMARK,      0, "" },
+  { "ClearBookmarks",           "Clear all bookmarks",                         ccBookmarks, 1, CM_CLEARALLBOOKMARKS,                 CM_CLEARALLBOOKMARKS, 0, "" },
   { "KeywordExpand",            "Expand the keyword at the caret (or Tab)",    ccEdit,      1, 0,                                    ID_KEYWORDEXPAND,     0, "" },
   { "KeywordExpandBack",        "Previous keyword expansion (or Shift+Tab)",   ccEdit,      1, 0,                                    ID_KEYWORDEXPANDBACK, 0, "" },
   { "OpenBuiltinFile",          "Open built-in include file ...",              ccFile,      0, CM_OPENBUILTINFILE,                   CM_OPENBUILTINFILE,   0, "" },
@@ -175,17 +177,17 @@ const EditCommand EditCommands [] =
   { "MoveTabLeft",              "Move the tab left",                           ccWindow,    0, CM_SHIFTLEFT,                         CM_SHIFTLEFT,         0, "Ctrl+Shift+PageUp" },
   { "MoveTabRight",             "Move the tab right",                          ccWindow,    0, CM_SHIFTRIGHT,                        CM_SHIFTRIGHT,        0, "Ctrl+Shift+PageDown" },
   { "ToggleMultiLineTabs",      "Tabs in several rows (else one row that scrolls)", ccWindow, 0, CM_MULTILINETABS,                    CM_MULTILINETABS,     0, "" },
-  { "KeyBindings",              "Key bindings ...",                            ccView,      0, CM_KEYBINDINGS,                       CM_KEYBINDINGS,       0, "" },
-  { "PlayMacro1",               "Play macro 1",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO1,               CM_PLAYMACRO1,        0, "" },
-  { "PlayMacro2",               "Play macro 2",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO2,               CM_PLAYMACRO2,        0, "" },
-  { "PlayMacro3",               "Play macro 3",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO3,               CM_PLAYMACRO3,        0, "" },
-  { "PlayMacro4",               "Play macro 4",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO4,               CM_PLAYMACRO4,        0, "" },
-  { "PlayMacro5",               "Play macro 5",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO5,               CM_PLAYMACRO5,        0, "" },
-  { "PlayMacro6",               "Play macro 6",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO6,               CM_PLAYMACRO6,        0, "" },
-  { "PlayMacro7",               "Play macro 7",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO7,               CM_PLAYMACRO7,        0, "" },
-  { "PlayMacro8",               "Play macro 8",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO8,               CM_PLAYMACRO8,        0, "" },
-  { "PlayMacro9",               "Play macro 9",                                ccMacros,    0, CODEMAX_CMD_PLAYMACRO9,               CM_PLAYMACRO9,        0, "" },
-  { "PlayMacro10",              "Play macro 10",                               ccMacros,    0, CODEMAX_CMD_PLAYMACRO10,              CM_PLAYMACRO10,       0, "" },
+  { "KeyBindings",              "Preferences: keyboard ...",                   ccMainWindow, 0, CM_PREFSKEYBOARD,                     CM_PREFSKEYBOARD,     0, "" },
+  { "PlayMacro1",               "Play macro 1",                                ccMacros,    0, CM_PLAYMACRO1,                        CM_PLAYMACRO1,        0, "" },
+  { "PlayMacro2",               "Play macro 2",                                ccMacros,    0, CM_PLAYMACRO2,                        CM_PLAYMACRO2,        0, "" },
+  { "PlayMacro3",               "Play macro 3",                                ccMacros,    0, CM_PLAYMACRO3,                        CM_PLAYMACRO3,        0, "" },
+  { "PlayMacro4",               "Play macro 4",                                ccMacros,    0, CM_PLAYMACRO4,                        CM_PLAYMACRO4,        0, "" },
+  { "PlayMacro5",               "Play macro 5",                                ccMacros,    0, CM_PLAYMACRO5,                        CM_PLAYMACRO5,        0, "" },
+  { "PlayMacro6",               "Play macro 6",                                ccMacros,    0, CM_PLAYMACRO6,                        CM_PLAYMACRO6,        0, "" },
+  { "PlayMacro7",               "Play macro 7",                                ccMacros,    0, CM_PLAYMACRO7,                        CM_PLAYMACRO7,        0, "" },
+  { "PlayMacro8",               "Play macro 8",                                ccMacros,    0, CM_PLAYMACRO8,                        CM_PLAYMACRO8,        0, "" },
+  { "PlayMacro9",               "Play macro 9",                                ccMacros,    0, CM_PLAYMACRO9,                        CM_PLAYMACRO9,        0, "" },
+  { "PlayMacro10",              "Play macro 10",                               ccMacros,    0, CM_PLAYMACRO10,                       CM_PLAYMACRO10,       0, "" },
   { "PlayLastMacro",            "Play the last recording",                     ccMacros,    0, CM_PLAYLASTMACRO,                     CM_PLAYLASTMACRO,     0, "" },
   // Scintilla's other recordable keyboard commands
   { "LineDuplicate",            "Duplicate line",                              ccEdit,      0, 0, 0, SCI_LINEDUPLICATE,            "" },
@@ -294,26 +296,97 @@ const EditCommand EditCommands [] =
   // The main window's commands (with Exit, above). Until these rows they were fixed accelerators in pvengine.rc; now
   // their keys make the main window's accelerator table (BuildAccelerators), which pvengine's message loop applies
   // before any window sees a key, so they act wherever those accelerators did (not inside a dialog). Post is the main
-  // window's command id (pvedit.h). StartRendering (F5) and StopRendering (Shift+F5) are new, in every key set: F5 only
+  // window's command id. StartRendering (F5) and StopRendering (Shift+F5) are new, in every key set: F5 only
   // starts a render and Shift+F5 only stops one, while Render (Alt+G) toggles as it always has. Next tab and Previous tab do what
   // Next window and Previous window do; they are rows of their own so that a key set can give them Ctrl+PageDown and
   // Ctrl+PageUp beside the window keys.
-  { "Render",                   "Start or stop rendering",                     ccMainWindow, 0, 0,                                   HOST_CM_FILERENDER,   0, "Alt+G" },
-  { "StartRendering",           "Start rendering",                             ccMainWindow, 0, 0,                                   HOST_CM_STARTRENDER,  0, "F5" },
-  { "StopRendering",            "Stop rendering",                              ccMainWindow, 0, 0,                                   HOST_CM_STOPRENDER,   0, "Shift+F5" },
-  { "SelectFileAndRender",      "Select a file and render ...",                ccMainWindow, 0, 0,                                   HOST_CM_SOURCEFILE,   0, "Alt+S" },
-  { "FileQueue",                "File queue ...",                              ccMainWindow, 0, 0,                                   HOST_CM_FILEQUEUE,    0, "Alt+Q" },
-  { "CommandLine",              "Go to the toolbar's command line",            ccMainWindow, 0, 0,                                   HOST_CM_TOOLBARCMDLINE, 0, "Alt+C" },
-  { "SystemTray",               "Minimize to the system tray (or restore)",    ccMainWindow, 0, 0,                                   HOST_CM_SHOWMAINWINDOW, 0, "Alt+Y" },
-  { "About",                    "About POV-Ray ...",                           ccMainWindow, 0, 0,                                   HOST_CM_HELPABOUT,    0, "Alt+B" },
-  { "Help",                     "Help on the word at the caret",               ccMainWindow, 0, 0,                                   HOST_CM_HELPLOOKUP,   0, "F1" },
-  { "NextWindow",               "Next window",                                 ccMainWindow, 0, 0,                                   HOST_CM_NEXTWINDOW,   0, "Ctrl+Tab, Alt+Right" },
-  { "PreviousWindow",           "Previous window",                             ccMainWindow, 0, 0,                                   HOST_CM_PREVWINDOW,   0, "Ctrl+Shift+Tab, Alt+Left" },
-  { "NextTab",                  "Next tab",                                    ccMainWindow, 0, 0,                                   HOST_CM_NEXTWINDOW,   0, "" },
-  { "PreviousTab",              "Previous tab",                                ccMainWindow, 0, 0,                                   HOST_CM_PREVWINDOW,   0, "" },
+  { "Render",                   "Start or stop rendering",                     ccMainWindow, 0, 0,                                   CM_FILERENDER,        0, "Alt+G" },
+  { "StartRendering",           "Start rendering",                             ccMainWindow, 0, 0,                                   CM_STARTRENDER,       0, "F5" },
+  { "StopRendering",            "Stop rendering",                              ccMainWindow, 0, 0,                                   CM_STOPRENDER,        0, "Shift+F5" },
+  { "SelectFileAndRender",      "Select a file and render ...",                ccMainWindow, 0, 0,                                   CM_SOURCEFILE,        0, "Alt+S" },
+  { "FileQueue",                "File queue ...",                              ccMainWindow, 0, 0,                                   CM_FILEQUEUE,         0, "Alt+Q" },
+  { "CommandLine",              "Go to the toolbar's command line",            ccMainWindow, 0, 0,                                   CM_TOOLBARCMDLINE,    0, "Alt+C" },
+  { "SystemTray",               "Minimize to the system tray (or restore)",    ccMainWindow, 0, 0,                                   CM_SHOWMAINWINDOW,    0, "Alt+Y" },
+  { "About",                    "About POV-Ray ...",                           ccMainWindow, 0, 0,                                   CM_HELPABOUT,         0, "Alt+B" },
+  { "Help",                     "Help on the word at the caret",               ccMainWindow, 0, CM_CONTEXTHELP,                       CM_HELPLOOKUP,        0, "F1" },
+  { "NextWindow",               "Next window",                                 ccMainWindow, 0, 0,                                   CM_NEXTWINDOW,        0, "Ctrl+Tab, Alt+Right" },
+  { "PreviousWindow",           "Previous window",                             ccMainWindow, 0, 0,                                   CM_PREVWINDOW,        0, "Ctrl+Shift+Tab, Alt+Left" },
+  { "NextTab",                  "Next tab",                                    ccMainWindow, 0, 0,                                   CM_NEXTWINDOW,        0, "" },
+  { "PreviousTab",              "Previous tab",                                ccMainWindow, 0, 0,                                   CM_PREVWINDOW,        0, "" },
   // the whole render in place of the text while the key is held (pvunderlaygui.cpp sees the key go up: an accelerator
   // knows only that it went down). F9 was free in every key set.
-  { "PeekAtRender",             "Peek at the render (hold the key to look)",   ccMainWindow, 0, 0,                                   HOST_CM_RENDERPEEK,   0, "F9" },
+  { "PeekAtRender",             "Peek at the render (hold the key to look)",   ccMainWindow, 0, 0,                                   CM_RENDERPEEK,        0, "F9" },
+  // the other commands of the menus: no key in any set, but the user can give them one
+  { "UnixLineEnds",             "Line ends of this file: Unix (LF), or not",   ccEdit,      0, CM_UNIXLINEENDS,               CM_UNIXLINEENDS,               0, "" },
+  { "TabSize",                  "Tab size of this file ...",                   ccEdit,      0, CM_SETTABSIZE,                 CM_SETTABSIZE,                 0, "" },
+  { "AutoIndentNone",           "Auto-indent in this file: none",              ccEdit,      0, CM_INDENTSTYLENONE,            CM_INDENTSTYLENONE,            0, "" },
+  { "AutoIndentBlocks",         "Auto-indent in this file: by { } blocks",     ccEdit,      0, CM_INDENTSTYLELANGUAGE,        CM_INDENTSTYLELANGUAGE,        0, "" },
+  { "AutoIndentCopy",           "Auto-indent in this file: like the line above", ccEdit,      0, CM_INDENTSTYLECOPY,            CM_INDENTSTYLECOPY,            0, "" },
+  { "EditInsertMenu",           "Edit the Insert menu (opens its folder)",     ccEdit,      0, CM_EDITINSERTMENU,             CM_EDITINSERTMENU,             0, "" },
+  { "OpenIncludeFile",          "Open the include file at the caret",          ccFile,      0, CM_OPENFILEUNDERCURSOR,        CM_OPENFILEUNDERCURSOR,        0, "" },
+  { "ShowFileInFolder",         "Show this file in its folder",                ccFile,      0, CM_SHOWFILEINFOLDER,           CM_SHOWFILEINFOLDER,           0, "" },
+  { "CopyFilePath",             "Copy the path of this file",                  ccFile,      0, CM_COPYFILEPATH,               CM_COPYFILEPATH,               0, "" },
+  { "ColorsBlackOnWhite",       "Colors: black on white",                      ccView,      0, CM_BLACKONWHITE,               CM_BLACKONWHITE,               0, "" },
+  { "ColorsWhiteOnBlack",       "Colors: white on black",                      ccView,      0, CM_WHITEONBLACK,               CM_WHITEONBLACK,               0, "" },
+  { "ColorsOwn",                "Colors: your own ...",                        ccView,      0, CM_CUSTOMCOLOURS,              CM_CUSTOMCOLOURS,              0, "" },
+  { "ManageMacros",             "Manage macros ...",                           ccMacros,    0, CM_MANAGEMACROS,               CM_MANAGEMACROS,               0, "" },
+  { "OpenPicture",              "Open a picture ...",                          ccMainWindow, 0, CM_OPENPICTURE,                CM_OPENPICTURE,                0, "" },
+  { "OpenSampleScene",          "Open a sample scene ...",                     ccMainWindow, 0, CM_SAMPLESCENE,                CM_SAMPLESCENE,                0, "" },
+  { "ShowLastPicture",          "Show the last picture in its folder",         ccMainWindow, 0, CM_SHOWLASTPICTURE,            CM_SHOWLASTPICTURE,            0, "" },
+  { "ClearMessages",            "Clear the messages",                          ccMainWindow, 0, CM_CLEARMESSAGES,              CM_CLEARMESSAGES,              0, "" },
+  { "CopyAllMessages",          "Copy all messages",                           ccMainWindow, 0, CM_DUMPPANE,                   CM_DUMPPANE,                   0, "" },
+  { "Toolbar",                  "Show or hide the toolbar",                    ccMainWindow, 0, CM_USETOOLBAR,                 CM_USETOOLBAR,                 0, "" },
+  { "PictureBehindText",        "Picture behind the text ...",                 ccMainWindow, 0, CM_UNDERLAYSETTINGS,           CM_UNDERLAYSETTINGS,           0, "" },
+  { "HdrDisplay",               "HDR display ...",                             ccMainWindow, 0, CM_HDRDISPLAY,                 CM_HDRDISPLAY,                 0, "" },
+  { "PauseRendering",           "Pause or resume rendering",                   ccMainWindow, 0, CM_RENDERSLEEP,                CM_RENDERSLEEP,                0, "" },
+  { "ContinueRender",           "Continue an unfinished render",               ccMainWindow, 0, CM_CONTINUERENDER,             CM_CONTINUERENDER,             0, "" },
+  { "SmoothEdges",              "Smooth edges at the chosen size, or not",     ccMainWindow, 0, CM_SMOOTHEDGES,                CM_SMOOTHEDGES,                0, "" },
+  { "MoreSizes",                "Size and quality: more ...",                  ccMainWindow, 0, CM_MORESIZES,                  CM_MORESIZES,                  0, "" },
+  { "PictureSettings",          "Picture settings ...",                        ccMainWindow, 0, CM_COMMANDLINE,                CM_COMMANDLINE,                0, "" },
+  { "SelectArea",               "Select an area to render",                    ccMainWindow, 0, CM_SELECTAREA,                 CM_SELECTAREA,                 0, "" },
+  { "Animation",                "Animation ...",                               ccMainWindow, 0, CM_ANIMATION,                  CM_ANIMATION,                  0, "" },
+  { "RenderEndNothing",         "When a render ends: do nothing",              ccMainWindow, 0, CM_COMPLETION_NOTHING,         CM_COMPLETION_NOTHING,         0, "" },
+  { "RenderEndMessage",         "When a render ends: show a message",          ccMainWindow, 0, CM_COMPLETION_MESSAGE,         CM_COMPLETION_MESSAGE,         0, "" },
+  { "RenderEndExit",            "When a render ends: exit POV-Ray",            ccMainWindow, 0, CM_COMPLETION_EXIT,            CM_COMPLETION_EXIT,            0, "" },
+  { "RenderEndCloseWindow",     "When a render ends: close the render window", ccMainWindow, 0, CM_RENDERAUTOCLOSE,            CM_RENDERAUTOCLOSE,            0, "" },
+  { "RenderEndSounds",          "When a render ends: sounds ...",              ccMainWindow, 0, CM_RENDERSOUNDS,               CM_RENDERSOUNDS,               0, "" },
+  { "PriorityLowest",           "Render priority: lowest",                     ccMainWindow, 0, CM_RENDERPRIORITY_BACKGROUND,  CM_RENDERPRIORITY_BACKGROUND,  0, "" },
+  { "PriorityLow",              "Render priority: low",                        ccMainWindow, 0, CM_RENDERPRIORITY_LOW,         CM_RENDERPRIORITY_LOW,         0, "" },
+  { "PriorityNormal",           "Render priority: normal",                     ccMainWindow, 0, CM_RENDERPRIORITY_NORMAL,      CM_RENDERPRIORITY_NORMAL,      0, "" },
+  { "PriorityHigh",             "Render priority: high",                       ccMainWindow, 0, CM_RENDERPRIORITY_HIGH,        CM_RENDERPRIORITY_HIGH,        0, "" },
+  { "ThreadCount",              "Number of threads ...",                       ccMainWindow, 0, CM_RENDERTHREADCOUNT,          CM_RENDERTHREADCOUNT,          0, "" },
+  { "KeepAwake",                "Keep the computer awake while rendering",     ccMainWindow, 0, CM_PREVENTSLEEP,               CM_PREVENTSLEEP,               0, "" },
+  { "PreferencesGeneral",       "Preferences: general ...",                    ccMainWindow, 0, CM_PREFSGENERAL,               CM_PREFSGENERAL,               0, "" },
+  { "PreferencesFiles",         "Preferences: settings files ...",             ccMainWindow, 0, CM_PREFSFILES,                 CM_PREFSFILES,                 0, "" },
+  { "PreferencesEditing",       "Preferences: editing ...",                    ccMainWindow, 0, CM_PREFSEDITING,               CM_PREFSEDITING,               0, "" },
+  { "PreferencesDisplay",       "Preferences: editor display ...",             ccMainWindow, 0, CM_PREFSDISPLAY,               CM_PREFSDISPLAY,               0, "" },
+  { "PreferencesColors",        "Preferences: fonts and colors ...",           ccMainWindow, 0, CM_PREFSCOLORS,                CM_PREFSCOLORS,                0, "" },
+  { "PreferencesSaving",        "Preferences: opening and saving ...",         ccMainWindow, 0, CM_PREFSSAVING,                CM_PREFSSAVING,                0, "" },
+  { "PreferencesMacros",        "Preferences: macros ...",                     ccMainWindow, 0, CM_PREFSMACROS,                CM_PREFSMACROS,                0, "" },
+  { "PreferencesPrinting",      "Preferences: printing ...",                   ccMainWindow, 0, CM_PREFSPRINTING,              CM_PREFSPRINTING,              0, "" },
+  { "PreferencesRendering",     "Preferences: rendering ...",                  ccMainWindow, 0, CM_PREFSRENDERING,             CM_PREFSRENDERING,             0, "" },
+  { "PreferencesRenderEnd",     "Preferences: when a render ends ...",         ccMainWindow, 0, CM_PREFSRENDEREND,             CM_PREFSRENDEREND,             0, "" },
+  { "PreferencesRenderWindow",  "Preferences: render window ...",              ccMainWindow, 0, CM_PREFSRENDERWINDOW,          CM_PREFSRENDERWINDOW,          0, "" },
+  { "PreferencesPicture",       "Preferences: picture behind the text ...",    ccMainWindow, 0, CM_PREFSUNDERLAY,              CM_PREFSUNDERLAY,              0, "" },
+  { "PreferencesMessages",      "Preferences: messages ...",                   ccMainWindow, 0, CM_PREFSMESSAGES,              CM_PREFSMESSAGES,              0, "" },
+  { "PreferencesInclude",       "Preferences: include folders ...",            ccMainWindow, 0, CM_PREFSINCLUDE,               CM_PREFSINCLUDE,               0, "" },
+  { "PreferencesPermissions",   "Preferences: scene permissions ...",          ccMainWindow, 0, CM_PREFSPERMISSIONS,           CM_PREFSPERMISSIONS,           0, "" },
+  { "PreferencesTools",         "Preferences: tools and extensions ...",       ccMainWindow, 0, CM_PREFSTOOLS,                 CM_PREFSTOOLS,                 0, "" },
+  { "Benchmark",                "Benchmark (all processors)",                  ccMainWindow, 0, CM_BENCHMARK,                  CM_BENCHMARK,                  0, "" },
+  { "BenchmarkOneProcessor",    "Benchmark (one processor)",                   ccMainWindow, 0, CM_BENCHMARKONETHREAD,         CM_BENCHMARKONETHREAD,         0, "" },
+  { "ReloadTools",              "Reload the Tools menu",                       ccMainWindow, 0, CM_LOADTOOLMENU,               CM_LOADTOOLMENU,               0, "" },
+  { "RebuildInsertPictures",    "Rebuild the Insert menu's pictures ...",      ccMainWindow, 0, CM_RENDERINSERT,               CM_RENDERINSERT,               0, "" },
+  { "RenderWindow",             "Show or close the render window",             ccMainWindow, 0, CM_RENDERWINDOW,               CM_RENDERWINDOW,               0, "" },
+  { "RenderWindowInFront",      "Keep the render window in front",             ccMainWindow, 0, CM_RENDERABOVEMAIN,            CM_RENDERABOVEMAIN,            0, "" },
+  { "RenderWindowSettings",     "Render window settings ...",                  ccMainWindow, 0, CM_RENDERWINSETTINGS,          CM_RENDERWINSETTINGS,          0, "" },
+  { "ProgramHelp",              "Program help",                                ccMainWindow, 0, CM_HELPPOVWIN,                 CM_HELPPOVWIN,                 0, "" },
+  { "SceneLanguageHelp",        "Scene language reference",                    ccMainWindow, 0, CM_HELPSCENE,                  CM_HELPSCENE,                  0, "" },
+  { "WhatsNew",                 "What's new in this version",                  ccMainWindow, 0, CM_HELPCHANGES,                CM_HELPCHANGES,                0, "" },
+  { "CheckForUpdates",          "Check for updates",                           ccMainWindow, 0, CM_CHECKUPDATENOW,             CM_CHECKUPDATENOW,             0, "" },
+  { "Demo",                     "Show a demo",                                 ccMainWindow, 0, CM_DEMO,                       CM_DEMO,                       0, "" },
+  { "WebSite",                  "Program web site",                            ccMainWindow, 0, CM_GOPOVRAYORG,                CM_GOPOVRAYORG,                0, "" },
+  { "ReportBug",                "Report a bug",                                ccMainWindow, 0, CM_HELPBUGS,                   CM_HELPBUGS,                   0, "" },
+  { "License",                  "License",                                     ccMainWindow, 0, CM_POVLEGAL,                   CM_POVLEGAL,                   0, "" },
 } ;
 
 const int EditCommandCount = sizeof (EditCommands) / sizeof (EditCommands [0]) ;
@@ -1274,7 +1347,7 @@ static void LoadKeys (int SetWithoutBase)
   {
     // at start-up this runs before the rest of start-up writes its own status text, so the notice is
     // kept and shown again until the first key press, and the problems themselves go to the message window
-    std::string status = "pvedit-keys.ini: " + std::to_string (KeymapProblems.size ()) + " problem(s) (see Editor > Key Bindings)" ;
+    std::string status = "pvedit-keys.ini: " + std::to_string (KeymapProblems.size ()) + " problem(s) (see Options > Keyboard)" ;
     EditNotice (status.c_str (), KeymapProblems) ;
   }
 }
@@ -1293,8 +1366,8 @@ static const char KeysFileHeader [] =
   "; Modifiers: Ctrl, Alt, Shift. Keys: A-Z, 0-9, F1-F24, Left, Right, Up, Down, Home, End, PageUp, PageDown,\r\n"
   "; Insert, Delete, Backspace, Tab, Enter, Escape, Space, Num0-Num9, NumPlus, NumMinus, NumMultiply, NumDivide,\r\n"
   "; NumDecimal, punctuation as on a US keyboard ( ] [ ; ' . / \\ - = ` ), Comma, or VK_xx (hex) for any other key.\r\n"
-  "; Command names are listed in Editor > Key Bindings; the dialog shows the name of the selected command.\r\n"
-  "; Change these with Editor > Key Bindings, or edit this file in POV-Ray: it is reloaded when you save it.\r\n"
+  "; Command names are listed in Options > Keyboard; the dialog shows the name of the selected command.\r\n"
+  "; Change these with Options > Keyboard, or edit this file in POV-Ray: it is reloaded when you save it.\r\n"
   "[Keys]\r\n"
   "Version=1\r\n" ;
 
@@ -1358,7 +1431,6 @@ void KeymapApply (void)
   for (int i = 0 ; i < EditorCount ; i++)
     Editors [i]->InstallKeyMap () ;
   SetMenuShortcuts () ;
-  EditKeysChanged () ;                              // the main window's menus show its commands' keys
 }
 
 static bool SamePath (const std::string &a, const char *b)
@@ -1382,7 +1454,7 @@ void EditConfigFileSaved (const char *Path)
       PutStatusMessage ("File saved; key bindings reloaded") ;
     else
     {
-      std::string str = "File saved; key bindings reloaded with " + std::to_string (KeymapProblems.size ()) + " problem(s) (see Editor > Key Bindings)" ;
+      std::string str = "File saved; key bindings reloaded with " + std::to_string (KeymapProblems.size ()) + " problem(s) (see Options > Keyboard)" ;
       PutStatusMessage (str.c_str ()) ;
     }
   }
@@ -1451,21 +1523,24 @@ extern "C" HACCEL GetAccelerators (void)
   return (Accelerators) ;
 }
 
-// the first key of a command, for the main window's menus
-extern "C" const char *GetKeyText (const char *Command)
+std::string MenuKeyText (int Id)
+{
+  for (int i = 0 ; Id > 0 && i < EditCommandCount ; i++)
+  {
+    if (EditCommands [i].MenuCmd != Id && EditCommands [i].Post != Id)
+      continue ;
+    for (const KeyBinding& key : ActiveKeys)
+      if (key.Command == i)
+        return (KeyToString (key.Mods, key.Vk)) ;
+  }
+  return ("") ;
+}
+
+extern "C" const char *GetMenuKeyText (int Id)
 {
   static std::string text ;
 
-  text = "" ;
-  int command = FindCommandByName (Command) ;
-  for (size_t i = 0 ; command >= 0 && i < ActiveKeys.size () ; i++)
-  {
-    if (ActiveKeys [i].Command == command)
-    {
-      text = KeyToString (ActiveKeys [i].Mods, ActiveKeys [i].Vk) ;
-      break ;
-    }
-  }
+  text = MenuKeyText (Id) ;
   return (text.c_str ()) ;
 }
 

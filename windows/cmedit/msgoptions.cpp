@@ -469,16 +469,6 @@ void MessageLookChanged (void)
   Changed () ;
 }
 
-void ShowMessageOptions (void)
-{
-  ShowOptionsDialog (OptionsPageMessages) ;
-}
-
-void ShowPreferences (void)
-{
-  ShowOptionsDialog (-1) ;
-}
-
 //------------------------------------------------------------------------------------------------------------------------
 // commands
 
@@ -518,8 +508,17 @@ bool MessagePaneCommand (WORD Id)
   return (false) ;
 }
 
+// a command that does not act on the text at the caret of the file in front: of the files, the tabs and what is shown
+static bool NeedsNoCaret (const EditCommand &Command)
+{
+  if (Command.Category == ccView)
+    return (Command.Post != CM_TOGGLEFOLD && (Command.Post < CM_FOLDLEVEL1 || Command.Post > CM_FOLDLEVEL3)) ;
+  return (Command.Category == ccFile || Command.Category == ccWindow) ;
+}
+
 // A key pressed in the pane: the commands above by the keys the user has bound to them (pvedit-keys.ini), as in an
-// editor. They are posted, so that they arrive as menu commands do.
+// editor, and those that need no caret, if they can be chosen in the menus. They are posted, so that they arrive as menu
+// commands do.
 bool MessagePaneKey (UINT Vk)
 {
   static const struct { const char *Name ; WORD Id ; } commands [] =
@@ -548,7 +547,11 @@ bool MessagePaneKey (UINT Vk)
       return (true) ;
     }
   }
-  return (false) ;
+  const EditCommand &command = EditCommands [ActiveKeys [at].Command] ;
+  if (!NeedsNoCaret (command) || command.Post == 0 || !MenuCommandEnabled (command.Post))
+    return (false) ;
+  PostMessage (hMainWindow, WM_COMMAND, command.Post, 0) ;
+  return (true) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------

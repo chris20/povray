@@ -215,12 +215,12 @@ void UnderlayHideRenderWindow (void) ;
 std::string UnderlayStatusText (void) ;
 void UnderlaySetStatusText (const char *Text) ;
 
-// pvunderlaydlg.cpp: the Render Underlay sub-menu's radio marks, tick and greying set as the settings are (in every
-// copy of the sub-menu), and the controls of the small window with the settings, when it is open; the sub-menu's commands
-// (CM_UNDERLAYOFF to CM_UNDERLAYSETTINGS, resource.h), each applied and written at once; CM_UNDERLAYSETTINGS opens the
-// small window, or brings it to the front
-void UnderlayMenus (void) ;
+// pvunderlaydlg.cpp: the commands (CM_UNDERLAYOFF to CM_UNDERLAYSETTINGS, resource.h), each applied and written at once;
+// CM_UNDERLAYSETTINGS opens the small window with the settings, or brings it to the front
 void UnderlayCommand (UINT Id) ;
+// pvunderlaydlg.cpp: the controls of the small window, when it is open, set as the settings are; also when Windows' high
+// contrast is switched
+void UnderlayWindowFill (void) ;
 // pvunderlaydlg.cpp: the main message loop gives every message that UnderlayPeekFilter left alone to this. True: it was the
 // small window's, and has been handled, a key of the editor's commands among them (EditBesideKey). False: any other, and a
 // key of the main window's commands, which its accelerators handle.

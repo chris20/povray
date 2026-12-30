@@ -217,7 +217,7 @@ IDD_OPTPAGE_MACROS DIALOGEX 0, 0, 345, 250
 STYLE DS_SETFONT | DS_FIXEDSYS | DS_CONTROL | WS_CHILD
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
-    LTEXT           "Saved macros (Editor > Record Macro records one; stopping offers to save it):",IDC_STATIC,0,0,345,8
+    LTEXT           "Saved macros (Tools > Macros > Record Macro records one; stopping offers to save it):",IDC_STATIC,0,0,345,8
     CONTROL         "",IDC_OPT_MACROLIST,"SysListView32",LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER | WS_BORDER | WS_TABSTOP,0,10,345,128
     LTEXT           "&Name:",IDC_STATIC,0,146,28,8
     EDITTEXT        IDC_OPT_MACRONAME,30,144,240,12,ES_AUTOHSCROLL

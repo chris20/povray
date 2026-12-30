@@ -43,8 +43,8 @@
 // is closed, and the main window is its owner: so it stays in front of that, is hidden with it when it is minimized (as it
 // is on its way to the icon beside the clock), comes back with it and ends with it. The main message loop gives it its
 // messages (UnderlayWindowMessage). There is no OK and no Cancel: a list's choice, a button, the slider, a check box and a
-// number (as soon as its field holds a valid one) are applied as they change, and Close only closes. What a menu changes
-// the window shows, and the other way round (UnderlayMenus sets both).
+// number (as soon as its field holds a valid one) are applied as they change, and Close only closes. What a command
+// changes the window shows (UnderlayWindowFill).
 
 #include <windows.h>
 #include <commctrl.h>
@@ -408,11 +408,11 @@ void TakeStrength (bool store)
   ShowSight () ;
 }
 
-// changed settings applied and stored; the menus and the window follow
+// changed settings applied and stored; the window follows
 void Change (const UnderlaySettings &s)
 {
   UnderlayApply (s) ;
-  UnderlayMenus () ;
+  UnderlayWindowFill () ;
 }
 
 // the lower part folded out or in
@@ -648,7 +648,7 @@ void OpenWindow (void)
 }
 // end of the anonymous namespace
 
-void UnderlayMenus (void)
+void UnderlayWindowFill (void)
 {
   UnderlaySettings s = UnderlayCurrent () ;
   bool hc = UnderlayHighContrast () ;
@@ -734,7 +734,7 @@ void UnderlayCommand (UINT Id)
          return ;
   }
   UnderlayApply (s) ;
-  UnderlayMenus () ;
+  UnderlayWindowFill () ;
 }
 
 }

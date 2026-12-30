@@ -56,6 +56,8 @@ static const std::vector<MenuRow> BarTable =
   { 1, mrEntry,   CM_OPENFILE,                "&Open ...", "Opens a scene, an include file or an INI file in a tab.", "load file scene" },
   { 1, mrEntry,   CM_OPENPICTURE,             "Open P&icture ...", "Shows a picture file (OpenEXR, Radiance HDR or PNG) in the render window, with its bright lights if the screen can show them.", "open image view viewer exr hdr png photo" },
   { 1, mrEntry,   CM_SAMPLESCENE,             "Open Sa&mple Scene ...", "Opens one of the scenes that came with POV-Ray.", "examples example demo sample scenes folder" },
+  { 1, mrEntry,   CM_OPENBUILTINFILE,         "Open &Built-in Include File ...",
+    "Shows one of the include files that are built into the program, such as colors.inc.", "standard inc library colors.inc textures.inc" },
   { 1, mrLine },
   { 1, mrEntry,   CM_SAVE,                    "&Save", "Saves this file.", "store write" },
   { 1, mrEntry,   CM_SAVEAS,                  "Save &As ...", "Saves this file under another name or in another folder.", "rename copy store" },
@@ -500,9 +502,28 @@ const char *CommandText (int Id)
   return (row != NULL ? TextOrNone (row->Text) : "") ;
 }
 
+// the list that puts entries with this number into the menus; 0 if none does, or if they have sentences of their own
+static int ListOfEntry (int Id)
+{
+  static const struct { int First ; int Last ; int List ; } lists [] =
+  {
+    { CM_FIRSTINSERTMENUITEM, CM_LASTINSERTMENUITEM, CM_LISTINSERT },
+    { CM_FIRSTWINDOW,         CM_LASTWINDOW,         CM_LISTTABS },
+    { CM_PLAYMACRO1,          CM_PLAYMACRO10,        CM_LISTMACROS },
+  } ;
+
+  for (const auto& list : lists)
+    if (Id >= list.First && Id <= list.Last)
+      return (list.List) ;
+  return (0) ;
+}
+
 const char *CommandHelp (int Id)
 {
   const MenuRow *row = TextRow (Id) ;
+
+  if (row == NULL)
+    row = BarRow (ListOfEntry (Id)) ;
   return (row != NULL ? TextOrNone (row->Help) : "") ;
 }
 
@@ -552,6 +573,46 @@ std::string CommandPath (int Id)
   return (path) ;
 }
 
+int CommandHeading (int Id)
+{
+  const MenuRow *row = BarRow (CommandInBar (Id)) ;
+
+  if (row == NULL)
+    return (0) ;
+  while (row->Level > 0)
+    row-- ;
+  return (row->Id) ;
+}
+
+const char *MenuHelpKeyword (int Id)
+{
+  // the help has pages for menus of these names: one that has none of its own shows what comes nearest
+  static const struct { int Menu ; const char *Keyword ; } pages [] =
+  {
+    { CM_MENUFILE,     "File Menu" },
+    { CM_MENUEDIT,     "Edit Menu" },
+    { CM_MENUSEARCH,   "Search Menu" },
+    { CM_MENUVIEW,     "Editor Menu" },
+    { CM_MENUINSERT,   "Insert Menu" },
+    { CM_MENURENDER,   "Render Menu" },
+    { CM_MENUOPTIONS,  "Options Menu" },
+    { CM_MENUTOOLS,    "Tools Menu" },
+    { CM_MENUWINDOW,   "Window Menu" },
+    { CM_CLICKTEXT,    "Edit Menu" },
+    { CM_CLICKPANE,    "Edit Menu" },
+    { CM_CLICKTAB,     "Window Menu" },
+    { CM_CLICKRENDER,  "Render Window Menu" },
+    { CM_CLICKPICTURE, "Render Window Menu" },
+    { CM_CLICKTRAY,    "Render Menu" },
+  } ;
+  const int heading = CommandHeading (Id) ;
+
+  for (const auto& page : pages)
+    if (page.Menu == (heading != 0 ? heading : Id))
+      return (page.Keyword) ;
+  return ("welcome") ;
+}
+
 std::vector<int> CommandsInBar ()
 {
   std::vector<int> result ;
@@ -591,9 +652,17 @@ static void AddEntry (HMENU Menu, const MenuListEntry& Entry)
   AddEntry (Menu, GetMenuItemCount (Menu), Entry) ;
 }
 
-static std::string WithKey (const std::string& Text, const std::string& Key)
+std::string TextWithKey (const std::string& Text, const std::string& Key)
 {
   return (Key.empty () ? Text : Text + "\t" + Key) ;
+}
+
+std::string CommandTip (int Id, const KeyTextFunction& KeyText)
+{
+  const std::string name = CommandName (CommandInBar (Id)) ;
+  const std::string key = KeyText (CommandInBar (Id)) ;
+
+  return (name.empty () || key.empty () ? name : name + " (" + key + ")") ;
 }
 
 // the gray line in the place of a list without entries
@@ -674,7 +743,7 @@ HMENU MakeClickMenu (int Menu, HMENU Bar, const KeyTextFunction& KeyText)
     if (row.Kind == mrBarMenu)
       entry.SubMenu = FindMenu (Bar, row.Id) ;
     else
-      entry.Text = WithKey (entry.Text, row.Key != NULL ? std::string (row.Key) : KeyText (row.Id)) ;
+      entry.Text = TextWithKey (entry.Text, row.Key != NULL ? std::string (row.Key) : KeyText (row.Id)) ;
     AddEntry (menu, entry) ;
   }
   return (menu) ;
@@ -714,11 +783,24 @@ int MenuNumber (HMENU Top, HMENU Menu)
   return (0) ;
 }
 
+int HighlightedNumber (WPARAM wParam, LPARAM lParam)
+{
+  MENUITEMINFO info = { sizeof (info) } ;
+
+  // Windows gives the number of an entry, but the position of a sub-menu; 0xFFFF and no menu say that the menu has closed
+  if (HIWORD (wParam) == 0xFFFF && lParam == 0)
+    return (0) ;
+  if ((HIWORD (wParam) & MF_POPUP) == 0)
+    return (LOWORD (wParam)) ;
+  info.fMask = MIIM_ID ;
+  return (GetMenuItemInfo ((HMENU) lParam, LOWORD (wParam), TRUE, &info) ? (int) info.wID : 0) ;
+}
+
 void SetMenuKeys (HMENU Bar, const KeyTextFunction& KeyText)
 {
   for (int id : CommandsInBar ())
   {
-    std::string  text = WithKey (CommandText (id), KeyText (id)) ;
+    std::string  text = TextWithKey (CommandText (id), KeyText (id)) ;
     MENUITEMINFO info = { sizeof (info) } ;
 
     info.fMask = MIIM_STRING ;
@@ -727,40 +809,97 @@ void SetMenuKeys (HMENU Bar, const KeyTextFunction& KeyText)
   }
 }
 
-void SetMenuList (HMENU Bar, int List, const std::vector<MenuListEntry>& Entries)
+// Where the entries of a list are now. A menu has one list at most, so they are what it has besides its other rows.
+static bool FindList (HMENU Bar, int List, HMENU *Menu, int *At, int *Count)
 {
   const MenuRow *list = BarRow (List) ;
-  const MenuRow *first = list ;
+  const MenuRow *row = list ;
   const MenuRow *end = BarTable.data () + BarTable.size () ;
-  HMENU         menu ;
-  int           before = 0 ;
   int           others = 0 ;
 
   if (list == NULL || list->Kind != mrList)
-    return ;
-  // a menu has one list at most, so the entries of the list are what the menu has besides its other rows
-  while (first [-1].Level >= list->Level)
-    first-- ;
-  for (const MenuRow *row = first ; row != end && row->Level >= list->Level ; row++)
+    return (false) ;
+  while (row [-1].Level >= list->Level)
+    row-- ;
+  if ((*Menu = FindMenu (Bar, row [-1].Id)) == NULL)
+    return (false) ;
+  *At = 0 ;
+  for ( ; row != end && row->Level >= list->Level ; row++)
   {
     if (row->Level == list->Level && row != list)
     {
       others++ ;
       if (row < list)
-        before++ ;
+        (*At)++ ;
     }
   }
-  if ((menu = FindMenu (Bar, first [-1].Id)) == NULL)
+  *Count = GetMenuItemCount (*Menu) - others ;
+  return (true) ;
+}
+
+void SetMenuList (HMENU Bar, int List, const std::vector<MenuListEntry>& Entries)
+{
+  HMENU menu ;
+  int   at ;
+  int   count ;
+
+  if (!FindList (Bar, List, &menu, &at, &count))
     return ;
-  for (int count = GetMenuItemCount (menu) - others ; count > 0 ; count--)
-    DeleteMenu (menu, (UINT) before, MF_BYPOSITION) ;
+  while (count-- > 0)
+    DeleteMenu (menu, (UINT) at, MF_BYPOSITION) ;
   if (Entries.empty ())
-    AddEntry (menu, before, NoEntries (*list)) ;
+    AddEntry (menu, at, NoEntries (*BarRow (List))) ;
   for (MenuListEntry entry : Entries)
   {
     if (entry.SubMenu != NULL && entry.Id == 0)
       entry.Id = List ;
-    AddEntry (menu, before++, entry) ;
+    AddEntry (menu, at++, entry) ;
+  }
+}
+
+std::vector<MenuListEntry> TakeMenuEntries (HMENU Menu)
+{
+  std::vector<MenuListEntry> entries ;
+
+  while (GetMenuItemCount (Menu) > 0)
+  {
+    MENUITEMINFO  info = { sizeof (info) } ;
+    MenuListEntry entry = { "", 0, NULL, 0, 0 } ;
+
+    info.fMask = MIIM_FTYPE | MIIM_STATE | MIIM_ID | MIIM_SUBMENU | MIIM_STRING ;
+    GetMenuItemInfo (Menu, 0, TRUE, &info) ;                    // the length of the text
+    if (info.cch > 0)
+    {
+      entry.Text.resize (info.cch + 1) ;
+      info.dwTypeData = &entry.Text [0] ;
+      info.cch++ ;
+      GetMenuItemInfo (Menu, 0, TRUE, &info) ;
+      entry.Text.resize (info.cch) ;
+    }
+    entry.Id = info.hSubMenu != NULL ? 0 : (int) info.wID ;
+    entry.SubMenu = info.hSubMenu ;
+    entry.Type = info.fType ;
+    entry.State = info.fState ;
+    entries.push_back (entry) ;
+    RemoveMenu (Menu, 0, MF_BYPOSITION) ;                       // the sub-menu lives on
+  }
+  DestroyMenu (Menu) ;
+  return (entries) ;
+}
+
+void EnableMenuList (HMENU Bar, int List, bool Enabled)
+{
+  HMENU menu ;
+  int   at ;
+  int   count ;
+
+  if (!FindList (Bar, List, &menu, &at, &count))
+    return ;
+  for (int i = at ; i < at + count ; i++)
+  {
+    HMENU sub = GetSubMenu (menu, i) ;
+    bool  nowhere = sub != NULL ? GetMenuItemCount (sub) == 0 : GetMenuItemID (menu, i) == (UINT) List ;
+    EnableMenuItem (menu, (UINT) i, MF_BYPOSITION | (Enabled && !nowhere ? MF_ENABLED : MF_GRAYED)) ;
   }
 }
 

@@ -78,7 +78,7 @@ typedef struct
   const char  *Label ;            // shown in the dialog: "Duplicate line"
   BYTE        Category ;          // EditCmdCategory
   BYTE        Macro ;             // 1: a host command a macro may record as a "Cmd" step
-  WORD        MenuCmd ;           // CODEMAX_CMD_* or CM_* id whose menu item shows the first key; 0 = none
+  WORD        MenuCmd ;           // CM_* id whose menu entry shows the first key, besides Post's; 0 = none
   WORD        Post ;              // WM_COMMAND id posted to the main window, or an ID_* local action; 0 = see Sci
   int         Sci ;               // SCI_* command (SCI_ASSIGNCMDKEY); 0 = none
   const char  *DefaultKeys ;      // "Ctrl+F, Alt+F3"; "" = no default key
@@ -119,6 +119,7 @@ struct HostAction
 bool KeyFromString (const char *Text, BYTE *Mods, UINT *Vk) ;
 std::string KeyToString (BYTE Mods, UINT Vk) ;
 std::string KeysForCommand (const KeyMapVector &Map, int Command) ;    // "Ctrl+F, Alt+F3"
+std::string MenuKeyText (int Id) ;                                     // the key a menu shows behind a CM_* id: "Ctrl+F"
 int FindCommandByName (const char *Name) ;                             // -1 if unknown
 int FindCommandBySci (int Sci) ;
 int FindCommandByPost (WORD Post) ;
@@ -138,8 +139,8 @@ extern const int                SystemKeyCount ;
 int FindSystemKey (BYTE Mods, UINT Vk) ;                               // index into SystemKeys, -1 if not one
 
 // Alt + a letter that opens a menu of the menu bar shown while an editor is current. Such a key may
-// be bound, but only after a warning. KeymapMenuBar holds the letters and the menu names ("F&File\nE&Edit\n..."); it is
-// taken from the real menu bar each time an editor becomes current (TabIndexChanged).
+// be bound, but only after a warning. The letters and the names of the menus ("FFile\nEEdit\n...") are taken from the menu
+// bar at start-up (CreateTabWindow).
 std::string MenuBarMnemonics (HMENU Bar) ;                             // "FFile\nEEdit\n": letter, then the name without '&'
 void KeymapSetMenuBar (const std::string &Mnemonics) ;
 std::string MenuForMnemonic (BYTE Mods, UINT Vk) ;                     // "Edit" if Alt(+Shift)+E opens the Edit menu, else ""

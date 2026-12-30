@@ -35,23 +35,26 @@
 ///
 //*******************************************************************************
 
-// REMOVAL OF NON-EXPERT MENUS (August 1998) ... the 'non-expert menus' option
-// was removed. This leaves some of this code redundant, but here it is anyhow ...
-
 #define POVWIN_FILE
 #define _WIN32_IE COMMONCTRL_VERSION
 
 #include <windows.h>
 #include <commctrl.h>
-#include <setjmp.h>
 #include <string.h>
 
 #include <algorithm>
+#include <string>
+#include <vector>
 
 #include "pvengine.h"
 #include "resource.h"
+#include "pvcommands.h"
 #include "pvedit.h"
 #include "pvdisplay.h"
+#include "pvmenustate.h"
+#include "pvunderlaygui.h"
+#include "cmedit\msgpane.h"
+#include "base/builtinfiles.h"
 
 #ifdef RTR_SUPPORT
   #include "rtrsupport.h"
@@ -60,34 +63,27 @@
 // this must be the last file included
 #include "syspovdebug.h"
 
+using namespace pov_frontend ;
+
 namespace povwin
 {
 
-bool                    MenuBarDraw = false ;
-char                    WindowList[MAX_EDITORS + 1][_MAX_PATH];
-HMENU                   hMainMenu ;
-HMENU                   hMenuBar ;
+HMENU                   hMenuBar ;              // the menu bar of the main window, made from the table in pvcommands.cpp
 HMENU                   hPopupMenus ;
-HMENU                   hFileMenu ;
-HMENU                   hEditMenu ;
-HMENU                   hRenderMenu ;
-HMENU                   hOptionsMenu ;
-HMENU                   hToolsMenu ;
-HMENU                   hPluginsMenu ;
-HMENU                   hHelpMenu ;
-HMENU                   hOldRenderwinMenu ;
-HMENU                   hNewRenderwinMenu ;
-HMENU                   hVidcapMenu ;
 
-extern HWND             main_window ;
 extern HWND             toolbar_window ;
-extern bool             RenderwinIsChild ;
-extern bool             preserve_bitmap ;
+extern HWND             rebar_window ;
 extern bool             rendering ;
-extern bool             render_auto_close ;
-extern bool             IsVista ;
-extern unsigned         renderwin_8bits ;
+extern bool             rendersleep ;
+extern bool             use_taskbar ;
+extern bool             use_toolbar ;
+extern char             command_line [_MAX_PATH * 3] ;
+extern char             source_file_name [_MAX_PATH] ;
 
+static bool             MenuOpen ;
+static bool             RenderBegun ;           // from before a render starts until it has ended
+
+// the state of a command's button on the toolbar, and of its menu entry
 bool PVEnableMenuItem (UINT idItem, UINT state)
 {
   EnableMenuItem (hPopupMenus, idItem, state) ;
@@ -115,261 +111,113 @@ bool PVCheckMenuRadioItem (UINT idFirst, UINT idLast, UINT idItem)
   return (true) ;
 }
 
-bool PVModifyMenu (UINT idItem, UINT flags, UINT idNewItem, LPCSTR lpNewItem)
-{
-  ModifyMenu (hPopupMenus, idItem, flags, idNewItem, lpNewItem) ;
-  ModifyMenu (hMenuBar, idItem, flags, idNewItem, lpNewItem) ;
-  MenuBarDraw = true ;
-  return (true) ;
-}
-
-// a menu item's text with the key of an editor key map command after the tab ("Start Rendering\tAlt+G"); the
-// main window's keys are in that key map (pvedit-keys.ini)
-std::string menu_text_with_key (const char *Text, const char *Command)
-{
-  std::string key = EditKeyText (Command) ;
-
-  return (key.empty () ? std::string (Text) : std::string (Text) + "\t" + key) ;
-}
-
-// the key shown after the tab of one item, wherever the item is in the menu; the item keeps its state
-static void set_menu_key (HMENU hMenu, UINT idItem, const char *Command)
-{
-  char        str [256] ;
-
-  if (GetMenuString (hMenu, idItem, str, sizeof (str), MF_BYCOMMAND) <= 0)
-    return ;
-  char *tab = strchr (str, '\t') ;
-  if (tab != NULL)
-    *tab = '\0' ;
-  std::string text = menu_text_with_key (str, Command) ;
-  MENUITEMINFO info ;
-  memset (&info, 0, sizeof (info)) ;
-  info.cbSize = sizeof (info) ;
-  info.fMask = MIIM_STRING ;
-  info.dwTypeData = (LPSTR) text.c_str () ;
-  SetMenuItemInfo (hMenu, idItem, FALSE, &info) ;
-}
-
-// the main window's menu items whose commands are in the editor's key map, and the command whose first key each shows
-void set_menu_keys (void)
-{
-  static const struct { UINT Id ; const char *Command ; } items [] =
-  {
-    { CM_FILERENDER,      "Render" },
-    { CM_SOURCEFILE,      "SelectFileAndRender" },
-    { CM_FILEQUEUE,       "FileQueue" },
-    { CM_SHOWMAINWINDOW,  "SystemTray" },
-    { CM_HELPABOUT,       "About" },
-    { CM_FILEEXIT,        "Exit" },
-    { CM_HELPPOVWIN,      "Help" },
-    { CM_RENDERPEEK,      "PeekAtRender" },
-  } ;
-
-  for (size_t i = 0 ; i < sizeof (items) / sizeof (items [0]) ; i++)
-  {
-    set_menu_key (hMenuBar, items [i].Id, items [i].Command) ;
-    set_menu_key (hPopupMenus, items [i].Id, items [i].Command) ;
-  }
-  DrawMenuBar (main_window) ;
-}
-
-bool PVDeleteMenuItem (UINT idItem)
-{
-  DeleteMenu (hPopupMenus, idItem, MF_BYCOMMAND) ;
-  DeleteMenu (hMenuBar, idItem, MF_BYCOMMAND) ;
-  return (true) ;
-}
-
-int find_menuitem (HMENU hMenu, LPCSTR title)
-{
-  int         max = GetMenuItemCount (hMenu) ;
-  char        str [256] ;
-
-  if (title[0] == '\0')
-    return (-1);
-  for (int i = 0 ; i < 64 ; i++)
-    if (GetMenuString (hMenu, i, str, sizeof (str) - 1, MF_BYPOSITION) > 0)
-      if (strcmp (title, str) == 0)
-        return (i) ;
-  return (-1) ;
-}
-
+// before the settings are read, which set ticks
 void init_menus (void)
 {
   hPopupMenus = LoadMenu (hInstance, MAKEINTRESOURCE (POPUP_MENUS32)) ;
-  hMenuBar = LoadMenu (hInstance, MAKEINTRESOURCE (PVENGINE_MENU32)) ;
-  hFileMenu = GetSubMenu (hMenuBar, 0) ;
-  hEditMenu = GetSubMenu (hMenuBar, 1) ;
-  hRenderMenu = GetSubMenu (hMenuBar, 2) ;
-  hOptionsMenu = GetSubMenu (hMenuBar, 3) ;
-  hToolsMenu = GetSubMenu (hMenuBar, 4) ;
-  hHelpMenu = GetSubMenu (hMenuBar, 5) ;
-  hOldRenderwinMenu = GetSubMenu (hPopupMenus, 2) ;
-  hNewRenderwinMenu = GetSubMenu (hPopupMenus, 3) ;
-
-  int n = find_menuitem(hOptionsMenu, "&Other Settings") ;
-  assert(n != -1) ;
-  hVidcapMenu = GetSubMenu(GetSubMenu(hOptionsMenu, n), 0) ;
-
-  n = find_menuitem(hOptionsMenu, "GU&I-Extensions") ;
-  assert(n != -1) ;
-  hPluginsMenu = GetSubMenu(hOptionsMenu, n);
-
-  if (!IsVista)
-  {
-    RemoveMenu (hRenderMenu, CM_RENDERPRIORITY_BACKGROUND, MF_BYCOMMAND);
-    RemoveMenu (hPopupMenus, CM_RENDERPRIORITY_BACKGROUND, MF_BYCOMMAND);
-  }
-
-#if !POV_RAY_HAS_UPDATE_CHECK
-  // remove update check related menu items
-  n = find_menuitem(hOptionsMenu, "&Update Checks") ;
-  assert(n != -1) ;
-  RemoveMenu (hOptionsMenu, n, MF_BYPOSITION);
-  RemoveMenu (hHelpMenu, CM_CHECKUPDATENOW, MF_BYCOMMAND);
-#endif
+  hMenuBar = MakeMenuBar () ;
 }
 
-void set_newuser_menu (HMENU hMenu, UINT ID, bool hide, bool separator)
+void MenuIsOpen (bool Open)
 {
-  if (GetMenuItemID (hMenu, 0) != ID)
-  {
-    if (hide)
-      return ;
-    if (separator)
-      InsertMenu (hMenu, 0, MF_BYPOSITION | MF_SEPARATOR, 0, NULL) ;
-    InsertMenu (hMenu, 0, MF_BYPOSITION, ID, "&Help On This Menu") ;
-  }
+  MenuOpen = Open ;
+}
+
+// what the states of the program's entries depend on, as it is at this moment
+static MenuFacts FactsNow (void)
+{
+  MenuFacts       facts ;
+  vfeWinSession&  session (GetSession ()) ;
+  const unsigned  flags = EditGetFlags () ;
+
+  facts.Failed = session.BackendFailed () ;
+  facts.Rendering = rendering || RenderBegun ;
+  facts.Stopping = session.GetBackendState () >= kStopping ;
+  facts.Pausable = session.IsPausable () ;
+  facts.Paused = rendersleep ;
+
+  // the file in front is what Start Rendering renders: one that has changed is saved first, and gets its name then. On the
+  // Messages tab it is the scene that was rendered last, or what the toolbar's command line names.
+  if ((flags & EDIT_MSG_SELECTED) != 0)
+    facts.ToRender = source_file_name [0] != '\0' || command_line [0] != '\0' ;
+  else if ((flags & EDIT_HAS_NAME) != 0)
+    facts.ToRender = !IsBuiltinFilePath (ASCIItoUCS2String (EditGetFilename (false))) ;
   else
+    facts.ToRender = (flags & EDIT_CURRENT_MODIFIED) != 0 ;
+
+  facts.RenderWindow = GetRenderWindow () != NULL ;
+  facts.RenderWindowShown = facts.RenderWindow && IsWindowVisible (GetRenderwinHandle ()) ;
+  facts.Messages = !MessagePaneIsEmpty () ;
+  facts.Toolbar = rebar_window != NULL ;
+  facts.ToolbarShown = use_toolbar ;
+  facts.TrayIcon = use_taskbar ;
+  // its key acts whatever there is to show: it is only the entry that is gray without a picture
+  facts.PeekPossible = !MenuOpen || UnderlayPeekAvailable () ;
+#if POV_RAY_HAS_UPDATE_CHECK
+  facts.UpdateCheck = true ;
+#endif
+  return (facts) ;
+}
+
+// The entries of the menu bar that belong to the program, before a menu opens, and before a key acts that stands for one
+// of them (Windows asks for the states then too, and a gray entry makes its key dead).
+void UpdateMenuBar (void)
+{
+  for (const MenuEntryState& s : MenuStates (FactsNow ()))
   {
-    if (!hide)
-      return ;
-    DeleteMenu (hMenu, 0, MF_BYPOSITION) ;
-    if (separator)
-      DeleteMenu (hMenu, 0, MF_BYPOSITION) ;
+    for (HMENU menu : { hMenuBar, hPopupMenus })
+    {
+      EnableMenuItem (menu, s.Id, MF_BYCOMMAND | (s.Enabled ? MF_ENABLED : MF_GRAYED)) ;
+      CheckMenuItem (menu, s.Id, MF_BYCOMMAND | (s.Checked ? MF_CHECKED : MF_UNCHECKED)) ;
+    }
   }
 }
 
-void set_newuser_menus (bool hide)
+// A render is about to start, or has ended. The menu bar shows it at once, for whoever reads it without opening a menu.
+void RenderIsBegun (bool Begun)
 {
-  set_newuser_menu (hFileMenu, CM_PANEFILEMENUHELP, hide, true) ;
-  set_newuser_menu (hEditMenu, CM_PANEEDITMENUHELP, hide, true) ;
-  set_newuser_menu (hRenderMenu, CM_RENDERMENUHELP, hide, true) ;
-  set_newuser_menu (hOptionsMenu, CM_OPTIONSMENUHELP, hide, true) ;
-  set_newuser_menu (hToolsMenu, CM_TOOLSMENUHELP, hide, false) ;
-  set_newuser_menu (GetSubMenu (hPopupMenus, 1), CM_RENDERWINMENUHELP, hide, true) ;
-  EditPassOnMessage (NULL, HIDE_NEWUSER_HELP_MESSAGE, hide, 0, NULL) ;
+  RenderBegun = Begun ;
+  UpdateMenuBar () ;
 }
 
-void clear_menu (HMENU hMenu)
+// what a button of the toolbar does, and its key; valid until the next call
+const char *ToolbarTip (int Id)
 {
-  while (RemoveMenu (hMenu, 0, MF_BYPOSITION)) ;
+  static std::string tip ;
+
+  tip = CommandTip (Id, [] (int id) { return (std::string (EditMenuKeyText (id))) ; }) ;
+  return (tip.c_str ()) ;
 }
 
-void setup_menus (void)
+// the page of the help about the menu in which F1 was pressed
+const char *OpenMenuHelp (const HELPINFO *Info)
 {
-  AppendMenu (hOptionsMenu, MF_POPUP, (UINT_PTR) EditGetMenu (GetOptionsMenu), "&Editor Window") ;
+  const int menu = MenuNumber (hMenuBar, (HMENU) Info->hItemHandle) ;
 
-  // the Video Source menu is filled when it is opened (see build_video_source_menu), so
-  // that the capture devices are not looked up at every start of the program.
-
-  DrawMenuBar (main_window) ;
+  return (MenuHelpKeyword (menu != 0 ? menu : Info->iCtrlId)) ;
 }
 
 #ifdef RTR_SUPPORT
 
-// the devices listed in the Video Source menu, in command id order
-static std::vector<std::string> VideoSourceMenuNames ;
-
-// fill the Video Source menu: the switch that lets scenes use video capture, then the
-// devices present, with the chosen one ticked (the first if none is chosen or the chosen
-// one is no longer present). called each time the menu is about to open.
-void build_video_source_menu (void)
+// the name of the capture device that the command CM_FIRSTVIDEOSOURCE + n chooses, the n-th of those present now, or NULL
+const char *get_video_source_name (UINT id)
 {
-  clear_menu (hVidcapMenu) ;
-  AppendMenu (hVidcapMenu, MF_STRING | (GetVideoCaptureAllowed () ? MF_CHECKED : MF_UNCHECKED), CM_ALLOWVIDEOCAPTURE, "&Allow scenes to use video capture") ;
-  AppendMenu (hVidcapMenu, MF_SEPARATOR, 0, NULL) ;
-
-  // the search is bounded (a hanging driver must not hold the menu); a device name that
-  // occurs twice is listed once, and stands for the first device of that name
+  static std::string       name ;
   std::vector<std::string> found ;
-  bool searched = GetVideoSourceNames (found) ;
-  VideoSourceMenuNames.clear () ;
-  for (size_t i = 0 ; i < found.size () ; i++)
-    if (std::find (VideoSourceMenuNames.begin (), VideoSourceMenuNames.end (), found [i]) == VideoSourceMenuNames.end ())
-      VideoSourceMenuNames.push_back (found [i]) ;
-  if (VideoSourceMenuNames.size () > CM_LASTVIDEOSOURCE - CM_FIRSTVIDEOSOURCE + 1)
-    VideoSourceMenuNames.resize (CM_LASTVIDEOSOURCE - CM_FIRSTVIDEOSOURCE + 1) ;
-  if (VideoSourceMenuNames.empty ())
-  {
-    AppendMenu (hVidcapMenu, MF_STRING | MF_GRAYED, CM_FIRSTVIDEOSOURCE, searched ? "(No video source available)" : "(device search failed)") ;
-    return ;
-  }
+  std::vector<std::string> names ;
 
-  std::string current (GetVideoSourceName ()) ;
-  size_t checked = 0 ;
-  for (size_t i = 0 ; i < VideoSourceMenuNames.size () ; i++)
-  {
-    if (VideoSourceMenuNames [i] == current)
-      checked = i ;
-    // a '&' in a device name must not become a mnemonic
-    std::string text ;
-    for (size_t j = 0 ; j < VideoSourceMenuNames [i].size () ; j++)
-    {
-      if (VideoSourceMenuNames [i] [j] == '&')
-        text += '&' ;
-      text += VideoSourceMenuNames [i] [j] ;
-    }
-    AppendMenu (hVidcapMenu, MF_STRING, CM_FIRSTVIDEOSOURCE + i, text.c_str ()) ;
-  }
-  CheckMenuRadioItem (hVidcapMenu, CM_FIRSTVIDEOSOURCE, CM_FIRSTVIDEOSOURCE + UINT (VideoSourceMenuNames.size ()) - 1, CM_FIRSTVIDEOSOURCE + UINT (checked), MF_BYCOMMAND) ;
-}
-
-// the device name of a Video Source menu item, or NULL
-const char *get_video_source_menu_name (UINT id)
-{
-  if (id < CM_FIRSTVIDEOSOURCE || id - CM_FIRSTVIDEOSOURCE >= VideoSourceMenuNames.size ())
+  // the search is bounded: a hanging driver must not hold the program. A name that occurs twice stands for the first
+  // device that has it.
+  GetVideoSourceNames (found) ;
+  for (const std::string& s : found)
+    if (std::find (names.begin (), names.end (), s) == names.end ())
+      names.push_back (s) ;
+  if (id < CM_FIRSTVIDEOSOURCE || id - CM_FIRSTVIDEOSOURCE >= names.size ())
     return (NULL) ;
-  return (VideoSourceMenuNames [id - CM_FIRSTVIDEOSOURCE].c_str ()) ;
+  name = names [id - CM_FIRSTVIDEOSOURCE] ;
+  return (name.c_str ()) ;
 }
 
 #endif
-
-// build the menu displayed when the message window is selected
-void build_main_menu (HMENU hMenu)
-{
-  // at WM_CREATE the editor does not exist yet and has no menus: use the host's own File menu until it does
-  HMENU editFileMenu = EditGetMenu (GetFileMenu) ;
-
-  clear_menu (hMenu) ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) (editFileMenu != NULL ? editFileMenu : hFileMenu), "&File") ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) hEditMenu, "&Edit") ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) hRenderMenu, "&Render") ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) hOptionsMenu, "&Options") ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) hToolsMenu, "&Tools") ;
-  if (EditGetMenu (GetWindowMenu) != NULL)
-    AppendMenu (hMenu, MF_POPUP, (UINT_PTR) EditGetMenu (GetWindowMenu), "&Window") ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) hHelpMenu, "&Help") ;
-  DrawMenuBar (main_window) ;
-}
-
-// build the menu displayed when an editor window is selected
-void build_editor_menu (HMENU hMenu)
-{
-  clear_menu (hMenu) ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) EditGetMenu (GetFileMenu), "&File") ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) EditGetMenu (GetEditMenu), "&Edit") ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) EditGetMenu (GetSearchMenu), "Se&arch") ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) EditGetMenu (GetTextMenu), "&Text") ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) EditGetMenu (GetOptionsMenu), "E&ditor") ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) EditGetMenu (GetInsertMenu), "&Insert") ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) hRenderMenu, "&Render") ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) hOptionsMenu, "&Options") ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) hToolsMenu, "Too&ls") ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) EditGetMenu (GetWindowMenu), "&Window") ;
-  AppendMenu (hMenu, MF_POPUP, (UINT_PTR) hHelpMenu, "&Help") ;
-  DrawMenuBar (main_window) ;
-}
 
 }

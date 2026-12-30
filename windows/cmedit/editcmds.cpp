@@ -46,6 +46,7 @@
 #include "menusupport.h"
 #include "editorinterface.h"
 #include "eventhandlers.h"
+#include "..\pvcommands.h"
 #include "..\pvedit.h"
 #include "cscintilla_res.h"
 #include "keymap.h"
@@ -712,7 +713,7 @@ int EditMarkAll (CScintilla *e)
 static bool FoldingOn (CScintilla *e)
 {
   if (!e->GetDisplay ().FoldMargin)
-    return (Refuse ("Folding needs Editor > Display > Fold Margin")) ;
+    return (Refuse (("Folding needs " + povwin::CommandPath (CM_FOLDMARGIN)).c_str ())) ;
   e->Send (SCI_COLOURISE, 0, -1) ;                  // fold levels for the whole file
   return (true) ;
 }
@@ -822,6 +823,10 @@ static const EditCmdInfo *Info (WORD Id)
 
 int EditCmdMenuRow (WORD Id)
 {
+  // only for the commands of this file: Indent and Unindent, say, are entries that do something else than the Tab key, of
+  // which they show the key, does with a selection inside a line
+  if (Id < CM_FIRSTEDITCMD || Id > CM_LASTEDITCMD)
+    return (-1) ;
   for (int i = 0 ; i < EditCommandCount ; i++)
     if (EditCommands [i].MenuCmd == Id && EditCommands [i].Post != Id)
       return (i) ;
@@ -831,16 +836,13 @@ int EditCmdMenuRow (WORD Id)
 //------------------------------------------------------------------------------------------------------------------------
 // a text that cannot be changed
 
-// (The numbers CODEMAX_CMD_* are not asked for: the main window's controls can have the same ones.)
 int EditCmdRow (WORD Id)
 {
   int row = Id == 0 ? -1 : FindCommandByPost (Id) ;
 
-  if (row < 0 && Id >= CM_FIRSTEDITCMD && Id <= CM_LASTEDITCMD)
-    row = EditCmdMenuRow (Id) ;
-  for (int i = 0 ; row < 0 && i < MenuShortcutCount ; i++)
-    if (MenuShortcuts [i].Item == Id)
-      row = EditCmdMenuRow (MenuShortcuts [i].Command) ;
+  for (int i = 0 ; row < 0 && Id != 0 && i < EditCommandCount ; i++)
+    if (EditCommands [i].MenuCmd == Id)
+      row = i ;
   return (row) ;
 }
 
@@ -860,7 +862,12 @@ bool EditRowChanges (int Row)
   }
   switch (c.Post)
   {
-    case CM_COMPLETEIDENTIFIERS :                   // a setting
+    case CM_COMPLETEIDENTIFIERS :                   // settings, and the folder of the Insert menu
+    case CM_SETTABSIZE :
+    case CM_INDENTSTYLENONE :
+    case CM_INDENTSTYLELANGUAGE :
+    case CM_INDENTSTYLECOPY :
+    case CM_EDITINSERTMENU :
          return (false) ;
     case CM_SAVE :
     case CM_REPLACE :
@@ -989,7 +996,7 @@ bool EditCmdRun (CScintilla *e, WORD Id)
     case CM_MARKALL :
          {
            int n = EditMarkAll (e) ;
-           std::string s = n == 0 ? std::string ("Nothing to mark: select a word first") : "Marked " + std::to_string (n) + " occurrence(s); Search > Clear Marks removes them" ;
+           std::string s = n == 0 ? std::string ("Nothing to mark: select a word first") : "Marked " + std::to_string (n) + " occurrence(s); " + povwin::CommandPath (CM_CLEARMARKS) + " removes them" ;
            PutStatusMessage (s.c_str ()) ;
            return (n > 0) ;
          }
@@ -1032,15 +1039,7 @@ void EditCmdUpdateMenu (void)
 {
   for (WORD id = CM_FIRSTEDITCMD ; id <= CM_LASTEDITCMD ; id++)
     EnableMenuItem (id, EditCmdEnabled (Editor, id)) ;
-  int eol = Editor != NULL ? (int) Editor->Send (SCI_GETEOLMODE) : -1 ;
-  CheckMenuItem (CM_EOLCRLF, eol == SC_EOL_CRLF) ;
-  CheckMenuItem (CM_EOLLF, eol == SC_EOL_LF) ;
-  CheckMenuItem (CM_SYNTAXHIGHLIGHT, Editor != NULL ? Editor->IsColorSyntaxEnabled () : EditConfig.SyntaxHighlighting) ;
-  CheckMenuItem (CM_BOOKMARKMARGIN, Editor != NULL ? Editor->IsLeftMarginEnabled () : EditConfig.LeftMarginVisible) ;
-}
-
-void EditCmdMenuShortcuts (void)
-{
-  for (WORD id = CM_FIRSTEDITCMD ; id <= CM_LASTEDITCMD ; id++)
-    SetMenuShortcut (id, id) ;
+  // one entry for the two commands: HandleCommand runs the one that changes something
+  EnableMenuItem (CM_UNIXLINEENDS, EditCmdEnabled (Editor, CM_EOLLF)) ;
+  CheckMenuItem (CM_UNIXLINEENDS, Editor != NULL && Editor->Send (SCI_GETEOLMODE) == SC_EOL_LF) ;
 }

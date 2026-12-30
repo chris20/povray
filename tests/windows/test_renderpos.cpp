@@ -663,8 +663,8 @@ TEST_GROUP (RenderPosEdgeCases)
   CHECK_EQ (RectText ("", empty), std::string (" {100,100,100,580}")) ;
 }
 
-// The ten choices of the render window's Position menu (Options > Render Window > Position and the render window's
-// own menu), driven through renderpos.h the way pvdisplay.cpp drives it: at a render PlaceRenderWindow calls
+// The ten choices for the place of the render window (the page Render Window of the preferences), driven through
+// renderpos.h the way pvdisplay.cpp drives it: at a render PlaceRenderWindow calls
 // PlaceBeside with the chosen side, gap and shift; when the main window moves FollowMainWindow calls PlaceBeside on
 // the side the window is attached to and, once the move has ended, first FitsBeside; a window opened where it was
 // last left goes through OntoAMonitor (CreateRenderWindow). Which choice calls what, and whether a render places the

@@ -554,6 +554,8 @@
     <ClInclude Include="..\povwin_version.h" />
     <ClInclude Include="..\pvbitmap.h" />
     <ClInclude Include="..\pvcommands.h" />
+    <ClInclude Include="..\pvmenustate.h" />
+    <ClInclude Include="..\pvprefs.h" />
     <ClInclude Include="..\pvdemo.h" />
     <ClInclude Include="..\pvdialog.h" />
     <ClInclude Include="..\pvdisplay.h" />
@@ -617,6 +619,14 @@
       <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="..\pvcommands.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="..\pvmenustate.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="..\pvprefs.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>

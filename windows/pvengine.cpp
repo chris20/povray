@@ -102,6 +102,8 @@
 #include "pvunderlaygui.h"
 #include "pvpicturewin.h"
 #include "pvstartupfiles.h"
+#include "pvcommands.h"
+#include "pvprefs.h"
 #include "base/builtinfiles.h"
 #include "base/version_build.h"
 #include "backend/povray.h"
@@ -298,7 +300,6 @@ bool                    IsComCtl5 = false ;
 bool                    IsComCtl6 = false ;
 bool                    allow_rw_source ;
 bool                    no_shell_outs = true ;
-bool                    hide_newuser_help ;
 bool                    info_render_complete = false ;
 bool                    no_status_output = false ;
 bool                    temp_render_region = false ;
@@ -411,23 +412,11 @@ extern int              EditFileCount ;
 extern int              message_output_x ;
 extern char             *EditFiles [] ;
 extern bool             ListenMode ;
-extern bool             MenuBarDraw ;
 extern bool             TrackMem;
 extern __int64          PeakMem;
 extern HFONT            tab_font ;
 extern HMENU            hMenuBar ;
-extern HMENU            hMainMenu ;
 extern HMENU            hPopupMenus ;
-extern HMENU            hVidcapMenu ;
-
-// the editor's key map binds these main-window commands (pvedit.h) by number
-static_assert (HOST_CM_TOOLBARCMDLINE == CM_TOOLBARCMDLINE && HOST_CM_FILEQUEUE == CM_FILEQUEUE &&
-               HOST_CM_FILERENDER == CM_FILERENDER && HOST_CM_STOPRENDER == CM_STOPRENDER && HOST_CM_STARTRENDER == CM_STARTRENDER &&
-               HOST_CM_HELPABOUT == CM_HELPABOUT && HOST_CM_HELPLOOKUP == CM_HELPLOOKUP &&
-               HOST_CM_SOURCEFILE == CM_SOURCEFILE && HOST_CM_PREVWINDOW == CM_PREVWINDOW &&
-               HOST_CM_NEXTWINDOW == CM_NEXTWINDOW && HOST_CM_SHOWMAINWINDOW == CM_SHOWMAINWINDOW &&
-               HOST_CM_RENDERPEEK == CM_RENDERPEEK,
-               "pvedit.h's HOST_CM_* ids must be resource.h's") ;
 
 #define MAX_INSERT_MENU_SECTIONS  8192
 
@@ -771,42 +760,6 @@ bool OkToStopRendering (void)
   if (MessageBox (main_window, "You've been running this render for quite a while - really cancel ?", "Stop rendering ?", MB_ICONQUESTION | MB_YESNO) == IDYES)
     return (true) ;
   return (false) ;
-}
-
-void menuhelp (UINT idCommand)
-{
-  switch (idCommand)
-  {
-    case CM_PANEFILEMENUHELP :
-         hh_aklink.pszKeywords = "File Menu" ;
-         break ;
-
-    case CM_PANEEDITMENUHELP :
-         hh_aklink.pszKeywords = "Edit Menu" ;
-         break ;
-
-    case CM_RENDERMENUHELP :
-         hh_aklink.pszKeywords = "Render Menu" ;
-         break ;
-
-    case CM_OPTIONSMENUHELP :
-         hh_aklink.pszKeywords = "Options Menu" ;
-         break ;
-
-    case CM_TOOLSMENUHELP :
-         hh_aklink.pszKeywords = "Tools Menu" ;
-         break ;
-
-    case CM_RENDERWINMENUHELP :
-         hh_aklink.pszKeywords = "Render Window Menu" ;
-         break ;
-
-    default :
-         hh_aklink.pszKeywords = NULL ;
-         break ;
-  }
-  if (hh_aklink.pszKeywords != NULL)
-    HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
 }
 
 // example taken from MSDN documentation
@@ -2472,9 +2425,8 @@ bool start_rendering (bool ignore_source_file)
       if (!running_demo && !UnattendedStart ())
         FeatureNotify ("ParserErrorSound",
                         "POV-Ray - Parse Error Sound",
-                        "You can change the sound played upon parse errors "
-                        "from the Render Menu.\n\n"
-                        "Click Help for more information.",
+                        ("You can choose the sound that is played upon parse errors with " + CommandPath (CM_RENDERSOUNDS) + ".\n\n"
+                        "Click Help for more information.").c_str (),
                         "sounds", false) ;
     }
     buffer_message (mDivider, "\n") ;
@@ -2495,11 +2447,6 @@ bool start_rendering (bool ignore_source_file)
 
   if (!StartInsertRender)
   {
-    if (MenuBarDraw)
-    {
-      DrawMenuBar (main_window) ;
-      MenuBarDraw = false ;
-    }
     bool show = EditShowMessages (true) ;
     CalculateClientWindows (true) ;
     if (show)
@@ -2559,7 +2506,7 @@ static bool             hdr_offer_due ;
 static double           hdr_offer_headroom ;
 static UINT_PTR         hdr_message_timer ;
 
-// Options > Render Window > HDR Display (and the render window's menus): checked and greyed as the settings are
+// HDR Display in the render window's menus: checked and greyed as the settings are
 static void hdr_menus (void)
 {
   UINT limit = RenderwinHdrLimit == 2 ? CM_RENDERHDR2 : RenderwinHdrLimit == 4 ? CM_RENDERHDR4 :
@@ -2631,10 +2578,9 @@ static void hdr_messages (void)
     hdr_notice_due = false ;
     FeatureNotify ("HdrDisplay",
                    "POV-Ray - HDR Display",
-                   "This monitor is in HDR mode, so the render window shows pictures in high dynamic range: up to "
+                   ("This monitor is in HDR mode, so the render window shows pictures in high dynamic range: up to "
                    "white they look as before, and highlights brighter than white are shown brighter.\n\n"
-                   "To switch this off, or to limit how bright highlights are shown, use HDR Display in "
-                   "Options > Render Window or in the render window's right-click menu.",
+                   "To switch this off, or to limit how bright highlights are shown, use " + CommandPath (CM_HDRDISPLAY) + ".").c_str (),
                    "Render Window Menu",
                    true) ;
     hdr_messages () ;
@@ -2747,6 +2693,7 @@ void render_stopped (void)
 
   run_renderer = false ;
   rendering = false ;
+  RenderIsBegun (false) ;
   // the render shown under the text of a pane: the finished picture, and no more following
   UnderlayRenderStopped () ;
   status_buffer[0] = '\0' ;
@@ -2848,9 +2795,9 @@ void render_stopped (void)
     RenderwinPlacementAdvice = false ;
     FeatureNotify ("RenderwinPlacement",
                    "POV-Ray - Render Window",
-                   "The render window now opens beside the main window, on the side with more room, at the first "
+                   ("The render window now opens beside the main window, on the side with more room, at the first "
                    "render after POV-Ray starts.\n\nTo choose the side, or to have it open where you last left it, "
-                   "use Options > Render Window > Position.",
+                   "use " + CommandPath (CM_PREFSRENDERWINDOW) + ".").c_str (),
                    "Render Window Menu",
                    true) ;
   }
@@ -2866,10 +2813,9 @@ void render_stopped (void)
       if (!running_demo && !demo_mode && !benchmark_mode)
         FeatureNotify ("RenderCompleteSound",
                       "POV-Ray - Render Complete Sound",
-                      "You can change the sound played upon completion of rendering "
-                      "from the Render Menu.\n\nIt is also possible to tell POV-Ray "
-                      "for Windows to do other things when a render stops (such as "
-                      "display a message or exit.)",
+                      ("You can choose the sound that is played when a render is complete with " + CommandPath (CM_RENDERSOUNDS) + ".\n\n"
+                      "It is also possible to tell POV-Ray for Windows to do other things when a render ends (such as "
+                      "display a message or exit): see " + CommandPath (CM_MENURENDEREND) + ".").c_str (),
                       "sounds", false) ;
     }
     say_status_message (StatusMessage, "") ;
@@ -2938,8 +2884,7 @@ void render_stopped (void)
         if (!running_demo && !demo_mode && !benchmark_mode)
           FeatureNotify ("RenderErrorSound",
                         "POV-Ray - Render Stopped Sound",
-                        "You can change the sound played upon render errors/cancellation "
-                        "from the Render Menu.",
+                        ("You can choose the sound that is played when a render is stopped with " + CommandPath (CM_RENDERSOUNDS) + ".").c_str (),
                         "sounds", false) ;
       }
     }
@@ -2951,9 +2896,8 @@ void render_stopped (void)
         if (!running_demo && !demo_mode && !benchmark_mode)
           FeatureNotify ("ParserErrorSound",
                         "POV-Ray - Parse Error Sound",
-                        "You can change the sound played upon parse errors "
-                        "from the Render Menu.\n\n"
-                        "Click Help for more information.",
+                        ("You can choose the sound that is played upon parse errors with " + CommandPath (CM_RENDERSOUNDS) + ".\n\n"
+                        "Click Help for more information.").c_str (),
                         "sounds", false) ;
       }
     }
@@ -3117,14 +3061,6 @@ void DragFunction (HDROP handle)
                  "information.",
                  "drag and drop",
                  true) ;
-}
-
-// Shows in the menu what happens to files that are dropped on the window.
-static void drop_menus (void)
-{
-  PVCheckMenuItem (CM_DROPRENDERER, drop_choice == dcRenderAtOnce ? MF_CHECKED : MF_UNCHECKED) ;
-  PVCheckMenuItem (CM_DROPEDITOR, drop_choice == dcOpenInEditor ? MF_CHECKED : MF_UNCHECKED) ;
-  PVCheckMenuItem (CM_DROPQUEUE, drop_choice == dcIntoQueue ? MF_CHECKED : MF_UNCHECKED) ;
 }
 
 // The user has chosen a size from the list on the toolbar. Options in the line that set the same would undo that, so they go; the size
@@ -3411,6 +3347,15 @@ void OnMainDpiChanged (int dpi, const RECT *suggested)
   PovInvalidateRect (main_window, NULL, true) ;
 }
 
+// the window Picture Settings, on one of its pages or on the one shown last (psLast); it can end with a render to be started
+static void picture_settings (int page)
+{
+  if (rendering || !PictureSettings (main_window, page))
+    return ;
+  if (!ExternalDragFunction (source_file_name, dfRenderCommandLine))
+    start_rendering (false) ;
+}
+
 /*
  * Return true if we are to return 0 to Windows, false if we are to continue.
  */
@@ -3435,19 +3380,18 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     return (true) ;
   }
 
-  if (LOWORD (wParam) >= CM_FIRSTMENUHELP && LOWORD (wParam) <= CM_LASTMENUHELP)
+  if (LOWORD (wParam) >= CM_FIRSTPREFSPAGE && LOWORD (wParam) <= CM_LASTPREFSPAGE)
   {
-    menuhelp (LOWORD (wParam)) ;
+    ShowPreferences (LOWORD (wParam) - CM_FIRSTPREFSPAGE) ;
     return (true) ;
   }
 
 #ifdef RTR_SUPPORT
   if (LOWORD (wParam) >= CM_FIRSTVIDEOSOURCE && LOWORD (wParam) <= CM_LASTVIDEOSOURCE)
   {
-    const char *name = get_video_source_menu_name (LOWORD (wParam)) ;
+    const char *name = get_video_source_name (LOWORD (wParam)) ;
     if (name != NULL)
     {
-      CheckMenuRadioItem (hVidcapMenu, CM_FIRSTVIDEOSOURCE, CM_LASTVIDEOSOURCE, LOWORD (wParam), MF_BYCOMMAND) ;
       status_printf (StatusMessage, "Selected video source '%s'", name) ;
       SetVideoSourceName (name) ;
       PutHKCU ("RTR", "VideoSource", name) ;
@@ -3459,7 +3403,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
   {
     bool allowed = !GetVideoCaptureAllowed () ;
     SetVideoCaptureAllowed (allowed) ;
-    CheckMenuItem (hVidcapMenu, CM_ALLOWVIDEOCAPTURE, MF_BYCOMMAND | (allowed ? MF_CHECKED : MF_UNCHECKED)) ;
     PutHKCU ("RTR", "AllowVideoCapture", allowed ? 1U : 0U) ;
     status_printf (StatusMessage, allowed ? "Scenes may now use video capture" : "Video capture is switched off") ;
     return (true) ;
@@ -3473,7 +3416,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
       case NotifyTabChange :
            if ((lParam & EDIT_MSG_SELECTED) == 0)
            {
-             build_editor_menu (hMainMenu) ;
              PVEnableMenuItem (CM_FILESAVE, (lParam & EDIT_CURRENT_MODIFIED) ? MF_ENABLED : MF_GRAYED) ;
              PVEnableMenuItem (CM_FILECLOSE, MF_ENABLED) ;
              s = EditGetFilename(true) ;
@@ -3487,7 +3429,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            }
            else
            {
-             build_main_menu (hMainMenu) ;
              PVEnableMenuItem (CM_FILESAVE, MF_GRAYED) ;
              PVEnableMenuItem (CM_FILECLOSE, MF_GRAYED) ;
              SetCaption (rendersleep ? "POV-Ray for Windows (paused)" : "POV-Ray for Windows") ;
@@ -3511,19 +3452,15 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
       case NotifyFocusSaveModified :
            FeatureNotify ("FocusSaveModified",
                           "POV-Ray - Modified Files Auto-Saved",
-                          "Your modified files were automatically saved when you switched to another "
+                          ("Your modified files were automatically saved when you switched to another "
                           "application. This is necessary for the Auto-Reload feature to work. If you "
-                          "do not want this to happen, turn auto-reload off via the Editor menu.\n\n"
-                          "Click Help for more information.",
+                          "do not want this to happen, turn auto-reload off in " + CommandPath (CM_PREFSSAVING) + ".\n\n"
+                          "Click Help for more information.").c_str (),
                           "auto-reload", false) ;
            break ;
 
       case NotifyExitRequest :
            handle_main_command (CM_FILEEXIT, 0) ;
-           break ;
-
-      case NotifyKeysChanged :
-           set_menu_keys () ;
            break ;
 
       case NotifyEditorMessage :
@@ -3540,10 +3477,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
 
   switch (LOWORD (wParam))
   {
-    case CM_HIDENEWUSERHELP :
-         set_newuser_menus (hide_newuser_help) ;
-         return (0) ;
-
     case CM_IO_NO_RESTRICTIONS :
     case CM_IO_RESTRICT_WRITE :
     case CM_IO_RESTRICT_READWRITE :
@@ -3571,7 +3504,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            if (RenderwinIsChild == false && HideRenderWithMain == true)
              if (GetRenderWindow() != NULL)
                GetRenderWindow()->Show();
-           PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, menu_text_with_key ("Minimize to System &Tray", "SystemTray").c_str ()) ;
            main_window_hidden = 0 ;
            TaskBarDeleteIcon (main_window, 0) ;
          }
@@ -3589,7 +3521,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
                if (RenderwinIsChild == false && HideRenderWithMain == true)
                  if (GetRenderWindow() != NULL)
                    GetRenderWindow()->Hide();
-               PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, menu_text_with_key ("Restore &Main Window from System Tray", "SystemTray").c_str ()) ;
                main_window_hidden = true ;
              }
            }
@@ -3642,7 +3573,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_DROPQUEUE :
          drop_choice = LOWORD (wParam) == CM_DROPRENDERER ? dcRenderAtOnce : LOWORD (wParam) == CM_DROPQUEUE ? dcIntoQueue : dcOpenInEditor ;
          PutHKCU ("General", "DropToEditor", drop_choice) ;
-         drop_menus () ;
          break ;
 
     case CM_RENDERPLACEFIRST :
@@ -3687,7 +3617,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_UNDERLAYBOTH :
     case CM_UNDERLAYHIDEWINDOW :
     case CM_UNDERLAYSETTINGS :
-         // Options > Render Window > Render Underlay (pvunderlaydlg.cpp)
+         // pvunderlaydlg.cpp
          UnderlayCommand (LOWORD (wParam)) ;
          return (true) ;
 
@@ -3699,12 +3629,12 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_PICTUREZOOMOUT :
     case CM_PICTUREACTUALSIZE :
     case CM_PICTUREFIT :
-         // Render > Open Picture, and the right-click menus of the render window (pvpicturewin.cpp)
+         // File > Open Picture, and the right-click menus of the render window and of a picture's window (pvpicturewin.cpp)
          PictureCommand (LOWORD (wParam)) ;
          return (true) ;
 
     case CM_RENDERPEEK :
-         // Render > Peek at Render; from its key (an accelerator: the high word 1) it shows while the key is held
+         // View > Picture in Place of the Text; from its key (an accelerator: the high word 1) it shows while the key is held
          UnderlayPeekCommand (HIWORD (wParam) == 1) ;
          return (true) ;
 
@@ -3869,11 +3799,28 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_MESSAGEOPTIONS :
-         EditShowMessageOptions () ;
+         ShowPreferences (ppMessages) ;
          return (true) ;
 
     case CM_PREFERENCES :
-         EditShowPreferences () ;
+         ShowPreferences (ppLast) ;
+         return (true) ;
+
+    case CM_HDRDISPLAY :
+    case CM_RENDERWINSETTINGS :
+         ShowPreferences (ppRenderWindow) ;
+         return (true) ;
+
+    case CM_MANAGEMACROS :
+         ShowPreferences (ppMacros) ;
+         return (true) ;
+
+    case CM_MORESIZES :
+         picture_settings (psPicture) ;
+         return (true) ;
+
+    case CM_ANIMATION :
+         picture_settings (psAnimation) ;
          return (true) ;
 
     case CM_CLEARMESSAGES :
@@ -3929,12 +3876,11 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_COMMANDLINE :
-         if (!rendering && PictureSettings (main_window, psLast))
-         {
-           if (!ExternalDragFunction (source_file_name, dfRenderCommandLine))
-             start_rendering (false) ;
-         }
+         picture_settings (psLast) ;
          return (true) ;
+
+    case CM_RENDERWINDOW :
+         return (handle_main_command (GetRenderWindow () != NULL && IsWindowVisible (GetRenderwinHandle ()) ? CM_RENDERCLOSE : CM_RENDERSHOW, 0)) ;
 
     case CM_RENDERSHOW :
          if (GetRenderWindow() != NULL)
@@ -4166,7 +4112,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
   if (message == WM_SETTINGCHANGE || message == WM_SYSCOLORCHANGE)
   {
     UnderlaySystemChanged () ;
-    UnderlayMenus () ;
+    UnderlayWindowFill () ;
   }
 
   switch (message)
@@ -4227,7 +4173,10 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          return (true) ;
 
     case WM_HELP :
-         // we expect that whatever routine caused the WM_HELP would have set up the keyword
+         // F1 in an open menu shows the page about that menu; else we expect that whatever routine caused the WM_HELP would
+         // have set up the keyword
+         if (lParam != 0 && ((const HELPINFO *) lParam)->iContextType == HELPINFO_MENUITEM)
+           hh_aklink.pszKeywords = OpenMenuHelp ((const HELPINFO *) lParam) ;
          HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
          return (true) ;
 
@@ -4258,7 +4207,6 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            if (RenderwinIsChild == false && HideRenderWithMain == true)
              if (GetRenderWindow() != NULL)
                GetRenderWindow()->Show();
-           PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, menu_text_with_key ("Minimize to System &Tray", "SystemTray").c_str ()) ;
            main_window_hidden = 0 ;
            TaskBarDeleteIcon (main_window, 0) ;
            return (0) ;
@@ -4439,8 +4387,8 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
                   t->hinst = 0 ;
                   break ;
                 }
-                t->hinst = hInstance ;
-                t->lpszText = MAKEINTRESOURCE (t->hdr.idFrom) ;
+                t->hinst = 0 ;
+                t->lpszText = (LPSTR) ToolbarTip ((int) t->hdr.idFrom) ;
                 return (0) ;
          }
          break ;
@@ -4499,7 +4447,6 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            if (RenderwinIsChild == false && HideRenderWithMain == true)
              if (GetRenderWindow() != NULL)
                GetRenderWindow()->Show();
-           PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, menu_text_with_key ("Minimize to System &Tray", "SystemTray").c_str ()) ;
            main_window_hidden = 0 ;
            TaskBarDeleteIcon (main_window, 0) ;
            return (0) ;
@@ -4527,9 +4474,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            SetProp (hwnd, SettingsDirProperty, (HANDLE) (ULONG_PTR) UnattendedTag) ;
          else if (SettingsDirGiven)
            SetProp (hwnd, SettingsDirProperty, (HANDLE) (ULONG_PTR) settings_dir_tag ()) ;
-         hMainMenu = CreateMenu () ;
-         build_main_menu (hMainMenu) ;           // runs before the editor exists: see build_main_menu
-         SetMenu (main_window, hMainMenu) ;
+         SetMenu (main_window, hMenuBar) ;
          break ;
 
     case WM_QUERYENDSESSION :
@@ -4619,17 +4564,9 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          break ;
 
     case WM_INITMENU :
-         update_pane_edit_menu () ;
+         UpdateMenuBar () ;
          EditUpdateMenus ((HMENU) wParam) ;
-         EditPassOnMessage (hwnd, message, wParam, lParam, &result) ;
          break ;
-
-#ifdef RTR_SUPPORT
-    case WM_INITMENUPOPUP :
-         if ((HMENU) wParam == hVidcapMenu)
-           build_video_source_menu () ;
-         break ;
-#endif
 
     case WM_ACTIVATEAPP :
          // Peek at Render ends when the program is left
@@ -4639,13 +4576,14 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          break ;
 
     case WM_ENTERMENULOOP :
-         // a menu opens: Peek at Render ends, and its item is greyed while it may not show
+         // a menu opens: the picture in place of the text goes, and its entry is grayed while there is none to show
          UnderlayPeekEnd () ;
+         MenuIsOpen (true) ;
          UnderlayPeekMenu (true) ;
          break ;
 
     case WM_EXITMENULOOP :
-         // its key acts again whatever the menu showed (Windows sends no command for a greyed item's accelerator)
+         MenuIsOpen (false) ;
          UnderlayPeekMenu (false) ;
          break ;
 
@@ -4717,11 +4655,6 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 #endif
 
          ExternalEvent (EventTimer, seconds) ;
-         if (MenuBarDraw)
-         {
-           DrawMenuBar (main_window) ;
-           MenuBarDraw = false ;
-         }
          if (!rendering)
            QueueDue = true ;
          else
@@ -4768,7 +4701,6 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            if (GetRenderWindow() != NULL)
              if (RenderwinIsChild == false && HideRenderWithMain == true)
                GetRenderWindow()->Show();
-           PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, menu_text_with_key ("Minimize to System &Tray", "SystemTray").c_str ()) ;
            main_window_hidden = 0 ;
            TaskBarDeleteIcon (main_window, 0) ;
          }
@@ -5053,22 +4985,6 @@ static void message_pane_menu (LPARAM lParam)
   }
 }
 
-// the state of the host's Edit menu (shown on the Messages tab), whose commands act on the message pane
-static void update_pane_edit_menu (void)
-{
-  bool                  empty = MessagePaneIsEmpty () ;
-
-  PVEnableMenuItem (CM_PANECOPY, MessagePaneHasSelection () ? MF_ENABLED : MF_GRAYED) ;
-  PVEnableMenuItem (CM_DUMPPANE, empty ? MF_GRAYED : MF_ENABLED) ;
-  PVEnableMenuItem (CM_PANESELECTALL, empty ? MF_GRAYED : MF_ENABLED) ;
-  PVEnableMenuItem (CM_PANEFIND, empty ? MF_GRAYED : MF_ENABLED) ;
-  PVEnableMenuItem (CM_PANEFINDNEXT, empty ? MF_GRAYED : MF_ENABLED) ;
-  PVEnableMenuItem (CM_PANEFINDPREVIOUS, empty ? MF_GRAYED : MF_ENABLED) ;
-  PVEnableMenuItem (CM_PANEFOLDALL, empty ? MF_GRAYED : MF_ENABLED) ;
-  PVEnableMenuItem (CM_PANEUNFOLDALL, empty ? MF_GRAYED : MF_ENABLED) ;
-  PVEnableMenuItem (CM_CLEARMESSAGES, empty ? MF_GRAYED : MF_ENABLED) ;
-}
-
 // The message window is a container for the message pane (cmedit\msgpane.cpp), a Scintilla window filling it. The
 // editor places and shows the container as before.
 LRESULT CALLBACK PovMessageWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
@@ -5336,10 +5252,7 @@ void cleanup_all (void)
     DeleteObject (hBmpRendering) ;
   if (hBmpIcon != NULL)
     DeleteObject (hBmpIcon) ;
-  if (hMenuBar)
-    DestroyMenu (hMenuBar) ;
-  if (hMainMenu)
-    DestroyMenu (hMainMenu) ;
+  // (the menu bar has gone with the main window)
   if (hPopupMenus)
     DestroyMenu (hPopupMenus) ;
   if (hPalApp)
@@ -5812,10 +5725,10 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
       SetForegroundWindow (hwnd) ;
       FeatureNotify ("OneInstanceSet",
                      "POV-Ray - 'Keep Single Instance' Feature",
-                     "You have started POV-Ray for Windows while another copy is running, "
-                     "and the 'Keep Single Instance' option is turned on (see Options menu). "
+                     ("You have started POV-Ray for Windows while another copy is running, "
+                     "and the 'Keep Single Instance' option is turned on (see " + CommandPath (CM_PREFSGENERAL) + "). "
                      "In this case the other copy is activated rather than starting a new "
-                     "instance of the program.\n\nClick &Help for information on this feature.",
+                     "instance of the program.\n\nClick &Help for information on this feature.").c_str (),
                      "Keep Single Instance",
                      false) ;
 
@@ -5917,11 +5830,11 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
       // however see if we need to notify the user about this.
       FeatureNotify ("OneInstanceUnset",
                      "POV-Ray - 'Keep Single Instance' Feature",
-                     "You have started POV-Ray for Windows while another copy is running, "
-                     "and the 'Keep Single Instance' option is turned off (see Options menu). "
+                     ("You have started POV-Ray for Windows while another copy is running, "
+                     "and the 'Keep Single Instance' option is turned off (see " + CommandPath (CM_PREFSGENERAL) + "). "
                      "In this case a new instance of the program is started rather than "
                      "activating the existing instance of the program.\n\nClick &Help for more "
-                     "information on this feature.",
+                     "information on this feature.").c_str (),
                      "Keep Single Instance",
                      false) ;
     }
@@ -5981,10 +5894,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   SetupFrontend();
 
   if (!IsW95UserInterface)
-  {
-    PVEnableMenuItem (CM_SHOWMAINWINDOW, MF_GRAYED) ;
     use_taskbar = false ;
-  }
 
   GetHKCU("General", "CommandLine", "", old_command_line, sizeof (old_command_line)) ;
   strcpy (command_line, old_command_line) ;
@@ -6199,16 +6109,12 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   if (tb_combo_sel == -1)
     tb_combo_sel = 0 ;
 
-  setup_menus () ;
-  build_main_menu (hMainMenu) ;
-
   set_toggles () ;
 
   // the files an unattended start opens at start-up (the last session's, those of /EDIT, the notes of a new version):
   // one that cannot be opened is a notice in the message pane, not a message box (until the last of them, below)
   ::EditQuietOpenErrors (UnattendedStart ()) ;
   EditRestoreState (!NoRestore) ;
-  set_menu_keys () ;                                // the keys of the editor's key map, in the main window's menus
   // the editor's settings are read now: its colour scheme and font, which the pane follows
   update_message_pane_style () ;
   msgmodel_set_max_lines (EditGetMessageMaxLines ()) ;
@@ -6227,19 +6133,9 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   for (int id = CM_RENDERSIDEAUTO ; id <= CM_RENDERFOLLOWNEVER ; id++)
     PVEnableMenuItem (id, RenderwinPlacement == rpWhereLeft ? MF_GRAYED : MF_ENABLED) ;
   hdr_menus () ;
-  UnderlayMenus () ;
-
-  drop_menus () ;
 
   PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
   PVEnableMenuItem (CM_RENDERCLOSE, MF_GRAYED) ;
-  set_newuser_menus (hide_newuser_help) ;
-
-  if (ThreadCount == 1)
-  {
-    PVDeleteMenuItem (CM_BENCHMARK) ;
-    PVModifyMenu (CM_BENCHMARKONETHREAD, MF_STRING, CM_BENCHMARKONETHREAD, "Run &Benchmark") ;
-  }
 
   switch (placement.showCmd)
   {
@@ -6330,7 +6226,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   buffer_message (mIDE, POV_RAY_COPYRIGHT "\n") ;
   buffer_message (mIDE, "  " DISCLAIMER_MESSAGE_1 "\n") ;
   buffer_message (mIDE, "  " DISCLAIMER_MESSAGE_2 "\n") ;
-  buffer_message (mIDE, "  Select Help|About (or press Alt+B) for more information and a copy of the license.\n") ;
+  buffer_message (mIDE, ("  " + CommandPath (CM_HELPABOUT) + " has more information, and " + CommandPath (CM_POVLEGAL) + " a copy of the license.\n").c_str ()) ;
   buffer_message (mIDE, "The terms POV-Ray and Persistence of Vision Raytracer are trademarks of\n") ;
   buffer_message (mIDE, "  Persistence of Vision Raytracer Pty. Ltd.\n") ;
   buffer_message (mIDE, ("The editor uses " + EditorLibraries () + ".\n").c_str ()) ;

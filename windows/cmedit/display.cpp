@@ -43,6 +43,7 @@
 #include "settings.h"
 #include "menusupport.h"
 #include "editorinterface.h"
+#include "..\pvcommands.h"
 #include "..\pvedit.h"
 #include "..\pvdpi.h"
 #include "..\pvunderlaygui.h"
@@ -676,7 +677,7 @@ void CScintilla::FoldAll (bool Expand)
 {
   if (!Expand && !m_Display.FoldMargin)
   {
-    PutStatusMessage ("Fold All needs Editor > Display > Fold Margin") ;
+    PutStatusMessage (("Fold All needs " + povwin::CommandPath (CM_FOLDMARGIN)).c_str ()) ;
     MessageBeep (MB_ICONEXCLAMATION) ;
     return ;
   }
@@ -848,13 +849,4 @@ void DisplayUpdateMenu (void)
 {
   for (WORD id = CM_FIRSTDISPLAYTOGGLE ; id <= CM_LASTDISPLAYTOGGLE ; id++)
     CheckMenuItem (id, *DisplayFlag (EditConfig.Display, id)) ;
-  EnableMenuItem (CM_FOLDALL, EditConfig.Display.FoldMargin) ;
-}
-
-void DisplayMenuShortcuts (void)
-{
-  for (WORD id = CM_FIRSTDISPLAYTOGGLE ; id <= CM_LASTDISPLAYTOGGLE ; id++)
-    SetMenuShortcut (id, id) ;
-  for (WORD id = CM_ZOOMIN ; id <= CM_UNFOLDALL ; id++)
-    SetMenuShortcut (id, id) ;
 }

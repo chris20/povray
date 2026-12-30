@@ -48,6 +48,7 @@
 
 #include "pvengine.h"
 #include "resource.h"
+#include "pvcommands.h"
 #include "pvguiext.h"
 #include "pvedit.h"
 #include "pvdpi.h"
@@ -638,7 +639,7 @@ bool copy_text_to_clipboard(const char *text)
   return result;
 }
 
-// Edit > Copy All: the selection, or all of the text when nothing is selected
+// View > Copy All Messages: the selection, or all of the text when nothing is selected
 void dump_pane_to_clipboard (void)
 {
   MessagePaneCopy (true) ;
@@ -711,44 +712,21 @@ void draw_ordinary_listbox (DRAWITEMSTRUCT *d, bool fitpath)
   DeleteObject (hpen2) ;
 }
 
+// The status line says what the highlighted entry, heading or sub-menu does. (The editor has shown the path of a file.)
 void handle_menu_select (WPARAM wParam, LPARAM lParam)
 {
   char        str [128] ;
-  UINT        id = LOWORD (wParam) ;
+  int         id = HighlightedNumber (wParam, lParam) ;         // 0 when the menu has closed
   UINT        own ;
 
-  // The status line follows every highlight: the editor shows the help of the items it knows (and keeps no record of
-  // them here), so the last item seen here may well need its text again. A submenu's title (MF_POPUP: the low word is
-  // its position) and the closing of the menu (0xFFFF) clear it.
-  if ((HIWORD (wParam) & MF_POPUP) != 0)
-  {
-    say_status_message (StatusMessage, "") ;
-    return ;
-  }
   if (id >= CM_FIRSTGUIEXT && id <= CM_LASTGUIEXT)
-  {
     say_status_message (StatusMessage, ExternalMenuTip (id)) ;
-    return ;
-  }
-  if (id >= CM_FIRSTTOOL && id <= CM_LASTTOOL)
-  {
-    say_status_message (StatusMessage, tool_help [id - CM_FIRSTTOOL]) ;
-    return ;
-  }
-#ifdef RTR_SUPPORT
-  // the camera items of the Video Source menu are made when it opens; its placeholder has no text
-  if (id >= CM_FIRSTVIDEOSOURCE && id <= CM_LASTVIDEOSOURCE)
-  {
-    say_status_message (StatusMessage, get_video_source_menu_name (id) != NULL ? "Use this camera for the video capture images of scenes." : "") ;
-    return ;
-  }
-#endif
-  if ((own = message_pane_menu_help (id, (HMENU) lParam)) != 0)
-    id = own ;
-  if (LoadString (hInstance, id, str, sizeof (str)) != 0)
+  else if (id >= CM_FIRSTTOOL && id <= CM_LASTTOOL)
+    say_status_message (StatusMessage, tool_help [id - CM_FIRSTTOOL] [0] != '\0' ? tool_help [id - CM_FIRSTTOOL] : CommandHelp (CM_LISTTOOLS)) ;
+  else if ((own = message_pane_menu_help (id, (HMENU) lParam)) != 0 && LoadString (hInstance, own, str, sizeof (str)) != 0)
     say_status_message (StatusMessage, str) ;
   else
-    say_status_message (StatusMessage, "") ;
+    say_status_message (StatusMessage, CommandHelp (id)) ;
 }
 
 void resize_windows (unsigned left, unsigned top, unsigned width, unsigned height)

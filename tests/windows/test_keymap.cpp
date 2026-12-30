@@ -39,9 +39,13 @@
 #include "cmedit/keymap.h"
 #include "cmedit/settings.h"
 #include "cmedit/editorinterface.h"
+#include "resource.h"
+#include "pvcommands.h"
 
 #include <commctrl.h>
 #include <stdio.h>
+#include <algorithm>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -72,7 +76,7 @@ const BYTE S_ = HOTKEYF_SHIFT ;
 
 // the number of rows of the command table and of keys and commands with keys in each key set, counted from
 // keymap.cpp's tables (see the KeymapKeySets group)
-const int CommandRows = 220 ;
+const int CommandRows = 290 ;
 
 //------------------------------------------------------------------------------------------------------------------------
 // helpers
@@ -322,8 +326,8 @@ std::string NoSuchKey (void)
 // The table's own rules: each row has a unique name that FindCommandByName finds, a label, a category below ccCount, a
 // WM_COMMAND id or local action (Post) or a Scintilla command (Sci); a row a macro may record (Macro) is a host command,
 // so it has a Post id; every local action is at or above ID_FIRSTLOCAL; every default key is a key string KeyFromString
-// reads. The comment above the table: 122 default keys, the first 87 of them on the rows up to Cancel, and the main
-// window's rows (Exit and the 14 at the end) have 14 + 1 rows' keys.
+// reads. The comment above the table: 122 default keys, the first 87 of them on the rows up to Cancel. The main window
+// runs 74 of the rows: Exit, the 14 from Render on that have keys, and 59 that only have a menu entry.
 TEST_GROUP (KeymapTable)
 {
   CHECK_EQ (EditCommandCount, CommandRows) ;
@@ -370,7 +374,7 @@ TEST_GROUP (KeymapTable)
   CHECK_EQ (badKeys, std::string ("")) ;
   CHECK_EQ (keys, 122) ;
   CHECK_EQ (keysToCancel, 87) ;
-  CHECK_EQ (mainRows, 15) ;
+  CHECK_EQ (mainRows, 74) ;
   // the 13 ID_* local actions of keymap.h, each on one row
   CHECK_EQ (localRows, 13) ;
   CHECK (macroRows > 0) ;
@@ -925,7 +929,7 @@ TEST_GROUP (KeymapBeside)
       CHECK_EQ ((int) KeyBeside (map, mods, vk), (int) Keys [i].Command) ;
   }
 
-  // Every command by a key of its own: 56 rows of the table are handed on (counted by a script that reads the table), each
+  // Every command by a key of its own: 60 rows of the table are handed on (counted by a script that reads the table), each
   // with a command of the main window: no command of CodeMax, whose numbers are below 1000, and no local action.
   int handed = 0 ;
   std::string wrong ;
@@ -941,7 +945,7 @@ TEST_GROUP (KeymapBeside)
       wrong += std::string (EditCommands [i].Name) + " " ;
   }
   CHECK_CONTEXT ("every command") ;
-  CHECK_EQ (handed, 56) ;
+  CHECK_EQ (handed, 60) ;
   CHECK_EQ (wrong, std::string ("")) ;
 }
 
@@ -1065,6 +1069,154 @@ TEST_GROUP (KeymapKeySets)
     CHECK_CONTEXT ("set %d, %s", k.Set, k.Command) ;
     CHECK_EQ (KeySetDefaultKeys (k.Set, Cmd (k.Command)), std::string (k.Keys)) ;
   }
+}
+
+// The key a menu shows: the first key of the command's row, or of the first of its rows that has one (Next window and Next
+// tab are two rows of one command). Every command of the menu bar has a row, so that a key can be given to it.
+
+namespace
+{
+
+struct MenuKeyCase
+{
+  int         Id ;
+  const char  *Classic ;
+  const char  *Standard ;
+  const char  *NotepadPlusPlus ;
+} ;
+
+// all entries of the bar that show a key in one of the sets
+const MenuKeyCase MenuKeyCases [] =
+{
+  { CM_NEWFILE,            "Ctrl+N",              "Ctrl+N",              "Ctrl+N" },
+  { CM_OPENFILE,           "Ctrl+O",              "Ctrl+O",              "Ctrl+O" },
+  { CM_SAVE,               "Ctrl+S",              "Ctrl+S",              "Ctrl+S" },
+  { CM_SAVEAS,             "Ctrl+Shift+A",        "Ctrl+Shift+S",        "Ctrl+Alt+S" },
+  { CM_SAVEALL,            "Ctrl+Shift+V",        "",                    "Ctrl+Shift+S" },
+  { CM_CLOSECURRENTFILE,   "Ctrl+W",              "Ctrl+W",              "Ctrl+W" },
+  { CM_CLOSEALLFILES,      "",                    "Ctrl+Shift+W",        "Ctrl+Shift+W" },
+  { CM_PRINT,              "Ctrl+P",              "Ctrl+P",              "Ctrl+P" },
+  { CM_EXIT,               "Alt+X",               "Alt+X",               "Alt+X" },
+  { CM_UNDO,               "Ctrl+Z",              "Ctrl+Z",              "Ctrl+Z" },
+  { CM_REDO,               "Ctrl+Y",              "Ctrl+Y",              "Ctrl+Y" },
+  { CM_CUT,                "Ctrl+X",              "Ctrl+X",              "Ctrl+X" },
+  { CM_COPY,               "Ctrl+C",              "Ctrl+C",              "Ctrl+C" },
+  { CM_PASTE,              "Ctrl+V",              "Ctrl+V",              "Ctrl+V" },
+  { CM_DELETE,             "Delete",              "Delete",              "Delete" },
+  { CM_SELECTALL,          "Ctrl+A",              "Ctrl+A",              "Ctrl+A" },
+  { CM_SELECTLINE,         "Ctrl+Alt+F8",         "",                    "" },
+  { CM_SELECTTOBRACE,      "",                    "",                    "Ctrl+Alt+B" },
+  { CM_COMMENTTOGGLE,      "Ctrl+Q",              "Ctrl+/",              "Ctrl+Q" },
+  { CM_COMMENTBLOCK,       "Ctrl+Shift+Q",        "Ctrl+Shift+Q",        "Ctrl+Shift+Q" },
+  { CM_UNCOMMENT,          "",                    "Ctrl+Shift+K",        "Ctrl+Shift+K" },
+  { CM_LINEDUPLICATE,      "Ctrl+D",              "Ctrl+D",              "Ctrl+D" },
+  { CM_LINEDELETE,         "",                    "Ctrl+Shift+L",        "Ctrl+Shift+L" },
+  { CM_LINEMOVEUP,         "Ctrl+Shift+Up",       "Alt+Up",              "Ctrl+Shift+Up" },
+  { CM_LINEMOVEDOWN,       "Ctrl+Shift+Down",     "Alt+Down",            "Ctrl+Shift+Down" },
+  { CM_LINETRANSPOSE,      "",                    "Ctrl+T",              "Ctrl+T" },
+  { CM_LINEJOIN,           "Ctrl+J",              "Ctrl+J",              "Ctrl+J" },
+  { CM_LINEBLANKABOVE,     "Ctrl+Shift+N",        "Ctrl+Shift+Enter",    "Ctrl+Alt+Enter" },
+  { CM_LINEBLANKBELOW,     "",                    "Ctrl+Enter",          "Ctrl+Alt+Shift+Enter" },
+  { CM_INDENTSELECTION,    "Tab",                 "Tab",                 "Tab" },
+  { CM_UNDENTSELECTION,    "Shift+Tab",           "Shift+Tab",           "Shift+Tab" },
+  { CM_TABSTOSPACES,       "Ctrl+Shift+Space",    "",                    "" },
+  { CM_SPACESTOTABS,       "Ctrl+Shift+T",        "",                    "" },
+  { CM_UPPERCASESELECTION, "Ctrl+Shift+U",        "Ctrl+Shift+U",        "Ctrl+Shift+U" },
+  { CM_LOWERCASESELECTION, "Ctrl+U",              "Ctrl+U",              "Ctrl+U" },
+  { CM_TITLECASE,          "",                    "",                    "Alt+U" },
+  { CM_FIND,               "Ctrl+F",              "Ctrl+F",              "Ctrl+F" },
+  { CM_REPLACE,            "Ctrl+H",              "Ctrl+H",              "Ctrl+H" },
+  { CM_FINDNEXT,           "F3",                  "F3",                  "F3" },
+  { CM_FINDPREVIOUS,       "Shift+F3",            "Shift+F3",            "Shift+F3" },
+  { CM_FINDWORDNEXT,       "Ctrl+F3",             "Ctrl+F3",             "Ctrl+F3" },
+  { CM_FINDWORDPREV,       "Ctrl+Shift+F3",       "Ctrl+Shift+F3",       "Ctrl+Shift+F3" },
+  { CM_GOTOLINE,           "Ctrl+G",              "Ctrl+G",              "Ctrl+G" },
+  { CM_MATCHBRACE,         "Ctrl+]",              "Ctrl+]",              "Ctrl+B" },
+  { CM_TOGGLEBOOKMARK,     "Ctrl+F2",             "Ctrl+F2",             "Ctrl+F2" },
+  { CM_NEXTBOOKMARK,       "F2",                  "F2",                  "F2" },
+  { CM_PREVIOUSBOOKMARK,   "Shift+F2",            "Shift+F2",            "Shift+F2" },
+  { CM_SHOWMESSAGES,       "Alt+M",               "Alt+M",               "" },
+  { CM_RENDERPEEK,         "F9",                  "F9",                  "F9" },
+  { CM_ZOOMIN,             "Ctrl+=",              "Ctrl+=",              "Ctrl+=" },
+  { CM_ZOOMOUT,            "Ctrl+-",              "Ctrl+-",              "Ctrl+-" },
+  { CM_ZOOMRESET,          "Ctrl+0",              "Ctrl+0",              "Ctrl+0" },
+  { CM_WORDWRAP,           "",                    "Alt+Z",               "" },
+  { CM_SHOWWHITESPACE,     "Ctrl+Alt+T",          "",                    "" },
+  { CM_FOLDALL,            "",                    "Alt+0",               "Alt+0" },
+  { CM_UNFOLDALL,          "",                    "Alt+Shift+0",         "Alt+Shift+0" },
+  { CM_FOLDLEVEL1,         "",                    "",                    "Alt+1" },
+  { CM_FOLDLEVEL2,         "",                    "",                    "Alt+2" },
+  { CM_FOLDLEVEL3,         "",                    "",                    "Alt+3" },
+  { CM_STARTRENDER,        "F5",                  "F5",                  "F5" },
+  { CM_STOPRENDER,         "Shift+F5",            "Shift+F5",            "Shift+F5" },
+  { CM_SOURCEFILE,         "Alt+S",               "Alt+S",               "Alt+S" },
+  { CM_FILEQUEUE,          "Alt+Q",               "Alt+Q",               "Alt+Q" },
+  { CM_PREFERENCES,        "",                    "Ctrl+Comma",          "" },
+  { CM_RECORDMACRO,        "Ctrl+Shift+R",        "Ctrl+Shift+R",        "Ctrl+Shift+R" },
+  { CM_PLAYLASTMACRO,      "",                    "",                    "Ctrl+Shift+P" },
+  { CM_SETREPEATCOUNT,     "Ctrl+R",              "",                    "" },
+  { CM_NEXTWINDOW,         "Ctrl+Tab",            "Ctrl+Tab",            "Ctrl+Tab" },
+  { CM_PREVWINDOW,         "Ctrl+Shift+Tab",      "Ctrl+Shift+Tab",      "Ctrl+Shift+Tab" },
+  { CM_SHIFTLEFT,          "Ctrl+Shift+PageUp",   "Ctrl+Shift+PageUp",   "Ctrl+Shift+PageUp" },
+  { CM_SHIFTRIGHT,         "Ctrl+Shift+PageDown", "Ctrl+Shift+PageDown", "Ctrl+Shift+PageDown" },
+  { CM_SHOWMAINWINDOW,     "Alt+Y",               "Alt+Y",               "Alt+Y" },
+  { CM_CONTEXTHELP,        "F1",                  "F1",                  "F1" },
+  { CM_HELPABOUT,          "Alt+B",               "Alt+B",               "Alt+B" },
+} ;
+
+} // namespace
+
+TEST_GROUP (KeymapMenuKeys)
+{
+  KeymapState state ;
+  std::string missing ;
+
+  for (int id : povwin::CommandsInBar ())
+  {
+    bool found = false ;
+    for (int i = 0 ; i < EditCommandCount ; i++)
+      found |= EditCommands [i].MenuCmd == id || EditCommands [i].Post == id ;
+    if (!found)
+      missing += povwin::CommandPath (id) + "; " ;
+  }
+  CHECK_EQ (missing, std::string ("")) ;
+
+  for (int set = 0 ; set < ksCount ; set++)
+  {
+    std::string others ;
+
+    KeymapSetDefaultsFor (set, ActiveKeys) ;
+    for (int id : povwin::CommandsInBar ())
+    {
+      const MenuKeyCase *k = std::find_if (std::begin (MenuKeyCases), std::end (MenuKeyCases), [id] (const MenuKeyCase& c) { return (c.Id == id) ; }) ;
+      if (k == std::end (MenuKeyCases))
+      {
+        others += MenuKeyText (id) ;
+        continue ;
+      }
+      CHECK_CONTEXT ("key set %s, %s", KeySetNames [set].Name, povwin::CommandPath (id).c_str ()) ;
+      CHECK_EQ (MenuKeyText (id), std::string (set == ksClassic ? k->Classic : set == ksStandard ? k->Standard : k->NotepadPlusPlus)) ;
+    }
+    CHECK_CONTEXT ("key set %s", KeySetNames [set].Name) ;
+    CHECK_EQ (others, std::string ("")) ;
+  }
+
+  // the entry of the right-click menu of the text, which is another command than the bar's
+  CHECK_CONTEXT ("") ;
+  KeymapSetDefaultsFor (ksClassic, ActiveKeys) ;
+  CHECK_EQ (MenuKeyText (CM_PROPERTIES), std::string ("Alt+Enter")) ;
+  // a key of the user's own, first and behind another one
+  KeyBinding own = { C_ | S_, 'P', Cmd ("ProgramHelp") } ;
+  ActiveKeys.push_back (own) ;
+  CHECK_EQ (MenuKeyText (CM_HELPPOVWIN), std::string ("Ctrl+Shift+P")) ;
+  KeyBinding second = { A_, 'P', Cmd ("ProgramHelp") } ;
+  ActiveKeys.push_back (second) ;
+  CHECK_EQ (MenuKeyText (CM_HELPPOVWIN), std::string ("Ctrl+Shift+P")) ;
+  // numbers without a row, and 0, which many rows have in a column
+  CHECK_EQ (MenuKeyText (0), std::string ("")) ;
+  CHECK_EQ (MenuKeyText (-1), std::string ("")) ;
+  CHECK_EQ (MenuKeyText (CM_MENUFILE), std::string ("")) ;
+  CHECK_EQ (MenuKeyText (65536 + CM_SAVE), std::string ("")) ;
 }
 
 // KeySetDifferences: one line per command whose keys differ, in table order, "Label: old keys, now new keys" ("no key"
@@ -1396,7 +1548,7 @@ TEST_GROUP (KeymapDialogEdits)
   for (size_t i = 0 ; i < mainRows.size () ; i++)
     if (!IsMainWindowCommand (mainRows [i]))
       notMain += std::string (EditCommands [mainRows [i]].Name) + " " ;
-  CHECK_EQ ((int) mainRows.size (), 15) ;
+  CHECK_EQ ((int) mainRows.size (), 74) ;
   CHECK_EQ (notMain, std::string ("")) ;
 
   // the capture field (the modifiers come from the keyboard's state and are not checked)

@@ -497,7 +497,6 @@ typedef CScintilla CCodeMax;    // callers keep "CCodeMax *" declarations
 // display.cpp: the Editor > Display toggles, Text > Zoom and the fold commands
 bool DisplayCommand (WORD Id);                        // HandleCommand: CM_* 4040-4069; false if not one of them
 void DisplayUpdateMenu (void);                        // SetMenuState: the ticks of Editor > Display
-void DisplayMenuShortcuts (void);                     // SetMenuShortcuts: the keys shown beside the new items
 void DisplayZoomChanged (void);                       // SCN_ZOOM from the current editor
 
 #endif

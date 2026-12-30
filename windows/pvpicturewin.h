@@ -2,7 +2,7 @@
 ///
 /// @file windows/pvpicturewin.h
 ///
-/// A picture file shown in the render window (Render > Open Picture).
+/// A picture file shown in the render window (File > Open Picture).
 ///
 /// @copyright
 /// @parblock

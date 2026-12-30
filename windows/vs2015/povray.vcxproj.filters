@@ -112,6 +112,12 @@
     <ClInclude Include="..\pvcommands.h">
       <Filter>Headers</Filter>
     </ClInclude>
+    <ClInclude Include="..\pvmenustate.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pvprefs.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
     <ClInclude Include="..\pvdemo.h">
       <Filter>Headers</Filter>
     </ClInclude>
@@ -185,6 +191,12 @@
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvcommands.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvmenustate.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvprefs.cpp">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvdialog.cpp">

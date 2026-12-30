@@ -42,6 +42,7 @@
 #include "eventhandlers.h"
 #include "editorinterface.h"
 #include "dialogs.h"
+#include "..\pvcommands.h"
 #include "..\pvedit.h"
 #include "..\pvdpi.h"
 #include "..\pvfilename.h"
@@ -105,16 +106,9 @@ HWND                    hTabWindowTooltip;
 HWND                    hDividerWindow ;
 HWND                    hCurrentHintWindow ;
 HWND                    hCodeListWindow ;
-HMENU                   hMainMenu ;
+HMENU                   hMainMenu ;             // the menu bar of the main window (pvcommands.cpp)
 HMENU                   hPopupMenu ;
-HMENU                   hFileMenu ;
-HMENU                   hEditMenu ;
-HMENU                   hSearchMenu ;
-HMENU                   hTextMenu ;
-HMENU                   hEditorMenu ;
 HMENU                   hInsertMenu ;
-HMENU                   hOlderFilesMenu ;
-HMENU                   hWindowMenu ;
 HMENU                   hTabMenu;
 DWORD                   InsertThreadID ;
 HANDLE                  hInsertThread ;
@@ -230,13 +224,6 @@ static void FlushNoticeLines (void)
   for (size_t i = 0 ; i < NoticeLines.size () ; i++)
     EditMessageLine (NoticeLines [i].c_str ()) ;
   NoticeLines.clear () ;
-}
-
-// the key map changed: the host sets the keys in its own menus again
-void EditKeysChanged (void)
-{
-  if (hNotifyWindow != NULL)
-    SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + NotifyKeysChanged, 0) ;
 }
 
 // a line for the message window: now if start-up is over, else with the first timer tick (when the pane is there)
@@ -712,6 +699,16 @@ void BuildDirList (HMENU hMenu, CStdString Path)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+// the pieces of scene text in the folder "Insert Menu", and its sub-folders, put into the menu Insert
+void BuildInsertMenu (void)
+{
+  HMENU       found = CreatePopupMenu () ;
+
+  InsertMenuItems.Clear () ;
+  BuildDirList (found, InsertPath) ;
+  povwin::SetMenuList (hMainMenu, CM_LISTINSERT, povwin::TakeMenuEntries (found)) ;
+}
+
 volatile LONG InsertMenuStale ;
 
 static bool MenuIsOpen (void)
@@ -725,19 +722,15 @@ static bool MenuIsOpen (void)
 
 bool RefreshInsertMenu (void)
 {
-  int         index ;
-
   // not under the hand of a user who is about to choose an entry: it stays noted until the menu is closed
   if (InsertMenuStale == 0 || MenuIsOpen ())
     return (false) ;
   InterlockedExchange (&InsertMenuStale, 0) ;       // before the folder is read: what changes meanwhile is noted again
-  InsertMenuItems.Clear () ;
-  index = GetMenuItemID (hInsertMenu, 0) == CM_INSERTMENUHELP ? 3 : 2 ;
-  while (DeleteMenu (hInsertMenu, index, MF_BYPOSITION) != 0)
-    { /* do nothing */ }
-  BuildDirList (hInsertMenu, InsertPath) ;
+  BuildInsertMenu () ;
   return (true) ;
 }
+
+//------------------------------------------------------------------------------------------------------------------------
 
 DWORD InsertThread (LPDWORD lpdwParam)
 {
@@ -1104,11 +1097,6 @@ void TabIndexChanged (void)
   SetStatusLine () ;
   SetMenuState () ;
   SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + NotifyTabChange, GetFlags ()) ;
-  // the host has now put up the menu bar for this tab; while an editor is current, its letters are the
-  // Alt + letter keys the Key Bindings dialog warns about
-  HMENU bar = hMainWindow != NULL ? GetMenu (hMainWindow) : NULL ;
-  if (Editor != NULL && bar != NULL)
-    KeymapSetMenuBar (MenuBarMnemonics (bar)) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -1135,6 +1123,7 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
   CScintilla::Initialise (hInstance) ;
 
   hMainWindow = MainWindowHandle ;
+  hMainMenu = GetMenu (hMainWindow) ;
   hStatusWindow = StatusWindowHandle ;
   BinariesPath = pBinariesPath ;
   DocumentsPath = pDocumentsPath ;
@@ -1178,15 +1167,7 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
   OldTabWndProc = (WNDPROC) SetWindowLongPtr (hTabWindow, GWLP_WNDPROC, (LONG_PTR) TabWndProc) ;
 
   hPopupMenu = GetSubMenu (LoadMenu (hInstance, "POPUPMENU"), 0) ;
-  hMainMenu = LoadMenu (hInstance, "MAINMENU") ;
-  hFileMenu = GetSubMenu (hMainMenu, 0) ;
-  hEditMenu = GetSubMenu (hMainMenu, 1) ;
-  hSearchMenu = GetSubMenu (hMainMenu, 2) ;
-  hTextMenu = GetSubMenu (hMainMenu, 3) ;
-  hEditorMenu = GetSubMenu (hMainMenu, 4) ;
-  hInsertMenu = GetSubMenu (hMainMenu, 5) ;
-  hWindowMenu = GetSubMenu (hMainMenu, 6) ;
-  hOlderFilesMenu = SubMenuWith (hFileMenu, CM_OLDERFILES_DUMMYENTRY) ;
+  hInsertMenu = povwin::FindMenu (hMainMenu, CM_MENUINSERT) ;
 
   hTabMenu = CreatePopupMenu();
   AppendMenu(hTabMenu, MF_STRING, cmOpenContainingFolder, "Open Containing &Folder");
@@ -1197,8 +1178,9 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
   AppendMenu(hTabMenu, MF_STRING, cmShiftTabLeft, "Move Tab &Left");
   AppendMenu(hTabMenu, MF_STRING, cmShiftTabRight, "Move Tab &Right");
 
-  // before the first editor is created (its constructor installs the key map), after the menus are loaded
-  // (both set menu text)
+  // before the first editor is created (its constructor installs the key map). The letters of the menu bar are the
+  // Alt + letter keys that the Keyboard page warns about.
+  KeymapSetMenuBar (MenuBarMnemonics (hMainMenu)) ;
   KeymapStartup () ;                                // the key set; on a first start, perhaps the old editor's keys
   MacrosLoad () ;
 
@@ -1217,7 +1199,7 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
   CCodeMax::RegisterCommand (CM_PRINT, "Print", "Displays the 'Print File' dialog") ;
   CCodeMax::RegisterCommand (CM_PAGESETUP, "PageSetup", "Displays the 'Page Setup' dialog") ;
 
-  BuildDirList (hInsertMenu, InsertPath) ;
+  BuildInsertMenu () ;
 
   hInsertThread = CreateThread (NULL, 32768, (LPTHREAD_START_ROUTINE) InsertThread, NULL, 0, &InsertThreadID) ;
 
@@ -1876,7 +1858,7 @@ bool MoveEditorTab (int FromTab, int ToTab)
 }
 
 // the file tabs in as many rows as they need (TCS_MULTILINE, as before), or in one row that scrolls with the
-// control's arrows. Window > Multi-line Tabs; [Editor] MultiLineTabs in pvedit.ini.
+// control's arrows. Window > Tabs in Several Rows; [Editor] MultiLineTabs in pvedit.ini.
 static bool MultiLineTabs = true ;
 
 bool GetMultiLineTabs (void)
@@ -2039,6 +2021,8 @@ DWORD GetFlags (void)
 
   if (Editor != NULL)
   {
+    if (Editor->m_Tag.LongName [0] != '\0')
+      flags |= EDIT_HAS_NAME ;
     if (Editor->HasUnsavedText ())
       flags |= EDIT_CURRENT_MODIFIED ;
     if (Editor->CanUndo ())
@@ -2289,42 +2273,6 @@ bool ShowMessages (bool on)
   return (Editor == NULL) ;
 }
 
-// not currently used
-void DispatchMenuId (DWORD id)
-{
-  debug ("DispatchMenuId: %u\n", id) ;
-}
-
-HMENU GetMenuHandle (int which)
-{
-  switch (which)
-  {
-    case GetFileMenu :
-         return (hFileMenu) ;
-
-    case GetEditMenu :
-         return (hEditMenu) ;
-
-    case GetSearchMenu :
-         return (hSearchMenu) ;
-
-    case GetTextMenu :
-         return (hTextMenu) ;
-
-    case GetInsertMenu :
-         return (hInsertMenu) ;
-
-    case GetOptionsMenu :
-         return (hEditorMenu) ;
-
-    case GetWindowMenu :
-         return (hWindowMenu) ;
-
-    default :
-         return (NULL) ;
-  }
-}
-
 void SetNotifyBase (HWND WindowHandle, int MessageBase)
 {
   debug ("SetNotifyBase: %p %d\n", WindowHandle, MessageBase) ;
@@ -2356,50 +2304,6 @@ void SetTabFocus (void)
     return ;
   if (IsWindowVisible (hMainWindow))
     SetFocus (Editor != NULL ? Editor->m_hWnd : hMessageWindow) ;
-}
-
-void AddNewuserHelp (HMENU hMenu, UINT id, bool hasSeparator)
-{
-  if (GetMenuItemID (hMenu, 0) != id)
-  {
-    if (hasSeparator)
-      InsertMenu (hMenu, 0, MF_BYPOSITION | MF_SEPARATOR, 0, NULL) ;
-    InsertMenu (hMenu, 0, MF_BYPOSITION, id, "&Help On This Menu") ;
-  }
-}
-
-void RemoveNewuserHelp (HMENU hMenu, UINT id, bool hasSeparator)
-{
-  if (GetMenuItemID (hMenu, 0) == id)
-  {
-    DeleteMenu (hMenu, 0, MF_BYPOSITION) ;
-    if (hasSeparator)
-      DeleteMenu (hMenu, 0, MF_BYPOSITION) ;
-  }
-}
-
-void ShowNewuserHelp (bool Visible)
-{
-  if (Visible)
-  {
-    AddNewuserHelp (hFileMenu, CM_FILEMENUHELP, true) ;
-    AddNewuserHelp (hEditMenu, CM_EDITMENUHELP, true) ;
-    AddNewuserHelp (hSearchMenu, CM_SEARCHMENUHELP, true) ;
-    AddNewuserHelp (hTextMenu, CM_TEXTMENUHELP, true) ;
-    AddNewuserHelp (hEditorMenu, CM_EDITORMENUHELP, true) ;
-    AddNewuserHelp (hInsertMenu, CM_INSERTMENUHELP, false) ;
-    AddNewuserHelp (hWindowMenu, CM_WINDOWMENUHELP, true) ;
-  }
-  else
-  {
-    RemoveNewuserHelp (hFileMenu, CM_FILEMENUHELP, true) ;
-    RemoveNewuserHelp (hEditMenu, CM_EDITMENUHELP, true) ;
-    RemoveNewuserHelp (hSearchMenu, CM_SEARCHMENUHELP, true) ;
-    RemoveNewuserHelp (hTextMenu, CM_TEXTMENUHELP, true) ;
-    RemoveNewuserHelp (hEditorMenu, CM_EDITORMENUHELP, true) ;
-    RemoveNewuserHelp (hInsertMenu, CM_INSERTMENUHELP, false) ;
-    RemoveNewuserHelp (hWindowMenu, CM_WINDOWMENUHELP, true) ;
-  }
 }
 
 const char **GetWindowList(void)
@@ -2744,7 +2648,6 @@ UINT TabMenuFlags (bool RightAligned)
 
 bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD *rVal)
 {
-  char                  str [1024] ;
   NMHDR                 *nmh ;
   TSaveType             result;
   static int            count ;
@@ -2881,18 +2784,13 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
          }
          break ;
 
-    case HIDE_NEWUSER_HELP_MESSAGE :
-         ShowNewuserHelp (wParam == 0) ;
-         return (true) ;
-
     case WM_MENUSELECT :
          ClearBMPHint () ;
          if ((HIWORD (wParam) & MF_POPUP) == 0)
            if (LOWORD (wParam) >= CM_FIRSTINSERTMENUITEM && LOWORD (wParam) <= CM_LASTINSERTMENUITEM)
              ShowHint ((HMENU) lParam, LOWORD (wParam)) ;
-         // The help of the highlighted command item: its string (the string table entry of its id), or for a recent,
-         // older or open file its full path (the menu may show its name shortened). A submenu's title (MF_POPUP: the
-         // low word is its position) and the closing of the menu (0xFFFF) have none.
+         // the status line has the full path of a recent, older or open file (the menu may show its name shortened);
+         // what the other entries do, the main application says
          if ((HIWORD (wParam) & MF_POPUP) == 0)
          {
            CStdString path = MenuFilePath (LOWORD (wParam)) ;
@@ -2902,37 +2800,6 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
              PutStatusMessage (path) ;
              return (true) ;
            }
-           UINT id = LOWORD (wParam) ;
-           if (id >= CM_FIRSTWINDOW && id <= CM_LASTWINDOW && id - CM_FIRSTWINDOW < MAX_EDITORS + 1 && WindowList [id - CM_FIRSTWINDOW] == MessageWinTitle)
-             id = IDS_WINDOW_MESSAGES ;
-           if (LoadString (hInstance, id, str, sizeof (str)) != 0)
-           {
-             *rVal = 0 ;
-             PutStatusMessage (str) ;
-             return (true) ;
-           }
-         }
-         // pass on to main application, which will clear the status bar if needed
-         break ;
-
-    case WM_INITMENU :
-         SetMenuState () ;
-         // pass on to main application
-         break ;
-
-    case WM_INITMENUPOPUP :
-         if ((HMENU) wParam == hPopupMenu ||
-             (HMENU) wParam == hFileMenu ||
-             (HMENU) wParam == hEditMenu ||
-             (HMENU) wParam == hSearchMenu ||
-             (HMENU) wParam == hEditorMenu ||
-             (HMENU) wParam == hTextMenu ||
-             (HMENU) wParam == hInsertMenu)
-         {
-           // it's one of ours, but for now we don't do anything since
-           // WM_INITMENU should have taken care of it.
-           *rVal = 0 ;
-           return (true) ;
          }
          break ;
   }

@@ -150,6 +150,7 @@ namespace povwin
 //
 // The number of a command, a heading, a sub-menu or a list. A number that only the toolbar, a key or another program
 // sends (CM_FILESAVE) has the texts of the entry that does the same (CM_SAVE); one that the table does not know has "".
+// An entry of a list has the sentence of the list.
 
 const char *CommandText (int Id) ;                      // as a menu shows it: "&Start Rendering"
 const char *CommandHelp (int Id) ;                      // what it does, in one sentence: for the status line
@@ -158,6 +159,10 @@ std::string CommandName (int Id) ;                      // the text without "&" 
 std::string CommandPath (int Id) ;                      // the way through the bar: "Render > Size and Quality > Smooth Edges"
 
 int CommandInBar (int Id) ;                             // the number of the bar's entry that does the same; Id if there is none
+int CommandHeading (int Id) ;                           // the heading of the bar it stands below; 0 if it is not in the bar
+
+// The keyword of the page in the program's help about a menu, or about the menu that an entry or a sub-menu stands in.
+const char *MenuHelpKeyword (int Id) ;
 std::vector<int> CommandsInBar () ;                     // the commands of the bar, in its order, without the lists
 
 // ---- the menus -------------------------------------------------------------------------------------------------------
@@ -165,6 +170,9 @@ std::vector<int> CommandsInBar () ;                     // the commands of the b
 // Every entry of a menu made here has its command's number, and so has every heading and sub-menu (MIIM_ID).
 
 typedef std::function<std::string (int Id)> KeyTextFunction ;
+
+std::string TextWithKey (const std::string& Text, const std::string& Key) ;     // "&Undo", "Ctrl+Z": as a menu shows both
+std::string CommandTip (int Id, const KeyTextFunction& KeyText) ;               // for a button: "Start Rendering (F5)"
 
 HMENU MakeMenuBar () ;                                  // everything enabled, nothing ticked, the lists empty
 
@@ -175,6 +183,7 @@ void DestroyClickMenu (HMENU Menu) ;
 
 HMENU FindMenu (HMENU Top, int Id) ;                    // the heading, sub-menu with this number; NULL if there is none
 int MenuNumber (HMENU Top, HMENU Menu) ;                // the number of a heading or sub-menu; 0 if it is not in Top
+int HighlightedNumber (WPARAM wParam, LPARAM lParam) ;  // of the entry, heading or sub-menu that WM_MENUSELECT is about; 0: none
 
 void SetMenuKeys (HMENU Bar, const KeyTextFunction& KeyText) ;         // writes each entry's key behind its text
 
@@ -189,6 +198,13 @@ struct MenuListEntry
 
 // Puts these entries where the list stands, in place of those it had. With none there is one gray line that says so.
 void SetMenuList (HMENU Bar, int List, const std::vector<MenuListEntry>& Entries) ;
+
+// The entries of a menu that was made elsewhere, for SetMenuList: its sub-menus go with them, and the menu is destroyed.
+std::vector<MenuListEntry> TakeMenuEntries (HMENU Menu) ;
+
+// Whether the entries of a list can be chosen. What leads nowhere stays gray: the line of a list without entries, and a
+// sub-menu without any.
+void EnableMenuList (HMENU Bar, int List, bool Enabled) ;
 
 // ---- the table itself, for the tests ---------------------------------------------------------------------------------
 

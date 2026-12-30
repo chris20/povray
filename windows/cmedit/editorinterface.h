@@ -60,8 +60,6 @@ extern "C" void SetMessageHost (const MessageHost *Host) ;
 extern "C" void SaveMessageBlocks (void) ;
 extern "C" bool MessageOldFontPending (void) ;
 extern "C" void CarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault) ;
-extern "C" void ShowMessageOptions (void) ;
-extern "C" void ShowPreferences (void) ;          // the Preferences dialog, on the page shown last
 extern "C" bool MessagePaneKey (UINT Vk) ;
 void MessageLookChanged (void) ;                  // the editor's colour scheme or font changed: the pane follows
 bool MessagePaneIsTarget (void) ;                 // the commands below act on the pane (it has the focus)
@@ -81,8 +79,6 @@ extern "C" void NextTab (bool Forward) ;
 extern "C" bool CanClose (bool AllFiles) ;
 extern "C" bool SaveModified (char *FileName) ;
 extern "C" bool ShowMessages (bool on) ;
-extern "C" void DispatchMenuId (DWORD id) ;
-extern "C" HMENU GetMenuHandle (int which) ;
 extern "C" void SetNotifyBase (HWND WindowHandle, int MessageBase) ;
 extern "C" void UpdateMenus (HMENU MenuHandle) ;
 extern "C" void GetContextHelp (void) ;
@@ -142,7 +138,6 @@ void EditNotice (const char *Status, const std::vector<std::string> &Details) ;
 void EditNoticeKeyPressed (void) ;
 void EditNoticeTimer (void) ;                         // PassOnMessage (WM_TIMER)
 void EditMessageLine (const char *Text) ;             // one line to the message window, now
-void EditKeysChanged (void) ;                         // the key map changed (the host's menus show its keys)
 void EditMessageLineLater (const char *Text) ;       // a line for the message window, when it can take one
 // A settings file of the editor could not be written: said once per file per run (status bar and message window).
 // Returns true if this call reported it.
@@ -162,7 +157,6 @@ bool RefreshInsertMenu (void) ;
 bool MoveEditorTab (int FromTab, int ToTab) ;         // tab indices; false if not a move between file tabs
 void SetMultiLineTabs (bool MultiLine) ;
 bool GetMultiLineTabs (void) ;
-UINT TabMenuFlags (bool RightAligned) ;               // how the menu of a tab is shown (TrackPopupMenuEx)
 
 // What is done about a file when the program comes to the front (CheckReload). Setting is AutoReload: 0 never, 1 ask, 2
 // always. Known is the time the file had when its text was read or saved, OnDisk the one it has; zero is a file that

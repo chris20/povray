@@ -49,6 +49,7 @@
 #include "resource.h"
 #include "pvedit.h"
 #include "pvguiext.h"
+#include "pvcommands.h"
 #include "pvdisplay.h"
 #include "pvdialog.h"
 #include "pvbeside.h"
@@ -93,7 +94,6 @@ extern HWND             StatusWindow ;
 extern HWND             toolbar_cmdline ;
 extern HWND             tab_window ;
 extern HWND             main_window ;
-extern HMENU            hMainMenu ;
 extern unsigned         screen_width ;
 extern unsigned         screen_height ;
 extern unsigned         renderwin_8bits ;
@@ -826,8 +826,8 @@ INT_PTR CALLBACK PovHdrBrightDialogProc (HWND hDlg, UINT message, WPARAM wParam,
          sprintf (str, "The picture just rendered has highlights brighter than white, which this HDR monitor shows up to "
                        "%.1f times as bright as white.\n\n"
                        "If that is too bright, POV-Ray can limit how bright highlights are shown. Nothing up to white "
-                       "changes, and the files written keep every value. You can change this later in HDR Display, in "
-                       "Options > Render Window.", hdrHeadroom) ;
+                       "changes, and the files written keep every value. You can change this later with %s.",
+                  hdrHeadroom, CommandPath (CM_HDRDISPLAY).c_str ()) ;
          SetDlgItemText (hDlg, IDC_ADVICETEXT, str) ;
          // only the limits below what the monitor shows
          list = GetDlgItem (hDlg, IDC_HDRLIMITLIST) ;

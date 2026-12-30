@@ -40,6 +40,7 @@
 #include <windows.h>
 
 // The declarations come from the host's own header, so a stub whose signature drifts from the host's fails to compile.
+#include "pvprefs.h"
 #include "pvunderlaygui.h"
 
 // editorinterface.cpp calls PlaySound; the host gets winmm the same way (pvengine.cpp).
@@ -65,4 +66,7 @@ void UnderlayPaneTextChanged (HWND) {}
 void UnderlayPaneTextMoved (HWND) {}
 // pvunderlaygui.cpp: the editor laid its windows out again. Does nothing.
 void UnderlayPanesMoved (void) {}
+
+// pvprefs.cpp: shows the settings. Does nothing.
+void ShowPreferences (int) {}
 }

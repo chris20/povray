@@ -49,6 +49,7 @@
 #include "resource.h"
 #include "pvdialog.h"
 #include "pvguiext.h"
+#include "pvcommands.h"
 
 // this must be the last file included
 #include "syspovdebug.h"
@@ -150,10 +151,9 @@ extern char                       source_file_name [_MAX_PATH] ;
 extern bool                       ExtensionsEnabled ;
 extern bool                       rendering ;
 extern bool                       stop_rendering ;
-extern bool                       hide_newuser_help ;
 extern bool                       debugging;
 extern HWND                       main_window ;
-extern HMENU                      hPluginsMenu ;
+extern HMENU                      hMenuBar ;
 
 void getvars (ExternalVarStruct *v) ;
 void setvars (ExternalVarStruct *v) ;
@@ -477,6 +477,7 @@ void LoadGUIExtensions (void)
   GuiPointerBlock       PointerBlock ;
   RealGuiPointerBlock   *RealPointerBlock ;
   RealGuiPointerBlock   *LastPointerBlock = NULL ;
+  std::vector<MenuListEntry> menus ;
 
   if (!ExtensionsEnabled)
     return ;
@@ -641,9 +642,7 @@ void LoadGUIExtensions (void)
       RealPointerBlock->InstanceData.InstanceID = PointerBlock.InstanceID ;
       RealPointerBlock->InstanceData.hMenu = InitStruct.hMenu ;
       RealPointerBlock->IniID = i ;
-      if (!loaded)
-        DeleteMenu (hPluginsMenu, hide_newuser_help ? 1 : 3, MF_BYPOSITION) ;
-      AppendMenu (hPluginsMenu, MF_POPUP, (UINT_PTR) InitStruct.hMenu, InitStruct.Name) ;
+      menus.push_back ({ InitStruct.Name, 0, InitStruct.hMenu, 0, 0 }) ;
       FirstMenuItem += 64 ;
       message_printf ("GUI Extension '%s' loaded from '%s'\n", InitStruct.Name, name) ;
       message_printf ("  Report any problems to %s <%s>\n", InitStruct.Author, InitStruct.AuthorEmail) ;
@@ -657,6 +656,8 @@ void LoadGUIExtensions (void)
       loaded = true ;
     }
   }
+  if (loaded)
+    SetMenuList (hMenuBar, CM_LISTEXTENSIONS, menus) ;
   if (!first)
     buffer_message (mDivider, "\n") ;
   if (debugging && loaded)

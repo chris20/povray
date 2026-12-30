@@ -461,7 +461,7 @@ TEST_GROUP (MacrosStepRoundTrip)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// pvedit-macros.ini (MacrosSave, MacrosLoad) and the Play Macro menu's text (MacroMenuText)
+// pvedit-macros.ini (MacrosSave, MacrosLoad) and the text of a macro in the menu (MacroMenuText)
 
 TEST_GROUP (MacrosFile)
 {
@@ -559,13 +559,12 @@ TEST_GROUP (MacrosFile)
   }
 
   // the menu's text: "&N name" ("1&0" for the tenth), "(empty)" for an empty slot, "Macro N" for one without a name, a
-  // '&' of the name doubled, the name cut to MACRO_NAME_MAX; the last recording has its own item
+  // '&' of the name doubled, the name cut to MACRO_NAME_MAX
   for (int i = 0 ; i <= MACRO_LAST ; i++)
   {
     Macros [i].clear () ;
     MacroNames [i] = "" ;
   }
-  CHECK_EQ (MacroMenuText (MACRO_LAST), std::string ("Play &Last Recording")) ;
   CHECK_EQ (MacroMenuText (0), std::string ("&1 (empty)")) ;
   CHECK_EQ (MacroMenuText (8), std::string ("&9 (empty)")) ;
   CHECK_EQ (MacroMenuText (9), std::string ("1&0 (empty)")) ;

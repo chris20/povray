@@ -44,6 +44,7 @@
 #include "dialogs.h"
 #include "editcmds.h"
 #include "settings.h"
+#include "..\pvcommands.h"
 #include "..\pvedit.h"
 
 #include <string>
@@ -60,6 +61,7 @@
 
 extern HWND             hMainWindow ;
 extern HWND             hStatusWindow ;
+extern HMENU            hMainMenu ;
 extern HINSTANCE        hInstance ;
 extern CCodeMax         *Editor ;
 
@@ -73,7 +75,10 @@ static Macro             Recording ;
 static bool              Playing ;
 static bool              PendingCR ;            // the last step was the CR of a CR LF line end
 
-static const char        *RecordingMessage = "Recording a macro: Editor > Stop Recording ends it" ;
+static void SayRecording (void)
+{
+  PutStatusMessage (("Recording a macro: choose " + povwin::CommandPath (CM_RECORDMACRO) + " again to end it").c_str ()) ;
+}
 
 //------------------------------------------------------------------------------------------------------------------------
 // recording
@@ -117,8 +122,8 @@ void MacroStartRecording (CScintilla *e)
   PendingCR = false ;
   RecordingEditor = e ;
   e->Send (SCI_STARTRECORD) ;
-  PutStatusMessage (RecordingMessage) ;
-  MacroUpdateMenu () ;                              // "Stop Recording" at once, not only on the next WM_INITMENU
+  SayRecording () ;
+  MacroUpdateMenu () ;
 }
 
 static void EndRecording (void)
@@ -158,9 +163,9 @@ void MacroStopRecording (bool AskToSave)
       str = "Macro " + std::to_string (slot + 1) + " could not be written to pvedit-macros.ini" ;
   }
   else
-    str = "Macro recorded (" + std::to_string (Recording.size ()) + " steps): Editor > Play Macro > Play Last Recording" ;
+    str = "Macro recorded (" + std::to_string (Recording.size ()) + " steps): " + povwin::CommandPath (CM_PLAYLASTMACRO) + " plays it" ;
   PutStatusMessage (str.c_str ()) ;
-  MacroUpdateMenu () ;                              // the new name in Play Macro
+  MacroUpdateMenu () ;                              // the new name among the macros
 }
 
 void MacroToggleRecording (void)
@@ -254,8 +259,8 @@ MacroCommandScope::MacroCommandScope (WORD Id)
       MacroRecordCommand (FindCommandByPost (Id)) ;
     else
     {
-      // the menu item of a row that Scintilla or a local action runs (Edit > Line Operations >
-      // Duplicate, Search > Find Previous ...): recorded as the row itself, as its key would be
+      // the menu item of a row that Scintilla or a local action runs (Edit > Lines > Duplicate Line or Selection,
+      // Search > Find Previous ...): recorded as the row itself, as its key would be
       int row = EditCmdMenuRow (Id) ;
       if (row >= 0 && EditCommands [row].Post == 0 && EditCommands [row].Sci != 0)
         Append (Step (msSci, row)) ;
@@ -270,7 +275,7 @@ MacroCommandScope::~MacroCommandScope ()
 {
   HostActionDepth-- ;
   if (RecordingEditor != NULL && HostActionDepth == 0 && LOWORD (SendMessage (hStatusWindow, SB_GETTEXTLENGTH, 0, 0)) == 0)
-    PutStatusMessage (RecordingMessage) ;
+    SayRecording () ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -578,7 +583,7 @@ bool MacroStepFromString (const char *Text, MacroStep *s, std::string *Problem)
 // pvedit-macros.ini
 
 static const char MacrosFileHeader [] =
-  "; POV-Ray for Windows editor macros. Slots 1-10 match Editor > Play Macro; [Last] is the last recording.\r\n"
+  "; POV-Ray for Windows editor macros. Slots 1-10 are those of Tools > Macros; [Last] is the last recording.\r\n"
   "; Step forms (steps run in the order of the lines):\r\n"
   ";   Sci <Command>                        a Scintilla command (names as in pvedit-keys.ini)\r\n"
   ";   Text \"<text>\"                        typed text; escapes \\n \\t \\\" \\\\ and \\xNN\r\n"
@@ -695,8 +700,6 @@ std::string MacroMenuText (int Slot)
 {
   char        str [32] ;
 
-  if (Slot == MACRO_LAST)
-    return ("Play &Last Recording") ;
   if (Slot < 9)
     sprintf (str, "&%d ", Slot + 1) ;
   else
@@ -715,22 +718,24 @@ std::string MacroMenuText (int Slot)
   return (std::string (str) + name) ;
 }
 
+// the saved macros in the menu Macros, and what of that menu can be chosen
 void MacroUpdateMenu (void)
 {
   bool        recording = RecordingEditor != NULL ;
+  bool        canPlay = Editor != NULL && !recording ;
+  std::vector<povwin::MenuListEntry> entries ;
 
-  SetMenuItemText (CM_RECORDMACRO, recording ? "Stop &Recording" : "Record &Macro") ;
-  SetMenuShortcut (CM_RECORDMACRO, CODEMAX_CMD_RECORDMACRO) ;
   for (int i = 0 ; i < MACRO_SLOTS ; i++)
   {
-    DWORD id = CM_PLAYMACRO1 + i * (CM_PLAYMACRO2 - CM_PLAYMACRO1) ;
-    SetMenuItemText (id, MacroMenuText (i).c_str ()) ;
-    SetMenuShortcut (id, (WORD) (CODEMAX_CMD_PLAYMACRO1 + i)) ;
-    EnableMenuItem (id, !Macros [i].empty () && !recording && Editor != NULL) ;
+    int id = CM_PLAYMACRO1 + i * (CM_PLAYMACRO2 - CM_PLAYMACRO1) ;
+    UINT state = canPlay && !Macros [i].empty () && !(Editor->IsReadOnly () && MacroChanges (Macros [i])) ? MFS_ENABLED : MFS_GRAYED ;
+    entries.push_back ({ povwin::TextWithKey (MacroMenuText (i), MenuKeyText (id)), id, NULL, 0, state }) ;
   }
-  SetMenuItemText (CM_PLAYLASTMACRO, MacroMenuText (MACRO_LAST).c_str ()) ;
-  SetMenuShortcut (CM_PLAYLASTMACRO, CM_PLAYLASTMACRO) ;
-  EnableMenuItem (CM_PLAYLASTMACRO, !Macros [MACRO_LAST].empty () && !recording && Editor != NULL) ;
+  povwin::SetMenuList (hMainMenu, CM_LISTMACROS, entries) ;
+  EnableMenuItem (CM_RECORDMACRO, Editor != NULL) ;
+  CheckMenuItem (CM_RECORDMACRO, recording) ;
+  EnableMenuItem (CM_PLAYLASTMACRO, canPlay && !Macros [MACRO_LAST].empty ()) ;
+  EnableMenuItem (CM_SETREPEATCOUNT, Editor != NULL) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------

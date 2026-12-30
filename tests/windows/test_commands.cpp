@@ -662,6 +662,49 @@ TEST_GROUP (CommandTexts)
     CHECK_EQ (CommandInBar (id), id) ;
   }
 
+  // the entries of a list have its sentence, and no text: that is made where the list is filled
+  for (auto pair : { std::make_pair ((int) CM_FIRSTINSERTMENUITEM, (int) CM_LISTINSERT), std::make_pair ((int) CM_LASTINSERTMENUITEM, (int) CM_LISTINSERT),
+                     std::make_pair (CM_FIRSTWINDOW + 3, (int) CM_LISTTABS), std::make_pair ((int) CM_PLAYMACRO1, (int) CM_LISTMACROS),
+                     std::make_pair ((int) CM_PLAYMACRO10, (int) CM_LISTMACROS) })
+  {
+    CHECK_CONTEXT ("entry %d of list %d", pair.first, pair.second) ;
+    CHECK (S (CommandHelp (pair.second)) != "") ;
+    CHECK_EQ (S (CommandHelp (pair.first)), S (CommandHelp (pair.second))) ;
+    CHECK_EQ (S (CommandText (pair.first)), std::string ("")) ;
+  }
+
+  // the heading that something stands below
+  CHECK_CONTEXT ("") ;
+  CHECK_EQ (CommandHeading (CM_SMOOTHEDGES), CM_MENURENDER) ;
+  CHECK_EQ (CommandHeading (CM_MENUSIZE), CM_MENURENDER) ;
+  CHECK_EQ (CommandHeading (CM_LISTSIZES), CM_MENURENDER) ;
+  CHECK_EQ (CommandHeading (CM_MENUHELP), CM_MENUHELP) ;
+  CHECK_EQ (CommandHeading (CM_NEWFILE), CM_MENUFILE) ;
+  CHECK_EQ (CommandHeading (CM_FILENEW), CM_MENUFILE) ;
+  CHECK_EQ (CommandHeading (CM_PICTUREFIT), 0) ;
+  CHECK_EQ (CommandHeading (0), 0) ;
+
+  // the page of the help about the menu that is open
+  CHECK_EQ (S (MenuHelpKeyword (CM_MENURENDER)), std::string ("Render Menu")) ;
+  CHECK_EQ (S (MenuHelpKeyword (CM_MENUPRIORITY)), std::string ("Render Menu")) ;
+  CHECK_EQ (S (MenuHelpKeyword (CM_FOLDALL)), std::string ("Editor Menu")) ;
+  CHECK_EQ (S (MenuHelpKeyword (CM_CLICKRENDER)), std::string ("Render Window Menu")) ;
+  CHECK_EQ (S (MenuHelpKeyword (CM_MENUHELP)), std::string ("welcome")) ;
+  CHECK_EQ (S (MenuHelpKeyword (0)), std::string ("welcome")) ;
+  for (int id : Clicks)
+  {
+    CHECK_CONTEXT ("menu %d", id) ;
+    CHECK (S (MenuHelpKeyword (id)) != "welcome") ;
+  }
+
+  // the tip of a button: the name, and the key of the bar's entry
+  CHECK_CONTEXT ("") ;
+  auto key = [] (int Id) { return (std::string (Id == CM_STARTRENDER ? "F5" : Id == CM_FILERENDER ? "Alt+G" : "")) ; } ;
+  CHECK_EQ (CommandTip (CM_FILERENDER, key), std::string ("Start Rendering (F5)")) ;
+  CHECK_EQ (CommandTip (CM_FILEOPEN, key), std::string ("Open")) ;
+  CHECK_EQ (CommandTip (CM_RENDERCLOSE, key), std::string ("Render Window")) ;
+  CHECK_EQ (CommandTip (99999, [] (int) { return (std::string ("F5")) ; }), std::string ("")) ;
+
   // the pages of the Preferences, in the order of their numbers
   std::string pages ;
   for (int id = CM_FIRSTPREFSPAGE ; id <= CM_LASTPREFSPAGE ; id++)
@@ -738,6 +781,18 @@ TEST_GROUP (CommandMenus)
   CHECK (FindMenu (NULL, CM_MENUFILE) == NULL) ;
   CHECK_EQ (MenuNumber (bar, bar), 0) ;
   CHECK_EQ (MenuNumber (bar, NULL), 0) ;
+
+  // what WM_MENUSELECT is about: an entry by its number, a heading and a sub-menu by its place, and nothing at the end
+  HMENU size = FindMenu (bar, CM_MENUSIZE) ;
+  CHECK_EQ (HighlightedNumber (MAKEWPARAM (CM_CUT, MF_HILITE), (LPARAM) FindMenu (bar, CM_MENUEDIT)), CM_CUT) ;
+  CHECK_EQ (HighlightedNumber (MAKEWPARAM (CM_SMOOTHEDGES, MF_HILITE | MF_GRAYED), (LPARAM) size), CM_SMOOTHEDGES) ;
+  CHECK_EQ (HighlightedNumber (MAKEWPARAM (2, MF_HILITE | MF_POPUP), (LPARAM) bar), CM_MENUSEARCH) ;
+  for (int i = 0 ; i < GetMenuItemCount (FindMenu (bar, CM_MENURENDER)) ; i++)
+    if (GetSubMenu (FindMenu (bar, CM_MENURENDER), i) == size)
+      CHECK_EQ (HighlightedNumber (MAKEWPARAM (i, MF_HILITE | MF_POPUP), (LPARAM) FindMenu (bar, CM_MENURENDER)), CM_MENUSIZE) ;
+  CHECK_EQ (HighlightedNumber (MAKEWPARAM (0, 0xFFFF), 0), 0) ;
+  CHECK_EQ (HighlightedNumber (MAKEWPARAM (77, MF_POPUP), (LPARAM) bar), 0) ;
+  CHECK_EQ (HighlightedNumber (MAKEWPARAM (0, MF_POPUP | MF_SYSMENU), 0), 0) ;
   DestroyMenu (bar) ;
 }
 
@@ -824,6 +879,58 @@ TEST_GROUP (CommandLists)
   SetMenuList (bar, 0, { { "x", 1, NULL, 0, 0 } }) ;
   SetMenuList (NULL, CM_LISTRECENT, { { "x", 1, NULL, 0, 0 } }) ;
   CHECK_EQ (Listing (FindMenu (bar, CM_MENUFILE)), file) ;
+  DestroyMenu (bar) ;
+}
+
+// a menu made elsewhere becomes a list, and a list goes gray as a whole
+TEST_GROUP (CommandListsTaken)
+{
+  HMENU bar = MakeMenuBar () ;
+  HMENU made = CreatePopupMenu () ;
+  HMENU sub = CreatePopupMenu () ;
+  HMENU nothing = CreatePopupMenu () ;
+  HMENU insert = FindMenu (bar, CM_MENUINSERT) ;
+
+  AppendMenu (sub, MF_STRING, 21001, "Sphere") ;
+  AppendMenu (made, MF_POPUP, (UINT_PTR) sub, "Shapes && more") ;
+  AppendMenu (made, MF_POPUP | MF_MENUBARBREAK, (UINT_PTR) nothing, "Nothing") ;
+  EnableMenuItem (made, 1, MF_BYPOSITION | MF_GRAYED) ;
+  AppendMenu (made, MF_SEPARATOR, 0, NULL) ;
+  AppendMenu (made, MF_STRING, 21002, "Light") ;
+  AppendMenu (made, MF_STRING, 21003, std::string (300, 'x').c_str ()) ;
+
+  std::vector<MenuListEntry> entries = TakeMenuEntries (made) ;
+  CHECK (!IsMenu (made) && IsMenu (sub) && IsMenu (nothing)) ;
+  if (!CHECK_EQ (entries.size (), (size_t) 5))
+    return ;
+  CHECK (entries [0].Text == "Shapes && more" && entries [0].Id == 0 && entries [0].SubMenu == sub) ;
+  CHECK (entries [1].SubMenu == nothing && (entries [1].Type & MFT_MENUBARBREAK) != 0) ;
+  CHECK ((entries [2].Type & MFT_SEPARATOR) != 0) ;
+  CHECK (entries [3].Text == "Light" && entries [3].Id == 21002 && entries [3].SubMenu == NULL) ;
+  CHECK_EQ (entries [4].Text, std::string (300, 'x')) ;
+
+  SetMenuList (bar, CM_LISTINSERT, entries) ;
+  std::string on = Listing (insert) ;
+  std::string start = "Shapes && more(2733)\nNothing(2733) gray\n" ;
+  CHECK_EQ (on.substr (0, start.size ()), start) ;
+  CHECK_EQ (ItemOf (bar, 21001).Text, std::string ("Sphere")) ;
+
+  EnableMenuList (bar, CM_LISTINSERT, false) ;
+  CHECK_EQ (ItemAt (insert, 0).State, (UINT) MFS_GRAYED) ;
+  CHECK_EQ (ItemOf (bar, 21002).State, (UINT) MFS_GRAYED) ;
+  CHECK_EQ (ItemOf (bar, CM_INSERTDATETIME).State, (UINT) 0) ;
+  CHECK_EQ (ItemOf (bar, CM_EDITINSERTMENU).State, (UINT) 0) ;
+  // back on: all but the sub-menu with nothing in it
+  EnableMenuList (bar, CM_LISTINSERT, true) ;
+  CHECK_EQ (Listing (insert), on) ;
+
+  // the line of an empty list never leads anywhere
+  SetMenuList (bar, CM_LISTINSERT, TakeMenuEntries (CreatePopupMenu ())) ;
+  EnableMenuList (bar, CM_LISTINSERT, true) ;
+  CHECK_EQ (ItemOf (bar, CM_LISTINSERT).State, (UINT) MFS_GRAYED) ;
+  EnableMenuList (bar, CM_CUT, false) ;
+  EnableMenuList (NULL, CM_LISTINSERT, false) ;
+  CHECK_EQ (ItemOf (bar, CM_CUT).State, (UINT) 0) ;
   DestroyMenu (bar) ;
 }
 

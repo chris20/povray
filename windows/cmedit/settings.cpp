@@ -201,7 +201,7 @@ static const char       IniHeader [] =
   "; [Colours] #RRGGBB, or empty for the Windows default color.\r\n"
   "; [Styles] normal, bold, italic, bold italic or underline.\r\n"
   "; [Open Files], [Recent Files], [Older Files]: file,line,column,top line,language,tab size,indent style.\r\n"
-  "; [Display] 1 = on, 0 = off; the toggles are also in Editor > Display. Zoom: points added to the font size\r\n"
+  "; [Display] 1 = on, 0 = off; most toggles are also in the View menu. Zoom: points added to the font size\r\n"
   ";   (-10 to 60; Ctrl+= and Ctrl+-, Ctrl+0 to reset, or the keypad's plus, minus and divide). Technology: 0 = GDI,\r\n"
   ";   1 = DirectWrite.\r\n"
   ";   RegexSyntax: basic (Scintilla's own) or ecmascript (C++ <regex>), for the find dialog's regular expressions.\r\n"
@@ -965,7 +965,7 @@ void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles)
   ShowParseMessages = t->ReadBool ("ShowParseMessages", true) ;
   AutoLoadErrorFile = t->ReadBool ("AutoLoadErrorFile", true) ;
   AutoSaveDelay = t->ReadInt ("AutoSaveTime", 0) * 60 ;
-  SetMultiLineTabs (t->ReadBool ("MultiLineTabs", true)) ;   // Window > Multi-line Tabs
+  SetMultiLineTabs (t->ReadBool ("MultiLineTabs", true)) ;   // Window > Tabs in Several Rows
 
   // the font is kept in points: the same physical size at every DPI, and no LOGFONT pixels to misread
   t->SetSection ("Font") ;
@@ -1004,7 +1004,6 @@ void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles)
     RestoreOpenFiles (t) ;
 
   UpdateRecent () ;
-
   SetMenuState () ;
 }
 

@@ -67,6 +67,7 @@
 #include "pvunderlaygui.h"
 #include "pvguiext.h"
 #include "base/version_build.h"
+#include "pvcommands.h"
 #include "backend/povray.h"
 
 #ifdef RTR_SUPPORT
@@ -149,7 +150,6 @@ extern bool                                 ExtensionsEnabled ;
 extern bool                                 use_taskbar ;
 extern bool                                 allow_rw_source ;
 extern bool                                 no_shell_outs ;
-extern bool                                 hide_newuser_help ;
 extern bool                                 IsW98 ;
 extern bool                                 IsW2k ;
 extern bool                                 preserve_bitmap ;
@@ -173,8 +173,7 @@ extern HWND                                 toolbar_window ;
 extern HWND                                 toolbar_cmdline ;
 extern HWND                                 toolbar_combobox ;
 extern HWND                                 rebar_window ;
-extern HMENU                                hMainMenu ;
-extern HMENU                                hToolsMenu ;
+extern HMENU                                hMenuBar ;
 extern HH_AKLINK                            hh_aklink ;
 extern WINDOWPLACEMENT                      mainwin_placement ;
 
@@ -213,7 +212,6 @@ toggle_struct toggles [] =
   { CM_USEEXTENSIONS,       (bool *) &ExtensionsEnabled,    true,  true,  "GUIExtensions", "UseExtensions"           , true  },
   { CM_RW_SOURCE,           (bool *) &allow_rw_source,      true,  true,  "Scripting",     "ReadWriteSourceDir"      , true  },
   { CM_NO_SHELLOUTS,        (bool *) &no_shell_outs,        true,  true,  "Scripting",     "NoShellOuts"             , true  },
-  { CM_HIDENEWUSERHELP,     (bool *) &hide_newuser_help,    false, true,  "General",       "HideNewUserHelp"         , false },
   { CM_PRESERVERENDERBITMAP,(bool *) &preserve_bitmap,      true,  true,  "RenderWindow",  "PreserveBitmap"          , true  },
   { CM_CHECKNEWVERSION,     (bool *) &check_new_version,    true,  true,  "General",       "CheckNewVersion"         , true  },
   { CM_SENDSYSTEMINFO,      (bool *) &send_system_info,     true,  true,  "General",       "SendSystemInfo"          , true  },
@@ -1148,22 +1146,17 @@ char *get_full_name (char *s)
   return (s) ;
 }
 
+// a render is about to start, or has ended: the menu bar and the toolbar follow
 void update_menu_for_render (bool rendering)
 {
+  RenderIsBegun (rendering) ;
   PVEnableMenuItem (CM_FILERENDER, MF_ENABLED) ;
   PVEnableMenuItem (CM_STOPRENDER, MF_ENABLED) ;
 
   if (rendering)
   {
-    PVModifyMenu (CM_FILERENDER, MF_STRING, CM_FILERENDER, menu_text_with_key ("&Stop Rendering", "Render").c_str ()) ;
     PVEnableMenuItem (CM_COMMANDLINE, MF_GRAYED) ;
-    PVEnableMenuItem (CM_RENDERINSERT, MF_GRAYED) ;
     PVEnableMenuItem (CM_SOURCEFILE, MF_GRAYED) ;
-    PVEnableMenuItem (CM_OPENPICTURE, MF_GRAYED) ;
-    PVEnableMenuItem (CM_DEMO, MF_GRAYED) ;
-    PVEnableMenuItem (CM_BENCHMARK, MF_GRAYED) ;
-    PVEnableMenuItem (CM_FORCE8BITS, MF_GRAYED) ;
-    PVEnableMenuItem (CM_RENDERTHREADCOUNT, MF_GRAYED) ;
     SendMessage (toolbar_window, TB_CHECKBUTTON, (WPARAM) CM_RENDERSLEEP, 0L) ;
     SendMessage (toolbar_window, TB_HIDEBUTTON, (WPARAM) CM_FILERENDER, MAKELONG (1, 0)) ;
     SendMessage (toolbar_window, TB_HIDEBUTTON, (WPARAM) CM_STOPRENDER, MAKELONG (0, 0)) ;
@@ -1172,21 +1165,13 @@ void update_menu_for_render (bool rendering)
   else
   {
     PVEnableMenuItem (CM_SOURCEFILE, MF_ENABLED) ;
-    PVEnableMenuItem (CM_OPENPICTURE, MF_ENABLED) ;
     PVEnableMenuItem (CM_COMMANDLINE, MF_ENABLED) ;
-    PVEnableMenuItem (CM_RENDERINSERT, MF_ENABLED) ;
-    PVEnableMenuItem (CM_DEMO, MF_ENABLED) ;
-    PVEnableMenuItem (CM_BENCHMARK, MF_ENABLED) ;
-    PVModifyMenu (CM_FILERENDER, MF_STRING, CM_FILERENDER, menu_text_with_key ("&Start Rendering", "Render").c_str ()) ;
-    PVEnableMenuItem (CM_FORCE8BITS, MF_ENABLED) ;
     PVEnableMenuItem (CM_RENDERSLEEP, MF_GRAYED) ;
-    PVEnableMenuItem (CM_RENDERTHREADCOUNT, MF_ENABLED) ;
     SendMessage (toolbar_window, TB_CHECKBUTTON, (WPARAM) CM_RENDERSLEEP, 0L) ;
     SendMessage (toolbar_window, TB_HIDEBUTTON, (WPARAM) CM_FILERENDER, MAKELONG (0, 0)) ;
     SendMessage (toolbar_window, TB_HIDEBUTTON, (WPARAM) CM_STOPRENDER, MAKELONG (1, 0)) ;
     EnableWindow (toolbar_cmdline, true) ;
   }
-  DrawMenuBar (main_window) ;
 }
 
 void update_queue_status (bool write_files)
@@ -1195,17 +1180,6 @@ void update_queue_status (bool write_files)
   int         count = TheFileQueue.Count () ;
   char        str [64] ;
 
-  if (count == 0)
-  {
-    PVModifyMenu (CM_CLEARQUEUE, MF_STRING, CM_CLEARQUEUE, "C&lear Queue (no entries)") ;
-    PVEnableMenuItem (CM_CLEARQUEUE, MF_GRAYED) ;
-  }
-  else
-  {
-    sprintf (str, "C&lear Queue (%d %s)", count, count == 1 ? "entry" : "entries") ;
-    PVModifyMenu (CM_CLEARQUEUE, MF_STRING, CM_CLEARQUEUE, str) ;
-    PVEnableMenuItem (CM_CLEARQUEUE, MF_ENABLED) ;
-  }
   if (write_files)
   {
     // the files, and nothing in the places of those that were there before
@@ -1334,13 +1308,10 @@ void load_tool_menu (char *iniFilename)
   char        str [32] ;
   char        entry [256] ;
   char        *s ;
+  std::vector<MenuListEntry> entries ;
 
   memset (tool_commands, 0, sizeof (tool_commands)) ;
   memset (tool_help, 0, sizeof (tool_help)) ;
-
-  DeleteMenu (hToolsMenu, 1, MF_BYCOMMAND) ;
-  for (i = 0 ; i < MAX_TOOLCMD ; i++)
-    DeleteMenu (hToolsMenu, CM_FIRSTTOOL + i, MF_BYCOMMAND) ;
 
   for (i = count = 0 ; i < MAX_TOOLCMD ; i++)
   {
@@ -1373,9 +1344,7 @@ void load_tool_menu (char *iniFilename)
       message_printf ("Tool menu entry %s is too long\n", str) ;
       continue ;
     }
-    if (count == 0)
-      AppendMenu (hToolsMenu, MF_SEPARATOR, 1, "-") ;
-    AppendMenu (hToolsMenu, MF_STRING, CM_FIRSTTOOL + count, s) ;
+    entries.push_back ({ s, CM_FIRSTTOOL + count, NULL, 0, 0 }) ;
 
     GetPrivateProfileString ("Help", str, "", entry, sizeof (entry) - 1, iniFilename) ;
     if (strlen (entry) == 0)
@@ -1393,6 +1362,7 @@ void load_tool_menu (char *iniFilename)
     }
     strcpy (tool_help [count++], s) ;
   }
+  SetMenuList (hMenuBar, CM_LISTTOOLS, entries) ;
   message_printf ("Loaded %d %s into Tool Menu.\n", count, count != 1 ? "tools" : "tool") ;
 }
 

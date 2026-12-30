@@ -42,12 +42,13 @@
 #include "eventhandlers.h"
 #include "editorinterface.h"
 #include "dialogs.h"
+#include "..\pvcommands.h"
 #include "..\pvedit.h"
 #include "..\pvfolder.h"
+#include "..\pvprefs.h"
 #include "cscintilla_res.h"
 #include "keymap.h"
 #include "editcmds.h"
-#include "options.h"
 
 using namespace povwin;
 
@@ -339,7 +340,6 @@ void ScrollBarsClick (WPARAM wParam, LPARAM lParam)
   int                   i ;
   CCodeMax              **e ;
 
-  CheckMenuRadioItem (LOWORD (wParam), CM_SCROLLFIRST, CM_SCROLLLAST) ;
   EditConfig.ScrollBars = (TScrollStyle) (LOWORD (wParam) - CM_SCROLLFIRST) ;
   for (i = 0, e = Editors ; i < EditorCount ; i++, e++)
   {
@@ -357,7 +357,7 @@ void SetTabSizeClick (WPARAM wParam, LPARAM lParam)
   {
     int result = ShowEnterValueDialog ("Enter New Tab Size", 1, 16, e->GetTabSize ()) ;
     if (result >= 1 && result <= 16)
-      e->SetTabSize (EditConfig.TabSize = result) ;
+      e->SetTabSize (result) ;
   }
 }
 
@@ -531,10 +531,6 @@ static const char * const *SettingKeys (WORD Id)
     { CM_BLACKONWHITE,            { "Colours/*" } },                        // Editor > Color Scheme: either of the
     { CM_WHITEONBLACK,            { "Colours/*" } },                        // two built-in schemes sets all of [Colours]
     { CM_SHOWWHITESPACE,          { "Editor/WhiteSpaceDisplay" } },         // Text
-    { CM_SETTABSIZE,              { "Editor/TabSize" } },
-    { CM_INDENTSTYLENONE,         { "Editor/AutoIndent" } },
-    { CM_INDENTSTYLELANGUAGE,     { "Editor/AutoIndent" } },
-    { CM_INDENTSTYLECOPY,         { "Editor/AutoIndent" } },
     { CM_MULTILINETABS,           { "Editor/MultiLineTabs" } },             // Window
     { CM_PRINT,                   { "Print/*" } },                          // File: the Print dialog's options
     { CM_PAGESETUP,               { "Print/*" } },                          // and Page Setup's, with the margins
@@ -548,9 +544,14 @@ static const char * const *SettingKeys (WORD Id)
 
 bool HandleCommand (WPARAM wParam, LPARAM lParam)
 {
+  // the entry Unix Line Ends stands for two commands: the one that changes the line ends of this file is run
+  if (LOWORD (wParam) == CM_UNIXLINEENDS && Editor != NULL)
+    wParam = Editor->Send (SCI_GETEOLMODE) == SC_EOL_LF ? CM_EOLCRLF : CM_EOLLF ;
+
   SettingsChange change (SettingKeys (LOWORD (wParam))) ;
   bool handled = HandleCommandOf (wParam, lParam) ;
 
+  // (without its windows the program has ended behind a box, and its settings were written then)
   if (handled && hTabWindow != NULL)
     change.Write () ;
   return (handled) ;
@@ -650,16 +651,23 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_KEYBINDINGS:
-         ShowKeyBindingsDialog () ;                 // the Options dialog, on its Keyboard page
+         ShowPreferences (ppKeyboard) ;
          return (true) ;
 
-    case CM_PROPERTIES:                             // Editor > Options, on the page last shown
-    case CM_PREFERENCESDIALOG:                      // Edit > Preferences: the same dialog, the same page
-         ShowOptionsDialog (-1) ;
+    case CM_PROPERTIES:
+         ShowPreferences (ppEditing) ;
          return (true) ;
 
-    case CM_CUSTOMCOLOURS:                          // Color Scheme > Custom: the Fonts and Colors page
-         ShowOptionsDialog (OptionsPageColours) ;
+    case CM_PREFERENCESDIALOG:
+         ShowPreferences (ppLast) ;
+         return (true) ;
+
+    case CM_CUSTOMCOLOURS:
+         ShowPreferences (ppColors) ;
+         return (true) ;
+
+    case CM_EDITINSERTMENU:
+         povwin::OpenFolder (hMainWindow, InsertPath) ;
          return (true) ;
 
     // the settings of all files: they can be changed while the messages are in front, or with no file open
@@ -730,34 +738,6 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
          for (int i = 0 ; i < EditorCount ; i++)
            Editors [i]->SetColors (&EditConfig.Colours) ;
          MessageLookChanged () ;
-         return (true) ;
-
-    case CM_FILEMENUHELP:
-         SendMessage (hMainWindow, KEYWORD_LOOKUP_MESSAGE, 0, (LPARAM) "File Menu") ;
-         return (true) ;
-
-    case CM_INSERTMENUHELP:
-         SendMessage (hMainWindow, KEYWORD_LOOKUP_MESSAGE, 0, (LPARAM) "Insert Menu") ;
-         return (true) ;
-
-    case CM_SEARCHMENUHELP:
-         SendMessage (hMainWindow, KEYWORD_LOOKUP_MESSAGE, 0, (LPARAM) "Search Menu") ;
-         return (true) ;
-
-    case CM_TEXTMENUHELP:
-         SendMessage (hMainWindow, KEYWORD_LOOKUP_MESSAGE, 0, (LPARAM) "Text Menu") ;
-         return (true) ;
-
-    case CM_EDITMENUHELP:
-         SendMessage (hMainWindow, KEYWORD_LOOKUP_MESSAGE, 0, (LPARAM) "Edit Menu") ;
-         return (true) ;
-
-    case CM_EDITORMENUHELP:
-         SendMessage (hMainWindow, KEYWORD_LOOKUP_MESSAGE, 0, (LPARAM) "Editor Menu") ;
-         return (true) ;
-
-    case CM_WINDOWMENUHELP:
-         SendMessage (hMainWindow, KEYWORD_LOOKUP_MESSAGE, 0, (LPARAM) "Window Menu") ;
          return (true) ;
   }
 
@@ -887,8 +867,12 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
          Editor->ExecuteCommand (CODEMAX_CMD_UNTABIFYSELECTION, 0) ;
          return (true) ;
 
-    case CM_OPENFILEUNDERCURSOR:
-         OpenFileUnderCursorClick (wParam, lParam) ;
+    case CM_OPENFILEUNDERCURSOR:                    // the right-click menu's own is for the place that was clicked
+         IncludeFilename = Editor->LocateIncludeFilename (Editor->GetLineNo (), Editor->GetColNo ()) ;
+         if (IncludeFilename != "")
+           OpenFileUnderCursorClick (wParam, lParam) ;
+         else
+           PutStatusMessage ("There is no name of an include file at the caret") ;
          return (true) ;
 
     case CM_CONTEXTHELP:
@@ -922,9 +906,7 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
     case CM_INDENTSTYLENONE:
     case CM_INDENTSTYLELANGUAGE:
     case CM_INDENTSTYLECOPY:
-         CheckMenuRadioItem (LOWORD (wParam), CM_INDENTSTYLEFIRST, CM_INDENTSTYLELAST) ;
-         EditConfig.AutoIndent = (TAutoIndent) (LOWORD (wParam) - CM_INDENTSTYLEFIRST) ;
-         Editor->SetAutoIndent (EditConfig.AutoIndent) ;
+         Editor->SetAutoIndent ((TAutoIndent) (LOWORD (wParam) - CM_INDENTSTYLEFIRST)) ;
          return (true) ;
 
     case CM_RECORDMACRO:
@@ -946,10 +928,6 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
 
     case CM_PLAYLASTMACRO:
          MacroPlaySlot (MACRO_LAST) ;
-         return (true) ;
-
-    case CM_EDITINSERTMENU:
-         povwin::OpenFolder (hMainWindow, InsertPath) ;
          return (true) ;
 
     case CM_SPLITHORIZONTALLY:

@@ -53,6 +53,7 @@
 #include "eventhandlers.h"
 #include "keymap.h"
 #include "options.h"
+#include "..\pvcommands.h"
 #include "..\pvedit.h"
 #include "..\pvdpi.h"
 #include "..\pvfolder.h"
@@ -334,10 +335,7 @@ static void SetValue (int Index, int v)
 
   switch (Index)
   {
-    case oAutoReload :
-         AutoReload = v ;
-         CheckMenuRadioItem (CM_AUTORELOADFIRST + v, CM_AUTORELOADFIRST, CM_AUTORELOADLAST) ;
-         break ;
+    case oAutoReload :        AutoReload = v ; break ;
     case oAutoSave :          AutoSaveDelay = v * 60 ; break ;
     case oBackups :           CreateBackups = v != 0 ; break ;
     case oUndoAfterSave :     UndoAfterSave = v != 0 ; break ;
@@ -362,7 +360,6 @@ static void SetValue (int Index, int v)
          c.AutoIndent = (TAutoIndent) v ;
          for (int i = 0 ; i < EditorCount ; i++)
            Editors [i]->SetAutoIndent (c.AutoIndent) ;
-         CheckMenuRadioItem (CM_INDENTSTYLEFIRST + v, CM_INDENTSTYLEFIRST, CM_INDENTSTYLELAST) ;
          break ;
     case oBeyondEOL :
          CursorBeyondEOL = v != 0 && !c.SelBoundsEnabled ;
@@ -429,7 +426,6 @@ static void SetValue (int Index, int v)
          c.ScrollBars = (TScrollStyle) v ;
          for (int i = 0 ; i < EditorCount ; i++)
            Editors [i]->SetScrollBars (c.ScrollBars) ;
-         CheckMenuRadioItem (CM_SCROLLFIRST + v, CM_SCROLLFIRST, CM_SCROLLLAST) ;
          break ;
     case oMultiLineTabs :     SetMultiLineTabs (v != 0) ; break ;
     case oWordWrap :          c.Display.WordWrap = v != 0 ; ApplyDisplay () ; break ;
@@ -932,8 +928,8 @@ static void ShowMacro (HWND Page)
   EnableWindow (GetDlgItem (Page, IDC_OPT_MACRORENAME), slot != MACRO_LAST && have) ;
   EnableWindow (GetDlgItem (Page, IDC_OPT_MACRODELETE), have) ;
   EnableWindow (GetDlgItem (Page, IDC_OPT_MACROPLAY), have && Editor != NULL && !(Editor->IsReadOnly () && MacroChanges (Macros [slot])) && !MacroIsRecording ()) ;
-  std::string note = "Macros are kept in " + MacrosFileName () + ". Record one with Editor > Record Macro; stopping it "
-                     "offers to save it in a slot. Play it with Editor > Play Macro or its key." ;
+  std::string note = "Macros are kept in " + MacrosFileName () + ". Record one with " + povwin::CommandPath (CM_RECORDMACRO) + "; stopping it "
+                     "offers to save it in a slot. Play it from " + povwin::CommandPath (CM_MENUMACROS) + " or with its key." ;
   if (!MacroProblems.empty ())
     note += " The file has " + std::to_string (MacroProblems.size ()) + " problem(s); the first: " + MacroProblems [0] ;
   SetDlgItemText (Page, IDC_OPT_MACRONOTE, note.c_str ()) ;

@@ -42,7 +42,7 @@
 namespace povwin
 {
   // the capture devices present (looked up afresh on each call; false if the search
-  // failed or took too long) and the one chosen in the Video Source menu
+  // failed or took too long) and the one the user has chosen
   // ([RTR] VideoSource); empty means the first device found.
   bool GetVideoSourceNames(std::vector<std::string>& result);
   void SetVideoSourceName(const char *Name);

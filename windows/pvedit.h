@@ -51,6 +51,7 @@
 #define EDIT_CURRENT_MODIFIED     0x40
 #define EDIT_ANY_MODIFIED         0x80
 #define EDIT_DRAG_ACTIVE          0x100
+#define EDIT_HAS_NAME             0x200   // the file in front has a name: it is not an untitled text
 
 #define RENDER_MESSAGE            WM_USER + 1000
 #define CREATE_RENDERWIN_MESSAGE  WM_USER + 1005
@@ -60,26 +61,10 @@
 #define SHOW_MESSAGES_MESSAGE     WM_USER + 1025
 #define KEYWORD_LOOKUP_MESSAGE    WM_USER + 1030
 #define RENDERWIN_CLOSE_MESSAGE   WM_USER + 1035
-#define HIDE_NEWUSER_HELP_MESSAGE WM_USER + 1040
 #define COPY_COMMANDLINE_MESSAGE  WM_USER + 1045
 #define POVMS_QUEUE_MESSAGE       WM_USER + 1050
 #define TASKBAR_NOTIFY_MESSAGE    WM_USER + 1100 // reserved 1100-1199
 #define GUIEXT_CREATE_EDITOR      WM_USER + 1200 // reserved 1200-1299
-
-// The main window's commands that the editor's key map binds (windows/resource.h; pvengine.cpp checks that the two
-// agree). Their keys form the main window's accelerator table (EditGetAccelerators).
-#define HOST_CM_TOOLBARCMDLINE    2017
-#define HOST_CM_FILEQUEUE         2045
-#define HOST_CM_FILERENDER        2050
-#define HOST_CM_STOPRENDER        2051
-#define HOST_CM_STARTRENDER       2052
-#define HOST_CM_HELPABOUT         2060
-#define HOST_CM_HELPLOOKUP        2087
-#define HOST_CM_SOURCEFILE        2130
-#define HOST_CM_PREVWINDOW        2395
-#define HOST_CM_NEXTWINDOW        2400
-#define HOST_CM_SHOWMAINWINDOW    2440
-#define HOST_CM_RENDERPEEK        2588
 
 // NOTE: REGKEY and REGVERKEY are also used to construct the default path to the
 // documents directory if it is not found in the registry, hence must be valid
@@ -95,25 +80,12 @@ namespace povwin
 
 enum
 {
-  GetFileMenu,
-  GetEditMenu,
-  GetSearchMenu,
-  GetTextMenu,
-  GetInsertMenu,
-  GetOptionsMenu,
-  GetAppearanceMenu,
-  GetWindowMenu
-} ;
-
-enum
-{
   NotifyTabChange,
   NotifyEditStateChange,
   NotifyModifiedChange,
   NotifyExitRequest,
   NotifyFocusSaveModified,
-  NotifyEditorMessage,                    // lParam = const char *, one line for the message window
-  NotifyKeysChanged                       // the key map changed: the main window's menus show the new keys
+  NotifyEditorMessage                     // lParam = const char *, one line for the message window
 } ;
 
 typedef enum
@@ -149,9 +121,7 @@ void EditNextTab (bool Forward) ;
 bool EditCanClose (bool AllFiles) ;
 bool EditSaveModified (char *FileName) ;
 bool EditShowMessages (bool on) ;
-void EditDispatchMenuId (DWORD id) ;
 void EditSetVisible (bool visible) ;
-HMENU EditGetMenu (int which) ;
 void EditUnload (void) ;
 void EditSetNotifyBase (HWND WindowHandle, int MessageBase) ;
 void EditUpdateMenus (HMENU MenuHandle) ;
@@ -165,8 +135,6 @@ void EditSetMessageHost (const MessageHost *Host) ;
 void EditSaveMessageBlocks (void) ;
 bool EditMessageOldFontPending (void) ;
 void EditCarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault) ;
-void EditShowMessageOptions (void) ;
-void EditShowPreferences (void) ;                   // the Preferences dialog, on the page shown last
 bool EditMessagePaneKey (UINT Vk) ;
 void EditMessagePaneFind (void) ;
 void EditMessagePaneFindNext (bool Reverse) ;
@@ -178,7 +146,7 @@ void EditForwardMessage (UINT message, WPARAM wParam, LPARAM lParam) ;
 HACCEL EditGetAccelerators (void) ;                 // the main window's keys, from the editor's key map
 bool EditBesideKey (UINT Vk) ;                      // a key in a window beside the main one: true if it is one of the editor's
                                                     // commands for files, searching, ..., which is posted (KeyBeside)
-const char *EditKeyText (const char *Command) ;     // "Alt+G": the first key of a key map command, "" if none
+const char *EditMenuKeyText (int Id) ;              // "Ctrl+S": the key that a menu shows for a command, "" if none
 void EditAskKeySet (void) ;                         // the first-start question about the key set, if it is due
 
 }

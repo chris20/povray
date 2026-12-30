@@ -42,6 +42,7 @@
 #include "cmedit/keymap.h"
 #include "cmedit/menusupport.h"
 #include "cmedit/settings.h"
+#include "pvcommands.h"
 #include "pvedit.h"
 
 #include <stdio.h>
@@ -61,8 +62,6 @@ extern CStdString       ExpansionWord ;
 extern int              KeywordCount ;
 extern char             *Keywords [] ;
 extern HMENU            hMainMenu ;
-extern HMENU            hPopupMenu ;
-extern HMENU            hInsertMenu ;
 extern CStdString       InsertPath ;                // the folder that the Insert menu shows
 extern CStdStringList   InsertMenuItems ;
 extern CCodeMax         *Editors [] ;
@@ -81,7 +80,7 @@ void CheckReload (void) ;
 void InsertTab (LPCSTR title) ;
 void RemoveFromWindowList (LPCSTR FileName) ;
 bool KeywordExpansion (CCodeMax *e, bool Reverse, bool OverlayCommand) ;
-void BuildDirList (HMENU hMenu, CStdString Path) ;
+void BuildInsertMenu (void) ;
 DWORD InsertThread (LPDWORD lpdwParam) ;
 LRESULT CALLBACK TabWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) ;
 
@@ -532,16 +531,16 @@ TEST_GROUP (EditorFirstTab)
 namespace
 {
 
-// the entries of a menu from the third on (the first two stay), each with its text; a submenu with its entries in brackets
-std::string MenuTexts (HMENU Menu, int First)
+// the entries of a menu but for the last ones, each with its text; a submenu with its entries in brackets
+std::string MenuTexts (HMENU Menu, int Last)
 {
   std::string s ;
   char        text [100] ;
 
-  for (int i = First ; i < GetMenuItemCount (Menu) ; i++)
+  for (int i = 0 ; i < GetMenuItemCount (Menu) - Last ; i++)
   {
     GetMenuString (Menu, i, text, sizeof (text), MF_BYPOSITION) ;
-    s += (i > First ? "," : "") + std::string (text) ;
+    s += (i > 0 ? "," : "") + std::string (text) ;
     if (GetSubMenu (Menu, i) != NULL)
       s += "(" + MenuTexts (GetSubMenu (Menu, i), 0) + ")" ;
   }
@@ -562,8 +561,12 @@ TEST_GROUP (EditorInsertMenu)
 {
   char        folder [MAX_PATH] ;
   const char  *names [] = { "\\10 - Shapes\\10 - Sphere.txt", "\\20 - Camera.txt", "\\30 - Torus.txt" } ;
-  HMENU       menu = CreatePopupMenu () ;
   int         waited ;
+
+  hMainMenu = povwin::MakeMenuBar () ;
+  HMENU       menu = povwin::FindMenu (hMainMenu, CM_MENUINSERT) ;
+  const int   others = GetMenuItemCount (menu) - 1 ;    // the entries below the list, which is one gray line so far
+  const std::string last = MenuTexts (menu, 0).substr (MenuTexts (menu, others).size ()) ;
 
   CHECK (GetTempPath (sizeof (folder), folder) != 0) ;
   sprintf (folder + strlen (folder), "povwintests-insert-%lu", (unsigned long) GetCurrentProcessId ()) ;
@@ -571,13 +574,9 @@ TEST_GROUP (EditorInsertMenu)
   Touch (std::string (folder) + names [0]) ;
   Touch (std::string (folder) + names [1]) ;
 
-  AppendMenu (menu, MF_STRING, 1, "one") ;
-  AppendMenu (menu, MF_STRING, 2, "two") ;
-  hInsertMenu = menu ;
   InsertPath = folder ;
-  InsertMenuItems.Clear () ;
-  BuildDirList (menu, InsertPath) ;
-  CHECK_EQ (MenuTexts (menu, 2), std::string ("Shapes(Sphere),Camera")) ;
+  BuildInsertMenu () ;
+  CHECK_EQ (MenuTexts (menu, others), std::string ("Shapes(Sphere),Camera")) ;
   CHECK (!RefreshInsertMenu ()) ;
 
   // the thread needs a moment until it watches the folder: the file is made again until it is noticed
@@ -591,32 +590,24 @@ TEST_GROUP (EditorInsertMenu)
   CHECK (InsertMenuStale != 0) ;
   Sleep (100) ;
   CHECK_CONTEXT ("noticed by the thread, not built again yet") ;
-  CHECK_EQ (MenuTexts (menu, 2), std::string ("Shapes(Sphere),Camera")) ;
+  CHECK_EQ (MenuTexts (menu, others), std::string ("Shapes(Sphere),Camera")) ;
   CHECK_EQ (InsertMenuItems.ItemCount (), 2) ;
 
   CHECK_CONTEXT ("built again") ;
   CHECK (RefreshInsertMenu ()) ;
-  CHECK_EQ (MenuTexts (menu, 0), std::string ("one,two,Shapes(Sphere),Camera,Torus")) ;
+  CHECK_EQ (MenuTexts (menu, 0), "Shapes(Sphere),Camera,Torus" + last) ;
   CHECK_EQ (InsertMenuItems.ItemCount (), 3) ;
   // an entry's number is its place in the list, which has the file's name without ".txt"
-  CHECK_EQ ((int) GetMenuItemID (menu, 4), CM_FIRSTINSERTMENUITEM + 2) ;
+  CHECK_EQ ((int) GetMenuItemID (menu, 2), CM_FIRSTINSERTMENUITEM + 2) ;
   CHECK_EQ (std::string (InsertMenuItems [2]) + ".txt", std::string (folder) + names [2]) ;
   CHECK (!RefreshInsertMenu ()) ;
 
-  hInsertMenu = NULL ;
   InsertMenuItems.Clear () ;
-  DestroyMenu (menu) ;
+  DestroyMenu (hMainMenu) ;
+  hMainMenu = NULL ;
   for (int i = 0 ; i < 3 ; i++)
     remove ((std::string (folder) + names [i]).c_str ()) ;
   CHECK (RemoveDirectory ((std::string (folder) + "\\10 - Shapes").c_str ()) && RemoveDirectory (folder)) ;
-}
-
-// The menu of a tab returns the entry that was chosen, on whichever side of the pointer it opens.
-
-TEST_GROUP (EditorTabMenuFlags)
-{
-  CHECK_EQ (TabMenuFlags (false), (UINT) (TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD)) ;
-  CHECK_EQ (TabMenuFlags (true), (UINT) (TPM_RIGHTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD)) ;
 }
 
 // The margins of a printed page are kept in hundredths of a millimeter where Windows measures in metric units, and are
@@ -648,35 +639,6 @@ TEST_GROUP (EditorCanWriteFlag)
   CHECK_EQ (GetFlags () & EDIT_CAN_WRITE, 0u) ;
   strcpy (window.Edit->m_Tag.LongName, name.c_str ()) ;
   Editor = NULL ;
-}
-
-// SubMenuWith finds a submenu by a command that is in it, so that entries can come and go above it.
-
-TEST_GROUP (EditorSubMenuWith)
-{
-  HMENU       menu = CreatePopupMenu () ;
-  HMENU       first = CreatePopupMenu () ;
-  HMENU       second = CreatePopupMenu () ;
-  HMENU       inner = CreatePopupMenu () ;
-
-  AppendMenu (first, MF_STRING, 101, "a") ;
-  AppendMenu (inner, MF_STRING, 104, "d") ;
-  AppendMenu (second, MF_STRING, 102, "b") ;
-  AppendMenu (second, MF_POPUP, (UINT_PTR) inner, "Inner") ;
-  AppendMenu (menu, MF_STRING, 103, "c") ;
-  AppendMenu (menu, MF_POPUP, (UINT_PTR) first, "First") ;
-  AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
-  AppendMenu (menu, MF_POPUP, (UINT_PTR) second, "Second") ;
-
-  CHECK (SubMenuWith (menu, 101) == first) ;
-  CHECK (SubMenuWith (menu, 102) == second) ;
-  CHECK (SubMenuWith (menu, 104) == second) ;       // the submenu of this menu that leads to it
-  CHECK (SubMenuWith (second, 104) == inner) ;
-  CHECK (SubMenuWith (menu, 103) == NULL) ;         // in the menu itself
-  CHECK (SubMenuWith (menu, 999) == NULL) ;
-  InsertMenu (menu, 0, MF_BYPOSITION | MF_STRING, 105, "e") ;
-  CHECK (SubMenuWith (menu, 102) == second) ;
-  DestroyMenu (menu) ;
 }
 
 // The files that are built into the program (builtin.h), here a few that the test gives. Their names are matched in
@@ -1387,10 +1349,20 @@ const char LeaveTheText [] =
   " ToggleChangeHistory ToggleCurrentLine ToggleOccurrences ToggleIndentGuides ToggleWordWrap ToggleLineEnds"
   " ToggleDeclaredNames FoldAll UnfoldAll SelectToBrace ToggleFold FoldLevel1 FoldLevel2 FoldLevel3 Render"
   " StartRendering StopRendering SelectFileAndRender FileQueue CommandLine SystemTray About Help NextWindow"
-  " PreviousWindow NextTab PreviousTab PeekAtRender " ;
+  " PreviousWindow NextTab PreviousTab PeekAtRender TabSize AutoIndentNone AutoIndentBlocks AutoIndentCopy EditInsertMenu"
+  " OpenIncludeFile ShowFileInFolder CopyFilePath ColorsBlackOnWhite ColorsWhiteOnBlack ColorsOwn ManageMacros OpenPicture"
+  " OpenSampleScene ShowLastPicture ClearMessages CopyAllMessages Toolbar PictureBehindText HdrDisplay PauseRendering"
+  " ContinueRender SmoothEdges MoreSizes PictureSettings SelectArea Animation RenderEndNothing RenderEndMessage RenderEndExit"
+  " RenderEndCloseWindow RenderEndSounds PriorityLowest PriorityLow PriorityNormal PriorityHigh ThreadCount KeepAwake"
+  " PreferencesGeneral PreferencesFiles PreferencesEditing PreferencesDisplay PreferencesColors PreferencesSaving"
+  " PreferencesMacros PreferencesPrinting PreferencesRendering PreferencesRenderEnd PreferencesRenderWindow PreferencesPicture"
+  " PreferencesMessages PreferencesInclude PreferencesPermissions PreferencesTools Benchmark BenchmarkOneProcessor ReloadTools"
+  " RebuildInsertPictures RenderWindow RenderWindowInFront RenderWindowSettings ProgramHelp SceneLanguageHelp WhatsNew"
+  " CheckForUpdates Demo WebSite ReportBug License " ;
 const char ChangeTheText [] = " Save Replace CodeList SentenceCut Cut Paste LineCut CutAllowLine " ;
 // run by the editor itself, not by Scintilla or in editcmds.cpp
-const char RunHere [] = " SpacesToTabs TabsToSpaces IndentToPrevious LineOpenAbove SelectLine ScrollLeft ScrollRight KeywordExpand KeywordExpandBack " ;
+const char RunHere [] =
+  " SpacesToTabs TabsToSpaces IndentToPrevious LineOpenAbove SelectLine ScrollLeft ScrollRight KeywordExpand KeywordExpandBack UnixLineEnds " ;
 
 bool Named (const char *Names, const char *Name)
 {
@@ -1563,23 +1535,11 @@ TEST_GROUP (EditorReadOnlyKeys)
   SetBuiltinFiles (NULL) ;
 }
 
-// Their menu items, in the menu bar and in the menu of the right mouse button: gray while the text in front cannot be
-// changed, wherever they are, and as they were when it can. Every item must have a row in the command table or be named
-// here, so that a new one is not forgotten.
+// Their entries in the menu bar and in the right-click menu of the text: gray while the text in front cannot be changed, and as
+// they were when it can. Every entry must have a row in the command table or belong to a list, so that a new one is not forgotten.
 
 namespace
 {
-
-// items without a row in the command table; none of them changes the text
-const WORD ItemsWithoutRow [] =
-{
-  CM_FILEMENUHELP, CM_EDITMENUHELP, CM_SEARCHMENUHELP, CM_TEXTMENUHELP, CM_EDITORMENUHELP, CM_INSERTMENUHELP, CM_WINDOWMENUHELP,
-  CM_CLOSEFILE, CM_OLDERFILES_DUMMYENTRY, CM_SETTABSIZE, CM_INDENTSTYLENONE, CM_INDENTSTYLELANGUAGE, CM_INDENTSTYLECOPY,
-  CM_AUTOLOADERRORFILE, CM_SHOWPARSEMESSAGES, CM_AUTOSAVE, CM_CREATEBACKUPS, CM_UNDOAFTERSAVE, CM_CURSORBEYONDEOL,
-  CM_CONSTRAINCARET, CM_OVERLAYKEYWORDEXPANSION, CM_AUTORELOADNEVER, CM_AUTORELOADASK, CM_AUTORELOADALWAYS, CM_SCROLLNONE,
-  CM_SCROLLHORIZONTAL, CM_SCROLLVERTICAL, CM_SCROLLBOTH, CM_CUSTOMCOLOURS, CM_BLACKONWHITE, CM_WHITEONBLACK, CM_EDITINSERTMENU,
-  CM_SPLITHORIZONTALLY, CM_SPLITVERTICALLY, CM_OPENFILEUNDERCURSOR, CM_CONTEXTHELP,
-} ;
 
 typedef struct
 {
@@ -1588,7 +1548,8 @@ typedef struct
   bool          Enabled ;
 } MenuEntry ;
 
-void ListMenu (HMENU Menu, const std::string &Name, std::vector<MenuEntry> &Entries)
+// Open: the menu can be opened, and so what is in it can be chosen
+void ListMenu (HMENU Menu, const std::string &Name, bool Open, std::vector<MenuEntry> &Entries)
 {
   char          text [200] ;
 
@@ -1596,24 +1557,24 @@ void ListMenu (HMENU Menu, const std::string &Name, std::vector<MenuEntry> &Entr
   {
     GetMenuString (Menu, i, text, sizeof (text), MF_BYPOSITION) ;
     std::string name = Name + " > " + std::string (text).substr (0, std::string (text).find ('\t')) ;
+    const bool  enabled = Open && (GetMenuState (Menu, i, MF_BYPOSITION) & (MF_GRAYED | MF_DISABLED)) == 0 ;
     if (GetSubMenu (Menu, i) != NULL)
-      ListMenu (GetSubMenu (Menu, i), name, Entries) ;
+      ListMenu (GetSubMenu (Menu, i), name, enabled, Entries) ;
     else if (GetMenuItemID (Menu, i) != 0)
     {
-      MenuEntry entry = { name, (WORD) GetMenuItemID (Menu, i), (GetMenuState (Menu, i, MF_BYPOSITION) & (MF_GRAYED | MF_DISABLED)) == 0 } ;
+      MenuEntry entry = { name, (WORD) GetMenuItemID (Menu, i), enabled } ;
       Entries.push_back (entry) ;
     }
   }
 }
 
-// both menus as they are when one is opened now
+// the bar's menus as they are when one is opened now
 std::vector<MenuEntry> EditorMenus (void)
 {
   std::vector<MenuEntry> entries ;
 
   SetMenuState () ;
-  ListMenu (hMainMenu, "", entries) ;
-  ListMenu (hPopupMenu, "right", entries) ;
+  ListMenu (hMainMenu, "", true, entries) ;
   return (entries) ;
 }
 
@@ -1621,21 +1582,16 @@ std::vector<MenuEntry> EditorMenus (void)
 
 TEST_GROUP (EditorReadOnlyMenus)
 {
-  HINSTANCE     instance = GetModuleHandle (NULL) ;
   HiddenTabs    tabs ;
   TempTree      tree ;
   Macro         macros [2] = { Macros [0], Macros [1] } ;
   std::string   problem ;
   MacroStep     step ;
 
-  hMainMenu = LoadMenu (instance, "MAINMENU") ;
-  hPopupMenu = GetSubMenu (LoadMenu (instance, "POPUPMENU"), 0) ;
-  hInsertMenu = GetSubMenu (hMainMenu, 5) ;
-  CHECK (hMainMenu != NULL && hPopupMenu != NULL && GetMenuState (hInsertMenu, CM_EDITINSERTMENU, MF_BYCOMMAND) != (UINT) -1) ;
+  hMainMenu = povwin::MakeMenuBar () ;
   HMENU folder = CreatePopupMenu () ;
   AppendMenu (folder, MF_STRING, CM_FIRSTINSERTMENUITEM, "Sphere") ;
-  AppendMenu (hInsertMenu, MF_STRING | MF_POPUP, (UINT_PTR) folder, "Shapes") ;
-  AppendMenu (hInsertMenu, MF_STRING, CM_FIRSTINSERTMENUITEM + 1, "Camera") ;
+  povwin::SetMenuList (hMainMenu, CM_LISTINSERT, { { "Shapes", 0, folder, 0, 0 }, { "Camera", CM_FIRSTINSERTMENUITEM + 1, NULL, 0, 0 } }) ;
   Macros [0].clear () ;
   Macros [1].clear () ;
   CHECK (MacroStepFromString ("Sci LineDown", &step, &problem)) ;
@@ -1671,11 +1627,13 @@ TEST_GROUP (EditorReadOnlyMenus)
   {
     const MenuEntry &m = readOnly [i] ;
     bool changes = EditCmdChanges (m.Id) ;
-    if (EditCmdRow (m.Id) < 0 && std::find (ItemsWithoutRow, std::end (ItemsWithoutRow), m.Id) == std::end (ItemsWithoutRow) && !changes)
+    // (the gray line in the place of an empty list, a file with a tab, or one of the pieces of scene text)
+    if (EditCmdRow (m.Id) < 0 && !(m.Id >= CM_LISTRECENT && m.Id <= CM_LISTTABS) && !(m.Id >= CM_FIRSTWINDOW && m.Id <= CM_LASTWINDOW) && !changes)
       unknown += m.Name + "\n" ;
     if (changes && m.Enabled)
       notGray += m.Name + "\n" ;
-    if (!changes && m.Enabled != before [i].Enabled)
+    // (a built-in file has no place on the disk to be shown)
+    if (!changes && m.Enabled != before [i].Enabled && m.Id != CM_SHOWFILEINFOLDER && m.Id != CM_COPYFILEPATH)
       gray += m.Name + "\n" ;
     if (after [i].Enabled != before [i].Enabled)
       notBack += m.Name + "\n" ;
@@ -1689,7 +1647,7 @@ TEST_GROUP (EditorReadOnlyMenus)
   CHECK_EQ (gray, std::string ("")) ;
   CHECK_EQ (notBack, std::string ("")) ;
   CHECK_EQ (off, std::string ("")) ;
-  CHECK (changing > 50) ;
+  CHECK (changing >= 38) ;
 
   // chosen all the same, as a macro or another program could: nothing happens, and the status line says why. (Not Save,
   // Replace and the files of the Insert menu: they would show a window or need a file if they went on.)
@@ -1717,8 +1675,7 @@ TEST_GROUP (EditorReadOnlyMenus)
   Macros [0] = macros [0] ;
   Macros [1] = macros [1] ;
   DestroyMenu (hMainMenu) ;
-  DestroyMenu (hPopupMenu) ;
-  hMainMenu = hPopupMenu = hInsertMenu = NULL ;
+  hMainMenu = NULL ;
   SetBuiltinFiles (NULL) ;
 }
 

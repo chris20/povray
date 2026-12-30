@@ -376,26 +376,19 @@ void save_povlegal (void) ;
 bool PVEnableMenuItem (UINT idItem, UINT state) ;
 bool PVCheckMenuItem (UINT idItem, UINT state) ;
 bool PVCheckMenuRadioItem (UINT idFirst, UINT idLast, UINT idItem) ;
-bool PVModifyMenu (UINT idItem, UINT flags, UINT idNewItem, LPCSTR lpNewItem) ;
-std::string menu_text_with_key (const char *Text, const char *Command) ;
-void set_menu_keys (void) ;
-bool PVDeleteMenuItem (UINT idItem) ;
 void init_menus (void) ;
-void setup_menus (void) ;
-void clear_menu (HMENU hMenu) ;
-void build_main_menu (HMENU hMenu) ;
+void MenuIsOpen (bool Open) ;
+void RenderIsBegun (bool Begun) ;
+void UpdateMenuBar (void) ;
+const char *ToolbarTip (int Id) ;
+const char *OpenMenuHelp (const HELPINFO *Info) ;
 #ifdef RTR_SUPPORT
 // a message from the video capture code (lParam: text from _strdup, freed by the handler)
 #define VIDEO_CAPTURE_NOTE_MESSAGE (WM_USER + 1055)
 // a render has failed because its scene may not use the camera: time to ask the user
 #define CAMERA_QUESTION_MESSAGE (WM_USER + 1056)
-void build_video_source_menu (void) ;
-const char *get_video_source_menu_name (UINT id) ;
+const char *get_video_source_name (UINT id) ;
 #endif
-void build_editor_menu (HMENU hMenu) ;
-void set_newuser_menus (bool hide) ;
-void swap_renderwin_menu (void) ;
-int find_menuitem (HMENU hMenu, LPCSTR title) ;
 
 // file PVTEXT.C
 

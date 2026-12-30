@@ -43,22 +43,13 @@ void MakeOlderMenus (void) ;
 void SetMenuShortcuts (void) ;
 void EnableMenuItem (DWORD id, bool state) ;
 void CheckMenuItem (DWORD id, bool state) ;
-void CheckMenuRadioItem (DWORD idItem, DWORD idFirst, DWORD idLast) ;
 void SetMenuItemText (DWORD idItem, LPCSTR str) ;
-void SetMenuShortcut (DWORD idItem, WORD Command) ;
 void SetMenuState (void) ;
-void MakeRecentMenus (void) ;
-void MakeOlderMenus (void) ;
+bool MenuCommandEnabled (WORD Id) ;                         // the menu bar's entry for this command can be chosen now
 void AddToRecent (LPCTSTR FileName) ;
 void UpdateRecent (void) ;
 void UpdateWindowMenu (void) ;
 CStdString MenuFileName (const char *Name) ;               // a file name as a menu shows it: shortened, & doubled
 CStdString MenuFilePath (DWORD Id) ;                       // the full path of a file menu item, for the status bar
-HMENU SubMenuWith (HMENU Menu, UINT Id) ;                  // the submenu of Menu that has the command Id; NULL: none
-
-// the menu items whose shortcut text SetMenuShortcuts sets, and the command whose keys each shows
-typedef struct { DWORD Item ; WORD Command ; } MenuShortcutPair ;
-extern const MenuShortcutPair MenuShortcuts [] ;
-extern const int MenuShortcutCount ;
 
 #endif

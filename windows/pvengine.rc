@@ -376,11 +376,11 @@ BEGIN
     BEGIN
         MENUITEM "Edit Settings/&Render",       CM_COMMANDLINE
         MENUITEM "&Select File and Render\tAlt+S", CM_SOURCEFILE
-        MENUITEM "Start Renderin&g\tAlt+G",     CM_FILERENDER
+        MENUITEM "Start Renderin&g",            CM_STARTRENDER
+        MENUITEM "S&top Rendering",             CM_STOPRENDER
         MENUITEM "File &Queue ...\tAlt+Q",      CM_FILEQUEUE
-        MENUITEM "C&lear Queue (No Items)",     CM_CLEARQUEUE, GRAYED
         MENUITEM "Clear &Messages",             CM_CLEARMESSAGES
-        MENUITEM "Minimize to System &Tray\tAlt+W", CM_SHOWMAINWINDOW
+        MENUITEM "Show &POV-Ray",               CM_SHOWMAINWINDOW
         MENUITEM "Re-display Render &Window",   CM_RENDERSHOW
         MENUITEM SEPARATOR
         POPUP "Render &Priority"

@@ -205,8 +205,12 @@ unsigned UnderlayPictureGeneration (void) ;
 // pvengine.cpp: a copy of the set of files the render session has read (vfeWinSession::CopyReadFiles), taken under its
 // lock
 void UnderlayReadFiles (std::set<std::string> *Files) ;
-// pvengine.cpp: the render window shown as Show Render Window shows it, when there is one and it is hidden
+// pvengine.cpp: the render window as Show Render Window shows it, when there is one and it is hidden, but for the keyboard,
+// which stays where the settings are changed; whether a render's window is on the screen (one with an opened picture is
+// not a render's); and that window hidden as Hide Render Window hides it
 void UnderlayShowRenderWindow (void) ;
+bool UnderlayRenderWindowVisible (void) ;
+void UnderlayHideRenderWindow (void) ;
 // pvengine.cpp: the status line's message part: its text, and a new text
 std::string UnderlayStatusText (void) ;
 void UnderlaySetStatusText (const char *Text) ;

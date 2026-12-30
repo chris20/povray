@@ -2428,6 +2428,63 @@ TEST_GROUP (UnderlayKeyOfProgram)
   }
 }
 
+TEST_GROUP (UnderlayRenderWindowStep)
+{
+  // what a change of the settings does to the render window
+  struct StepCase
+  {
+    const char  *Name ;
+    int         OldPanes, OldHide ;
+    int         NewPanes, NewHide ;
+    bool        OnShow ;                            // the picture is on show behind the text after the change
+    bool        Visible ;                           // the render's window is on the screen
+    bool        KeptBack ;                          // it was kept hidden
+    int         Step ;
+  } ;
+  static const StepCase cases [] =
+  {
+    // a window that was kept hidden
+    { "Show behind off",                        upEditor, 1,    upOff, 1,       false,  false,  true,   uwsShow },
+    { "no longer to be kept hidden",            upEditor, 1,    upEditor, 0,    true,   false,  true,   uwsShow },
+    { "behind another pane, on show there",     upEditor, 1,    upMessages, 1,  true,   false,  true,   uwsNone },
+    { "behind another pane, not on show",       upEditor, 1,    upMessages, 1,  false,  false,  true,   uwsShow },
+    { "behind both panes",                      upEditor, 1,    upBoth, 1,      true,   false,  true,   uwsNone },
+    // another strength, or size: the slider on its way to 0, or a file in view that is not part of the render
+    { "the picture gone with its strength",     upBoth, 1,      upBoth, 1,      false,  false,  true,   uwsNone },
+    { "the picture as before",                  upBoth, 1,      upBoth, 1,      true,   false,  true,   uwsNone },
+    // a window that is open
+    { "to be kept hidden from now on",          upEditor, 0,    upEditor, 1,    true,   true,   false,  uwsHide },
+    { "to be kept hidden, not on show",         upEditor, 0,    upEditor, 1,    false,  true,   false,  uwsNone },
+    { "to be kept hidden, but nothing chosen",  upOff, 0,       upOff, 1,       false,  true,   false,  uwsNone },
+    { "Show behind chosen, hidden with it",     upOff, 1,       upEditor, 1,    true,   true,   false,  uwsHide },
+    { "Show behind chosen, not hidden",         upOff, 0,       upEditor, 0,    true,   true,   false,  uwsNone },
+    // the user had it shown while it was to be kept hidden: it stays until that is chosen anew
+    { "both panes, shown by the user",          upEditor, 1,    upBoth, 1,      true,   true,   false,  uwsNone },
+    { "another strength, shown by the user",    upEditor, 1,    upEditor, 1,    true,   true,   false,  uwsNone },
+    // none is open, and none was kept hidden: the user closed it, or there is none
+    { "to be kept hidden, none open",           upEditor, 0,    upEditor, 1,    true,   false,  false,  uwsNone },
+    { "Show behind off, none open",             upEditor, 1,    upOff, 1,       false,  false,  false,  uwsNone },
+  } ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    const StepCase &c = cases [i] ;
+    UnderlaySettings before = UnderlayDefaults () ;
+    before.Panes = c.OldPanes ;
+    before.HideRenderWindow = c.OldHide ;
+    UnderlaySettings after = before ;
+    after.Panes = c.NewPanes ;
+    after.HideRenderWindow = c.NewHide ;
+    CHECK_CONTEXT ("%s", c.Name) ;
+    CHECK_EQ ((int) UnderlayRenderWindowStep (before, after, c.OnShow, c.Visible, c.KeptBack), c.Step) ;
+    // the other settings have no say
+    after.Strength = 0 ;
+    after.Size = 1 ;
+    after.Position = 0 ;
+    CHECK_CONTEXT ("%s, other settings changed too", c.Name) ;
+    CHECK_EQ ((int) UnderlayRenderWindowStep (before, after, c.OnShow, c.Visible, c.KeptBack), c.Step) ;
+  }
+}
+
 TEST_GROUP (UnderlayPositionMoved)
 {
   // where each arrow key leads from each of the nine: one on, and nowhere at the edge

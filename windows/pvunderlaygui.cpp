@@ -909,8 +909,8 @@ bool OnShow (const std::set<std::string> &read)
   return (false) ;
 }
 
-// a render's window kept hidden is shown when a change of settings leaves its picture no longer on show, or no longer
-// keeps render windows hidden (a change of tab does not come here)
+// a render's window kept hidden is shown when its picture is no longer to be seen behind the text (a change of tab does not
+// come here)
 void ShowKeptWindow (void)
 {
   if (!KeptBack)
@@ -919,6 +919,30 @@ void ShowKeptWindow (void)
     return ;
   KeptBack = false ;
   UnderlayShowRenderWindow () ;
+}
+
+// what a change of the settings does to the render window
+void FollowRenderWindow (const UnderlaySettings &Old)
+{
+  // (asked first: finding out what is on show takes the list of all files read, and a slider that is dragged comes here
+  // many times a second)
+  if (Old.Panes == Settings.Panes && Old.HideRenderWindow == Settings.HideRenderWindow)
+    return ;
+  switch (UnderlayRenderWindowStep (Old, Settings, UnderlayPictureOnShow (), UnderlayRenderWindowVisible (), KeptBack))
+  {
+    case uwsShow :
+         KeptBack = false ;
+         UnderlayShowRenderWindow () ;
+         break ;
+
+    case uwsHide :
+         UnderlayHideRenderWindow () ;
+         KeptBack = true ;
+         break ;
+
+    case uwsNone :
+         break ;
+  }
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -1455,10 +1479,11 @@ void UnderlayApply (const UnderlaySettings &s, bool Store)
   }
   if (UnderlaySameSettings (Settings, checked))
     return ;
+  UnderlaySettings old = Settings ;
   Settings = checked ;
   HighContrast = IsHighContrast () ;
   Update () ;
-  ShowKeptWindow () ;
+  FollowRenderWindow (old) ;
 }
 
 void UnderlaySystemChanged (void)

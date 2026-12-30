@@ -452,9 +452,19 @@ struct UnderlaySight
 std::string UnderlaySightText (const UnderlaySight &Sight) ;
 
 // Whether a key pressed in the window is the program's, which then acts on it as it does in the main window: the
-// function keys, and every key with Ctrl. The others are the window's own: Alt with a letter goes to its labels, Tab,
-// the arrow keys, Enter, Space and Esc to its controls.
+// function keys, and every key with Ctrl (but for what changes or selects text, see KeyBeside in cmedit\keymap.h). The
+// others are the window's own: Alt with a letter goes to its labels, Tab, the arrow keys, Enter, Space and Esc to its
+// controls.
 bool UnderlayKeyOfProgram (UINT Key, bool Ctrl) ;
+
+// What a change of the settings from Old to New does to the render window. UnderlayHideRenderWindow keeps it hidden while
+// its picture is on show behind the text. OnShow: that is so after the change; Visible: the render's window is on the
+// screen; KeptBack: it was kept hidden, and is to come back when it no longer is to be. Only a change of the panes or of
+// UnderlayHideRenderWindow does anything: a picture that is gone because its strength is 0 says nothing about the window,
+// and a window that the user has had shown stays.
+enum UnderlayWindowStep { uwsNone, uwsShow, uwsHide } ;
+UnderlayWindowStep UnderlayRenderWindowStep (const UnderlaySettings &Old, const UnderlaySettings &New, bool OnShow, bool Visible,
+                                             bool KeptBack) ;
 
 // The position to which an arrow key (VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN) leads from Position: the next one in that
 // direction, at the edge none (Position), and with any other key none.

@@ -2543,10 +2543,23 @@ void UnderlayShowRenderWindow (void)
 {
   if (GetRenderWindow () != NULL && !IsWindowVisible (GetRenderwinHandle ()))
   {
-    GetRenderWindow ()->Show () ;
+    // in front of the others, but the keyboard stays where it is
+    SetWindowPos (GetRenderwinHandle (), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW) ;
+    UnderlayRenderWindowShownOrHidden () ;
     PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
     PVEnableMenuItem (CM_RENDERCLOSE, MF_ENABLED) ;
   }
+}
+
+bool UnderlayRenderWindowVisible (void)
+{
+  return (GetRenderWindow () != NULL && GetRenderWindow ()->IsRender () && IsWindowVisible (GetRenderwinHandle ())) ;
+}
+
+void UnderlayHideRenderWindow (void)
+{
+  if (GetRenderWindow () != NULL)
+    GetRenderWindow ()->Hide () ;
 }
 
 std::string UnderlayStatusText (void)

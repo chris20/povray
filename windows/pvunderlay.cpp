@@ -822,6 +822,19 @@ bool UnderlayKeyOfProgram (UINT Key, bool Ctrl)
   return (Ctrl || (Key >= VK_F1 && Key <= VK_F24)) ;
 }
 
+UnderlayWindowStep UnderlayRenderWindowStep (const UnderlaySettings &Old, const UnderlaySettings &New, bool OnShow, bool Visible,
+                                             bool KeptBack)
+{
+  bool before = Old.HideRenderWindow != 0 && Old.Panes != upOff ;
+  bool after = New.HideRenderWindow != 0 && New.Panes != upOff ;
+
+  if (Old.Panes == New.Panes && Old.HideRenderWindow == New.HideRenderWindow)
+    return (uwsNone) ;
+  if (KeptBack)
+    return (after && OnShow ? uwsNone : uwsShow) ;
+  return (Visible && after && !before && OnShow ? uwsHide : uwsNone) ;
+}
+
 int UnderlayPositionMoved (int Position, UINT Key)
 {
   switch (Key)

@@ -2766,8 +2766,13 @@ enum
 
 void FollowMainWindow (HWND hWnd, bool final)
 {
+  WinDisplay            *render = GetLastRender () ;
+
   MainMoves = !final ;
   Follow (StateOf (hWnd), hWnd, final) ;
+  // the window of the last render goes along while it waits behind an opened picture
+  if (render != NULL && render->GetHandle () != hWnd)
+    Follow (StateOf (render->GetHandle ()), render->GetHandle (), final) ;
 }
 
 void RenderWindowMenus (void)
@@ -2911,9 +2916,7 @@ static void ClosePicture (bool KeepKeyboard)
 
   if (render != NULL)
   {
-    // Meanwhile the main window can have been moved, and HDR switched on or off; and what could not be shown in HDR may have
-    // been the file's picture.
-    FollowMainWindow (render, true) ;
+    // meanwhile HDR can have been switched on or off, and what could not be shown in HDR may have been the file's picture
     HdrRenderStarts () ;
     WatchMonitors (StateOf (render), render) ;
     InvalidateRect (render, NULL, false) ;

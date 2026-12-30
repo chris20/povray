@@ -248,6 +248,12 @@ void SetMenuShortcuts (void)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+// a new text has no place on the disk before it is saved, and a file that is built into the program has none at all
+bool IsOnDisk (const CScintilla *e)
+{
+  return (e->m_Tag.LongName [0] != '\0' && !IsBuiltinName (e->m_Tag.LongName)) ;
+}
+
 // What can be chosen in the entries of the menu bar that belong to the editor, and what is ticked. This is asked for when
 // a menu opens, and also when a key is pressed that stands for an entry of the bar: a gray entry makes its key dead.
 void SetMenuState (void)
@@ -273,8 +279,8 @@ void SetMenuState (void)
   EnableMenuItem (CM_CLOSECURRENTFILE, text) ;
   EnableMenuItem (CM_CLOSEALLFILES, EditorCount > 0) ;
   EnableMenuItem (CM_PRINT, text) ;
-  EnableMenuItem (CM_SHOWFILEINFOLDER, false) ;
-  EnableMenuItem (CM_COPYFILEPATH, false) ;
+  EnableMenuItem (CM_SHOWFILEINFOLDER, text && IsOnDisk (Editor)) ;
+  EnableMenuItem (CM_COPYFILEPATH, text && IsOnDisk (Editor)) ;
 
   // Edit
   EnableMenuItem (CM_UNDO, !pane && text && Editor->CanUndo ()) ;

@@ -2618,8 +2618,7 @@ HMENU TabClickMenu (int Tab)
 {
   CCodeMax    *e = Editors [Tab - 1] ;
   HMENU       menu = povwin::ClickMenuNow (CM_CLICKTAB) ;
-  // a new file and one that is built into the program have no place on the disk
-  const bool  onDisk = e->m_Tag.LongName [0] != '\0' && !IsBuiltinName (e->m_Tag.LongName) ;
+  const bool  onDisk = IsOnDisk (e) ;
   const bool  asking = CCodeMax::SaveDialogActive ;
 
   povwin::SetClickEntry (menu, CM_SAVE, !asking && e->HasUnsavedText ()) ;

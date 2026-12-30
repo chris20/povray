@@ -45,6 +45,7 @@ void EnableMenuItem (DWORD id, bool state) ;
 void CheckMenuItem (DWORD id, bool state) ;
 void SetMenuState (void) ;
 bool MenuCommandEnabled (WORD Id) ;                         // the menu bar's entry for this command can be chosen now
+bool IsOnDisk (const CScintilla *e) ;                       // the file in this window has a place on the disk
 void AddToRecent (LPCTSTR FileName) ;
 void UpdateRecent (void) ;
 void UpdateWindowMenu (void) ;

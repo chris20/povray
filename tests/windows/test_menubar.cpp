@@ -46,6 +46,7 @@
 #include "cmedit/settings.h"
 #include "resource.h"
 #include "pvcommands.h"
+#include "pvfolder.h"
 
 #include <algorithm>
 #include <map>
@@ -216,7 +217,8 @@ TEST_GROUP (MenuBarWithoutFile)
     CheckEntries ("no file", NeedBookmarks, false) ;
     CheckEntries ("no file", NeedFolding, false) ;
     CheckEntries ("no file", { CM_UNDO, CM_REDO, CM_PASTE, CM_SAVEALL, CM_CLOSEALLFILES, CM_OPENFILEUNDERCURSOR, CM_CLEARMARKS, CM_INSERTFILENAME,
-                               CM_INSERTFILEPATH, CM_SHIFTLEFT, CM_SHIFTRIGHT, CM_CLOSEALLBUTTHIS, CM_NEXTWINDOW, CM_PREVWINDOW, CM_PLAYLASTMACRO },
+                               CM_INSERTFILEPATH, CM_SHIFTLEFT, CM_SHIFTRIGHT, CM_CLOSEALLBUTTHIS, CM_NEXTWINDOW, CM_PREVWINDOW, CM_PLAYLASTMACRO,
+                               CM_SHOWFILEINFOLDER, CM_COPYFILEPATH },
                   false) ;
     CheckEntries ("no file", { CM_NEWFILE, CM_OPENFILE }, true) ;
     CHECK_CONTEXT ("no file") ;
@@ -249,7 +251,8 @@ TEST_GROUP (MenuBarWithFile)
     CheckEntries ("a text", NeedSelection, false) ;
     CheckEntries ("a text", NeedBookmarks, false) ;
     CheckEntries ("a text", { CM_SAVEALL, CM_CLOSEALLFILES, CM_NEXTWINDOW, CM_PREVWINDOW }, true) ;
-    CheckEntries ("a text", { CM_UNDO, CM_REDO, CM_SHIFTLEFT, CM_SHIFTRIGHT, CM_CLOSEALLBUTTHIS, CM_CLEARMARKS, CM_INSERTFILENAME, CM_INSERTFILEPATH }, false) ;
+    CheckEntries ("a text", { CM_UNDO, CM_REDO, CM_SHIFTLEFT, CM_SHIFTRIGHT, CM_CLOSEALLBUTTHIS, CM_CLEARMARKS, CM_INSERTFILENAME, CM_INSERTFILEPATH,
+                              CM_SHOWFILEINFOLDER, CM_COPYFILEPATH }, false) ;
     CHECK_CONTEXT ("a text") ;
     CHECK (!Ticked (CM_UNIXLINEENDS)) ;
     CHECK_EQ (Ticked (CM_SHOWMESSAGES), MessagePaneVisible) ;
@@ -304,7 +307,11 @@ TEST_GROUP (MenuBarWithFile)
   // a text with a name
   strcpy (Editor->m_Tag.LongName, "K:\\none\\scene.pov") ;
   SetMenuState () ;
-  CheckEntries ("a text with a name", { CM_INSERTFILENAME, CM_INSERTFILEPATH }, true) ;
+  CheckEntries ("a text with a name", { CM_INSERTFILENAME, CM_INSERTFILEPATH, CM_SHOWFILEINFOLDER, CM_COPYFILEPATH }, true) ;
+  // one that is built into the program has no place on the disk
+  strcpy (Editor->m_Tag.LongName, "<builtin>/colors.inc") ;
+  SetMenuState () ;
+  CheckEntries ("a built-in text", { CM_SHOWFILEINFOLDER, CM_COPYFILEPATH }, false) ;
 
   // folding needs its margin, but for showing everything again
   EditConfig.Display.FoldMargin = false ;
@@ -321,6 +328,44 @@ TEST_GROUP (MenuBarWithFile)
   CHECK_CONTEXT ("with fold margin") ;
   CHECK (Ticked (CM_FOLDMARGIN)) ;
   EditConfig = config ;
+}
+
+namespace
+{
+
+HANDLE       Shown ;
+std::wstring ShownFile ;
+
+bool ShowIt (const wchar_t *File)
+{
+  ShownFile = File ;
+  SetEvent (Shown) ;
+  return (true) ;
+}
+
+}
+
+// the command is about the file in front, and does nothing for one without a place on the disk
+TEST_GROUP (MenuBarShowsFileInFolder)
+{
+  FileInFront         file ;
+  povwin::FolderShell kept = povwin::TheFolderShell ;
+
+  Shown = CreateEvent (NULL, FALSE, FALSE, NULL) ;
+  povwin::TheFolderShell.Select = ShowIt ;
+  strcpy (Editor->m_Tag.LongName, "K:\\scenes\\one.pov") ;
+  CHECK (HandleCommand (CM_SHOWFILEINFOLDER, 0)) ;
+  CHECK_EQ (WaitForSingleObject (Shown, 10000), (DWORD) WAIT_OBJECT_0) ;
+  CHECK (ShownFile == L"K:\\scenes\\one.pov") ;
+  for (const char *name : { "", "<builtin>/colors.inc" })
+  {
+    CHECK_CONTEXT ("\"%s\"", name) ;
+    strcpy (Editor->m_Tag.LongName, name) ;
+    CHECK (HandleCommand (CM_SHOWFILEINFOLDER, 0)) ;
+    CHECK_EQ (WaitForSingleObject (Shown, 200), (DWORD) WAIT_TIMEOUT) ;
+  }
+  povwin::TheFolderShell = kept ;
+  CloseHandle (Shown) ;
 }
 
 // the entries for this file only: they change nothing for the others, and nothing of the settings

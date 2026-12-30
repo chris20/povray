@@ -815,6 +815,16 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
          CloseFile (NULL) ;
          return (true) ;
 
+    case CM_SHOWFILEINFOLDER:
+         if (IsOnDisk (Editor))
+           povwin::ShowFileInFolder (hMainWindow, Editor->m_Tag.LongName) ;
+         return (true) ;
+
+    case CM_COPYFILEPATH:
+         if (IsOnDisk (Editor))
+           CopyTextToClipboard (Editor->m_Tag.LongName) ;
+         return (true) ;
+
     case CM_PRINT:
          PrintClick () ;
          return (true) ;

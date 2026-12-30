@@ -115,6 +115,7 @@ void AddToRecent (LPCSTR FileName) ;
 void UpdateRecent (void) ;
 void ShiftTab(bool left, int index);
 CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool IgnoreMissing) ;
+bool CopyTextToClipboard (CStdString str) ;
 bool CloseAll (CCodeMax *except = NULL) ;
 bool CloseFile (char *FileName) ;
 bool SaveAllFiles (bool Asked) ;

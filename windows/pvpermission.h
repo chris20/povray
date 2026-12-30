@@ -1,9 +1,10 @@
 //******************************************************************************
 ///
-/// @file windows/pvcamera.h
+/// @file windows/pvpermission.h
 ///
-/// The question whether a scene may use the camera, asked when its render has
-/// failed because it may not (the rule is in rtrsupport/vidcapask.h).
+/// The questions to the user when a scene wants more than it may: the camera of
+/// the computer (once its render has failed for that; the rule is in
+/// rtrsupport/vidcapask.h), or another folder for its picture (before its render).
 ///
 /// @copyright
 /// @parblock
@@ -34,8 +35,8 @@
 ///
 //******************************************************************************
 
-#ifndef POVRAY_WINDOWS_PVCAMERA_H
-#define POVRAY_WINDOWS_PVCAMERA_H
+#ifndef POVRAY_WINDOWS_PVPERMISSION_H
+#define POVRAY_WINDOWS_PVPERMISSION_H
 
 #include <windows.h>
 
@@ -53,6 +54,9 @@ enum CameraAnswer
 // wait in the queue and the user may have left them to it; 0: the question stays until it is answered.
 CameraAnswer AskForCamera (HWND Owner, const char *Scene, unsigned Seconds) ;
 
+// Asks whether scenes may write into a folder, and into those in it, from now on: the picture of the next render is meant for it.
+bool AskForFolder (HWND Owner, const char *Folder, unsigned Seconds) ;
+
 }
 
-#endif // POVRAY_WINDOWS_PVCAMERA_H
+#endif // POVRAY_WINDOWS_PVPERMISSION_H

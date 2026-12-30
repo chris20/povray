@@ -393,6 +393,28 @@ void read_dir_restrictions (void)
   read_dir_restriction ("Permitted Output Paths", WriteDirSpecs) ;
 }
 
+// From now on scenes may write into this folder, and into those in it; the caller tells the session (SetupFrontend). False: there is no
+// room for one more.
+bool permit_output_folder (const char *Folder)
+{
+  char        EntryName [16] ;
+  char        str [_MAX_PATH] ;
+
+  for (int i = 0 ; i < MAX_DIRSPEC - 1 ; i++)
+  {
+    sprintf (EntryName, "%d", i) ;
+    GetHKCU("Permitted Output Paths", EntryName, "", str, sizeof (str)) ;
+    if (str [0] == '\0')
+    {
+      PutHKCU("Permitted Output Paths", EntryName, Folder) ;
+      clear_dir_restrictions () ;
+      read_dir_restrictions () ;
+      return (true) ;
+    }
+  }
+  return (false) ;
+}
+
 void clear_dir_restrictions (void)
 {
   for (char **dirspec = ReadDirSpecs ; *dirspec != NULL ; dirspec++)
@@ -1600,44 +1622,6 @@ bool TaskBarDeleteIcon (HWND hwnd, UINT uID)
   tnid.uID = uID ;
 
   return (Shell_NotifyIcon (NIM_DELETE, &tnid) != 0) ;
-}
-
-bool ShowRestrictionMessage (char *Message, char *Dir)
-{
-  int         i ;
-  char        str [8192] ;
-
-  // the main window code will expect this to be already set up if it gets a WM_HELP
-  hh_aklink.pszKeywords = "I/O Restrictions" ;
-
-  if (Dir == NULL)
-  {
-    sprintf (str, "%s\nPress the HELP button to learn about I/O Restrictions.", Message) ;
-    MessageBox (main_window, str, "I/O Restriction Activated", MB_ICONERROR | MB_OK | MB_HELP) ;
-    return (false) ;
-  }
-
-  sprintf (str, "%s\n"
-                "Press OK to grant temporary read/write permission in that directory (and its subdirectories).\n"
-                "Press CANCEL to halt the render.\n\n"
-                "Press the HELP button to learn about I/O Restrictions.",
-                Message) ;
-
-  if (MessageBox (main_window, str, "I/O Restriction Activated", MB_ICONSTOP | MB_OKCANCEL | MB_HELP | MB_DEFBUTTON2) != IDOK)
-    return (false) ;
-
-  for (i = 0 ; i < MAX_DIRSPEC - 1 ; i++)
-    if (WriteDirSpecs [i] == NULL)
-      break ;
-  if (i == MAX_DIRSPEC - 1)
-  {
-    MessageBox (main_window, "Ran out of room to store directory grant permission", "I/O Restriction Error", MB_ICONERROR | MB_OK) ;
-    // return true anyhow
-    return (true) ;
-  }
-
-  WriteDirSpecs [i] = _strdup (Dir) ;
-  return (true) ;
 }
 
 }

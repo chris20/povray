@@ -106,7 +106,7 @@
 #include "rtrsupport.h"
 #include "rtrvidcap.h"
 #include "vidcapask.h"
-#include "pvcamera.h"
+#include "pvpermission.h"
 #endif
 
 #include "cpuid.h"
@@ -1985,6 +1985,23 @@ static void ask_for_camera (void)
 }
 #endif
 
+// The picture may be meant for a folder where scenes may not write. The render would then fail as it starts, and its message would tell
+// which folder it was but not what to do, so the user is asked first. Name: of the picture, as the options have it.
+static void ask_for_picture_folder (const vfeSession& Session, const std::string& Name)
+{
+  char                  folder [_MAX_PATH] ;
+  const size_t          separator = Name.find_last_of ("\\/:") ;
+
+  if (separator == std::string::npos || GetFullPathName (Name.substr (0, separator + 1).c_str (), sizeof (folder) - 1, folder, NULL) >= sizeof (folder) - 1)
+    return ;
+  appendPathSeparator (folder) ;
+  if (Session.TestAccessAllowed (Path (std::string (folder) + "x"), true) || _strnicmp (folder, SettingsPath, strlen (SettingsPath)) == 0)
+    return ;                                    // (into the folder with the program's own settings no scene can write, allowed or not)
+  if (AskForFolder (main_window, folder, TheFileQueue.Ready (auto_render != 0) ? 60 : 0))
+    if (permit_output_folder (folder))
+      SetupFrontend () ;
+}
+
 // TODO: we have a problem here - if the parse completes very quickly, it's
 // possible for the VFE code to process the change to rendering mode before
 // we exit start_rendering() [note that the VFE worker thread runs at a higher
@@ -2205,6 +2222,8 @@ bool start_rendering (bool ignore_source_file)
       throw POV_EXCEPTION (kParseErr, "Minimum permitted render block size is 4 (+BS4 or Render_Block_Size=4)") ;
 
     output_to_file = opts.GetOptions().TryGetBool(kPOVAttrib_OutputToFile, true) ;
+    if (output_to_file && !StartInsertRender && !UnattendedStart ())
+      ask_for_picture_folder (Session, UCS2toASCIIString (opts.GetOptions ().TryGetUCS2String (kPOVAttrib_OutputFile, ""))) ;
     PutStateHKCU("LastRender", "SceneFile", "") ;
     PutStateHKCU("LastRender", "OutputFile", "") ;
     PutStateHKCU("LastRender", "IniOutputFile", "") ;

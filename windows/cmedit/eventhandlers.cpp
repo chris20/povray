@@ -203,6 +203,11 @@ void SaveAsClick (WPARAM wParam, LPARAM lParam)
     ShowErrorMessage (tag.ShortName, "Failed to save file") ;
 }
 
+int MetricToInchThousandths (int Hundredths)
+{
+  return (MulDiv (Hundredths, 1000, 2540)) ;
+}
+
 void PrintClick (void)
 {
   CodemaxRange    range ;
@@ -273,11 +278,10 @@ void PrintClick (void)
     {
       if (PrintMarginUnitsMetric)
       {
-        // convert hundredths of a millimeter to thousandths of an inch
-        cmpex.Margin.left = PrintLeftMargin * 1000 / 2630 ;
-        cmpex.Margin.right = PrintRightMargin * 1000 / 2630 ;
-        cmpex.Margin.top = PrintTopMargin * 1000 / 2630 ;
-        cmpex.Margin.bottom = PrintBottomMargin * 1000 / 2630 ;
+        cmpex.Margin.left = MetricToInchThousandths (PrintLeftMargin) ;
+        cmpex.Margin.right = MetricToInchThousandths (PrintRightMargin) ;
+        cmpex.Margin.top = MetricToInchThousandths (PrintTopMargin) ;
+        cmpex.Margin.bottom = MetricToInchThousandths (PrintBottomMargin) ;
       }
       else
       {

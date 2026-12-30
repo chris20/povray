@@ -36,6 +36,7 @@
 #include "cmedit/cmedit.h"
 #include "cmedit/cscintilla.h"
 #include "cmedit/editorinterface.h"
+#include "cmedit/eventhandlers.h"
 
 #include <stdio.h>
 #include <string>
@@ -399,4 +400,15 @@ TEST_GROUP (EditorTabMenuFlags)
 {
   CHECK_EQ (TabMenuFlags (false), (UINT) (TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD)) ;
   CHECK_EQ (TabMenuFlags (true), (UINT) (TPM_RIGHTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD)) ;
+}
+
+// The margins of a printed page are kept in hundredths of a millimeter where Windows measures in metric units, and are
+// printed in thousandths of an inch (25.4 mm).
+
+TEST_GROUP (EditorPrintMargins)
+{
+  CHECK_EQ (MetricToInchThousandths (0), 0) ;
+  CHECK_EQ (MetricToInchThousandths (2540), 1000) ;
+  CHECK_EQ (MetricToInchThousandths (1000), 394) ;  // 10 mm are 0.3937 inch
+  CHECK_EQ (MetricToInchThousandths (29700), 11693) ;
 }

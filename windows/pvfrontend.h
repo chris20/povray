@@ -45,6 +45,10 @@ namespace pov_frontend
 
   void CreateFrontend (void);
   void SetupFrontend (void);
+
+  // The folders with settings: while writing is restricted no scene writes into them, whatever else is permitted.
+  std::vector<std::string> FoldersClosedToScenes (void);
+
   void DeleteFrontend (void);
   vfeWinSession &GetSession (void);
   bool HaveSession (void);

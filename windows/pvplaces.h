@@ -156,6 +156,15 @@ std::string Repoint (const std::string& value, const std::string& oldDir, const 
 // everything else, byte for byte, the line ends too. `changed`, if given, gets the number of values re-pointed.
 std::string RepointSettingsText (const std::string& text, const std::string& oldDir, const std::string& newDir, size_t *changed = NULL) ;
 
+// The text of a Tools menu file (pvtools.ini) for a settings folder that is not ini in the documents folder: "%pini\" in a
+// command, which named the settings folder as long as it was there, becomes "%I", which names it wherever it is. Comments
+// ('#' and ';') stay, and so does everything else, byte for byte. `changed`, if given, gets the number of places changed.
+std::string RepointToolsText (const std::string& text, size_t *changed = NULL) ;
+
+// Whether a folder is `dir` or lies in it, however deep. Neither has to exist or to end in a separator; upper and lower
+// case and the two slashes are the same.
+bool InsideFolder (const std::string& folder, const std::string& dir) ;
+
 // A source's name as words, for the question: "v3.8-beta" and "3.8-beta" give "3.8 beta", "v3.7" gives "3.7". A name
 // that is not of that form is returned as it is.
 std::string VersionLabel (const std::string& name) ;

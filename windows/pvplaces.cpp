@@ -37,6 +37,7 @@
 #include "pvplaces.h"
 
 #include <cctype>
+#include <cstring>
 
 namespace povwin
 {
@@ -309,6 +310,56 @@ std::string RepointSettingsText (const std::string& text, const std::string& old
   if (changed != NULL)
     *changed = count ;
   return (result) ;
+}
+
+std::string RepointToolsText (const std::string& text, size_t *changed)
+{
+  std::string   result ;
+  size_t        count = 0 ;
+  bool          begins = true ;                     // nothing but blanks in the line so far
+  bool          comment = false ;
+
+  for (size_t i = 0 ; i < text.size () ; )
+  {
+    const char *s = text.c_str () + i ;             // (ends in a zero, so looking ahead is safe)
+    size_t      n = 1 ;
+
+    if (*s == '\n')
+    {
+      begins = true ;
+      comment = false ;
+    }
+    else if (begins && *s != ' ' && *s != '\t')
+    {
+      begins = false ;
+      comment = *s == '#' || *s == ';' ;
+    }
+    if (*s == '%' && !comment)
+    {
+      if (_strnicmp (s, "%pini", 5) == 0 && (s [5] == '\\' || s [5] == '/'))
+      {
+        result += "%I" ;
+        count++ ;
+        i += 6 ;
+        continue ;
+      }
+      if (s [1] == '%')                             // two of them stand for one, and the second begins nothing
+        n = 2 ;
+    }
+    result.append (s, n) ;
+    i += n ;
+  }
+  if (changed != NULL)
+    *changed = count ;
+  return (result) ;
+}
+
+bool InsideFolder (const std::string& folder, const std::string& dir)
+{
+  std::string   inner = Folder (folder) ;
+  std::string   outer = Folder (dir) ;
+
+  return (!outer.empty () && inner.size () >= outer.size () && _strnicmp (inner.c_str (), outer.c_str (), outer.size ()) == 0) ;
 }
 
 std::string VersionLabel (const std::string& name)

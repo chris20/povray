@@ -747,6 +747,13 @@ BMP_TOOLGOIRTC          BITMAP                  "bitmaps\\toolbar\\goirtc.bmp"
 
 ID_CHANGES              RCDATA                  "..\\changes.txt"
 
+// the files that a new settings folder starts with
+
+ID_STARTER_POVRAY       RCDATA                  "..\\distribution\\ini\\povray.ini"
+ID_STARTER_QUICKRES     RCDATA                  "..\\distribution\\ini\\quickres.ini"
+ID_STARTER_TOOLS        RCDATA                  "..\\distribution\\platform-specific\\windows\\Ini\\pvtools.ini"
+ID_STARTER_KEYWORDS     RCDATA                  "..\\distribution\\platform-specific\\windows\\Ini\\user-keywords.txt"
+
 #ifdef APSTUDIO_INVOKED
 /////////////////////////////////////////////////////////////////////////////
 //

@@ -1376,9 +1376,10 @@ static unsigned copy_settings_folder (const std::string& from, const std::string
   return (failed) ;
 }
 
-// Re-points what a copied settings file says about the folder it was copied from (RepointSettingsText in pvplaces.h).
-// Returns the number of values changed; a file that is not there, or cannot be read or written, is left as it is.
-static size_t repoint_settings_file (const std::string& file, const std::string& oldDir, const std::string& newDir)
+// Rewrites a settings file that was copied here, because of what it says about the folder it was copied from. Repoint: the
+// function that does it with the file's text (pvplaces.h), and counts. Returns the number of places changed; a file that is
+// not there, or cannot be read or written, is left as it is.
+static size_t repoint_settings_file (const std::string& file, const std::function<std::string (const std::string&, size_t *)>& repoint)
 {
   std::string text ;
   char        buffer [4096] ;
@@ -1394,7 +1395,7 @@ static size_t repoint_settings_file (const std::string& file, const std::string&
   fclose (f) ;
   if (!whole)
     return (0) ;
-  std::string moved = RepointSettingsText (text, oldDir, newDir, &changed) ;
+  std::string moved = repoint (text, &changed) ;
   if (changed == 0 || (f = fopen (file.c_str (), "wb")) == NULL)
     return (0) ;
   bool written = fwrite (moved.data (), 1, moved.size (), f) == moved.size () ;
@@ -1436,6 +1437,33 @@ static int ask_take_over (const Places& places)
     chosen = MessageBox (NULL, text.c_str (), "POV-Ray for Windows", MB_YESNO | MB_ICONQUESTION) == IDYES ? 0 : -1 ;
   }
   return (chosen >= 0 && (size_t) chosen < places.sources.size () ? chosen : -1) ;
+}
+
+// a text that is part of the program, as a resource; empty if it is not there
+static std::string text_resource (int Id)
+{
+  HRSRC                     resource = FindResource (hInstance, MAKEINTRESOURCE (Id), RT_RCDATA) ;
+  HGLOBAL                   handle = resource != NULL ? LoadResource (hInstance, resource) : NULL ;
+  const void                *data = handle != NULL ? LockResource (handle) : NULL ;
+
+  return (data != NULL ? std::string ((const char *) data, SizeofResource (hInstance, resource)) : std::string ()) ;
+}
+
+// One of the files that a settings folder starts with, beside the pvengine.ini that the program writes itself; one that is
+// there stays. Their texts are part of the program: so a new folder is complete without an installation, and what somebody
+// has changed in an older folder does not come back where new settings were asked for.
+static void write_starter_file (int Id, const char *Name)
+{
+  std::string               file = std::string (SettingsPath) + Name ;
+  std::string               text = text_resource (Id) ;
+  FILE                      *f ;
+
+  if (text.empty () || place_file_exists (file) || (f = fopen (file.c_str (), "wb")) == NULL)
+    return ;
+  text = WithWindowsLineEnds (text.data (), text.size ()) ;
+  bool written = fwrite (text.data (), 1, text.size (), f) == text.size () ;
+  if (fclose (f) != 0 || !written)
+    DeleteFile (file.c_str ()) ;                    // (a list of sizes that breaks off is worse than none)
 }
 
 // what the message pane says about the folders in use, once it exists (WinMain prints it at the end of the start-up)
@@ -1508,14 +1536,18 @@ static bool set_up_places (void)
     if (chosen >= 0)
     {
       const SettingsSource& source = places.sources [chosen] ;
+      const bool underIni = source.dir.size () > 4 && _stricmp (source.dir.c_str () + source.dir.size () - 4, "ini\\") == 0 ;
       std::string note = "Settings taken over from " + without_separator (source.dir) + " (POV-Ray " + VersionLabel (source.name) + ")." ;
 
       if (source.sameGeneration)
       {
         // this program's own files: the folder is copied whole, and what its files say about the old folder is re-pointed
         unsigned failed = copy_settings_folder (source.dir, places.settings, 0) ;
-        repoint_settings_file (places.settings + "pvengine.ini", source.dir, places.settings) ;
-        repoint_settings_file (places.settings + "pvedit.ini", source.dir, places.settings) ;
+        auto repoint = [&] (const std::string& text, size_t *changed) { return (RepointSettingsText (text, source.dir, places.settings, changed)) ; } ;
+        repoint_settings_file (places.settings + "pvengine.ini", repoint) ;
+        repoint_settings_file (places.settings + "pvedit.ini", repoint) ;
+        if (underIni)
+          repoint_settings_file (places.settings + "pvtools.ini", RepointToolsText) ;
         if (failed != 0)
         {
           char count [64] ;
@@ -1523,7 +1555,7 @@ static bool set_up_places (void)
           note += count ;
         }
       }
-      else if (source.dir.size () > 4 && _stricmp (source.dir.c_str () + source.dir.size () - 4, "ini\\") == 0)
+      else if (underIni)
       {
         // an earlier generation: what cloneOldIni brings from <folder>ini\pvengine.ini
         cloneOldIni (source.dir.substr (0, source.dir.size () - 4), EngineIniFileName) ;
@@ -1544,7 +1576,14 @@ static bool set_up_places (void)
     }
     if (!place_file_exists (EngineIniFileName))
       cloneOldIni ("", EngineIniFileName) ;         // new settings: the default file
+    write_starter_file (ID_STARTER_POVRAY, "povray.ini") ;
+    write_starter_file (ID_STARTER_QUICKRES, "quickres.ini") ;
+    write_starter_file (ID_STARTER_KEYWORDS, "user-keywords.txt") ;
   }
+  // the list of tools at any time, not only in a new folder: without it the Tools menu is empty, and nothing in the program
+  // tells how to fill it
+  if (places.mayCreate)
+    write_starter_file (ID_STARTER_TOOLS, "pvtools.ini") ;
 
   // once more (WinMain's first lines did it), now that the settings folder and with it the install time are known
   GenerateDumpMeta (false) ;
@@ -1556,14 +1595,10 @@ static bool set_up_places (void)
 static void registerChangesFile (void)
 {
   static std::string        text ;      // it has to stay in memory, and a resource has no zero at its end
-  HRSRC                     resource = FindResource (hInstance, MAKEINTRESOURCE (ID_CHANGES), RT_RCDATA) ;
-  HGLOBAL                   handle = resource != NULL ? LoadResource (hInstance, resource) : NULL ;
-  const void                *data = handle != NULL ? LockResource (handle) : NULL ;
 
-  if (data == NULL)
-    return ;
-  text.assign ((const char *) data, SizeofResource (hInstance, resource)) ;
-  RegisterBuiltinText ("changes.txt", text.c_str ()) ;
+  text = text_resource (ID_CHANGES) ;
+  if (!text.empty ())
+    RegisterBuiltinText ("changes.txt", text.c_str ()) ;
 }
 
 int parse_commandline (char *s)
@@ -2132,8 +2167,12 @@ static void ask_for_picture_folder (const vfeSession& Session, const std::string
   if (separator == std::string::npos || GetFullPathName (Name.substr (0, separator + 1).c_str (), sizeof (folder) - 1, folder, NULL) >= sizeof (folder) - 1)
     return ;
   appendPathSeparator (folder) ;
-  if (Session.TestAccessAllowed (Path (std::string (folder) + "x"), true) || _strnicmp (folder, SettingsPath, strlen (SettingsPath)) == 0)
-    return ;                                    // (into the folder with the program's own settings no scene can write, allowed or not)
+  // (into a folder with settings no scene can write, permitted or not: a yes would not help)
+  for (const std::string& closed : FoldersClosedToScenes ())
+    if (InsideFolder (folder, closed))
+      return ;
+  if (Session.TestAccessAllowed (Path (std::string (folder) + "x"), true))
+    return ;
   if (AskForFolder (main_window, folder, TheFileQueue.Ready (auto_render != 0) ? 60 : 0))
     if (permit_output_folder (folder))
       SetupFrontend () ;

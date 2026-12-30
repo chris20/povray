@@ -329,6 +329,10 @@
 #define BMP_TOOLHELPPOVCD               7318
 #define BMP_TOOLFILECLOSE               7319
 #define ID_CHANGES                      7380
+#define ID_STARTER_POVRAY               7381
+#define ID_STARTER_QUICKRES             7382
+#define ID_STARTER_TOOLS                7383
+#define ID_STARTER_KEYWORDS             7384
 #define ID_REBAR                        8000
 #define ID_STATUS                       8100
 #define CM_FIRSTGUIEXT                  16384

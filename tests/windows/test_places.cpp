@@ -1000,3 +1000,75 @@ TEST_GROUP (PlacesRepointText)
   CHECK_EQ (RepointSettingsText ("", oldDir, newDir, &changed), std::string ("")) ;
   CHECK_EQ ((int) changed, 0) ;
 }
+
+//------------------------------------------------------------------------------------------------------------------------
+// The Tools menu's file, copied from a beta's settings folder: there "%pini\" (the documents folder, and ini in it) was the
+// settings folder. It has a letter of its own, %I, which is right wherever the settings are.
+
+TEST_GROUP (PlacesRepointTools)
+{
+  size_t changed = 99 ;
+
+  CHECK_CONTEXT ("the entries that the installed file had, with its line ends") ;
+  std::string in =
+    "[Menu]\r\n"
+    "Item0=Edit &master POVRAY.INI\r\n"
+    "\r\n"
+    "[Command]\r\n"
+    "Item0=$e %pini\\povray.ini\r\n"
+    "Item1=$e %pini\\pvengine.ini\r\n"
+    "Item2=$e %r\r\n"
+    "Item6=$e %I\\user-keywords.txt\r\n"
+    "Item7=$s %pscenes\\\r\n" ;
+  std::string out =
+    "[Menu]\r\n"
+    "Item0=Edit &master POVRAY.INI\r\n"
+    "\r\n"
+    "[Command]\r\n"
+    "Item0=$e %Ipovray.ini\r\n"
+    "Item1=$e %Ipvengine.ini\r\n"
+    "Item2=$e %r\r\n"
+    "Item6=$e %I\\user-keywords.txt\r\n"
+    "Item7=$s %pscenes\\\r\n" ;
+  CHECK_EQ (RepointToolsText (in, &changed), out) ;
+  CHECK_EQ ((int) changed, 2) ;
+
+  CHECK_CONTEXT ("the letter and the folder in any case, either slash, more than one in a line, a last line without an end") ;
+  CHECK_EQ (RepointToolsText ("Item3=notepad.exe \"%PINI/a.ini\" \"%pIni\\b c.ini\"", &changed), "Item3=notepad.exe \"%Ia.ini\" \"%Ib c.ini\"") ;
+  CHECK_EQ ((int) changed, 2) ;
+
+  CHECK_CONTEXT ("another folder below the documents, and a percent sign that is only that, stay") ;
+  in = "Item1=$e %pinis\\a.ini\nItem2=$e %pini\nItem3=x %%pini\\a.ini\nItem4=x %%%pini\\a.ini\nItem5=100%\nItem6=%" ;
+  out = "Item1=$e %pinis\\a.ini\nItem2=$e %pini\nItem3=x %%pini\\a.ini\nItem4=x %%%Ia.ini\nItem5=100%\nItem6=%" ;
+  CHECK_EQ (RepointToolsText (in, &changed), out) ;
+  CHECK_EQ ((int) changed, 1) ;
+
+  CHECK_CONTEXT ("comments stay as they are") ;
+  in = "# %pini\\a.ini\n  ; %pini\\b.ini\nItem1=100%\n# %pini\\c.ini\n" ;
+  CHECK_EQ (RepointToolsText (in, &changed), in) ;
+  CHECK_EQ ((int) changed, 0) ;
+  CHECK_EQ (RepointToolsText ("", &changed), std::string ("")) ;
+  CHECK_EQ ((int) changed, 0) ;
+}
+
+TEST_GROUP (PlacesInside)
+{
+  static const struct { const char *Name ; const char *Folder ; const char *Dir ; bool Inside ; } cases [] =
+  {
+    { "the folder itself",              "C:\\Users\\u\\.povray\\3.8",         "C:\\Users\\u\\.povray\\3.8\\",       true },
+    { "both without a separator",       "C:\\Users\\u\\.povray\\3.8",         "C:\\Users\\u\\.povray\\3.8",         true },
+    { "a folder in it",                 "C:\\Users\\u\\.povray\\3.8\\a\\b\\", "C:\\Users\\u\\.povray\\3.8",         true },
+    { "one above",                      "C:\\Users\\u\\.povray\\",            "C:\\Users\\u\\.povray\\3.8\\",       false },
+    { "one that begins the same way",   "C:\\Users\\u\\.povray\\3.8-beta\\",  "C:\\Users\\u\\.povray\\3.8\\",       false },
+    { "other letters, other slashes",   "c:/users/U/.POVRAY/3.8/x",           "C:\\Users\\u\\.povray\\3.8\\",       true },
+    { "another drive",                  "D:\\Users\\u\\.povray\\3.8\\",       "C:\\Users\\u\\.povray\\3.8\\",       false },
+    { "a drive",                        "D:\\pictures",                       "D:\\",                               true },
+    { "no folder",                      "",                                   "C:\\Users\\u\\.povray\\3.8\\",       false },
+    { "in no folder",                   "C:\\a",                              "",                                   false },
+  } ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    CHECK_CONTEXT ("%s", cases [i].Name) ;
+    CHECK_EQ (InsideFolder (cases [i].Folder, cases [i].Dir), cases [i].Inside) ;
+  }
+}

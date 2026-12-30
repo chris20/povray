@@ -150,6 +150,25 @@ void CreateFrontend (void)
 }
 
 //////////////////////////////////////////////////////////////////////////////
+// FoldersClosedToScenes
+//
+// The settings folder in use (the restrictions themselves are kept there); the
+// folder under Documents where earlier versions keep theirs; and, when the
+// settings are in the user folder, all of .povray there (the other versions'
+// settings beside this one's).
+//////////////////////////////////////////////////////////////////////////////
+std::vector<std::string> FoldersClosedToScenes (void)
+{
+  std::vector<std::string> folders;
+
+  folders.push_back(SettingsPath);
+  folders.push_back(string(DocumentsPath) + "ini\\");
+  if (UserSettingsRoot [0] != '\0')
+    folders.push_back(UserSettingsRoot);
+  return folders;
+}
+
+//////////////////////////////////////////////////////////////////////////////
 // SetupFrontend
 //
 // This function loads the IO restriction paths into the session. It is called
@@ -182,16 +201,9 @@ void SetupFrontend (void)
     str += "Insert Menu\\";
     gSession->AddWritePath (str, true);
 
-    // now add excluded write paths (e.g. the path containing the restrictions INI file): the settings folder in use;
-    // the folder under Documents where earlier versions keep theirs; and, when the settings are in the user folder,
-    // all of .povray there (the other versions' settings beside this one's)
-    gSession->AddExcludedPath(string(SettingsPath), true);
-    str = DocumentsPath;
-    str += "ini\\";
-    if (_stricmp (str.c_str (), SettingsPath) != 0)
-      gSession->AddExcludedPath(str, true);
-    if (UserSettingsRoot [0] != '\0')
-      gSession->AddExcludedPath(string(UserSettingsRoot), true);
+    // now add excluded write paths (e.g. the path containing the restrictions INI file)
+    for (const std::string& folder : FoldersClosedToScenes ())
+      gSession->AddExcludedPath(folder, true);
   }
 }
 

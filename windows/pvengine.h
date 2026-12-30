@@ -471,9 +471,9 @@ HANDLE         AllocRoomForDIB(BITMAPINFOHEADER bi, HBITMAP hBitmap);
 HBITMAP        lpDIBToBitmap(void *lpDIBHdr, HPALETTE hPal);
 HBITMAP        lpDIBToBitmapAndPalette(void *lpDIBHdr);
 
-// file PVUPDATE.CPP
+// file PVUPDATE.CPP (official.h, which pvengine.cpp includes with either of the two, calls these)
 
-#if POV_RAY_HAS_UPDATE_CHECK
+#if POV_RAY_HAS_UPDATE_CHECK || POV_RAY_HAS_CRASHDUMP_UPLOAD
 bool InternetConnected(void);
 int IsUpdateAvailable (bool SendSysinfo, char *CurrentVersion, std::string& NewVersion, std::string& Info);
 #endif

@@ -53,7 +53,8 @@
 // this must be the last file included
 #include "syspovdebug.h"
 
-#if POV_RAY_HAS_UPDATE_CHECK
+// (one private header has the code for the update check and for crash reports, so this file is needed with either)
+#if POV_RAY_HAS_UPDATE_CHECK || POV_RAY_HAS_CRASHDUMP_UPLOAD
 
 #pragma comment(lib, "wininet")
 
@@ -239,4 +240,4 @@ int IsUpdateAvailable (bool SendSysinfo, char *CurrentVersion, string& NewVersio
 
 } // end of namespace povwin
 
-#endif // POV_RAY_HAS_UPDATE_CHECK
+#endif // POV_RAY_HAS_UPDATE_CHECK || POV_RAY_HAS_CRASHDUMP_UPLOAD

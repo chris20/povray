@@ -3160,7 +3160,6 @@ void WIN_Debug_Log (unsigned int from, const char *msg)
     OutputDebugString (msg) ;
 }
 
-#if !POV_RAY_IS_OFFICIAL
 // The libraries of the editor, for the start-up text; those of the renderer are listed by each render. Each brings its
 // version along in a file: 569 stands for 5.6.9.
 static std::string EditorLibraries (void)
@@ -3178,6 +3177,7 @@ static std::string EditorLibraries (void)
   return (str) ;
 }
 
+#if !POV_RAY_IS_OFFICIAL
 void WIN_PrintOtherCredits (void)
 {
   char        *s = DISTRIBUTION_MESSAGE_2 ;

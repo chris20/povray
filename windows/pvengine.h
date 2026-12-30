@@ -380,6 +380,7 @@ void init_menus (void) ;
 void MenuIsOpen (bool Open) ;
 void RenderIsBegun (bool Begun) ;
 void UpdateMenuBar (void) ;
+std::string LastPictureFile (void) ;
 void ShowClickMenu (HMENU Menu, POINT Point) ;
 const char *ToolbarTip (int Id) ;
 const char *OpenMenuHelp (const HELPINFO *Info) ;

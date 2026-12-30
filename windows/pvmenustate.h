@@ -40,6 +40,7 @@
 #ifndef POVRAY_WINDOWS_PVMENUSTATE_H
 #define POVRAY_WINDOWS_PVMENUSTATE_H
 
+#include <string>
 #include <vector>
 
 namespace povwin
@@ -77,6 +78,10 @@ struct MenuEntryState
 } ;
 
 std::vector<MenuEntryState> MenuStates (const MenuFacts& Facts) ;
+
+// The full name of the last picture, from what the settings keep of its render: the name, which can be without a folder, and
+// the folder that was the current one. Empty if there is no picture, or if nobody can say where it is.
+std::string LastPicture (const std::string& Name, const std::string& CurrentDirectory) ;
 
 }
 

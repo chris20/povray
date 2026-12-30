@@ -82,4 +82,13 @@ std::vector<MenuEntryState> MenuStates (const MenuFacts& Facts)
   }) ;
 }
 
+std::string LastPicture (const std::string& Name, const std::string& CurrentDirectory)
+{
+  if (Name.empty () || Name [0] == '\\' || Name [0] == '/' || (Name.size () > 1 && Name [1] == ':'))
+    return (Name) ;
+  if (CurrentDirectory.empty ())
+    return (std::string ()) ;
+  return (CurrentDirectory + (CurrentDirectory.back () == '\\' ? "" : "\\") + Name) ;
+}
+
 }

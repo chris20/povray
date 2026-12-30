@@ -177,3 +177,17 @@ TEST_GROUP (MenuStateNothingToDo)
   f.SmoothPair = false ;
   CHECK (!Enabled (f, CM_SMOOTHEDGES) && Checked (f, CM_SMOOTHEDGES)) ;
 }
+
+// the settings keep the name as the render had it, which is without a folder when the picture went into the current one
+TEST_GROUP (MenuStateLastPicture)
+{
+  CHECK_EQ (LastPicture ("C:\\pictures\\a.png", "C:\\scenes"), std::string ("C:\\pictures\\a.png")) ;
+  CHECK_EQ (LastPicture ("C:/pictures/a.png", "C:\\scenes"), std::string ("C:/pictures/a.png")) ;
+  CHECK_EQ (LastPicture ("\\\\server\\share\\a.png", "C:\\scenes"), std::string ("\\\\server\\share\\a.png")) ;
+  CHECK_EQ (LastPicture ("a.png", "C:\\scenes"), std::string ("C:\\scenes\\a.png")) ;
+  CHECK_EQ (LastPicture ("a.png", "C:\\"), std::string ("C:\\a.png")) ;
+  CHECK_EQ (LastPicture ("out\\a.png", "C:\\scenes"), std::string ("C:\\scenes\\out\\a.png")) ;
+  // no picture, or one that nobody can find
+  CHECK_EQ (LastPicture ("", "C:\\scenes"), std::string ("")) ;
+  CHECK_EQ (LastPicture ("a.png", ""), std::string ("")) ;
+}

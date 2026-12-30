@@ -119,6 +119,17 @@ void MenuIsOpen (bool Open)
   MenuOpen = Open ;
 }
 
+// The picture that the last render has written. A render that runs, was broken off or wrote no file has none.
+std::string LastPictureFile (void)
+{
+  char        name [_MAX_PATH * 2] ;
+  char        directory [_MAX_PATH * 2] ;
+
+  GetHKCU ("LastRender", "OutputFile", "", name, sizeof (name)) ;
+  GetHKCU ("LastRender", "CurrentDirectory", "", directory, sizeof (directory)) ;
+  return (LastPicture (name, directory)) ;
+}
+
 // what the states of the program's entries depend on, as it is at this moment
 static MenuFacts FactsNow (void)
 {
@@ -143,6 +154,7 @@ static MenuFacts FactsNow (void)
 
   facts.RenderWindow = GetRenderWindow () != NULL ;
   facts.RenderWindowShown = facts.RenderWindow && IsWindowVisible (GetRenderwinHandle ()) ;
+  facts.LastPicture = !LastPictureFile ().empty () ;
   facts.Messages = !MessagePaneIsEmpty () ;
   facts.Toolbar = rebar_window != NULL ;
   facts.ToolbarShown = use_toolbar ;

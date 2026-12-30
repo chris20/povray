@@ -3890,6 +3890,10 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          update_queue_status (true) ;
          return (true) ;
 
+    case CM_SHOWLASTPICTURE :
+         ShowFileInFolder (main_window, LastPictureFile ().c_str ()) ;
+         return (true) ;
+
     case CM_FILEQUEUE :
          ShowFileQueue () ;
          return (true) ;

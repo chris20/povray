@@ -56,7 +56,9 @@
 
 #include "pvengine.h"
 #include "resource.h"
+#include "pvbeside.h"
 #include "pvdpi.h"
+#include "pvedit.h"
 #include "pvunderlaygui.h"
 
 // this must be the last file included
@@ -445,7 +447,7 @@ void RestoreDefaults (void)
   // (the question is asked for the small window; the main window has to wait for the answer as well)
   bool waits = EnableWindow (main_window, FALSE) != FALSE ;
   int answer = MessageBox (Window, "Set everything in this window back to its default?\n\nThe picture is not shown behind "
-                           "the text then, until you choose it again.", WindowTitle, MB_YESNO | MB_ICONQUESTION) ;
+                           "the text then, until you choose it again.", WindowTitle, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) ;
   if (!waits)
     EnableWindow (main_window, TRUE) ;
   if (answer == IDYES && Window != NULL)
@@ -676,12 +678,15 @@ bool UnderlayWindowMessage (MSG *Message)
 {
   if (Window == NULL || Message == NULL || (Message->hwnd != Window && !IsChild (Window, Message->hwnd)))
     return (false) ;
+  if (TypedAstray (Message))
+    return (true) ;
   if (Message->message == WM_KEYDOWN || Message->message == WM_SYSKEYDOWN)
   {
     UINT key = (UINT) Message->wParam ;
     int position = GetDlgCtrlID (Message->hwnd) - IDC_UNDERLAYPOSITION ;
+    // the accelerators of the main window are applied by the caller, the keys of the editor's commands here
     if (UnderlayKeyOfProgram (key, GetKeyState (VK_CONTROL) < 0))
-      return (false) ;
+      return (EditBesideKey (key)) ;
     // The arrow keys move among the nine buttons as they stand. (The dialog manager would take them for one row.) The
     // button that gets the keyboard reports it as a click, which applies its position.
     if (Message->message == WM_KEYDOWN && position >= 0 && position < UnderlayPositionCount && key >= VK_LEFT && key <= VK_DOWN)

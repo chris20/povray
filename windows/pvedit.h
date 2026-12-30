@@ -176,6 +176,8 @@ const char **EditGetWindowList(void);
 void EditDpiChanged (int Dpi) ;
 void EditForwardMessage (UINT message, WPARAM wParam, LPARAM lParam) ;
 HACCEL EditGetAccelerators (void) ;                 // the main window's keys, from the editor's key map
+bool EditBesideKey (UINT Vk) ;                      // a key in a window beside the main one: true if it is one of the editor's
+                                                    // commands for files, searching, ..., which is posted (KeyBeside)
 const char *EditKeyText (const char *Command) ;     // "Alt+G": the first key of a key map command, "" if none
 void EditAskKeySet (void) ;                         // the first-start question about the key set, if it is due
 

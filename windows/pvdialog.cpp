@@ -52,6 +52,7 @@
 #include "pvguiext.h"
 #include "pvdisplay.h"
 #include "pvdialog.h"
+#include "pvbeside.h"
 #include "pvqueue.h"
 #include "renderpos.h"
 #include "base/builtinfiles.h"
@@ -473,15 +474,17 @@ void ShowFileQueue (void)
     CreateDialogParam (hInstance, MAKEINTRESOURCE (IDD_FILEQUEUE), main_window, FileQueueProc, (LPARAM) main_window) ;
 }
 
-// The dialog manager handles the window's own keys: Tab, Enter, Esc, F1, the letters of its labels. Those of the program
-// (F5 to render, all with Ctrl) work here too.
+// The dialog manager handles the window's own keys: Tab, Enter, Esc, F1, Alt with the letters of its labels. Those of the
+// program (F5 to render, Ctrl+S to save ...) work here too.
 bool FileQueueMessage (MSG *Message)
 {
   if (FileQueueWindow == NULL || (Message->hwnd != FileQueueWindow && !IsChild (FileQueueWindow, Message->hwnd)))
     return (false) ;
+  if (TypedAstray (Message))
+    return (true) ;
   if (Message->message == WM_KEYDOWN || Message->message == WM_SYSKEYDOWN)
     if (GetKeyState (VK_CONTROL) < 0 || (Message->wParam > VK_F1 && Message->wParam <= VK_F24))
-      return (false) ;
+      return (EditBesideKey ((UINT) Message->wParam)) ;
   return (IsDialogMessage (FileQueueWindow, Message) != FALSE) ;
 }
 

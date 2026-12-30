@@ -123,6 +123,7 @@ extern "C"
   HACCEL GetAccelerators (void) ;
   const char *GetKeyText (const char *Command) ;
   void AskKeySet (void) ;
+  bool BesideKey (UINT Vk) ;
 }
 
 extern const char       *CanInheritFromVersions[] ;
@@ -539,6 +540,11 @@ void EditForwardMessage (UINT message, WPARAM wParam, LPARAM lParam)
 HACCEL EditGetAccelerators (void)
 {
   return (GetAccelerators ()) ;
+}
+
+bool EditBesideKey (UINT Vk)
+{
+  return (BesideKey (Vk)) ;
 }
 
 const char *EditKeyText (const char *Command)

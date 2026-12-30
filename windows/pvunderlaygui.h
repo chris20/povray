@@ -218,8 +218,8 @@ void UnderlaySetStatusText (const char *Text) ;
 void UnderlayMenus (void) ;
 void UnderlayCommand (UINT Id) ;
 // pvunderlaydlg.cpp: the main message loop gives every message that UnderlayPeekFilter left alone to this. True: it was the
-// small window's, and has been handled. False: any other, and the program's keys (UnderlayKeyOfProgram) pressed in the
-// small window, which are handled as in the main window.
+// small window's, and has been handled, a key of the editor's commands among them (EditBesideKey). False: any other, and a
+// key of the main window's commands, which its accelerators handle.
 bool UnderlayWindowMessage (MSG *Message) ;
 // pvunderlaydlg.cpp: the small window's line of text brought up to date (UnderlayStatusTick calls it)
 void UnderlayWindowTick (void) ;

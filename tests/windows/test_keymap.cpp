@@ -861,6 +861,91 @@ TEST_GROUP (KeymapLookups)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
+// The keys that a window beside the main one hands on (KeyBeside): those of the commands for files, for searching, for going
+// to a place, for bookmarks, for the view and for the tabs, as far as the main window has a command for them. All others stay
+// with that window: they would change the text or select in it, or they are the main window's accelerators.
+
+TEST_GROUP (KeymapBeside)
+{
+  static const struct { const char *Key ; WORD Command ; } Keys [] =
+  {
+    { "Ctrl+S",               CM_SAVE },
+    { "Ctrl+Shift+A",         CM_SAVEAS },
+    { "Ctrl+Shift+V",         CM_SAVEALL },
+    { "Ctrl+N",               CM_NEWFILE },
+    { "Ctrl+O",               CM_OPENFILE },
+    { "Ctrl+W",               CM_CLOSECURRENTFILE },
+    { "Ctrl+P",               CM_PRINT },
+    { "Ctrl+F",               CM_FIND },
+    { "Alt+F3",               CM_FIND },
+    { "F3",                   CM_FINDNEXT },
+    // these three are carried out in the editor's window when it gets the key itself; the menu has a command for each
+    { "Shift+F3",             CM_FINDPREVIOUS },
+    { "Ctrl+F3",              CM_FINDWORDNEXT },
+    { "Ctrl+Shift+F3",        CM_FINDWORDPREV },
+    { "Ctrl+H",               CM_REPLACE },
+    { "Ctrl+G",               CM_GOTOLINE },
+    { "Ctrl+]",               CM_MATCHBRACE },
+    { "Ctrl+F2",              CM_TOGGLEBOOKMARK },
+    { "F2",                   CM_NEXTBOOKMARK },
+    { "Ctrl+=",               CM_ZOOMIN },
+    { "Ctrl+NumMinus",        CM_ZOOMOUT },
+    { "Ctrl+0",               CM_ZOOMRESET },
+    // what changes the text, or selects
+    { "Ctrl+Z",               0 },
+    { "Ctrl+Y",               0 },
+    { "Ctrl+X",               0 },
+    { "Ctrl+C",               0 },
+    { "Ctrl+V",               0 },
+    { "Ctrl+A",               0 },
+    { "Ctrl+Space",           0 },
+    { "Ctrl+Shift+T",         0 },
+    { "Ctrl+Right",           0 },
+    { "Ctrl+Home",            0 },
+    { "Ctrl+Up",              0 },
+    { "Ctrl+PageUp",          0 },
+    // the main window's accelerators
+    { "F5",                   0 },
+    { "Shift+F5",             0 },
+    { "F9",                   0 },
+    { "F1",                   0 },
+    { "Ctrl+Tab",             0 },
+    // Windows' own, and one that nothing is bound to
+    { "Alt+F4",               0 },
+    { "Ctrl+Alt+Shift+F11",   0 },
+  } ;
+  KeyMapVector map ;
+  KeymapSetDefaultsFor (ksClassic, map) ;
+  for (size_t i = 0 ; i < sizeof (Keys) / sizeof (Keys [0]) ; i++)
+  {
+    BYTE mods = 0 ;
+    UINT vk = 0 ;
+    CHECK_CONTEXT ("key %s", Keys [i].Key) ;
+    if (CHECK (KeyFromString (Keys [i].Key, &mods, &vk)))
+      CHECK_EQ ((int) KeyBeside (map, mods, vk), (int) Keys [i].Command) ;
+  }
+
+  // Every command by a key of its own: 56 rows of the table are handed on (counted by a script that reads the table), each
+  // with a command of the main window: no command of CodeMax, whose numbers are below 1000, and no local action.
+  int handed = 0 ;
+  std::string wrong ;
+  for (int i = 0 ; i < EditCommandCount ; i++)
+  {
+    KeyBinding key = { (BYTE) (C_ | S_), VK_F11, i } ;
+    WORD command = KeyBeside (KeyMapVector (1, key), C_ | S_, VK_F11) ;
+    BYTE category = EditCommands [i].Category ;
+    if (command == 0)
+      continue ;
+    handed++ ;
+    if (command < 1000 || command >= ID_FIRSTLOCAL || category == ccEdit || category == ccSelect || category == ccMacros || category == ccMainWindow)
+      wrong += std::string (EditCommands [i].Name) + " " ;
+  }
+  CHECK_CONTEXT ("every command") ;
+  CHECK_EQ (handed, 56) ;
+  CHECK_EQ (wrong, std::string ("")) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
 // key sets (keymap.cpp above KeySetDefaultKeys). Classic is the table's keys. Standard changes the commands its list
 // names and keeps the others. Notepad++ gives the commands its list names their keys and every other command no key,
 // except the main window's commands and the three zoom rows, which keep the table's keys. No key is on two commands

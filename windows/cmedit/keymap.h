@@ -64,6 +64,9 @@ struct SCNotification ;
 
 // the new menu commands CM_KEYBINDINGS and CM_PLAYLASTMACRO are in cscintilla_res.h (cmedit.rc needs them)
 
+// every command of the main window (CM_*, resource.h) has this number or a higher one; CodeMax's (CODEMAX_CMD_*) are below it
+#define CM_FIRSTCOMMAND       1000
+
 //------------------------------------------------------------------------------------------------------------------------
 // the command table
 
@@ -158,6 +161,13 @@ std::string KeySetDefaultKeys (int Set, int Command) ;                 // the se
 void KeymapSetDefaultsFor (int Set, KeyMapVector &Map) ;
 bool IsMainWindowCommand (int Command) ;                               // its keys are main-window accelerators
 int KeymapOwnChanges (void) ;                                          // commands whose keys differ from the set's
+
+// A key pressed in a window that stays open beside the main one (the file queue, the settings of the picture behind the
+// text): the command of the main window it stands for there, or 0 when the key is that window's own. Handed on are the
+// commands for files, for searching, for going to a place, for bookmarks, for the view and for the tabs. What changes the
+// text or selects in it is not: it belongs to where the text is, and a field in that window needs the same keys itself.
+WORD KeyBeside (const KeyMapVector &Map, BYTE Mods, UINT Vk) ;
+
 bool KeymapChangeSet (int Set, bool KeepOwnChanges) ;                  // saved and applied
 std::string KeySetDifferences (int From, int To) ;                     // one line per command, CR LF between them
 

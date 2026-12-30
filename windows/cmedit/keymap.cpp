@@ -981,6 +981,47 @@ bool IsMainWindowCommand (int Command)
   return (Command >= 0 && Command < EditCommandCount && EditCommands [Command].Category == ccMainWindow) ;
 }
 
+WORD KeyBeside (const KeyMapVector &Map, BYTE Mods, UINT Vk)
+{
+  int at = FindKey (Map, Mods, Vk) ;
+  if (at < 0 || FindSystemKey (Mods, Vk) >= 0)
+    return (0) ;
+  const EditCommand &c = EditCommands [Map [at].Command] ;
+  switch (c.Category)
+  {
+    case ccFile :
+    case ccSearch :
+    case ccNavigate :
+    case ccBookmarks :
+    case ccView :
+    case ccWindow :
+         if (c.Post != 0 && c.Post < ID_FIRSTLOCAL)
+           return (c.Post) ;
+         // Find Previous and the like: a local action of the editor's window, and a command of the menu. (CodeMax's own
+         // numbers are no commands of the main window.)
+         if (c.Post != 0 && c.MenuCmd >= CM_FIRSTCOMMAND)
+           return (c.MenuCmd) ;
+         break ;
+  }
+  return (0) ;
+}
+
+extern "C" bool BesideKey (UINT Vk)
+{
+  BYTE        mods = 0 ;
+
+  if (GetKeyState (VK_CONTROL) < 0)
+    mods |= HOTKEYF_CONTROL ;
+  if (GetKeyState (VK_SHIFT) < 0)
+    mods |= HOTKEYF_SHIFT ;
+  if (GetKeyState (VK_MENU) < 0)
+    mods |= HOTKEYF_ALT ;
+  WORD command = KeyBeside (ActiveKeys, mods, Vk) ;
+  if (command != 0)
+    PostMessage (hMainWindow, WM_COMMAND, command, 0) ;
+  return (command != 0) ;
+}
+
 std::string KeySetDefaultKeys (int Set, int Command)
 {
   const EditCommand &c = EditCommands [Command] ;

@@ -149,6 +149,7 @@
     <ClCompile Include="..\pvdpi.cpp" />
     <ClCompile Include="..\pvfolder.cpp" />
     <ClCompile Include="..\pvhdr.cpp" />
+    <ClCompile Include="..\pvbeside.cpp" />
     <ClCompile Include="..\pvqueue.cpp" />
     <ClCompile Include="..\pvtoolcmd.cpp" />
     <ClCompile Include="..\cmedit\cscintilla.cpp">
@@ -259,6 +260,7 @@
     <ClCompile Include="..\..\tests\windows\hoststubs.cpp" />
     <ClCompile Include="..\..\tests\windows\test_dpi.cpp" />
     <ClCompile Include="..\..\tests\windows\test_folder.cpp" />
+    <ClCompile Include="..\..\tests\windows\test_beside.cpp" />
     <ClCompile Include="..\..\tests\windows\test_queue.cpp" />
     <ClCompile Include="..\..\tests\windows\test_toolcmd.cpp" />
     <ClCompile Include="..\..\tests\windows\test_camera.cpp" />

@@ -437,19 +437,23 @@ INT_PTR CALLBACK EnterValueDialogProc (HWND hDlg, UINT message, WPARAM wParam, L
   return (false) ;
 }
 
+// the number that was entered, -1 for none
 int ShowEnterValueDialog (char *caption, unsigned short min, unsigned short max, unsigned int initial)
 {
+  int                   result ;
   EnterValueParams      params ;
 
   params.max = max ;
   params.min = min ;
   params.initial = initial ;
   params.caption = caption ;
-  return ((int) DialogBoxParam (hInstance,
-                                MAKEINTRESOURCE (IDD_ENTERVALUE),
-                                hMainWindow,
-                                (DLGPROC) EnterValueDialogProc,
-                                (LPARAM) &params)) ;
+  result = (int) DialogBoxParam (hInstance,
+                                 MAKEINTRESOURCE (IDD_ENTERVALUE),
+                                 hMainWindow,
+                                 (DLGPROC) EnterValueDialogProc,
+                                 (LPARAM) &params) ;
+  // a dialog that goes with its owner, because the program ends, returns 0
+  return (IsWindow (hMainWindow) ? result : -1) ;
 }
 
 UINT_PTR CALLBACK PageSetupHook (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)

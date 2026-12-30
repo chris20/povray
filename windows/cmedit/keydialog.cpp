@@ -515,8 +515,9 @@ static void ChangeSet (void)
                     KeySetNames [KeySetActive].Label + " key set.\n\nKeep your changes on top of the " + KeySetNames [set].Label +
                     " key set?\n\nYes: your changes stay. No: they are removed, and every key is the " + KeySetNames [set].Label + " set's." ;
     int answer = MessageBox (GetAncestor (Dlg->hDlg, GA_ROOT), q.c_str (), "Key Set", MB_YESNOCANCEL | MB_ICONQUESTION) ;
-    if (answer == IDCANCEL)
+    if (answer != IDYES && answer != IDNO)
     {
+      // canceled, or the program ends: then the box is gone, and this page (Dlg) too
       SendMessage (combo, CB_SETCURSEL, KeySetActive, 0) ;
       return ;
     }

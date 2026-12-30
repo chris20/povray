@@ -2476,7 +2476,7 @@ TSaveType CCodeMax::TrySave (bool ContinueOption)
            case IDCONTINUE :
                 return (stContinue) ;
          }
-         return (stDiscard) ;
+         return (stCancel) ;                        // no answer: the program ends
   }
 }
 

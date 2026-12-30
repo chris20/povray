@@ -68,10 +68,12 @@ extern HWND             hStatusWindow ;
 extern WNDPROC          OldTabWndProc ;
 extern CStdString       InitialDir ;                // the folder of the file dialogs
 extern bool             CreateBackups ;
+extern int              AutoReload ;
 extern CStdString       POVRayIniPath ;
 extern CStdString       DocumentsPath ;
 extern CStdStringList   RecentFiles ;
 extern EditConfigStruct EditConfig ;
+void CheckReload (void) ;
 void InsertTab (LPCSTR title) ;
 void RemoveFromWindowList (LPCSTR FileName) ;
 bool KeywordExpansion (CCodeMax *e, bool Reverse, bool OverlayCommand) ;
@@ -162,6 +164,18 @@ public:
     hTabWindow = hStatusWindow = NULL ;
     DestroyWindow (Container) ;
     EditConfig = Config ;
+  }
+
+  // messages to the strip of tabs go through the editor, as in the program
+  void Subclass (void)
+  {
+    OldTabWndProc = (WNDPROC) SetWindowLongPtr (hTabWindow, GWLP_WNDPROC, (LONG_PTR) TabWndProc) ;
+  }
+
+  // the windows go, as at the end of the program: nobody tells the editors
+  void WindowsGo (void)
+  {
+    CHECK (DestroyWindow (Container)) ;
   }
 
   // the names on the tabs
@@ -818,6 +832,13 @@ public:
 
   std::string Name (const std::string &Path) const { return (Root + "\\" + Path) ; }
 
+  // a file that the program has written here
+  void Wrote (const std::string &Path)
+  {
+    if (std::find (Made.begin (), Made.end (), Name (Path)) == Made.end ())
+      Made.push_back (Name (Path)) ;
+  }
+
   std::string Read (const std::string &Path) const
   {
     std::ifstream f (Name (Path), std::ios::binary) ;
@@ -854,8 +875,7 @@ public:
     {
       fwrite (Text.data (), 1, Text.size (), f) ;
       fclose (f) ;
-      if (std::find (Made.begin (), Made.end (), Name (Path)) == Made.end ())
-        Made.push_back (Name (Path)) ;
+      Wrote (Path) ;
     }
     return (Name (Path)) ;
   }
@@ -1144,6 +1164,53 @@ TEST_GROUP (EditorSaveBuiltinAs)
   SetBuiltinFiles (NULL) ;
 }
 
+// The program is told to end while a box is open, and what comes after the box still runs (see EditorWithoutItsWindow). No
+// file is opened then, and the settings stay as they were written while the windows were there.
+
+TEST_GROUP (EditorWithoutItsTabs)
+{
+  static char   message [] = "an error" ;
+  TempTree      tree ;
+  HiddenTabs    tabs ;
+  CStdString    folder = EditIniDir ;
+  CStdString    settingsFolder = EditSettingsFolder ;
+  const int     reload = AutoReload ;
+  std::string   one = tree.File ("one.pov", Lines ("line", 20)) ;
+
+  tree.Folder ("settings") ;
+  EditIniDir = tree.Name ("settings\\").c_str () ;
+  EditSettingsFolder = tree.Name ("").c_str () ;    // another one: so no copy of the file is made
+  tabs.Subclass () ;
+  EditConfig.TabSize = 3 ;
+  Editor = CreateNewEditor (one.c_str (), false, false, false) ;
+  CHECK (Editor != NULL) ;
+  if (Editor == NULL)
+    return ;
+  AutoReload = 1 ;
+  Editor->SetCaretPos (12, 3) ;
+  SaveState () ;
+  tree.Wrote ("settings\\pvedit.ini") ;
+  std::string settings = tree.Read ("settings\\pvedit.ini") ;
+  CHECK (settings.find ("\r\nTabSize=3\r\n") != std::string::npos) ;
+
+  tabs.WindowsGo () ;
+  CHECK (hTabWindow == NULL) ;
+  CHECK (CreateNewEditor (tree.File ("two.pov").c_str (), false, true, true) == NULL) ;
+  CHECK (CreateNewEditor (NULL, false, true, true) == NULL) ;
+  CHECK (!ShowParseError (&one [0], message, 5, 1)) ;
+  CHECK_EQ (EditorCount, 1) ;
+  SaveState () ;
+  CHECK_EQ (tree.Read ("settings\\pvedit.ini"), settings) ;
+  CHECK (HandleCommand (CM_AUTORELOADNEVER, 0)) ;
+  CHECK_EQ (tree.Read ("settings\\pvedit.ini"), settings) ;
+
+  Editor = NULL ;
+  AutoReload = reload ;
+  EditIniDir = folder ;
+  EditSettingsFolder = settingsFolder ;
+  RecentFiles.Clear () ;
+}
+
 // While the "Save As" dialog is open another file can come to the front: a second start of the program hands it over. What is
 // saved is still the text that the dialog was opened for.
 
@@ -1330,7 +1397,7 @@ TEST_GROUP (EditorReadOnlyKeys)
 
   SetBuiltinFiles (&TestBuiltin) ;
   KeymapSetDefaultsFor (ksClassic, ActiveKeys) ;
-  OldTabWndProc = (WNDPROC) SetWindowLongPtr (hTabWindow, GWLP_WNDPROC, (LONG_PTR) TabWndProc) ;
+  tabs.Subclass () ;
   Editor = CreateNewEditor ("<builtin>/colors.inc", false, false, false) ;
   CHECK (Editor != NULL) ;
   if (Editor == NULL)

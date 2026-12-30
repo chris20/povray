@@ -556,7 +556,7 @@ bool HandleCommand (WPARAM wParam, LPARAM lParam)
   SettingsChange change (SettingKeys (LOWORD (wParam))) ;
   bool handled = HandleCommandOf (wParam, lParam) ;
 
-  if (handled)
+  if (handled && hTabWindow != NULL)
     change.Write () ;
   return (handled) ;
 }

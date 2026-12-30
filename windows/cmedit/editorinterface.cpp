@@ -871,6 +871,8 @@ CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool 
   EditTagStruct         tag ;
 
   debug ("CreateNewEditor: '%s', RO=%d, Show=%d, IgnoreMissing=%d\n", FileName, ReadOnly, Show, IgnoreMissing) ;
+  if (hTabWindow == NULL)
+    return (NULL) ;
   if (FileName != NULL)
   {
     if (strlen(FileName) == 0)
@@ -1434,6 +1436,8 @@ void RestoreState (int RestoreFiles)
 void SaveState (void)
 {
   debug ("SaveState\n") ;
+  if (hTabWindow == NULL)
+    return ;                                        // it was written before the windows went; now every value would be 0
 
   CEditIni ini (EditIniFile (EDIT_INI_NAME), "Editor") ;
   PutSettings (&ini, &EditConfig) ;
@@ -2961,6 +2965,11 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
   char                          str [256] ;
   NMHDR                         *nmh ;
   CodemaxRange                  range ;
+
+  // The program ends. A box may be open: it goes with its owner and answers 0, and what comes after it still runs. It finds
+  // no tabs then, so that it opens no file and writes no settings.
+  if (message == WM_NCDESTROY)
+    hTabWindow = NULL ;
 
   ClearBMPHint (message, wParam, lParam) ;
 

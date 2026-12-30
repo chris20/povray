@@ -1982,7 +1982,7 @@ void RenderInsertMenu (void)
   }
   sprintf (str, "There are %u insert menu images to render. Press OK to start rendering these now.\n\n"
                 "Once the render has started you can press the 'Stop Rendering' button to cancel the render job.", (unsigned int) InsertMenuSections.size()) ;
-  if (MessageBox (main_window, str, "Insert Menu Images", MB_OKCANCEL | MB_ICONINFORMATION) == IDCANCEL)
+  if (MessageBox (main_window, str, "Insert Menu Images", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK)
     return ;
   PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
   update_menu_for_render (true) ;
@@ -4054,7 +4054,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
              strcat (str, "The benchmark will be rendered using a single thread. Continue?") ;
              benchmark_multithread = false ;
            }
-           if (MessageBox (main_window, str, "Standard Benchmark", MB_YESNO | MB_ICONINFORMATION | MB_HELP) == IDNO)
+           if (MessageBox (main_window, str, "Standard Benchmark", MB_YESNO | MB_ICONINFORMATION | MB_HELP) != IDYES)
              return (0) ;
          }
          GetTempPath (_MAX_PATH - 16, demo_file_name) ;
@@ -4352,6 +4352,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
                      break;
 
                    case IDCANCEL:
+                   default:                         // no answer: the program ends
                      return (0) ;
                  }
                }
@@ -4875,7 +4876,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            if (MessageBox (main_window,
                            "POV-Ray is currently rendering - do you want to stop ?",
                            "Stop rendering",
-                           MB_ICONQUESTION | MB_YESNO) == IDNO)
+                           MB_ICONQUESTION | MB_YESNO) != IDYES)
            {
              if (debugging)
                message_printf ("User tells us we can't close\n") ;

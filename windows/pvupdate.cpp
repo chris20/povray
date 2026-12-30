@@ -4,6 +4,12 @@
 ///
 /// This module implements update checking routines.
 ///
+/// Only official releases ask the server whether there is a newer version. All
+/// other builds are made without this code (see POV_RAY_HAS_UPDATE_CHECK in
+/// source/backend/povray.h). The file is in the public source all the same, so
+/// that anybody can see what the program sends, and that it is no more than we
+/// say.
+///
 /// @author Christopher J. Cason
 ///
 /// @copyright
@@ -46,6 +52,8 @@
 
 // this must be the last file included
 #include "syspovdebug.h"
+
+#if POV_RAY_HAS_UPDATE_CHECK
 
 #pragma comment(lib, "wininet")
 
@@ -230,3 +238,5 @@ int IsUpdateAvailable (bool SendSysinfo, char *CurrentVersion, string& NewVersio
 }
 
 } // end of namespace povwin
+
+#endif // POV_RAY_HAS_UPDATE_CHECK

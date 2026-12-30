@@ -472,8 +472,10 @@ HBITMAP        lpDIBToBitmapAndPalette(void *lpDIBHdr);
 
 // file PVUPDATE.CPP
 
+#if POV_RAY_HAS_UPDATE_CHECK
 bool InternetConnected(void);
 int IsUpdateAvailable (bool SendSysinfo, char *CurrentVersion, std::string& NewVersion, std::string& Info);
+#endif
 
 #ifdef DECLARE_TABLES
 

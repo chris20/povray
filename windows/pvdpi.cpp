@@ -36,8 +36,9 @@
 #include <windows.h>
 #include "pvdpi.h"
 
-// The functions below are in user32 from Windows 10 1607 on. The build targets Windows XP, so they are looked up
-// at run time (the same approach Scintilla takes in PlatWin.cxx; the code here is our own).
+// The functions below are in user32 from Windows 10 1607 on. The headers declare them, but a program that calls one by
+// name does not even start on an older Windows, so they are looked up at run time (the same approach Scintilla takes
+// in PlatWin.cxx; the code here is our own).
 typedef UINT (WINAPI *GetDpiForWindowFn) (HWND) ;
 typedef UINT (WINAPI *GetDpiForSystemFn) (void) ;
 typedef BOOL (WINAPI *SystemParametersInfoForDpiFn) (UINT, UINT, PVOID, UINT, UINT) ;

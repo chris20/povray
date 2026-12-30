@@ -40,17 +40,6 @@
 
 #include <windows.h>
 
-// the build targets _WIN32_WINNT=0x0501, which predates these
-#ifndef WM_DPICHANGED
-#define WM_DPICHANGED                 0x02E0
-#endif
-#ifndef WM_DPICHANGED_BEFOREPARENT
-#define WM_DPICHANGED_BEFOREPARENT    0x02E2
-#endif
-#ifndef WM_DPICHANGED_AFTERPARENT
-#define WM_DPICHANGED_AFTERPARENT     0x02E3
-#endif
-
 // All functions have C++ linkage in the global namespace, so the host (namespace povwin) and cmedit share them.
 // The *ForDpi and GetDpiFor* functions of user32 are looked up at run time; on Windows before 10 (1607) the
 // fall-back is the system DPI from GetDeviceCaps (LOGPIXELSY), which is what an unaware or system-aware process sees.

@@ -57,13 +57,8 @@
 // selection being dragged are drawn by the shader.
 //
 // Direct3D 11, DXGI and the shader compiler are system DLLs, loaded at run time (as mpv does) and only once a monitor
-// is in HDR mode. This file compiles against the Windows 10 headers on its own; the rest of the program targets
-// Windows XP.
+// is in HDR mode.
 
-#undef WINVER
-#undef _WIN32_WINNT
-#define WINVER       0x0A00
-#define _WIN32_WINNT 0x0A00
 #ifndef NOMINMAX
   #define NOMINMAX
 #endif

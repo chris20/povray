@@ -39,21 +39,10 @@
 
 #define POVWIN_FILE
 
-// the Media Foundation source reader is only declared when the target is Windows 7 or
-// later, while the project as a whole targets an older version. this file alone raises
-// the target; besides the system headers it includes only rtrvidcap.h (standard library
-// only) and syspovdebug.h, so no structure shared with the rest of POV-Ray can change
-// its layout here.
-//
 // the Media Foundation DLLs are delay-loaded (see the pvengine project), so that POV-Ray
 // still starts on systems that lack them (the 'N' editions of Windows without the media
 // feature pack). nothing here calls into them before CameraBackendPresent() has found
 // and loaded all three.
-#undef WINVER
-#undef _WIN32_WINNT
-#define WINVER       0x0601
-#define _WIN32_WINNT 0x0601
-
 #include <windows.h>
 #include <mfapi.h>
 #include <mfidl.h>

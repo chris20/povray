@@ -2374,7 +2374,7 @@ bool start_rendering (bool ignore_source_file, bool go_on)
     // that are there without a look at the picture they are for, so that is looked at here.
     if (opts.GetOptions ().TryGetBool (kPOVAttrib_ContinueTrace, false) && !StartInsertRender)
     {
-      const ContinueFacts left = FindUnfinished (opts.GetOptions (), render_width, render_height) ;
+      const ContinueFacts left = FindUnfinished (opts.GetOptions ()) ;
       const std::string text = ContinueText (left, !go_on) ;
 
       // a program or a batch file that has started this one learns of the wrong size by the exit code. (A finished picture is no error for

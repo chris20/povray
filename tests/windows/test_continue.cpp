@@ -84,6 +84,7 @@ ContinueFacts Facts (PictureLeft Left, int Percent = -1, int Pictures = 1, int F
   f.Percent = Percent ;
   f.Width = 320 ;
   f.Height = 240 ;
+  f.Commands = false ;
   return (f) ;
 }
 
@@ -172,8 +173,8 @@ TEST_GROUP (ContinueText)
   CHECK_EQ (ContinueText (Facts (plPart)), std::string ("Going on with the unfinished render of \"read.png\".")) ;
   CHECK_EQ (ContinueText (Facts (plNothing)), std::string ("There is no unfinished render of \"read.png\", so it starts from the beginning.")) ;
   CHECK_EQ (ContinueText (Facts (plOther)), std::string (
-    "Not rendered: the unfinished render of \"read.png\" had another size than 320 x 240, or was for a part of the picture only. Choose the settings it had and "
-    "try again, or start from the beginning with Render > Start Rendering.")) ;
+    "Not rendered: the unfinished render of \"read.png\" had another size than 320 x 240 or another block size (+BS), or was for a part of the picture only. Choose the "
+    "settings it had and try again, or start from the beginning with Render > Start Rendering.")) ;
   CHECK_EQ (ContinueText (Facts (plWhole, -1, 1, 1)), std::string (
     "Not rendered: \"read.png\" is finished, so there is nothing to go on with. Render > Start Rendering renders it again.")) ;
 }
@@ -200,8 +201,8 @@ TEST_GROUP (ContinueByOptionText)
   CHECK_EQ (ContinueText (Facts (plPart, 43), true), std::string ("Going on with the unfinished render of \"read.png\": 43% of the picture is there.")) ;
   CHECK_EQ (ContinueText (Facts (plNothing), true), std::string ("There is no unfinished render of \"read.png\", so it starts from the beginning.")) ;
   CHECK_EQ (ContinueText (Facts (plOther), true), std::string (
-    "Not rendered: the unfinished render of \"read.png\" had another size than 320 x 240, or was for a part of the picture only. Choose the settings it had and "
-    "try again. To start from the beginning, turn off \"Continue a picture that was not finished\" in Render > Picture Settings (the option +C).")) ;
+    "Not rendered: the unfinished render of \"read.png\" had another size than 320 x 240 or another block size (+BS), or was for a part of the picture only. Choose the "
+    "settings it had and try again. To start from the beginning, turn off \"Continue a picture that was not finished\" in Render > Picture Settings (the option +C).")) ;
   CHECK_EQ (ContinueText (Facts (plWhole, -1, 1, 1), true), std::string (
     "Not rendered: \"read.png\" is finished, so there is nothing to go on with. To render it again, "
     "turn off \"Continue a picture that was not finished\" in Render > Picture Settings (the option +C).")) ;
@@ -218,4 +219,32 @@ TEST_GROUP (ContinueOrNot)
   CHECK (!ToContinue (Facts (plWhole, -1, 1, 1))) ;
   CHECK (ToContinue (Facts (plNothing, -1, 100, 36))) ;
   CHECK (!ToContinue (Facts (plOther, -1, 100, 36))) ;
+}
+
+// The render has commands, one that makes a film of the pictures for instance. The engine passes over the finished pictures and runs them.
+TEST_GROUP (ContinueForCommands)
+{
+  ContinueFacts f = Facts (plWhole, -1, 100, 100, "read100.png") ;
+
+  f.Commands = true ;
+  CHECK (ToContinue (f)) ;
+  for (bool byOption : { false, true })
+    CHECK_EQ (ContinueText (f, byOption), std::string (
+      "All 100 pictures of this animation are finished, so nothing is rendered: only the commands of this render are run.")) ;
+  f = Facts (plWhole, -1, 1, 1) ;
+  f.Commands = true ;
+  CHECK (ToContinue (f)) ;
+  CHECK_EQ (ContinueText (f, true), std::string ("\"read.png\" is finished, so nothing is rendered: only the commands of this render are run.")) ;
+
+  // they do not make a part of another picture fit
+  f = Facts (plOther, -1, 100, 36) ;
+  const std::string refused = ContinueText (f, true) ;
+  f.Commands = true ;
+  CHECK (!ToContinue (f)) ;
+  CHECK_EQ (ContinueText (f, true), refused) ;
+  // and change nothing while there is something to render
+  f = Facts (plPart, 43) ;
+  f.Commands = true ;
+  CHECK (ToContinue (f)) ;
+  CHECK_EQ (ContinueText (f), ContinueText (Facts (plPart, 43))) ;
 }

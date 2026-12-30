@@ -93,8 +93,25 @@ static bool ReadBlocks (const Path& File, std::vector<StateBlock>& Blocks)
   return (true) ;
 }
 
-ContinueFacts FindUnfinished (POVMS_Object& Options, int Width, int Height)
+// a command of the render that the engine runs also when it finds the pictures finished: before all of them, before each, after all of them
+static bool HasCommands (POVMS_Object& Options)
 {
+  for (POVMSType key : { kPOVAttrib_PreSceneCommand, kPOVAttrib_PreFrameCommand, kPOVAttrib_PostSceneCommand })
+  {
+    if (!Options.Exist (key))
+      continue ;
+    POVMS_Object        command ;
+    Options.Get (key, command) ;
+    if (!command.TryGetString (kPOVAttrib_CommandString, "").empty ())
+      return (true) ;
+  }
+  return (false) ;
+}
+
+ContinueFacts FindUnfinished (POVMS_Object& Options)
+{
+  const int             width = Options.TryGetInt (kPOVAttrib_Width, 160) ;             // (the engine's own size, if no option names one)
+  const int             height = Options.TryGetInt (kPOVAttrib_Height, 120) ;
   const int             firstFrame = Options.TryGetInt (kPOVAttrib_InitialFrame, 0) ;
   const int             lastFrame = Options.TryGetInt (kPOVAttrib_FinalFrame, 0) ;
   const bool            animation = firstFrame != lastFrame || firstFrame > 1 ;
@@ -102,7 +119,7 @@ ContinueFacts FindUnfinished (POVMS_Object& Options, int Width, int Height)
   const bool            plain = Options.TryGetInt (kPOVAttrib_RenderPattern, 0) == 0 && Options.TryGetInt (kPOVAttrib_RenderBlockStep, 0) <= 1 &&
                                 !Options.Exist (kPOVAttrib_Left) && !Options.Exist (kPOVAttrib_Top) &&
                                 !Options.Exist (kPOVAttrib_Right) && !Options.Exist (kPOVAttrib_Bottom) ;
-  const int             blockSize = plain ? std::min (std::max (Options.TryGetInt (kPOVAttrib_RenderBlockSize, 32), 4), std::max (Width, Height)) : 0 ;
+  const int             blockSize = plain ? std::min (std::max (Options.TryGetInt (kPOVAttrib_RenderBlockSize, 32), 4), std::max (width, height)) : 0 ;
   AnimationProcessing   frames (Options) ;
   ImageProcessing       names (1, 1) ;                  // for the names of the pictures
   Path                  picture ;
@@ -112,15 +129,21 @@ ContinueFacts FindUnfinished (POVMS_Object& Options, int Width, int Height)
   facts.Pictures = animation ? std::max (frames.GetTotalFramesToRender (), 1) : 1 ;
   facts.Finished = 0 ;
   facts.Percent = -1 ;
-  facts.Width = Width ;
-  facts.Height = Height ;
+  facts.Width = width ;
+  facts.Height = height ;
+  facts.Commands = HasCommands (Options) ;
   for (;;)
   {
-    // (a render that writes no picture has the name of the scene, for the file with its blocks as well)
     if (toFile)
       picture = names.GetOutputFilename (Options, animation ? frames.GetNominalFrameNumber () : 0, animation ? frames.GetFrameNumberDigits () : 0) ;
     else
-      picture = Options.TryGetUCS2String (kPOVAttrib_InputFile, "") ;
+    {
+      // A render that writes no picture: the file with its blocks has the name that is given for the picture, or else that of the scene.
+      // It stands in the folder that comes with the picture's name, or else in the current one.
+      picture = Options.TryGetUCS2String (kPOVAttrib_OutputFile, "") ;
+      if (picture.GetFile ().empty ())
+        picture.SetFile (Path (Options.TryGetUCS2String (kPOVAttrib_InputFile, "object.pov")).GetFile ()) ;
+    }
     facts.Name = UCS2toASCIIString (picture.GetFile ()) ;
     if (!toFile || GetFileLength (picture) <= 0)
       break ;
@@ -136,7 +159,7 @@ ContinueFacts FindUnfinished (POVMS_Object& Options, int Width, int Height)
   {
     picture.SetFile (GetFileName (picture) + ASCIItoUCS2String (".pov-state")) ;
     if (Options.TryGetBool (kPOVAttrib_BackupTrace, true) && ReadBlocks (picture, blocks))
-      facts.Left = BlocksLeft (blocks, Width, Height, blockSize, facts.Percent) ;
+      facts.Left = BlocksLeft (blocks, width, height, blockSize, facts.Percent) ;
     else
       facts.Left = plNothing ;
   }

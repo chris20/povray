@@ -64,7 +64,7 @@ enum PictureLeft
 {
   plNothing,                    // nothing: the picture is rendered from the beginning
   plPart,                       // a part of it, with which the engine goes on
-  plOther,                      // a part of a picture that has another size, or was rendered in part only
+  plOther,                      // a part of a picture that has another size or other blocks, or was rendered in part only
   plWhole                       // all of it, so that nothing is left to render
 } ;
 
@@ -77,20 +77,21 @@ struct ContinueFacts
   int           Percent ;       // how much of it is there; -1: not known
   int           Width ;         // the size that the render has
   int           Height ;
+  bool          Commands ;      // it has commands (Post_Scene_Command, say) that the engine runs even if every picture is finished
 } ;
 
 // What the blocks of a file are, for a render of this size. BlockSize is 0 when the render has an order of its own, or is for an
 // area of the picture: where a block belongs is not known then, only that it has to lie in the picture.
 PictureLeft BlocksLeft (const std::vector<StateBlock>& Blocks, int Width, int Height, int BlockSize, int& Percent) ;
 
-bool ToContinue (const ContinueFacts& Facts) ;                                    // there is something to render, and it can be rendered
+bool ToContinue (const ContinueFacts& Facts) ;                                    // there is something to do, and it can be done
 
 // What happens, for the message pane. ByOption: the options of the render say that it goes on (+C, a box in Picture Settings), and so they
 // do for the next one; otherwise it does so for this once, with the command of the menu.
 std::string ContinueText (const ContinueFacts& Facts, bool ByOption = false) ;
 
 // Looks for what is left of the picture, or of the animation, that a render with these options makes (pvcontinuefile.cpp).
-ContinueFacts FindUnfinished (POVMS_Object& Options, int Width, int Height) ;
+ContinueFacts FindUnfinished (POVMS_Object& Options) ;
 
 }
 

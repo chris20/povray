@@ -55,10 +55,10 @@
 #include "options.h"
 #include "..\pvedit.h"
 #include "..\pvdpi.h"
+#include "..\pvfolder.h"
 
 #include <string>
 #include <vector>
-#include <shellapi.h>
 
 extern HWND             hMainWindow ;
 extern HINSTANCE        hInstance ;
@@ -1227,7 +1227,7 @@ static INT_PTR CALLBACK PageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM
                   return (TRUE) ;
 
              case IDC_OPT_OPENFOLDER :
-                  ShellExecute (GetAncestor (hDlg, GA_ROOT), "open", EditIniDir, NULL, NULL, SW_SHOWNORMAL) ;
+                  povwin::OpenFolder (GetAncestor (hDlg, GA_ROOT), EditIniDir) ;
                   return (TRUE) ;
 
              case IDC_OPT_INITIALDIR :

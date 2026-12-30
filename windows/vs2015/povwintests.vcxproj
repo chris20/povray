@@ -147,6 +147,7 @@
        Add each product file at the end of this group. -->
   <ItemGroup>
     <ClCompile Include="..\pvdpi.cpp" />
+    <ClCompile Include="..\pvfolder.cpp" />
     <ClCompile Include="..\pvhdr.cpp" />
     <ClCompile Include="..\cmedit\cscintilla.cpp">
       <UndefinePreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX</UndefinePreprocessorDefinitions>
@@ -249,6 +250,7 @@
     <ClCompile Include="..\..\tests\windows\main.cpp" />
     <ClCompile Include="..\..\tests\windows\hoststubs.cpp" />
     <ClCompile Include="..\..\tests\windows\test_dpi.cpp" />
+    <ClCompile Include="..\..\tests\windows\test_folder.cpp" />
     <ClCompile Include="..\..\tests\windows\test_tabdrag.cpp" />
     <ClCompile Include="..\..\tests\windows\test_renderpos.cpp" />
     <ClCompile Include="..\..\tests\windows\test_settings.cpp">

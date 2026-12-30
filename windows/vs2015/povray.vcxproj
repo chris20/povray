@@ -557,6 +557,7 @@
     <ClInclude Include="..\pvdialog.h" />
     <ClInclude Include="..\pvdisplay.h" />
     <ClInclude Include="..\pvdpi.h" />
+    <ClInclude Include="..\pvfolder.h" />
     <ClInclude Include="..\pvhdr.h" />
     <ClInclude Include="..\pvabout.h" />
     <ClInclude Include="..\pvunderlay.h" />
@@ -602,6 +603,10 @@
       <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="..\pvdpi.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="..\pvfolder.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>

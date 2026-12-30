@@ -43,6 +43,7 @@
 #include "editorinterface.h"
 #include "dialogs.h"
 #include "..\pvedit.h"
+#include "..\pvfolder.h"
 #include "cscintilla_res.h"
 #include "keymap.h"
 #include "editcmds.h"
@@ -922,7 +923,7 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_EDITINSERTMENU:
-         ShellExecute (hMainWindow, "open", InsertPath, NULL, NULL, SW_SHOWNORMAL) ;
+         povwin::OpenFolder (hMainWindow, InsertPath) ;
          return (true) ;
 
     case CM_SPLITHORIZONTALLY:

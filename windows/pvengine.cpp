@@ -85,6 +85,7 @@
 #include "pvguiext.h"
 #include "pvedit.h"
 #include "pvdpi.h"
+#include "pvfolder.h"
 #include "pvabout.h"
 #include "cmedit\msgpane.h"
 #include "pvmsgmodel.h"
@@ -1671,8 +1672,7 @@ LONG WINAPI ExceptionHandler(struct _EXCEPTION_POINTERS* ExceptionInfo)
     if ((s = WriteDump(ExceptionInfo, false, timestamp)) != NULL)
     {
       MessageBox (main_window, "The dump was successfully saved.", "POV-Ray for Windows", MB_OK) ;
-      sprintf(str, "/select,%s", s);
-      ShellExecute (NULL, NULL, "explorer.exe", str, NULL, SW_SHOWNORMAL) ;
+      povwin::ShowFileInFolder (NULL, s, 10000) ;       // the program ends right after this: give it the time it needs
       ExitProcess (1) ;
     }
   }
@@ -1708,7 +1708,9 @@ int execute_tool (char *s)
              PovMessageBox ("No file to open!", "Tool Error") ;
              return (0) ;
            }
-           if ((error = PtrToInt (ShellExecute (main_window, "open", s, NULL, NULL, SW_SHOWNORMAL))) <= 32)
+           // no action is named, so that it is the default one, as for a double click: only then does a folder open in
+           // the user's own file manager
+           if ((error = PtrToInt (ShellExecute (main_window, NULL, s, NULL, NULL, SW_SHOWNORMAL))) <= 32)
              PovMessageBox ("ShellExecute failed", "Tool Error") ;
            return (error) ;
 
@@ -4733,8 +4735,7 @@ static void message_pane_menu (LPARAM lParam)
          break ;
 
     case MESSAGE_MENU_FOLDER :
-         // the shell's own "open" on the folder, so that whatever file manager the user has made the default is used
-         ShellExecute (main_window, "open", ref.File.substr (0, ref.File.find_last_of ("\\/") + 1).c_str (), NULL, NULL, SW_SHOWNORMAL) ;
+         povwin::ShowFileInFolder (main_window, ref.File.c_str ()) ;
          break ;
 
     case MESSAGE_MENU_COPYNAME :

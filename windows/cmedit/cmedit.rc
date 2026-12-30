@@ -942,7 +942,7 @@ END
 // whose ids are not command ids
 STRINGTABLE
 BEGIN
-    IDS_TABMENU_FOLDER      "Open the folder holding this file in Explorer, with the file selected"
+    IDS_TABMENU_FOLDER      "Open the folder holding this file, with the file selected"
     IDS_TABMENU_COPYNAME    "Copy this file's full path to the clipboard"
     IDS_TABMENU_SAVE        "Save this file"
     IDS_TABMENU_CLOSE       "Close this file"

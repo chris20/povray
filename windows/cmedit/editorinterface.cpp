@@ -44,6 +44,7 @@
 #include "dialogs.h"
 #include "..\pvedit.h"
 #include "..\pvdpi.h"
+#include "..\pvfolder.h"
 #include "..\pvunderlaygui.h"
 #include "msgpane.h"
 #include "cscintilla_res.h"
@@ -2744,8 +2745,7 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
                     if (tab > 0 && tab < EditorCount + 1)
                     {
                       CCodeMax *e = Editors[tab - 1];
-                      CStdString str;
-                      EnableMenuItem (hTabMenu, cmOpenContainingFolder, MF_BYCOMMAND | (IsBuiltinName (e->m_Tag.LongName) ? MF_DISABLED : MF_ENABLED)) ;
+                      EnableMenuItem (hTabMenu, cmOpenContainingFolder, MF_BYCOMMAND | (e->m_Tag.LongName [0] == '\0' || IsBuiltinName (e->m_Tag.LongName) ? MF_GRAYED : MF_ENABLED)) ;
                       EnableMenuItem (hTabMenu, cmSaveThisFile, MF_BYCOMMAND | (e->IsModified() ? MF_ENABLED : MF_DISABLED)) ;
                       EnableMenuItem (hTabMenu, cmCloseThisFile, MF_BYCOMMAND | (CCodeMax::SaveDialogActive ? MF_DISABLED : MF_ENABLED)) ;
                       EnableMenuItem (hTabMenu, cmCloseOtherFiles, MF_BYCOMMAND | (CCodeMax::SaveDialogActive || EditorCount < 2 ? MF_DISABLED : MF_ENABLED)) ;
@@ -2763,8 +2763,7 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
                           break;
 
                         case cmOpenContainingFolder:
-                          str.Format("/select,%s", e->m_Tag.LongName);
-                          ShellExecute (NULL, NULL, "explorer.exe", str.c_str(), NULL, SW_SHOWNORMAL) ;
+                          povwin::ShowFileInFolder (hMainWindow, e->m_Tag.LongName) ;
                           break;
 
                         case cmCopyFilenameToClipboard:

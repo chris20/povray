@@ -839,3 +839,89 @@ TEST_GROUP (EditorIncludeFile)
   DocumentsPath = savedDocuments ;
   SetBuiltinFiles (NULL) ;
 }
+
+// The files that are open at the end, and what the next start makes of the list.
+
+TEST_GROUP (EditorOpenFilesList)
+{
+  TempTree      tree ;
+  std::string   first = tree.File ("first.pov", Lines ("first", 100)) ;
+  std::string   second = tree.File ("second.pov", Lines ("second", 100)) ;
+  std::string   ini ;
+
+  SetBuiltinFiles (&TestBuiltin) ;
+  std::vector<std::string> lines ;
+  {
+    HiddenTabs  tabs ;
+    CHECK_CONTEXT ("written") ;
+    CHECK (CreateNewEditor (first.c_str (), false, false, false) != NULL) ;
+    CHECK (CreateNewEditor ("<builtin>/changes.txt", false, false, false) != NULL) ;
+    CHECK (CreateNewEditor (NULL, false, false, false) != NULL) ;
+    CCodeMax *colors = CreateNewEditor ("<builtin>/colors.inc", false, false, false) ;
+    CHECK (colors != NULL) ;
+    CHECK (CreateNewEditor (second.c_str (), false, false, false) != NULL) ;
+    CHECK_EQ (tabs.Names (), std::string ("Messages | first.pov | changes.txt | Untitled | colors.inc | second.pov")) ;
+    Editors [0]->SetCaretPos (70, 3) ;
+    Editors [0]->SetTopLine (65) ;
+    if (colors != NULL)
+      colors->SetCaretPos (1, 10) ;
+
+    // a file that will not be there again counts for nothing: the list of changes, a new file
+    static const int current [] = { 1, 1, 1, 2, 3 } ;
+    for (int i = 0 ; i < 5 ; i++)
+    {
+      Editor = Editors [i] ;
+      lines = OpenFileLines () ;
+      CHECK_EQ (lines [0], "CurrentTab=" + std::to_string (current [i])) ;
+    }
+    Editor = NULL ;
+    lines = OpenFileLines () ;
+    CHECK_EQ (lines.size (), (size_t) 4) ;
+    CHECK_EQ (lines [0], std::string ("CurrentTab=0")) ;
+    CHECK_EQ (lines [1].substr (0, first.size () + 15), "File0=" + first + ",70,3,65,") ;
+    CHECK_EQ (lines [2].substr (0, 35), std::string ("File1=<builtin>/colors.inc,1,10,1,6")) ;
+    CHECK_EQ (lines [3].substr (0, second.size () + 13), "File2=" + second + ",1,1,1,") ;
+  }
+
+  // The entries of the list, with the tab that was in front, and what is there at the next start. Files that are gone are
+  // passed over; if one of them was in front, the tab before it is
+  static const struct
+  {
+    const char  *Entries ;                          // f, s: the two files; b: a built-in one; -: gone; n: no longer built in
+    int         Current ;
+    const char  *Names ;
+    int         Front ;
+  } cases [] =
+  {
+    { "fbs",    0, "Messages | first.pov | colors.inc | second.pov", 0 },
+    { "fbs",    2, "Messages | first.pov | colors.inc | second.pov", 2 },
+    { "fbs",    3, "Messages | first.pov | colors.inc | second.pov", 3 },
+    { "f-bns",  3, "Messages | first.pov | colors.inc | second.pov", 2 },
+    { "f-bns",  5, "Messages | first.pov | colors.inc | second.pov", 3 },
+    { "f-bns",  4, "Messages | first.pov | colors.inc | second.pov", 2 },
+    { "f-bns",  2, "Messages | first.pov | colors.inc | second.pov", 1 },
+    { "n-",     1, "Messages",                                       0 },
+    { "",       1, "Messages",                                       0 },
+  } ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    HiddenTabs  tabs ;
+    CHECK_CONTEXT ("%s, %d in front", cases [i].Entries, cases [i].Current) ;
+    ini = "[Open Files]\r\nCurrentTab=" + std::to_string (cases [i].Current) + "\r\n" ;
+    for (const char *c = cases [i].Entries ; *c != '\0' ; c++)
+      ini += "File" + std::to_string (c - cases [i].Entries) + "=" +
+             (*c == 'f' ? first + ",70,3,65,6,4,2" : *c == 's' ? second + ",1,1,1,6,4,2" : *c == 'b' ? "<builtin>/colors.inc,1,10,1,6,4,2" :
+              *c == 'n' ? "<builtin>/gone.inc,1,1,1,6,4,2" : tree.Name ("gone.pov") + ",1,1,1,6,4,2") + "\r\n" ;
+    CEditIni    t (tree.File ("pvedit.ini", ini).c_str (), "Editor") ;
+    RestoreOpenFiles (&t) ;
+    CHECK_EQ (tabs.Names (), std::string (cases [i].Names)) ;
+    CHECK_EQ ((int) TabCtrl_GetCurSel (hTabWindow), cases [i].Front) ;
+    CHECK_EQ (tabs.Status (), std::string ("")) ;     // nothing is said about them
+    CCodeMax *e = FindEditor ("<builtin>/colors.inc") ;
+    if (e != NULL)
+      CHECK (e->IsReadOnly () && e->GetLineNo () == 1 && e->GetColNo () == 10 && e->GetLanguage () == tlPOVRay) ;
+    if ((e = FindEditor (first.c_str ())) != NULL)
+      CHECK (!e->IsReadOnly () && e->GetLineNo () == 70 && e->GetColNo () == 3 && e->GetTopLine () == 65) ;
+  }
+  SetBuiltinFiles (NULL) ;
+}

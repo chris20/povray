@@ -202,6 +202,8 @@ CStdString EncodeFilename(CStdString str);
 CStdString DecodeFilename(CStdString str);
 void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles) ;
 void PutSettings (CEditIni *t, EditConfigStruct *ec) ;
+void RestoreOpenFiles (CEditIni *t) ;                         // the files of [Open Files], in tabs
+std::vector<std::string> OpenFileLines (void) ;               // the lines of [Open Files] for the tabs there are
 void PutOptionSettings (CEditIni *t, EditConfigStruct *ec) ;   // [Editor] to [Display] only (the Options dialog)
 bool SettingsWriteKeys (const std::vector<std::string> &Keys) ; // PutOptionSettings for these keys only ("Section/Key")
 

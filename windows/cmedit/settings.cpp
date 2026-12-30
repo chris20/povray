@@ -925,9 +925,6 @@ static void ReadFileList (CEditIni *t, LPCSTR Section, int Max, CStdStringList &
 
 void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles)
 {
-  char                  str [256] ;
-  CStdString            params ;
-  CCodeMax              *e ;
   EditConfigStruct      def ;
 
   SetDefaultSettings (&def) ;
@@ -999,32 +996,10 @@ void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles)
   ReadFileList (t, "Older Files", MAX_OLDER_FILES, OlderFiles) ;
   ReadFileList (t, "Recent Files", 9, RecentFiles) ;
 
-  t->SetSection ("Open Files") ;
-  if (RestoreFiles)
-  {
-    for (int i = 0 ; i < MAX_EDITORS ; i++)
-    {
-      sprintf (str, "File%d", i) ;
-      params = t->ReadString (str, "") ;
-      if (params == "" || params [1] == ',')
-        continue ;
-      if ((e = CreateNewEditor (DecodeFilename(GetNextField(params)), false, false, false)) == NULL)
-        continue ;
-      e->SetLineNo (atoi (GetNextField (params))) ;
-      e->SetColNo (atoi (GetNextField (params))) ;
-      e->SetTopLine (atoi (GetNextField (params))) ;
-      e->SetLanguage ((TLanguage) atoi (GetNextField (params))) ;
-    }
-  }
+  if (RestoreFiles)                                 // a reload (ReloadEditorSettings) keeps the tab the user is in
+    RestoreOpenFiles (t) ;
 
   UpdateRecent () ;
-
-  if (hTabWindow != NULL && RestoreFiles)          // a reload (ReloadEditorSettings) keeps the tab the user is in
-  {
-    TabCtrl_SetCurSel (hTabWindow, t->ReadInt ("CurrentTab", 0)) ;
-    if (TabCtrl_GetCurSel (hTabWindow) < 0)
-      TabCtrl_SetCurSel (hTabWindow, 0) ;
-  }
 
   CheckMenuItem (CM_CURSORBEYONDEOL, cursorBeyondEOL) ;
   CheckMenuItem (CM_CONSTRAINCARET, ec->SelBoundsEnabled) ;
@@ -1042,10 +1017,76 @@ void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles)
 
 //------------------------------------------------------------------------------------------------------------------------
 
-// whether the file in a tab can be opened again the next time: a tab that has no name yet cannot, nor can a built-in file
+// Each file is opened at the place where it was left. One that is gone, or that is no longer built into the program, is
+// passed over. The tab that was in front is so again, or the one before it if its file was passed over.
+void RestoreOpenFiles (CEditIni *t)
+{
+  char                  str [32] ;
+  CCodeMax              *e ;
+  CStdString            params ;
+  int                   front = 0 ;
+
+  t->SetSection ("Open Files") ;
+  int current = t->ReadInt ("CurrentTab", 0) ;      // counts the entries from 1; 0 is the Messages tab
+  for (int i = 0 ; i < MAX_EDITORS ; i++)
+  {
+    sprintf (str, "File%d", i) ;
+    params = t->ReadString (str, "") ;
+    if (params == "" || params [1] == ',')
+      continue ;
+    if ((e = CreateNewEditor (DecodeFilename(GetNextField(params)), false, false, false)) == NULL)
+      continue ;
+    e->SetLineNo (atoi (GetNextField (params))) ;
+    e->SetColNo (atoi (GetNextField (params))) ;
+    e->SetTopLine (atoi (GetNextField (params))) ;
+    e->SetLanguage ((TLanguage) atoi (GetNextField (params))) ;
+    if (i < current)
+      front = EditorCount ;
+  }
+  TabCtrl_SetCurSel (hTabWindow, front) ;
+}
+
+// whether the file in a tab is opened again the next time: a tab that has no name yet cannot be, and the program's list of
+// changes is not, as the program shows it by itself
 static bool IsRestorable (CCodeMax *e)
 {
-  return (e->m_Tag.LongName [0] != '\0' && !IsBuiltinName (e->m_Tag.LongName)) ;
+  return (e->m_Tag.LongName [0] != '\0' && (!IsBuiltinName (e->m_Tag.LongName) || IsBuiltinInclude (e->m_Tag.LongName))) ;
+}
+
+// The files are written in tab order, so a reordered tab strip comes back in the same order. CurrentTab counts the tabs as
+// they will be restored: a tab that is not opened again is not counted.
+std::vector<std::string> OpenFileLines (void)
+{
+  std::vector<std::string> lines (1) ;
+  CStdString               params ;
+  CCodeMax                 *e ;
+  int                      current = 0 ;
+
+  for (int i = 0, n = 0 ; i < EditorCount ; i++)
+  {
+    e = Editors [i] ;
+    if (!IsRestorable (e))
+    {
+      // it will not be there the next time: if it is in front, the tab before it is then
+      if (e == Editor)
+        current = n ;
+      continue ;
+    }
+    if (e == Editor)
+      current = n + 1 ;
+    params.Format ("File%d=%s,%d,%d,%d,%d,%d,%d",
+                    n++,
+                    EncodeFilename(e->m_Tag.LongName).c_str(),
+                    e->GetLineNo (),
+                    e->GetColNo (),
+                    e->GetTopLine (),
+                    (int) e->GetLanguage (),
+                    e->GetTabSize (),
+                    (int) e->GetAutoIndent ()) ;
+    lines.push_back ((LPCSTR) params) ;
+  }
+  lines [0] = "CurrentTab=" + std::to_string (current) ;
+  return (lines) ;
 }
 
 static void WriteFileList (CEditIni *t, LPCSTR Section, int Max, CStdStringList &List)
@@ -1129,47 +1170,13 @@ void PutOptionSettings (CEditIni *t, EditConfigStruct *ec)
 
 void PutSettings (CEditIni *t, EditConfigStruct *ec)
 {
-  char                  str [256] ;
-  CCodeMax              *e ;
-  CStdString            params ;
-
   PutOptionSettings (t, ec) ;
 
   // a /NORESTORE run (a batch render, say) did not open the user's files, so it must not replace the list
   // the next normal start restores
   if (!EditNoRestore)
   {
-    // The files are written in tab order, so a reordered tab strip comes back in the same order.
-    // CurrentTab counts the tabs as they will be restored: an untitled tab or a built-in file is not written, so it is not counted
-    // (before, a tab after an untitled one came back one place off).
-    std::vector<std::string> lines ;
-    int current = 0 ;
-    lines.push_back ("") ;
-    for (int i = 0, n = 0 ; i < EditorCount ; i++)
-    {
-      e = Editors [i] ;
-      if (!IsRestorable (e))
-      {
-        // it will not be there the next time: if it is in front, the tab before it is then
-        if (e == Editor)
-          current = n ;
-        continue ;
-      }
-      if (e == Editor)
-        current = n + 1 ;
-      params.Format ("File%d=%s,%d,%d,%d,%d,%d,%d",
-                      n++,
-                      EncodeFilename(e->m_Tag.LongName).c_str(),
-                      e->GetLineNo (),
-                      e->GetColNo (),
-                      e->GetTopLine (),
-                      (int) e->GetLanguage (),
-                      e->GetTabSize (),
-                      (int) e->GetAutoIndent ()) ;
-      lines.push_back ((LPCSTR) params) ;
-    }
-    sprintf (str, "CurrentTab=%d", current) ;
-    lines [0] = str ;
+    std::vector<std::string> lines = OpenFileLines () ;
     t->SetSection ("Open Files") ;
     t->WriteSection (lines) ;
   }

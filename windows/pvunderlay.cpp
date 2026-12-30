@@ -320,6 +320,15 @@ void UnderlayScalePart (const unsigned char *Bits, int PictureWidth, int Picture
   }
 }
 
+size_t UnderlayImageBytes (int Width, int Height)
+{
+  const unsigned long long bytes = (unsigned long long) Width * Height * 4 ;
+
+  if (bytes > (size_t) -1 / 2)                      // the most that one block of memory can have
+    throw std::bad_alloc () ;
+  return ((size_t) bytes) ;
+}
+
 bool UnderlayPrepare (UnderlayImage *Image, int ClientWidth, int ClientHeight, const UnderlayRect &Area,
                       const UnderlayRect &Place, const unsigned char *Bits, int PictureWidth, int PictureHeight,
                       UnderlaySize Size, int Position, unsigned char Alpha)
@@ -365,7 +374,7 @@ bool UnderlayPrepare (UnderlayImage *Image, int ClientWidth, int ClientHeight, c
   int h = part.Bottom - part.Top ;
   try
   {
-    Image->Pixels.resize ((size_t) w * h * 4) ;
+    Image->Pixels.resize (UnderlayImageBytes (w, h)) ;
     UnderlayScalePart (Bits, PictureWidth, PictureHeight, s, d.Right - d.Left, d.Bottom - d.Top,
                        Rect (part.Left - placed.Left, part.Top - placed.Top, part.Right - placed.Left, part.Bottom - placed.Top),
                        &Image->Pixels [0], (size_t) w * 4, Alpha) ;

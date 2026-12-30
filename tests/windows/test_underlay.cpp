@@ -40,6 +40,7 @@
 
 #include <algorithm>
 #include <map>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -438,6 +439,35 @@ TEST_GROUP (UnderlayRowBytes)
     CHECK_CONTEXT ("width %d: 3 bytes a pixel, padded to a multiple of 4", bytes [i] [0]) ;
     CHECK_EQ (UnderlayRowBytes (bytes [i] [0]), (size_t) bytes [i] [1]) ;
   }
+}
+
+// whether an output of this size is refused, as asking for the memory would be
+bool NoSuchOutput (int width, int height)
+{
+  try
+  {
+    UnderlayImageBytes (width, height) ;
+  }
+  catch (std::bad_alloc&)
+  {
+    return (true) ;
+  }
+  return (false) ;
+}
+
+TEST_GROUP (UnderlayImageBytes)
+{
+  const bool narrow = sizeof (size_t) == 4 ;
+  CHECK_EQ (UnderlayImageBytes (100, 60), (size_t) 24000) ;
+  CHECK_EQ (UnderlayImageBytes (0, 60), (size_t) 0) ;
+  CHECK_EQ (UnderlayImageBytes (16384, 16384), (size_t) 1 << 30) ;
+  // a 32-bit program cannot have one block of 2 GB, and the product for 4 GB would be 0 there
+  CHECK_CONTEXT ("2 GB, a program of %d bits", (int) sizeof (size_t) * 8) ;
+  CHECK_EQ (NoSuchOutput (32768, 16384), narrow) ;
+  CHECK_CONTEXT ("4 GB, a program of %d bits", (int) sizeof (size_t) * 8) ;
+  CHECK_EQ (NoSuchOutput (65536, 16384), narrow) ;
+  CHECK_CONTEXT ("more than any program can have") ;
+  CHECK (NoSuchOutput (INT_MAX, INT_MAX)) ;
 }
 
 // one row of output pixels against the red, green and blue values expected (alpha given separately)

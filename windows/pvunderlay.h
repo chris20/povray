@@ -162,6 +162,10 @@ inline size_t UnderlayRowBytes (int Width)
   return (((size_t) Width * 3 + 3) & ~(size_t) 3) ;
 }
 
+// The bytes of an output of this size (neither side negative). It throws std::bad_alloc, as asking for the memory does, for
+// more than a program can have: in a 32-bit program the product would wrap round to a number that it can.
+size_t UnderlayImageBytes (int Width, int Height) ;
+
 void UnderlayScale (const unsigned char *Bits, int PictureWidth, int PictureHeight, const UnderlayRect &Source,
                     unsigned char *Out, int Width, int Height, size_t Stride, unsigned char Alpha) ;
 

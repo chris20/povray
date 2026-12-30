@@ -989,7 +989,7 @@ void PeekBits (int width, int height)
   int h = Peek.Dest.Bottom - Peek.Dest.Top ;
   try
   {
-    Peek.Bits.resize ((size_t) w * h * 4) ;
+    Peek.Bits.resize (UnderlayImageBytes (w, h)) ;
   }
   catch (std::bad_alloc&)
   {

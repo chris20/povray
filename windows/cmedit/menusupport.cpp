@@ -144,6 +144,17 @@ CStdString MenuFilePath (DWORD Id)
   return ("") ;
 }
 
+HMENU SubMenuWith (HMENU Menu, UINT Id)
+{
+  for (int i = GetMenuItemCount (Menu) - 1 ; i >= 0 ; i--)
+  {
+    HMENU sub = GetSubMenu (Menu, i) ;
+    if (sub != NULL && GetMenuState (sub, Id, MF_BYCOMMAND) != (UINT) -1)
+      return (sub) ;
+  }
+  return (NULL) ;
+}
+
 void MakeRecentMenus (void)
 {
   int                count = RecentFiles.ItemCount () ;

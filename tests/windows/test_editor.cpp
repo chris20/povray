@@ -37,6 +37,7 @@
 #include "cmedit/cscintilla.h"
 #include "cmedit/editorinterface.h"
 #include "cmedit/eventhandlers.h"
+#include "cmedit/menusupport.h"
 #include "pvedit.h"
 
 #include <stdio.h>
@@ -433,4 +434,33 @@ TEST_GROUP (EditorCanWriteFlag)
   CHECK_EQ (GetFlags () & EDIT_CAN_WRITE, 0u) ;
   strcpy (window.Edit->m_Tag.LongName, name.c_str ()) ;
   Editor = NULL ;
+}
+
+// SubMenuWith finds a submenu by a command that is in it, so that entries can come and go above it.
+
+TEST_GROUP (EditorSubMenuWith)
+{
+  HMENU       menu = CreatePopupMenu () ;
+  HMENU       first = CreatePopupMenu () ;
+  HMENU       second = CreatePopupMenu () ;
+  HMENU       inner = CreatePopupMenu () ;
+
+  AppendMenu (first, MF_STRING, 101, "a") ;
+  AppendMenu (inner, MF_STRING, 104, "d") ;
+  AppendMenu (second, MF_STRING, 102, "b") ;
+  AppendMenu (second, MF_POPUP, (UINT_PTR) inner, "Inner") ;
+  AppendMenu (menu, MF_STRING, 103, "c") ;
+  AppendMenu (menu, MF_POPUP, (UINT_PTR) first, "First") ;
+  AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
+  AppendMenu (menu, MF_POPUP, (UINT_PTR) second, "Second") ;
+
+  CHECK (SubMenuWith (menu, 101) == first) ;
+  CHECK (SubMenuWith (menu, 102) == second) ;
+  CHECK (SubMenuWith (menu, 104) == second) ;       // the submenu of this menu that leads to it
+  CHECK (SubMenuWith (second, 104) == inner) ;
+  CHECK (SubMenuWith (menu, 103) == NULL) ;         // in the menu itself
+  CHECK (SubMenuWith (menu, 999) == NULL) ;
+  InsertMenu (menu, 0, MF_BYPOSITION | MF_STRING, 105, "e") ;
+  CHECK (SubMenuWith (menu, 102) == second) ;
+  DestroyMenu (menu) ;
 }

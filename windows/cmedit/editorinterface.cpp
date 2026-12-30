@@ -1088,7 +1088,7 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
   hEditorMenu = GetSubMenu (hMainMenu, 4) ;
   hInsertMenu = GetSubMenu (hMainMenu, 5) ;
   hWindowMenu = GetSubMenu (hMainMenu, 6) ;
-  hOlderFilesMenu = GetSubMenu (hFileMenu, 17) ;
+  hOlderFilesMenu = SubMenuWith (hFileMenu, CM_OLDERFILES_DUMMYENTRY) ;
 
   hTabMenu = CreatePopupMenu();
   AppendMenu(hTabMenu, MF_STRING, cmOpenContainingFolder, "Open Containing &Folder");

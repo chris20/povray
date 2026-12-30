@@ -56,6 +56,7 @@ void UpdateRecent (void) ;
 void UpdateWindowMenu (void) ;
 CStdString MenuFileName (const char *Name) ;               // a file name as a menu shows it: shortened, & doubled
 CStdString MenuFilePath (DWORD Id) ;                       // the full path of a file menu item, for the status bar
+HMENU SubMenuWith (HMENU Menu, UINT Id) ;                  // the submenu of Menu that has the command Id; NULL: none
 
 // the menu items whose shortcut text SetMenuShortcuts sets, and the command whose keys each shows
 typedef struct { DWORD Item ; WORD Command ; } MenuShortcutPair ;

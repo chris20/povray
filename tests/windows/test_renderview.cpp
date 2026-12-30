@@ -331,6 +331,51 @@ TEST_GROUP (ViewSelections)
   }
 }
 
+// what the renderer makes of the two places in one direction (View::StartRender () in source/backend/scene/view.cpp), which reach it as floats
+static void Rendered (float Start, float End, unsigned Size, int *First, int *Last)
+{
+  const double start = Start ;
+  const double end = End ;
+
+  *First = start >= 0.0 && start < 1.0 ? int (double (Size) * start) : int (start) - 1 ;
+  *Last = end >= 0.0 && end <= 1.0 ? int (double (Size) * end) - 1 : int (end - 1) ;
+}
+
+TEST_GROUP (ViewRegions)
+{
+  const RECT part = { 100, 60, 109, 69 } ;
+  CHECK_EQ (RegionOptions (part, 800, 600), std::string (" +sc0.125625 +sr0.100833 +ec0.138125 +er0.117500")) ;
+  const RECT all = { 0, 0, 799, 599 } ;
+  CHECK_EQ (RegionOptions (all, 800, 600), std::string (" +sc0.000625 +sr0.000833 +ec1.000000 +er1.000000")) ;
+
+  // every column as the first of an area and as the last, and the rows with it: what is rendered is what was selected
+  std::vector<unsigned> sizes ;
+  for (unsigned n = 2 ; n <= 300 ; n++)
+    sizes.push_back (n) ;
+  for (unsigned n : { 640u, 799u, 1024u, 1366u, 1920u, 3840u, 7680u, 10007u, 16384u, 26755u, 65535u })
+    sizes.push_back (n) ;
+  for (unsigned n : sizes)
+  {
+    int wrong = 0 ;
+    for (unsigned x = 0 ; x < n ; x++)
+    {
+      const RECT r = { (LONG) x, (LONG) (n - 1 - x), (LONG) x, (LONG) (n - 1 - x) } ;
+      double sc, sr, ec, er ;
+      int left, top, right, bottom ;
+      if (sscanf_s (RegionOptions (r, n, n).c_str (), " +sc%lf +sr%lf +ec%lf +er%lf", &sc, &sr, &ec, &er) != 4)
+      {
+        wrong++ ;
+        continue ;
+      }
+      Rendered ((float) sc, (float) ec, n, &left, &right) ;
+      Rendered ((float) sr, (float) er, n, &top, &bottom) ;
+      wrong += left != r.left || right != r.right || top != r.top || bottom != r.bottom ;
+    }
+    CHECK_CONTEXT ("%u pixels", n) ;
+    CHECK_EQ (wrong, 0) ;
+  }
+}
+
 TEST_GROUP (ViewClicks)
 {
   // a click, a hand that is not quite still, and a line: nothing is selected

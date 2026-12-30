@@ -2257,12 +2257,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
                      SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
                      RegionStr [0] = '\0' ;
                    }
-                   sprintf (RegionStr,
-                            " +sc%f +sr%f +ec%f +er%f",
-                            (float) x1 / (width - 1),
-                            (float) y1 / (height - 1),
-                            (float) x2 / (width - 1),
-                            (float) y2 / (height - 1)) ;
+                   strcpy (RegionStr, RegionOptions (pixels, width, height).c_str ()) ;
                    temp_render_region = true ;
                    start_rendering (false) ;
                    temp_render_region = false ;
@@ -2281,12 +2276,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
                        strcpy (s, s + strlen (RegionStr) - 1) ;
                      SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
                    }
-                   sprintf (TempRegionStr,
-                            " +sc%f +sr%f +ec%f +er%f",
-                            (float) x1 / (width - 1),
-                            (float) y1 / (height - 1),
-                            (float) x2 / (width - 1),
-                            (float) y2 / (height - 1)) ;
+                   strcpy (TempRegionStr, RegionOptions (pixels, width, height).c_str ()) ;
                    PostMessage (main_window, WM_COMMAND, CM_COMMANDLINE, 0) ;
                  }
                }

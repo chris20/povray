@@ -619,6 +619,9 @@ INT_PTR CALLBACK SmallWindowProc (HWND dlg, UINT message, WPARAM wParam, LPARAM 
          return (TRUE) ;
 
     case WM_DESTROY :
+         // (a window whose controls could not all be made goes before it was ever set up)
+         if (Window == NULL)
+           break ;
          StorePlace () ;
          TakeStrength (true) ;
          Window = NULL ;

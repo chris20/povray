@@ -193,8 +193,8 @@ struct UnderlayImage
   UnderlayRect                Area ;                // the text area it was prepared for (client coordinates)
   UnderlayRect                Place ;               // the picture's place (client coordinates; it may reach beyond
                                                     // the client area on any side)
-  UnderlaySize                Size ;                // how it was placed there (-1: never prepared)
-  int                         Position ;
+  UnderlaySize                Size ;                // how it was placed there
+  int                         Position ;            // (-1: not prepared)
   UnderlayRect                Placed ;              // the whole picture as placed there; empty when there is none
   UnderlayRect                Picture ;             // the part of it held in Pixels; empty when there is none
   std::vector<unsigned char>  Pixels ;

@@ -35,6 +35,7 @@
 
 #include "pvunderlay.h"
 
+#include <limits.h>
 #include <stdlib.h>
 
 #include <algorithm>
@@ -1921,6 +1922,12 @@ TEST_GROUP (UnderlayPreparedFor)
   CHECK_CONTEXT ("the picture outside the window") ;
   CHECK (!UnderlayPrepare (&image, 100, 60, area, R (20, 60, 100, 160), &p.Bits [0], 16, 10, UnderlaySize::Fit, upoRight, 40)) ;
   CHECK (UnderlayPreparedFor (image, 100, 60, area, R (20, 60, 100, 160), UnderlaySize::Fit, upoRight)) ;
+  // one for which there was no memory is not: the next paint tries it again. (4 TB, which no machine gives.)
+  const UnderlayRect huge = R (0, 0, 1000000, 1000000) ;
+  CHECK_CONTEXT ("no memory for the image") ;
+  CHECK (!UnderlayPrepare (&image, 1000000, 1000000, huge, huge, &p.Bits [0], 16, 10, UnderlaySize::Fill, upoMiddle, 40)) ;
+  CHECK (UnderlayEmpty (image.Picture)) ;
+  CHECK (!UnderlayPreparedFor (image, 1000000, 1000000, huge, huge, UnderlaySize::Fill, upoMiddle)) ;
 }
 
 // ms since start
@@ -2513,6 +2520,10 @@ TEST_GROUP (UnderlayWindowInside)
     // larger than the work area: its caption stays within reach
     { "larger than the work area",        { 0, 0, 800, 600 },       { 100, 100, 1100, 900 },    { 0, 0, 1000, 800 } },
     { "higher than the work area",        { 0, 0, 800, 600 },       { 100, 100, 400, 900 },     { 100, 0, 400, 800 } },
+    // a place written into the settings file by hand, as far out as a number goes: its other edges are past the end
+    { "far to the right",                 { 0, 0, 1920, 1040 },     { INT_MAX - 10, 100, INT_MIN + 289, 350 }, { 1620, 100, 1920, 350 } },
+    { "far below",                        { 0, 0, 1920, 1040 },     { 100, INT_MAX, 400, INT_MIN + 249 }, { 100, 790, 400, 1040 } },
+    { "far to the left",                  { 0, 0, 1920, 1040 },     { INT_MIN, 100, INT_MIN + 300, 350 }, { 0, 100, 300, 350 } },
   } ;
   for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
   {

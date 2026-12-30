@@ -366,15 +366,17 @@ bool UnderlayPrepare (UnderlayImage *Image, int ClientWidth, int ClientHeight, c
   try
   {
     Image->Pixels.resize ((size_t) w * h * 4) ;
+    UnderlayScalePart (Bits, PictureWidth, PictureHeight, s, d.Right - d.Left, d.Bottom - d.Top,
+                       Rect (part.Left - placed.Left, part.Top - placed.Top, part.Right - placed.Left, part.Bottom - placed.Top),
+                       &Image->Pixels [0], (size_t) w * 4, Alpha) ;
   }
   catch (std::bad_alloc&)
   {
+    // (tried again when it is asked for the next time)
     std::vector<unsigned char> ().swap (Image->Pixels) ;
+    Image->Position = -1 ;
     return (false) ;
   }
-  UnderlayScalePart (Bits, PictureWidth, PictureHeight, s, d.Right - d.Left, d.Bottom - d.Top,
-                     Rect (part.Left - placed.Left, part.Top - placed.Top, part.Right - placed.Left, part.Bottom - placed.Top),
-                     &Image->Pixels [0], (size_t) w * 4, Alpha) ;
   Image->Picture = part ;
   return (true) ;
 }
@@ -866,13 +868,14 @@ bool UnderlayWindowInside (RECT *Where, const RECT &Work)
   if (Where == NULL)
     return (false) ;
   RECT r = *Where ;
-  LONG width = r.right - r.left ;
-  LONG height = r.bottom - r.top ;
-  if (r.left + width > Work.right)
+  // (a place that was written into the settings file by hand may end past the highest number: its size is right all the same)
+  LONG width = (LONG) ((ULONG) r.right - (ULONG) r.left) ;
+  LONG height = (LONG) ((ULONG) r.bottom - (ULONG) r.top) ;
+  if (r.left > Work.right - width)
     r.left = Work.right - width ;
   if (r.left < Work.left)
     r.left = Work.left ;
-  if (r.top + height > Work.bottom)
+  if (r.top > Work.bottom - height)
     r.top = Work.bottom - height ;
   if (r.top < Work.top)
     r.top = Work.top ;

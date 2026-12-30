@@ -61,6 +61,7 @@
 #include "resource.h"
 #include "renderpos.h"
 #include "pvqueue.h"
+#include "pvtoolcmd.h"
 #include "pvdialog.h"
 #include "pvunderlaygui.h"
 #include "pvguiext.h"
@@ -1407,88 +1408,68 @@ void load_tool_menu (char *iniFilename)
   message_printf ("Loaded %d %s into Tool Menu.\n", count, count != 1 ? "tools" : "tool") ;
 }
 
-char *parse_tool_command (char *command)
+static std::string last_render_value (const char *Name)
 {
-  char                  *s ;
-  char                  ExternalStr [512] ;
-  static char           str [512] ;
+  char                  str [_MAX_PATH] ;
 
-  str [0] = '\0' ;
-  while (*command == ' ')
-    command++ ;
+  GetHKCU("LastRender", Name, "", str, sizeof (str)) ;
+  return (str) ;
+}
+
+static std::string tool_command_value (char Letter)
+{
+  char                  str [2 * _MAX_PATH] ;
+
+  switch (Letter)
+  {
+    case 'I' :
+         return (SettingsPath) ;
+
+    case 'T' :
+         return (ToolIniFileName) ;
+
+    case 'H' :
+         return (BinariesPath) ;
+
+    case 'P' :
+         return (DocumentsPath) ;
+
+    case 'R' :
+         joinPath (str, lastRenderPath, lastRenderName) ;
+         return (str) ;
+
+    case 'S' :
+         return (source_file_name) ;
+
+    case 'N' :
+         return (SecondaryRenderIniFileName) ;
+
+    case 'D' :
+         return (last_render_value ("CurrentDirectory")) ;
+
+    case '0' :
+         return (last_render_value ("SourceFile")) ;
+
+    case '1' :
+         return (last_render_value ("OutputFile")) ;
+
+    case '2' :
+         return (last_render_value ("SceneFile")) ;
+
+    case '4' :
+         return (last_render_value ("IniOutputFile")) ;
+  }
+  return ("") ;
+}
+
+std::string parse_tool_command (const char *command)
+{
+  char                  ExternalStr [512] ;
+
+  // a GUI extension may put another command in its place
   strcpy (ExternalStr, command) ;
   ExternalParseToolCommand (ExternalStr) ;
-  if (strlen (ExternalStr))
-    command = ExternalStr ;
-  for (s = str ; *command ; command++)
-  {
-    if (strlen (str) >= sizeof (str) - _MAX_PATH)
-      break ;
-    if (*command == '%')
-    {
-      if (*++command == '%')
-      {
-        *s++ = *command ;
-        continue ;
-      }
-      switch (toupper (*command))
-      {
-        case 'I' :
-             s += sprintf (s, "%s", SettingsPath) ;
-             break ;
-
-        case 'T' :
-             s += sprintf (s, "%s", ToolIniFileName) ;
-             break ;
-
-        case 'H' :
-             s += sprintf (s, "%s", BinariesPath) ;
-             break ;
-
-        case 'P' :
-             s += sprintf (s, "%s", DocumentsPath) ;
-             break ;
-
-        case 'R' :
-             s += joinPath (s, lastRenderPath, lastRenderName) ;
-             break ;
-
-        case 'S' :
-             s += sprintf (s, "%s", source_file_name) ;
-             break ;
-
-        case 'N' :
-             s += sprintf (s, "%s", SecondaryRenderIniFileName) ;
-             break ;
-
-        case 'D' :
-             s += GetHKCU("LastRender", "CurrentDirectory", "", s, _MAX_PATH) ;
-             break ;
-
-        case '0' :
-             s += GetHKCU("LastRender", "SourceFile", "", s, _MAX_PATH) ;
-             break ;
-
-        case '1' :
-             s += GetHKCU("LastRender", "OutputFile", "", s, _MAX_PATH) ;
-             break ;
-
-        case '2' :
-             s += GetHKCU("LastRender", "SceneFile", "", s, _MAX_PATH) ;
-             break ;
-
-        case '4' :
-             s += GetHKCU("LastRender", "IniOutputFile", "", s, _MAX_PATH) ;
-             break ;
-      }
-      continue ;
-    }
-    if (s == str && isspace (*command))
-      continue ;
-    *s++ = *command ;
-  }
-  *s = '\0' ;
-  return (str) ;
+  return (ToolCommandLine (ExternalStr [0] != '\0' ? ExternalStr : command, tool_command_value)) ;
 }
 
 char *get_elapsed_time (int seconds)

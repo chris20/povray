@@ -337,7 +337,7 @@ void splitpath (const char *filename, char *path, char *name) ;
 bool process_toggles (WPARAM wParam) ;
 void set_toggles (void) ;
 void load_tool_menu (char *iniFilename) ;
-char *parse_tool_command (char *command) ;
+std::string parse_tool_command (const char *command) ;
 char *get_elapsed_time (int seconds) ;
 void initialise_statusbar (bool isMaxiMiniMode) ;
 void calculate_statusbar (void) ;

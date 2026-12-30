@@ -3216,11 +3216,11 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
 
   if (LOWORD (wParam) >= CM_FIRSTTOOL && LOWORD (wParam) <= CM_LASTTOOL)
   {
-    s = parse_tool_command (tool_commands [LOWORD (wParam) - CM_FIRSTTOOL]) ;
+    std::string tool = parse_tool_command (tool_commands [LOWORD (wParam) - CM_FIRSTTOOL]) ;
     if (GetHKCU("General", "Debug", 0))
-      message_printf ("Tool request - in '%s', out '%s'\n", tool_commands [LOWORD (wParam) - CM_FIRSTTOOL], s) ;
+      message_printf ("Tool request - in '%s', out '%s'\n", tool_commands [LOWORD (wParam) - CM_FIRSTTOOL], tool.c_str ()) ;
     else
-      execute_tool (s) ;
+      execute_tool (&tool [0]) ;                // (CreateProcess wants a text that it may write into)
     return (true) ;
   }
 

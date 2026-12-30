@@ -560,6 +560,7 @@
     <ClInclude Include="..\pvfolder.h" />
     <ClInclude Include="..\pvhdr.h" />
     <ClInclude Include="..\pvqueue.h" />
+    <ClInclude Include="..\pvtoolcmd.h" />
     <ClInclude Include="..\pvpermission.h" />
     <ClInclude Include="..\pvoptline.h" />
     <ClInclude Include="..\pvpicsettings.h" />
@@ -620,6 +621,10 @@
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\pvqueue.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="..\pvtoolcmd.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>

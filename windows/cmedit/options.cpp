@@ -619,6 +619,11 @@ void OptionsRestoreMargins (void)
   OptionsWriteNow () ;
 }
 
+int OptionsBackupsDefault (void)
+{
+  return (SettingsBackupsDefault) ;
+}
+
 bool OptionsHaveHistory (void)
 {
   SyncFromEditor () ;

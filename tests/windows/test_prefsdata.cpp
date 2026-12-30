@@ -81,7 +81,7 @@ const Designed          Design [] =
   { ppKeyboard,     "List of all commands with their keys: Press New Key, Assign, Remove, Reset", IDC_KEYS_FILTER },
   { ppFiles,        "Folder with the settings files", pcSettingsFolder },
   { ppFiles,        "Open the settings file of", pcFileProgram },
-  { ppFiles,        "Daily backup copies to keep", 0 },
+  { ppFiles,        "Daily backup copies to keep", pcBackupCopies },
   { ppEditing,      "Tab size (columns)", pcTabSize },
   { ppEditing,      "The Tab key inserts", pcTabInserts },
   { ppEditing,      "Auto-indent", pcAutoIndent },
@@ -195,7 +195,6 @@ const struct
 }                       Missing [] =
 {
   { "When minimized: only an icon beside the clock (system tray)", "the program cannot do it yet" },
-  { "Daily backup copies to keep", "no function sets it yet" },
   { "Scenes find include files, pictures and fonts in these folders", "the program cannot read and write the list yet" },
   { "Permitted folders: Add, Remove", "the program cannot take a folder out of the list yet" },
   { "Extensions that are loaded", "the program does not list them yet" },

@@ -251,6 +251,7 @@ int ProgramValue (const PrefRow &row)
     case pcDropped :       return (drop_choice == dcRenderAtOnce ? 1 : drop_choice == dcIntoQueue ? 2 : 0) ;
     case pcPriority :      return (ChoiceOf (row, render_priority)) ;
     case pcThreads :       return ((int) ThreadCount) ;
+    case pcBackupCopies :  return (std::max (0, std::min ((int) GetHKCU ("General", "SettingsBackups", OptionsBackupsDefault ()), row.High))) ;
     case pcReloadQueue :   return (GetHKCU ("FileQueue", "ReloadOnStartup", 0) != 0) ;
     case pcWhenDone :      return (ChoiceOf (row, on_completion)) ;
     case pcPlace :         return (RenderwinPlacement) ;
@@ -287,6 +288,10 @@ void ApplyProgram (const PrefRow &row, int value)
          // (0 in the file is one for each processor, on whatever computer it is read)
          ThreadCount = value ;
          PutHKCU ("Renderer", "Threads", ThreadCount == NumberOfCPUs ? 0 : ThreadCount) ;
+         break ;
+
+    case pcBackupCopies :
+         PutHKCU ("General", "SettingsBackups", (unsigned) value) ;
          break ;
 
     case pcReloadQueue :
@@ -441,6 +446,7 @@ int PrefDefault (const PrefRow &Row)
       // choice, 0 or off
       case pcPriority :      value = ChoiceOf (Row, CM_RENDERPRIORITY_NORMAL) ; break ;
       case pcThreads :       value = NumberOfCPUs < 1 ? 1 : NumberOfCPUs > 255 ? 255 : (int) NumberOfCPUs ; break ;
+      case pcBackupCopies :  value = OptionsBackupsDefault () ; break ;
       case pcOwnInclude :
       case pcSoundDone :
       case pcSoundError :

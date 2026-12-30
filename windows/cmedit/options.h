@@ -91,6 +91,7 @@ void OptionsRestoreKeys (void) ;                           // every key back to 
 // there when a macro has been saved)
 enum { ofEditor, ofKeys, ofMacros } ;
 std::string OptionsFile (int Which) ;
+int  OptionsBackupsDefault (void) ;                        // how many daily copies of each file are kept (settings.h)
 
 // The parts of the pages that are dialogs of their own (IDD_PREFSKEYS ... in pvengine.rc), as visible child windows. Asked to
 // refresh, a part shows what is set now.

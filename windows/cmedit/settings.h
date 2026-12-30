@@ -269,6 +269,9 @@ extern bool EditMayCreate ;                      // false in an unattended start
 extern CStdString EditSettingsFolder ;           // pvengine.ini's folder (SetSettingsFolder)
 // the daily backup of a settings file before it is changed (the host calls it too), and the editor's writes with it
 extern "C" void SettingsFileBackup (const char *File) ;
+
+// how many copies of each file it keeps, unless [General] SettingsBackups of pvengine.ini says another number
+const int SettingsBackupsDefault = 14 ;
 extern "C" void SettingsFileCreateWithHeader (const char *File) ;   // pvedit.ini's comment header, if it is absent
 BOOL SettingsWriteString (LPCSTR Section, LPCSTR Name, LPCSTR Value, LPCSTR File) ;
 BOOL SettingsWriteSection (LPCSTR Section, LPCSTR Lines, LPCSTR File) ;

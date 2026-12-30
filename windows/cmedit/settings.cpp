@@ -313,7 +313,7 @@ extern "C" void SettingsFileBackup (const char *File)
   done.push_back (key) ;
   if (GetFileAttributes (full) == INVALID_FILE_ATTRIBUTES)
     return ;
-  int keep = GetPrivateProfileInt ("General", "SettingsBackups", 14, (folder + "pvengine.ini").c_str ()) ;
+  int keep = GetPrivateProfileInt ("General", "SettingsBackups", SettingsBackupsDefault, (folder + "pvengine.ini").c_str ()) ;
   if (keep <= 0)
     return ;
   std::string base (name) ;

@@ -108,6 +108,10 @@ const PrefRow           PrefRows [] =
   { 0,                  ppFiles, pkNote, "The file opens in the editor, and this window closes. Changes in the files of the editor, the keys and the "
     "macros count as soon as you save them. The program reads its own file only when it starts, and what these pages can change is "
     "written to it again when it ends." },
+  { 0,                  ppFiles, pkGroup, "Backup copies" },
+  { pcBackupCopies,     ppFiles, pkNumber, "&Daily copies to keep of each settings file (0 = none)", "Daily backup copies of the settings files", pfProgram,
+    "General/SettingsBackups", 0, 999, NULL, { 0 }, "backups restore old settings lost",
+    "The first time on a day that a settings file is about to change, it is copied into the folder \"backups\" beside it." },
 
   // ---- the editor -------------------------------------------------------------------------------------------------------
 

@@ -523,25 +523,23 @@ void RemoveBuiltinPresets (void)
 }
 
 // the keys of [RenderWindow] about the render shown under the text of a pane (which there are, and what they say, is in
-// pvunderlay.h)
-UnderlaySettings ReadUnderlaySettings (void)
+// pvunderlay.h; those of the small window with the settings are in pvunderlaydlg.cpp)
+UnderlayKeys ReadUnderlayKeys (const char * const *Names)
 {
   UnderlayKeys keys ;
 
-  for (const char * const *name = UnderlayKeyNames ; *name != NULL ; name++)
+  for (const char * const *name = Names ; *name != NULL ; name++)
   {
     int value = GetINISigned ("RenderWindow", *name, INT_MIN) ;
     if (value != INT_MIN)
       keys [*name] = value ;
   }
-  return (UnderlayFromKeys (keys)) ;
+  return (keys) ;
 }
 
-void WriteUnderlaySettings (const UnderlaySettings &Old, const UnderlaySettings &New)
+void WriteUnderlayKeys (const UnderlayKeys &Keys)
 {
-  UnderlayKeys keys = UnderlayChangedKeys (Old, New) ;
-
-  for (UnderlayKeys::const_iterator i = keys.begin () ; i != keys.end () ; ++i)
+  for (UnderlayKeys::const_iterator i = Keys.begin () ; i != Keys.end () ; ++i)
     PutINISigned ("RenderWindow", i->first.c_str (), i->second) ;
 }
 
@@ -586,7 +584,7 @@ void read_INI_settings (void)
   if (RenderwinHdrLimit != 2 && RenderwinHdrLimit != 4 && RenderwinHdrLimit != 8)
     RenderwinHdrLimit = 0 ;
   // the render shown under the text of the editor or the message pane (pvunderlaygui.cpp): off unless set
-  UnderlayLoad (ReadUnderlaySettings ()) ;
+  UnderlayLoad (UnderlayFromKeys (ReadUnderlayKeys (UnderlayKeyNames))) ;
   renderwin_flags = GetHKCU("RenderWindow", "Flags", 0) ;
   renderwin_transparency = GetHKCU("RenderWindow", "Transparency", 128) ;
   alert_sound = GetHKCU("Renderer", "AlertSound", MB_ICONASTERISK) ;

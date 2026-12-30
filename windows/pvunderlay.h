@@ -416,6 +416,9 @@ UnderlaySettings UnderlayDefaults (void) ;
 // each value outside its range (as listed above) replaced by its default
 UnderlaySettings UnderlayChecked (const UnderlaySettings &s) ;
 
+// whether all values of two settings are the same
+bool UnderlaySameSettings (const UnderlaySettings &a, const UnderlaySettings &b) ;
+
 // The settings as the settings file holds them: the numbers of those keys of [RenderWindow] that are in it.
 // UnderlayKeyNames are the keys to look for, with a NULL after the last.
 //
@@ -431,6 +434,44 @@ typedef std::map<std::string, int> UnderlayKeys ;
 extern const char * const UnderlayKeyNames [] ;
 UnderlaySettings UnderlayFromKeys (const UnderlayKeys &Keys) ;
 UnderlayKeys UnderlayChangedKeys (const UnderlaySettings &Old, const UnderlaySettings &New) ;
+
+//------------------------------------------------------------------------------------------------------------------------
+// The small window with these settings (pvunderlaydlg.cpp): what of it needs no window.
+
+// What there is to see behind the text. The window has a line of text that says why nothing is seen, or the picture
+// weaker than its strength is set: UnderlaySightText gives the text for the first of these that is so, in this order,
+// and an empty one when none is (or nothing is to be seen, Chosen being false, without high contrast).
+struct UnderlaySight
+{
+  bool        HighContrast ;                        // Windows' high contrast is on: nothing is shown
+  bool        Chosen ;                              // the picture is to be shown behind the text of a pane
+  bool        Picture ;                             // there is a picture
+  bool        FileOutside ;                         // the editor is to show it, but the file in view does not belong to it
+  int         Limit ;                               // the strength is held down to this for the text's contrast; -1: not
+} ;
+std::string UnderlaySightText (const UnderlaySight &Sight) ;
+
+// Whether a key pressed in the window is the program's, which then acts on it as it does in the main window: the
+// function keys, and every key with Ctrl. The others are the window's own: Alt with a letter goes to its labels, Tab,
+// the arrow keys, Enter, Space and Esc to its controls.
+bool UnderlayKeyOfProgram (UINT Key, bool Ctrl) ;
+
+// The position to which an arrow key (VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN) leads from Position: the next one in that
+// direction, at the edge none (Position), and with any other key none.
+int UnderlayPositionMoved (int Position, UINT Key) ;
+
+// the mark on the button of a position: a square with this side, standing in Inside where the picture stands in the
+// text's room (UnderlayPlace)
+RECT UnderlayPositionMark (int Position, const RECT &Inside, int Side) ;
+
+// Where the window (Width x Height) opens the first time: over the text's area Text, at the end of it that the picture
+// leaves free, which is the left one for a position at the right, else the right one; Margin away from that end and from
+// the top.
+RECT UnderlayWindowFirst (const RECT &Text, int Position, int Width, int Height, int Margin) ;
+
+// A window moved to lie wholly in a monitor's work area, no farther than need be; one that is larger begins at the left
+// or at the top of it, so that its caption can be reached. Returns whether it was moved.
+bool UnderlayWindowInside (RECT *Where, const RECT &Work) ;
 
 //------------------------------------------------------------------------------------------------------------------------
 // Whose picture it is. A picture belongs to the render that made it: its main scene and the files it read. An editor

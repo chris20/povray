@@ -3307,7 +3307,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
              PVEnableMenuItem (CM_FILECLOSE, MF_GRAYED) ;
              SetCaption (rendersleep ? "POV-Ray for Windows (paused)" : "POV-Ray for Windows") ;
            }
-           // the render shown under the text: the file now shown is measured for Fit Right
+           // the render shown under the text: the file now shown is measured for a picture beside it
            UnderlayTabChanged () ;
            break ;
 
@@ -6476,7 +6476,9 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
         int peek = UnderlayPeekFilter (&msg) ;
         if (peek == 1)
           continue ;
-        if (FileQueueMessage (&msg))
+        // then the two windows that stay open beside this one, the file queue and the settings of the picture behind the text:
+        // for Tab, the letters of their labels, ...
+        if (FileQueueMessage (&msg) || UnderlayWindowMessage (&msg))
           continue ;
         if (!TranslateAccelerator (main_window, EditGetAccelerators (), &msg))
         {

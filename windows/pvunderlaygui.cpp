@@ -186,6 +186,7 @@ struct KindState
 } ;
 
 UnderlaySettings      Settings = UnderlayDefaults () ;
+UnderlaySettings      Stored = UnderlayDefaults () ;   // as the settings file has them: behind Settings during a drag
 bool                  HighContrast ;
 bool                  Rendering ;
 std::list<Pane>       Panes ;                       // a list: Backdrop is given the address of an element
@@ -266,6 +267,23 @@ int KindStrength (const KindState &k)
 {
   int limit = KindLimit (k) ;
   return (Settings.Strength < limit ? Settings.Strength : limit) ;
+}
+
+// The strength limit in effect: the smallest over the kinds of pane that show the picture, when it is below the setting;
+// -1 when nothing limits it, or no pane shows the picture.
+int StrengthLimit (void)
+{
+  int best = -1 ;
+
+  for (int kind = 0 ; kind < 2 ; kind++)
+  {
+    if (!Kinds [kind].Shown)
+      continue ;
+    int limit = KindLimit (Kinds [kind]) ;
+    if (limit < Settings.Strength && (best < 0 || limit < best))
+      best = limit ;
+  }
+  return (best) ;
 }
 
 // the alpha in effect for a kind
@@ -1416,7 +1434,7 @@ void UnderlayPanePaint (HWND Window)
 
 void UnderlayLoad (const UnderlaySettings &s)
 {
-  Settings = UnderlayChecked (s) ;
+  Settings = Stored = UnderlayChecked (s) ;
   HighContrast = IsHighContrast () ;
   Update () ;
 }
@@ -1426,11 +1444,17 @@ UnderlaySettings UnderlayCurrent (void)
   return (Settings) ;
 }
 
-void UnderlayApply (const UnderlaySettings &s)
+void UnderlayApply (const UnderlaySettings &s, bool Store)
 {
   UnderlaySettings checked = UnderlayChecked (s) ;
 
-  WriteUnderlaySettings (Settings, checked) ;
+  if (Store)
+  {
+    WriteUnderlayKeys (UnderlayChangedKeys (Stored, checked)) ;
+    Stored = checked ;
+  }
+  if (UnderlaySameSettings (Settings, checked))
+    return ;
   Settings = checked ;
   HighContrast = IsHighContrast () ;
   Update () ;
@@ -1522,26 +1546,39 @@ void UnderlayRenderWindowShownOrHidden (void)
 void UnderlayStatusTick (void)
 {
   StatusUpdate () ;
+  UnderlayWindowTick () ;
 }
 
-int UnderlayStrengthLimit (void)
+UnderlaySight UnderlaySightNow (void)
 {
-  int best = -1 ;
+  UnderlaySight sight ;
+  const Pane *p = CurrentPane () ;
 
-  for (int kind = 0 ; kind < 2 ; kind++)
-  {
-    if (!Kinds [kind].Shown)
-      continue ;
-    int limit = KindLimit (Kinds [kind]) ;
-    if (limit < Settings.Strength && (best < 0 || limit < best))
-      best = limit ;
-  }
-  return (best) ;
+  sight.HighContrast = HighContrast ;
+  sight.Chosen = Settings.Panes != upOff ;
+  sight.Picture = PictureValid ;
+  // (with the message pane alone chosen, it has the picture to itself, whatever file is in view)
+  sight.FileOutside = p != NULL && p->Kind == upkEditor && !p->Member && (Settings.Panes & upEditor) != 0 ;
+  sight.Limit = StrengthLimit () ;
+  return (sight) ;
 }
 
 bool UnderlayHighContrast (void)
 {
   return (HighContrast) ;
+}
+
+bool UnderlayTextArea (RECT *Area)
+{
+  const Pane *p = CurrentPane () ;
+  UnderlayRect place ;
+
+  if (p == NULL || !GetClientRect (p->Window, Area))
+    return (false) ;
+  if (p->Kind == upkEditor && EditUnderlayPlace (p->Window, &place))
+    SetRect (Area, place.Left, place.Top, place.Right, place.Bottom) ;
+  MapWindowPoints (p->Window, NULL, (POINT *) Area, 2) ;
+  return (true) ;
 }
 
 void UnderlayShutdown (void)

@@ -112,8 +112,10 @@ bool UnderlayMeasureRows (HWND Window, bool CaretLine, int FadeLines, UnderlayRo
 void UnderlayLoad (const UnderlaySettings &Settings) ;
 // the settings in effect
 UnderlaySettings UnderlayCurrent (void) ;
-// changed settings at run time (a menu): the ones that changed are written, and everything follows them
-void UnderlayApply (const UnderlaySettings &Settings) ;
+// Changed settings at run time (a menu, the small window): everything follows them, and those that differ from what the
+// settings file holds are written. With Store false they are not written yet, only with the next call that stores: for a
+// slider that is being dragged.
+void UnderlayApply (const UnderlaySettings &Settings, bool Store = true) ;
 // WM_SETTINGCHANGE or WM_SYSCOLORCHANGE: high contrast switched on or off
 void UnderlaySystemChanged (void) ;
 // A render starts (Scene: the main scene it was started with) or has ended (render_stopped): the picture is followed
@@ -149,14 +151,15 @@ void UnderlayKeptRenderWindowBack (void) ;
 // pvdisplay.cpp calls this when the render window is shown or hidden (any thread)
 void UnderlayRenderWindowShownOrHidden (void) ;
 // the main window's timer (every 250 ms): the status line's text about an earlier picture is put up again when
-// something cleared it, and taken down when it no longer applies
+// something cleared it, and taken down when it no longer applies; and the small window's line of text follows
 void UnderlayStatusTick (void) ;
-// The strength limit in effect: the smallest of UnderlayMaxStrength over the kinds of pane that show the picture
-// (with their own colors and the MinContrast setting), when it is below the Strength setting; -1 when nothing limits
-// it or no pane shows the picture.
-int UnderlayStrengthLimit (void) ;
+// what there is to see behind the text now (pvunderlay.h), for the small window's line of text
+UnderlaySight UnderlaySightNow (void) ;
 // whether Windows' high contrast is on (the underlay is not shown then)
 bool UnderlayHighContrast (void) ;
+// the text area of the current tab, in screen coordinates: of a file's window as it is with no message pane under it, else
+// of the message pane; false when neither is in view
+bool UnderlayTextArea (RECT *Area) ;
 // the editor made another tab current: where the text of the window now shown ends is measured again, for a picture beside
 // it (and Peek ends)
 void UnderlayTabChanged (void) ;
@@ -183,10 +186,10 @@ void UnderlayShutdown (void) ;
 
 // ---- in the host's own files ---------------------------------------------------------------------------------------
 
-// pvmisc.cpp: the settings' keys in [RenderWindow] of pvengine.ini, read (UnderlayFromKeys) and written: only those that a
-// change from Old to New makes necessary (UnderlayChangedKeys; both in pvunderlay.h)
-UnderlaySettings ReadUnderlaySettings (void) ;
-void WriteUnderlaySettings (const UnderlaySettings &Old, const UnderlaySettings &New) ;
+// pvmisc.cpp: keys in [RenderWindow] of pvengine.ini. Read: those of Names (ended by NULL) that the file has. Written: all
+// that are given.
+UnderlayKeys ReadUnderlayKeys (const char * const *Names) ;
+void WriteUnderlayKeys (const UnderlayKeys &Keys) ;
 
 // pvdisplay.cpp: the render window's picture, copied under the lock that guards its bitmap, as UnderlayScale takes
 // it (24 bits, blue green red, rows from the bottom, padded to four bytes), with the picture's generation read under
@@ -209,10 +212,17 @@ std::string UnderlayStatusText (void) ;
 void UnderlaySetStatusText (const char *Text) ;
 
 // pvunderlaydlg.cpp: the Render Underlay sub-menu's radio marks, tick and greying set as the settings are (in every
-// copy of the sub-menu); its commands (CM_UNDERLAYOFF to CM_UNDERLAYSETTINGS, resource.h), each applied and written at
-// once; CM_UNDERLAYSETTINGS opens the Render Underlay dialog
+// copy of the sub-menu), and the controls of the small window with the settings, when it is open; the sub-menu's commands
+// (CM_UNDERLAYOFF to CM_UNDERLAYSETTINGS, resource.h), each applied and written at once; CM_UNDERLAYSETTINGS opens the
+// small window, or brings it to the front
 void UnderlayMenus (void) ;
 void UnderlayCommand (UINT Id) ;
+// pvunderlaydlg.cpp: the main message loop gives every message that UnderlayPeekFilter left alone to this. True: it was the
+// small window's, and has been handled. False: any other, and the program's keys (UnderlayKeyOfProgram) pressed in the
+// small window, which are handled as in the main window.
+bool UnderlayWindowMessage (MSG *Message) ;
+// pvunderlaydlg.cpp: the small window's line of text brought up to date (UnderlayStatusTick calls it)
+void UnderlayWindowTick (void) ;
 // pvunderlaydlg.cpp: Peek at Render's item in every menu greyed while a menu is open (InMenuLoop) and Peek may not
 // show, and enabled again when the menu closes: the item's key is an accelerator, which Windows does not send for a
 // greyed item, and the key says itself why Peek does not show

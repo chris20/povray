@@ -2204,6 +2204,19 @@ TEST_GROUP (UnderlaySettings)
   want.Position = upoTopRight ;
   CHECK_CONTEXT ("only the value outside its range replaced: a size that is none leaves the position") ;
   CHECK (SameSettings (UnderlayChecked (one), want)) ;
+
+  // whether two are the same, asked of the program: each of the values counts
+  CHECK_CONTEXT ("the same settings") ;
+  CHECK (UnderlaySameSettings (d, d) && UnderlaySameSettings (in, in)) ;
+  for (int i = 0 ; i < 8 ; i++)
+  {
+    UnderlaySettings other = d ;
+    int *values [8] = { &other.Panes, &other.Strength, &other.Size, &other.Position, &other.Line, &other.MinContrast,
+                        &other.HideRenderWindow, &other.LineFade } ;
+    *values [i] += 1 ;
+    CHECK_CONTEXT ("other settings: %s and %s", Show (d).c_str (), Show (other).c_str ()) ;
+    CHECK (!UnderlaySameSettings (d, other)) ;
+  }
 }
 
 // a settings file's keys and values as text ("Key=1 Key=2"), in the order of the names
@@ -2333,6 +2346,182 @@ TEST_GROUP (UnderlayChangedKeys)
     CHECK (SameSettings (again, then)) ;
     CHECK_CONTEXT ("the placement in the file as it was (the file: %s)", Show (file).c_str ()) ;
     CHECK (file ["UnderlayPlacement"] == 3 && written.count ("UnderlayPlacement") == 0) ;
+  }
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// The small window with the settings: what of it needs no window
+
+TEST_GROUP (UnderlaySightText)
+{
+  struct SightCase
+  {
+    const char    *Name ;
+    UnderlaySight Sight ;               // high contrast, a pane chosen, a picture, a file outside it, the limit
+    const char    *Text ;
+  } ;
+  static const char highContrast [] = "Not shown while Windows high contrast is on." ;
+  static const char noPicture [] = "No picture yet. Render a scene, and its picture appears here." ;
+  static const char outside [] = "The file in view is not part of the last render, so it shows no picture." ;
+  static const SightCase cases [] =
+  {
+    { "the picture is seen as it is set",             { false, true, true, false, -1 },  "" },
+    { "off",                                          { false, false, true, false, -1 }, "" },
+    { "off: nothing else matters",                    { false, false, false, true, 18 }, "" },
+    { "high contrast",                                { true, true, true, false, -1 },   highContrast },
+    { "high contrast comes first",                    { true, true, false, true, 18 },   highContrast },
+    { "high contrast, also while it is off",          { true, false, false, false, -1 }, highContrast },
+    { "no picture",                                   { false, true, false, false, -1 }, noPicture },
+    { "no picture comes before the file",             { false, true, false, true, 18 },  noPicture },
+    { "a file outside the render",                    { false, true, true, true, -1 },   outside },
+    { "a file outside the render, before the limit",  { false, true, true, true, 18 },   outside },
+    { "limited",                                      { false, true, true, false, 18 },  "Limited to 18% for these colors, so that the text stays readable." },
+    { "limited to nothing",                           { false, true, true, false, 0 },   "Limited to 0% for these colors, so that the text stays readable." },
+  } ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    CHECK_CONTEXT ("%s", cases [i].Name) ;
+    CHECK_EQ (UnderlaySightText (cases [i].Sight), std::string (cases [i].Text)) ;
+  }
+}
+
+TEST_GROUP (UnderlayKeyOfProgram)
+{
+  struct KeyCase
+  {
+    const char  *Name ;
+    UINT        Key ;
+    bool        Ctrl ;
+    bool        Program ;
+  } ;
+  static const KeyCase cases [] =
+  {
+    { "F1",                     VK_F1,        false,  true },
+    { "F5",                     VK_F5,        false,  true },
+    { "F9, Peek's key",         VK_F9,        false,  true },
+    { "F24",                    VK_F24,       false,  true },
+    { "the key before F1",      VK_F1 - 1,    false,  false },
+    { "the key after F24",      VK_F24 + 1,   false,  false },
+    { "Ctrl+F5",                VK_F5,        true,   true },
+    { "Ctrl+N",                 'N',          true,   true },
+    { "Ctrl+Tab",               VK_TAB,       true,   true },
+    { "Ctrl+Right",             VK_RIGHT,     true,   true },
+    { "a letter, also with Alt", 'S',         false,  false },
+    { "Tab",                    VK_TAB,       false,  false },
+    { "an arrow key",           VK_LEFT,      false,  false },
+    { "Enter",                  VK_RETURN,    false,  false },
+    { "Space",                  VK_SPACE,     false,  false },
+    { "Esc",                    VK_ESCAPE,    false,  false },
+    { "Alt by itself",          VK_MENU,      false,  false },
+  } ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    CHECK_CONTEXT ("%s", cases [i].Name) ;
+    CHECK_EQ (UnderlayKeyOfProgram (cases [i].Key, cases [i].Ctrl), cases [i].Program) ;
+  }
+}
+
+TEST_GROUP (UnderlayPositionMoved)
+{
+  // where each arrow key leads from each of the nine: one on, and nowhere at the edge
+  struct ArrowCase
+  {
+    const char  *Name ;
+    UINT        Key ;
+    int         To [UnderlayPositionCount] ;
+  } ;
+  static const ArrowCase cases [] =
+  {
+    { "left",   VK_LEFT,  { 0, 0, 1,  3, 3, 4,  6, 6, 7 } },
+    { "right",  VK_RIGHT, { 1, 2, 2,  4, 5, 5,  7, 8, 8 } },
+    { "up",     VK_UP,    { 0, 1, 2,  0, 1, 2,  3, 4, 5 } },
+    { "down",   VK_DOWN,  { 3, 4, 5,  6, 7, 8,  6, 7, 8 } },
+    { "Tab",    VK_TAB,   { 0, 1, 2,  3, 4, 5,  6, 7, 8 } },
+  } ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+    for (int from = 0 ; from < UnderlayPositionCount ; from++)
+    {
+      CHECK_CONTEXT ("%s from position %d", cases [i].Name, from) ;
+      CHECK_EQ (UnderlayPositionMoved (from, cases [i].Key), cases [i].To [from]) ;
+    }
+}
+
+bool Same (const RECT &a, const RECT &b)
+{
+  return (a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom) ;
+}
+
+std::string Show (const RECT &r)
+{
+  char buffer [80] ;
+  snprintf (buffer, sizeof (buffer), "(%ld, %ld, %ld, %ld)", r.left, r.top, r.right, r.bottom) ;
+  return (buffer) ;
+}
+
+TEST_GROUP (UnderlayPositionMark)
+{
+  // a mark 4 wide in the middle 12x13 pixels of a button: 8 left over across and 9 down, so that it stands 0, 4 or 8 from
+  // the left and 0, 4 (9 / 2 rounded down) or 9 from the top
+  const RECT inside = { 5, 6, 17, 19 } ;
+  for (int position = 0 ; position < UnderlayPositionCount ; position++)
+  {
+    static const int left [3] = { 5, 9, 13 } ;
+    static const int top [3] = { 6, 10, 15 } ;
+    RECT want = { left [position % 3], top [position / 3], left [position % 3] + 4, top [position / 3] + 4 } ;
+    RECT mark = UnderlayPositionMark (position, inside, 4) ;
+    CHECK_CONTEXT ("position %d: the mark at %s, expected %s", position, Show (mark).c_str (), Show (want).c_str ()) ;
+    CHECK (Same (mark, want)) ;
+  }
+}
+
+TEST_GROUP (UnderlayWindowFirst)
+{
+  // a window 300x250 over a text's area from (100, 200) to (1100, 900), 10 from its edges: at its right end (1100 - 10 -
+  // 300 = 790), but at its left end for the three positions at the right
+  const RECT text = { 100, 200, 1100, 900 } ;
+  const RECT right = { 790, 210, 1090, 460 } ;
+  const RECT left = { 110, 210, 410, 460 } ;
+  for (int position = 0 ; position < UnderlayPositionCount ; position++)
+  {
+    RECT want = position % 3 == 2 ? left : right ;
+    RECT where = UnderlayWindowFirst (text, position, 300, 250, 10) ;
+    CHECK_CONTEXT ("position %d: the window at %s, expected %s", position, Show (where).c_str (), Show (want).c_str ()) ;
+    CHECK (Same (where, want)) ;
+  }
+}
+
+TEST_GROUP (UnderlayWindowInside)
+{
+  struct InsideCase
+  {
+    const char  *Name ;
+    RECT        Work ;
+    RECT        Where ;
+    RECT        Want ;
+  } ;
+  static const InsideCase cases [] =
+  {
+    { "inside",                           { 0, 0, 1920, 1040 },     { 100, 100, 400, 350 },     { 100, 100, 400, 350 } },
+    { "touching the right and the bottom", { 0, 0, 1920, 1040 },    { 1620, 790, 1920, 1040 },  { 1620, 790, 1920, 1040 } },
+    { "over the right edge",              { 0, 0, 1920, 1040 },     { 1800, 100, 2100, 350 },   { 1620, 100, 1920, 350 } },
+    { "over the bottom",                  { 0, 0, 1920, 1040 },     { 100, 1000, 400, 1250 },   { 100, 790, 400, 1040 } },
+    { "over the left and the top",        { 0, 0, 1920, 1040 },     { -30, -40, 270, 210 },     { 0, 0, 300, 250 } },
+    // a taskbar at the top and one at the left
+    { "a work area that begins elsewhere", { 60, 40, 1920, 1080 },  { 10, 10, 310, 260 },       { 60, 40, 360, 290 } },
+    { "a monitor left of the first",      { -1920, 0, 0, 1040 },    { -2000, 500, -1700, 750 }, { -1920, 500, -1620, 750 } },
+    { "over the edge between two",        { -1920, 0, 0, 1040 },    { -100, 500, 200, 750 },    { -300, 500, 0, 750 } },
+    // larger than the work area: its caption stays within reach
+    { "larger than the work area",        { 0, 0, 800, 600 },       { 100, 100, 1100, 900 },    { 0, 0, 1000, 800 } },
+    { "higher than the work area",        { 0, 0, 800, 600 },       { 100, 100, 400, 900 },     { 100, 0, 400, 800 } },
+  } ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    RECT where = cases [i].Where ;
+    bool moved = UnderlayWindowInside (&where, cases [i].Work) ;
+    CHECK_CONTEXT ("%s: at %s, expected %s", cases [i].Name, Show (where).c_str (), Show (cases [i].Want).c_str ()) ;
+    CHECK (Same (where, cases [i].Want)) ;
+    CHECK_CONTEXT ("%s: whether it was moved", cases [i].Name) ;
+    CHECK_EQ (moved, !Same (cases [i].Where, cases [i].Want)) ;
   }
 }
 

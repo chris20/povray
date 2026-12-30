@@ -795,6 +795,94 @@ UnderlayKeys UnderlayChangedKeys (const UnderlaySettings &Old, const UnderlaySet
   return (keys) ;
 }
 
+bool UnderlaySameSettings (const UnderlaySettings &a, const UnderlaySettings &b)
+{
+  return (UnderlayChangedKeys (a, b).empty ()) ;
+}
+
+std::string UnderlaySightText (const UnderlaySight &Sight)
+{
+  if (Sight.HighContrast)
+    return ("Not shown while Windows high contrast is on.") ;
+  if (!Sight.Chosen)
+    return (std::string ()) ;
+  if (!Sight.Picture)
+    return ("No picture yet. Render a scene, and its picture appears here.") ;
+  if (Sight.FileOutside)
+    return ("The file in view is not part of the last render, so it shows no picture.") ;
+  if (Sight.Limit >= 0)
+    return ("Limited to " + std::to_string (Sight.Limit) + "% for these colors, so that the text stays readable.") ;
+  return (std::string ()) ;
+}
+
+bool UnderlayKeyOfProgram (UINT Key, bool Ctrl)
+{
+  return (Ctrl || (Key >= VK_F1 && Key <= VK_F24)) ;
+}
+
+int UnderlayPositionMoved (int Position, UINT Key)
+{
+  switch (Key)
+  {
+    case VK_LEFT :
+         return (Position % 3 > 0 ? Position - 1 : Position) ;
+
+    case VK_RIGHT :
+         return (Position % 3 < 2 ? Position + 1 : Position) ;
+
+    case VK_UP :
+         return (Position >= 3 ? Position - 3 : Position) ;
+
+    case VK_DOWN :
+         return (Position < 6 ? Position + 3 : Position) ;
+  }
+  return (Position) ;
+}
+
+RECT UnderlayPositionMark (int Position, const RECT &Inside, int Side)
+{
+  RECT r ;
+
+  r.left = Inside.left + Offset (Position % 3, Inside.right - Inside.left - Side) ;
+  r.top = Inside.top + Offset (Position / 3, Inside.bottom - Inside.top - Side) ;
+  r.right = r.left + Side ;
+  r.bottom = r.top + Side ;
+  return (r) ;
+}
+
+RECT UnderlayWindowFirst (const RECT &Text, int Position, int Width, int Height, int Margin)
+{
+  RECT r ;
+
+  r.left = Position % 3 == 2 ? Text.left + Margin : Text.right - Margin - Width ;
+  r.top = Text.top + Margin ;
+  r.right = r.left + Width ;
+  r.bottom = r.top + Height ;
+  return (r) ;
+}
+
+bool UnderlayWindowInside (RECT *Where, const RECT &Work)
+{
+  if (Where == NULL)
+    return (false) ;
+  RECT r = *Where ;
+  LONG width = r.right - r.left ;
+  LONG height = r.bottom - r.top ;
+  if (r.left + width > Work.right)
+    r.left = Work.right - width ;
+  if (r.left < Work.left)
+    r.left = Work.left ;
+  if (r.top + height > Work.bottom)
+    r.top = Work.bottom - height ;
+  if (r.top < Work.top)
+    r.top = Work.top ;
+  r.right = r.left + width ;
+  r.bottom = r.top + height ;
+  bool moved = r.left != Where->left || r.top != Where->top ;
+  *Where = r ;
+  return (moved) ;
+}
+
 std::string UnderlayKeyText (const char *LongName)
 {
   if (LongName == NULL)

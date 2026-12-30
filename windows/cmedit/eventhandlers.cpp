@@ -353,12 +353,62 @@ void SetTabSizeClick (WPARAM wParam, LPARAM lParam)
   }
 }
 
-void OpenFileUnderCursorClick (WPARAM wParam, LPARAM lParam)
+static bool IsAbsolutePath (const CStdString &Name)
 {
-  int                   count ;
-  CCodeMax              *e ;
+  return (Name [0] == '\\' || Name [0] == '/' || (Name.length () > 1 && isalpha ((unsigned char) Name [0]) && Name [1] == ':')) ;
+}
+
+// The file that a name in an #include leads to, as a render finds it: in the folder of the file it is in (Current), in the
+// folders of the library paths, or built into the program. "" if there is none. The standard files that a built-in file
+// includes are the built-in ones.
+CStdString FindIncludeFile (LPCSTR Name, LPCSTR Current)
+{
+  CStdString            folder ;                    // of the file it is in; a new or a built-in file has none
   CStdString            str ;
   CStdStringList        sl ;
+  std::string           builtin = BuiltinName (Name) ;
+
+  if (IsBuiltinName (Name) || IsAbsolutePath (Name))
+    return (FileExists (Name) ? Name : "") ;
+  if (IsBuiltinName (Current))
+  {
+    if (IsBuiltinInclude (builtin.c_str ()))
+      return (builtin.c_str ()) ;
+  }
+  else
+    folder = GetFilePath (Current) ;
+  if (folder != "" && FileExists (folder + "\\" + Name))
+    return (folder + "\\" + Name) ;
+
+  sl.LoadFromFile (POVRayIniPath) ;
+  str.Format ("Library_Path=%sinclude", DocumentsPath) ;
+  sl.AppendItem (str) ;
+  for (int i = 0, count = sl.ItemCount () ; i < count ; i++)
+  {
+    str = sl [i].Trim () ;
+    if (str.Left (12).CompareNoCase ("Library_Path") != 0)
+      continue ;
+    str = str.Mid (12).TrimLeft () ;
+    if (str [0] != '=')
+      continue ;
+    str.Delete (0) ;
+    str = FixPath (UnquotePath (str) + "\\" + Name) ;
+    if (!IsAbsolutePath (str))
+    {
+      if (folder == "")
+        continue ;
+      str = folder + "\\" + str ;
+    }
+    if (FileExists (str))
+      return (str) ;
+  }
+  return (IsBuiltinInclude (builtin.c_str ()) ? builtin.c_str () : "") ;
+}
+
+void OpenFileUnderCursorClick (WPARAM wParam, LPARAM lParam)
+{
+  CCodeMax              *e ;
+  CStdString            str ;
 
   if (Editor == NULL)
     return ;
@@ -367,64 +417,23 @@ void OpenFileUnderCursorClick (WPARAM wParam, LPARAM lParam)
     SendMessage (hMainWindow, COPY_COMMANDLINE_MESSAGE, 0, (LPARAM) (LPCSTR) CommandLine) ;
     return ;
   }
-  str = IncludeFilename ;
-  // append dir if it isn't an absolute path
-  if (str [0] != '\\' && !(str.length () > 1 && isalpha (str [0]) && str [1] == ':'))
-    str = GetFilePath (Editor->m_Tag.LongName) + "\\" + IncludeFilename ;
-  if (FileExists (str))
+  if ((str = FindIncludeFile (IncludeFilename, Editor->m_Tag.LongName)) == "")
   {
-    if ((e = CreateNewEditor (str, false, true, false)) != NULL)
-    {
-      LocateRecentFile (str, e) ;
-      str.Format ("%s,%d,%d,%d,%d,%d,%d",
-                  EncodeFilename(e->m_Tag.LongName).c_str(),
-                  e->GetLineNo (),
-                  e->GetColNo (),
-                  e->GetTopLine (),
-                  (int) e->GetLanguage (),
-                  e->GetTabSize (),
-                  (int) e->GetAutoIndent ()) ;
-      AddToRecent (str) ;
-    }
+    PutStatusMessage (CStdString ("No text file '") + IncludeFilename + "' was found") ;
     return ;
   }
-  sl.LoadFromFile (POVRayIniPath) ;
-  str.Format ("Library_Path=%sinclude", DocumentsPath) ;
-  sl.AppendItem (str) ;
-  count = sl.ItemCount () ;
-  for (int i = 0 ; i < count ; i++)
-  {
-    str = sl [i].Trim () ;
-    if (str.Left (12).CompareNoCase ("Library_Path") == 0)
-    {
-      str = str.Mid (12).TrimLeft () ;
-      if (str [0] != '=')
-        continue ;
-      str.Delete (0) ;
-      str = FixPath (UnquotePath (str) + "\\" + IncludeFilename) ;
-      // append dir if it isn't an absolute path
-      if (str [0] != '\\' && !(str.length () > 1 && isalpha (str [0]) && str [1] == ':'))
-        str = GetFilePath (Editor->m_Tag.LongName) + "\\" + str ;
-      if (FileExists (str))
-      {
-        if ((e = CreateNewEditor (str, false, true, false)) != NULL)
-        {
-          LocateRecentFile (str, e) ;
-          str.Format ("%s,%d,%d,%d,%d,%d,%d",
-                      EncodeFilename(e->m_Tag.LongName).c_str(),
-                      e->GetLineNo (),
-                      e->GetColNo (),
-                      e->GetTopLine (),
-                      (int) e->GetLanguage (),
-                      e->GetTabSize (),
-                      (int) e->GetAutoIndent ()) ;
-          AddToRecent (str) ;
-        }
-        return ;
-      }
-    }
-  }
-  PutStatusMessage ("Could not locate file") ;
+  if ((e = CreateNewEditor (str, false, true, false)) == NULL)
+    return ;                                        // it was open, and is in front
+  LocateRecentFile (e->m_Tag.LongName, e) ;
+  str.Format ("%s,%d,%d,%d,%d,%d,%d",
+              EncodeFilename(e->m_Tag.LongName).c_str(),
+              e->GetLineNo (),
+              e->GetColNo (),
+              e->GetTopLine (),
+              (int) e->GetLanguage (),
+              e->GetTabSize (),
+              (int) e->GetAutoIndent ()) ;
+  AddToRecent (str) ;
 }
 
 void InsertMenuClick (int id)

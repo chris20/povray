@@ -42,6 +42,7 @@
 #include "pvedit.h"
 
 #include <stdio.h>
+#include <algorithm>
 #include <string>
 
 #include "check.h"
@@ -56,6 +57,8 @@ extern CCodeMax         *Editors [] ;
 extern int              EditorCount ;
 extern HWND             hTabWindow ;
 extern HWND             hStatusWindow ;
+extern CStdString       POVRayIniPath ;
+extern CStdString       DocumentsPath ;
 extern EditConfigStruct EditConfig ;
 void InsertTab (LPCSTR title) ;
 void RemoveFromWindowList (LPCSTR FileName) ;
@@ -699,4 +702,140 @@ TEST_GROUP (EditorFilterWords)
   CHECK (NamesWithWords (names, "co") == std::vector<std::string> (all, all + 2)) ;
   CHECK (NamesWithWords (names, "marble").empty ()) ;
   CHECK (NamesWithWords (std::vector<std::string> (), "").empty ()) ;
+}
+
+namespace
+{
+
+// a folder among the user's temporary files, with the folders and files that a test puts there. All of it is removed again
+class TempTree
+{
+public:
+  TempTree ()
+  {
+    char        base [MAX_PATH] ;
+
+    CHECK (GetTempPath (sizeof (base), base) != 0) ;
+    Root = std::string (base) + "povwintests-editor-" + std::to_string (GetCurrentProcessId ()) + "-" + std::to_string (GetTickCount ()) ;
+    CHECK (CreateDirectory (Root.c_str (), NULL)) ;
+  }
+
+  ~TempTree ()
+  {
+    for (size_t i = Made.size () ; i-- > 0 ; )
+      CHECK (DeleteFile (Made [i].c_str ()) || RemoveDirectory (Made [i].c_str ())) ;
+    CHECK (RemoveDirectory (Root.c_str ())) ;
+  }
+
+  std::string Name (const std::string &Path) const { return (Root + "\\" + Path) ; }
+
+  std::string Folder (const std::string &Path)
+  {
+    CHECK (CreateDirectory (Name (Path).c_str (), NULL)) ;
+    Made.push_back (Name (Path)) ;
+    return (Name (Path)) ;
+  }
+
+  std::string File (const std::string &Path, const std::string &Text = "x\r\n")
+  {
+    FILE        *f = fopen (Name (Path).c_str (), "wb") ;
+
+    CHECK (f != NULL) ;
+    if (f != NULL)
+    {
+      fwrite (Text.data (), 1, Text.size (), f) ;
+      fclose (f) ;
+      if (std::find (Made.begin (), Made.end (), Name (Path)) == Made.end ())
+        Made.push_back (Name (Path)) ;
+    }
+    return (Name (Path)) ;
+  }
+
+private:
+  std::string              Root ;
+  std::vector<std::string> Made ;
+} ;
+
+} // namespace
+
+// The file that a name in an #include leads to, as a render finds it: beside the file it is in, then in the folders of the
+// Library_Path lines of povray.ini, then in the documents' include folder, and last among the built-in files.
+
+TEST_GROUP (EditorIncludeFile)
+{
+  TempTree      tree ;
+  CStdString    savedIni = POVRayIniPath ;
+  CStdString    savedDocuments = DocumentsPath ;
+
+  tree.Folder ("scene") ;
+  tree.Folder ("scene\\parts") ;
+  tree.Folder ("library") ;
+  tree.Folder ("a library") ;
+  tree.Folder ("documents") ;
+  tree.Folder ("documents\\include") ;
+  std::string scene = tree.File ("scene\\scene.pov") ;
+  tree.File ("scene\\local.inc") ;
+  tree.File ("scene\\everywhere.inc") ;
+  tree.File ("scene\\parts\\wheel.inc") ;
+  tree.File ("scene\\parts\\bolt.inc") ;
+  tree.File ("library\\everywhere.inc") ;
+  tree.File ("library\\twice.inc") ;
+  tree.File ("library\\ash.map") ;
+  tree.File ("a library\\twice.inc") ;
+  tree.File ("a library\\quoted.inc") ;
+  tree.File ("documents\\include\\everywhere.inc") ;
+  tree.File ("documents\\include\\own.inc") ;
+  POVRayIniPath = tree.File ("povray.ini", "Width=320\r\nLibrary_Path=" + tree.Name ("library") + "\r\n  library_path = \"" + tree.Name ("a library") +
+                                           "\"\r\nLibrary_Path=parts\r\n").c_str () ;
+  DocumentsPath = (tree.Name ("documents") + "\\").c_str () ;
+  SetBuiltinFiles (&TestBuiltin) ;
+
+  const struct
+  {
+    std::string Name ;
+    std::string Current ;                           // the file in front
+    std::string Expected ;
+  } cases [] =
+  {
+    { "local.inc",               scene, tree.Name ("scene\\local.inc") },
+    { "everywhere.inc",          scene, tree.Name ("scene\\everywhere.inc") },
+    { "parts\\wheel.inc",        scene, tree.Name ("scene\\parts\\wheel.inc") },
+    { "twice.inc",               scene, tree.Name ("library\\twice.inc") },
+    { "quoted.inc",              scene, tree.Name ("a library\\quoted.inc") },
+    { "bolt.inc",                scene, tree.Name ("scene\\parts\\bolt.inc") },    // a relative library path
+    { "own.inc",                 scene, tree.Name ("documents\\include\\own.inc") },
+    { "ash.map",                 scene, tree.Name ("library\\ash.map") },          // a copy on the disk comes first
+    { "colors.inc",              scene, "<builtin>/colors.inc" },
+    { "Colors.INC",              scene, "<builtin>/Colors.INC" },
+    { "parts/colors.inc",        scene, "" },
+    { "gone.inc",                scene, "" },
+    { "changes.txt",             scene, "" },                                      // built in, but no include file
+    { "<builtin>/ash.map",       scene, "<builtin>/ash.map" },
+    { "<builtin>/gone.inc",      scene, "" },
+    { tree.Name ("library\\everywhere.inc"), scene, tree.Name ("library\\everywhere.inc") },
+    { tree.Name ("library\\gone.inc"),       scene, "" },
+    { tree.Name ("library\\colors.inc"),     scene, "" },
+    // a built-in file goes with the other built-in ones, and has no folder of its own
+    { "ash.map",                 "<builtin>/colors.inc", "<builtin>/ash.map" },
+    { "twice.inc",               "<builtin>/colors.inc", tree.Name ("library\\twice.inc") },
+    { "bolt.inc",                "<builtin>/colors.inc", "" },
+    // a new file has no folder either
+    { "local.inc",               "", "" },
+    { "colors.inc",              "", "<builtin>/colors.inc" },
+    { "own.inc",                 "", tree.Name ("documents\\include\\own.inc") },
+  } ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    CHECK_CONTEXT ("'%s' in '%s'", cases [i].Name.c_str (), cases [i].Current.c_str ()) ;
+    CHECK_EQ (std::string (FindIncludeFile (cases [i].Name.c_str (), cases [i].Current.c_str ())), cases [i].Expected) ;
+  }
+
+  CHECK_CONTEXT ("a copy of a standard file beside the scene") ;
+  tree.File ("scene\\colors.inc") ;
+  CHECK_EQ (std::string (FindIncludeFile ("colors.inc", scene.c_str ())), tree.Name ("scene\\colors.inc")) ;
+  CHECK_EQ (std::string (FindIncludeFile ("<builtin>/colors.inc", scene.c_str ())), std::string ("<builtin>/colors.inc")) ;
+
+  POVRayIniPath = savedIni ;
+  DocumentsPath = savedDocuments ;
+  SetBuiltinFiles (NULL) ;
 }

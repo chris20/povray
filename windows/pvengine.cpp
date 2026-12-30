@@ -3074,8 +3074,8 @@ void DragFunction (HDROP handle)
                  "POV-Ray - Drag and Drop",
                  "A scene or an INI file that you drop on POV-Ray can be opened in the "
                  "editor, rendered at once, or put into the file queue. You choose which "
-                 "under Options > Opening and Saving. A picture is shown in the render "
-                 "window, and any other file opens in the editor.\n\nPress F1 for more "
+                 "under Options > Opening and Saving. A picture is shown in a window of "
+                 "its own, and any other file opens in the editor.\n\nPress F1 for more "
                  "information.",
                  "drag and drop",
                  true) ;

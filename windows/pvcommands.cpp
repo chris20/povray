@@ -52,7 +52,7 @@ static const std::vector<MenuRow> BarTable =
   { 0, mrMenu,    CM_MENUFILE,                "&File", "Opens, saves, prints and closes files." },
   { 1, mrEntry,   CM_NEWFILE,                 "&New", "Opens an empty file in a new tab.", "create blank untitled" },
   { 1, mrEntry,   CM_OPENFILE,                "&Open ...", "Opens a scene, an include file or an INI file in a tab.", "load file scene" },
-  { 1, mrEntry,   CM_OPENPICTURE,             "Open P&icture ...", "Shows a picture file (OpenEXR, Radiance HDR or PNG) in the render window, with its bright lights if the screen can show them.", "open image view viewer exr hdr png photo" },
+  { 1, mrEntry,   CM_OPENPICTURE,             "Open P&icture ...", "Shows a picture file (OpenEXR, Radiance HDR or PNG) in a window of its own, with its bright lights if the screen can show them.", "open image view viewer exr hdr png photo" },
   { 1, mrEntry,   CM_SAMPLESCENE,             "Open Sa&mple Scene ...", "Opens one of the scenes that came with POV-Ray.", "examples example demo sample scenes folder" },
   { 1, mrEntry,   CM_OPENBUILTINFILE,         "Open &Built-in Include File ...",
     "Shows one of the include files that are built into the program, such as colors.inc.", "standard inc library colors.inc textures.inc" },
@@ -385,7 +385,7 @@ static const std::vector<MenuRow> ClickTable =
   { 1, mrLine },
   { 1, mrTick,    CM_RENDERABOVEMAIN },
   { 1, mrEntry,   CM_RENDERWINSETTINGS,       "Render Window S&ettings ..." },
-  { 1, mrEntry,   CM_RENDERCLOSE,             "&Close", "Closes the render window. The picture is kept." },
+  { 1, mrEntry,   CM_RENDERCLOSE,             "&Close", "Closes this window. The picture of a render is kept." },
 
   { 0, mrMenu,    CM_CLICKPICTURE,            "Picture file" },
   { 1, mrEntry,   CM_OPENPICTURE,             "&Open Picture ..." },

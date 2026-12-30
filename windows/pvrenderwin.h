@@ -44,7 +44,7 @@
 namespace povwin
 {
 
-// The render window shows the last render. A picture file that the user opens (Render > Open Picture) has a window of its own,
+// The render window shows the last render. A picture file that the user opens (File > Open Picture) has a window of its own,
 // which is in front of the render window as long as it is open; the render window is only hidden meanwhile, and keeps its
 // picture.
 //

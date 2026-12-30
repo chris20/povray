@@ -2,7 +2,7 @@
 ///
 /// @file windows/pvpicturewin.h
 ///
-/// A picture file shown in the render window (File > Open Picture).
+/// A picture file shown in a window of its own (File > Open Picture).
 ///
 /// @copyright
 /// @parblock
@@ -43,13 +43,13 @@ namespace povwin
 
 // All of these are for the UI thread.
 
-// Shows an OpenEXR, Radiance HDR or PNG file in the render window, in place of the last render. False when it cannot be
-// shown, or while a render runs: a message box of Owner's has said why.
+// Shows an OpenEXR, Radiance HDR or PNG file in a window of its own, in front of the render window (pvrenderwin.h). False when
+// it cannot be shown, or while a render runs: a message box of Owner's has said why.
 bool ShowPictureFile (const wchar_t *Path, HWND Owner) ;
 // whether this is the name of a file that ShowPictureFile() shows, by its extension
 bool IsPictureFile (const char *Name) ;
 // CM_OPENPICTURE asks for a file and shows it; the other CM_PICTURE... commands change the exposure of a picture that is shown,
-// and the zoom of whatever the render window shows
+// and the zoom of the window in front, a picture's or a render's
 void PictureCommand (int id) ;
 
 }

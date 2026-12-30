@@ -2416,7 +2416,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          break ;
 
     case WM_DROPFILES :
-         // (posted: a picture shown takes the place of this window, which must have left its procedure by then)
+         // (posted: a render that this starts can take the place of this window, which must have left its procedure by then)
          PostMessage (main_window, WM_DROPFILES, wParam, lParam) ;
          return (0) ;
 

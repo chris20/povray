@@ -2,8 +2,8 @@
 ///
 /// @file windows/pvpicturewin.cpp
 ///
-/// A picture file shown in the render window (File > Open Picture): reading the
-/// file, and the window. What needs no window is in pvpicture.cpp.
+/// A picture file shown in a window of its own (File > Open Picture): reading
+/// the file, and the window. What needs no window is in pvpicture.cpp.
 ///
 /// @copyright
 /// @parblock

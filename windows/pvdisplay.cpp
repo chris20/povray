@@ -759,7 +759,7 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   }
   SizeChanged (m_Window, m_Handle) ;
 
-  // a file dropped here is taken as one dropped on the main window: a picture is shown in this window
+  // a file dropped here is taken as one dropped on the main window
   DragAcceptFiles (m_Handle, TRUE) ;
 
   // HDR follows the window's monitor: looked at now, and again from time to time (WatchMonitors ())
@@ -2761,7 +2761,7 @@ enum
 {
   scKeyboard,                                       // in front of all others, and it has the keyboard
   scInFront,                                        // in front of all others, but the keyboard stays where it is
-  scBack                                            // where it was among the others, and the keyboard stays
+  scBack                                            // as Windows shows it again, but the keyboard stays where it is
 } ;
 
 void FollowMainWindow (HWND hWnd, bool final)
@@ -2861,8 +2861,6 @@ void ShowRenderWindow (void)
     return ;
   gWindows.Show () ;
   ApplyWindows (scKeyboard) ;
-  // one that was on the screen already comes to the front as well
-  ShowWindow (GetRenderwinHandle (), SW_SHOW) ;
 }
 
 void CloseRenderWindow (void)

@@ -3014,7 +3014,7 @@ void DragFunction (HDROP handle)
     const bool usable = NameInCodePage (wide, name) ;
     if (IsPictureFile (name.c_str ()))
     {
-      // shown in a window, the first of them, unless an extension takes it (a window takes a name with any characters and of any length)
+      // shown in a window, the first of them, unless an extension takes it (a window takes a name with any characters)
       bool taken = false ;
       if (usable && name.length () < sizeof (szFile))
       {
@@ -6377,7 +6377,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
               continue ;
     #endif
         RenderWindowInput (msg) ;
-        // Peek at Render sees each key first: its key going up ends it, and while it shows the editor gets no keys
+        // Picture in Place of the Text sees each key first: its key going up ends it, and while it shows the editor gets no keys
         int peek = UnderlayPeekFilter (&msg) ;
         if (peek == 1)
           continue ;

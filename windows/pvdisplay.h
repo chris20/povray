@@ -207,7 +207,7 @@ namespace pov_frontend
       // The render shown under the text of a pane (pvunderlaygui.cpp): the UI thread copies the picture of the render
       // window (gDisplay) under the frame lock, as 24 bits a pixel (blue, green, red; rows from the bottom; each row
       // padded to four bytes; the 8-bit palette display's indices looked up in its palette); false when there is none.
-      // The count changes whenever any display's picture may have changed.
+      // The count changes whenever the picture of a render may have changed.
       // A bitmap that holds no pixels a render drew (cleared, and nothing drawn since) is no picture: false. Generation
       // receives the picture's generation read under the same lock. With Bits NULL nothing is copied: the answer, the
       // size and the generation only.

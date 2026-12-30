@@ -81,8 +81,8 @@
 #define CM_MENUMACROS                   2722
 #define CM_MENUEXTENSIONS               2723
 
-// the right-click menus: of the text, the message pane, a tab, the render window with a render or with a picture file,
-// and the icon beside the clock
+// the right-click menus: of the text, the message pane, a tab, the render window, the window of a picture file, and the
+// icon beside the clock
 #define CM_CLICKTEXT                    2724
 #define CM_CLICKPANE                    2725
 #define CM_CLICKTAB                     2726

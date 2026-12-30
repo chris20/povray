@@ -2,7 +2,7 @@
 ///
 /// @file windows/pvpicture.h
 ///
-/// A picture file shown in the render window (File > Open Picture): all of it
+/// A picture file shown in a window of its own (File > Open Picture): all of it
 /// that needs no window. The size a file claims, checked before its reader takes
 /// memory; the picture kept as 16-bit floats; its exposure.
 ///

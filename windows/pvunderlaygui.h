@@ -153,7 +153,7 @@ bool UnderlayTextArea (RECT *Area) ;
 // it (and Peek ends)
 void UnderlayTabChanged (void) ;
 
-// Peek at Render (CM_RENDERPEEK): the whole picture, at full strength, in a window over the current editor window's
+// Picture in Place of the Text (CM_RENDERPEEK): the whole picture, at full strength, in a window over the current editor window's
 // text, whatever the Render Underlay setting. It may show while the current tab is a file that belongs to the picture
 // (the owner brought up to date first), there is a picture (the copy held, or with no pane chosen the render window's
 // as it is then, copied for Peek and let go when it ends) and Windows' high contrast is off; else the status line says

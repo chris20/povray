@@ -207,8 +207,8 @@ std::string           JobName ;                     // the main scene's name of 
 std::string           OwnerName ;                   // ... and of the render that made the picture
 unsigned              PictureStamp ;                // counts the copies of the picture taken
 
-// Peek at Render: the whole picture in a window over the current editor window's text, for as long as a key is held
-// or until it is ended (UnderlayPeekCommand)
+// Picture in Place of the Text ("Peek" in this file): the whole picture in a window over the current editor window's text, for
+// as long as a key is held or until it is ended (UnderlayPeekCommand)
 struct PeekState
 {
   HWND                Window ;                      // the picture's window, a child of Editor; NULL: not shown
@@ -941,7 +941,7 @@ void FollowRenderWindow (const UnderlaySettings &Old)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// Peek at Render. Its window covers the whole client area of the current editor window, in the pane's background
+// Picture in Place of the Text. Its window covers the whole client area of the current editor window, in the pane's background
 // color, with the whole picture (the copy held here) fitted (Fit's rule, enlarging too), centered, at full strength.
 // It never takes the focus, and nothing in the editor is changed: while it shows, the message loop gives it the keys
 // first (UnderlayPeekFilter) and the editor gets none of them. It ends on Escape, a click on it, the key that showed it

@@ -3884,7 +3884,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            DeleteObject (hPalApp) ;
          hPalApp = WinLegacyDisplay::CreatePalette (NULL, 0, render_bitmap_depth != 24) ;
          buffer_message (mIDE, render_bitmap_depth == 24 ? "Using 24-bit internal bitmap\n" :
-                                                           renderwin_8bits ? "Using 8-bit dithered internal bitmap (menu setting)\n" :
+                                                           renderwin_8bits ? "Using 8-bit dithered internal bitmap (as set in the Preferences)\n" :
                                                                              "Using 8-bit dithered internal bitmap (4 or 8-bit video mode)\n") ;
          return (true) ;
 
@@ -5176,6 +5176,7 @@ void ShowAboutBox (void)
 
   if (showing)
     return ;
+  const std::string     license = "You may view a copy of the license with " + CommandPath (CM_POVLEGAL) + "." ;
   info.Owner = main_window ;
   info.Instance = hInstance ;
   info.Icon = IsWXP ? IDI_PVENGINE_XP : IDI_PVENGINE ;
@@ -5185,7 +5186,7 @@ void ShowAboutBox (void)
   info.Build = AboutBuild ;
   info.Copyright = POV_RAY_COPYRIGHT ;
   info.Legal = AboutLegal ;
-  info.LicenseElsewhere = "You may view a copy of the license with POV-Ray License in the Help menu." ;
+  info.LicenseElsewhere = license.c_str () ;
   info.HelpLinks = stat (engineHelpPath, &st) == 0 ;
   info.UpdateCheck = POV_RAY_HAS_UPDATE_CHECK != 0 ;
   info.Chosen = AboutChosen ;
@@ -6232,7 +6233,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   if (render_bitmap_depth != 24)
   {
     buffer_message (mIDE, "\n") ;
-    buffer_message (mIDE, renderwin_8bits ? "Using 8-bit dithered internal bitmap (menu setting)\n" :
+    buffer_message (mIDE, renderwin_8bits ? "Using 8-bit dithered internal bitmap (as set in the Preferences)\n" :
                                             "Using 8-bit dithered internal bitmap (4 or 8-bit video mode)\n") ;
   }
 

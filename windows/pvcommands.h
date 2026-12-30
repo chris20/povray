@@ -214,6 +214,16 @@ void SetMenuList (HMENU Bar, int List, const std::vector<MenuListEntry>& Entries
 // The entries of a menu that was made elsewhere, for SetMenuList: its sub-menus go with them, and the menu is destroyed.
 std::vector<MenuListEntry> TakeMenuEntries (HMENU Menu) ;
 
+// The commands that a list has now, with those in its sub-menus: for the search.
+struct MenuListCommand
+{
+  int         Id ;
+  std::string Text ;                                    // plain, without "&" and key
+  std::string Place ;                                   // the sub-menus it stands in, or ""
+} ;
+
+std::vector<MenuListCommand> MenuListCommands (HMENU Bar, int List) ;
+
 // Whether the entries of a list can be chosen. What leads nowhere stays gray: the line of a list without entries, and a
 // sub-menu without any.
 void EnableMenuList (HMENU Bar, int List, bool Enabled) ;

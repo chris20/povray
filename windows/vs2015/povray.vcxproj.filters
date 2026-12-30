@@ -127,6 +127,9 @@
     <ClInclude Include="..\pvprefsdata.h">
       <Filter>Headers</Filter>
     </ClInclude>
+    <ClInclude Include="..\pvsearch.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
     <ClInclude Include="..\pvprefsvalues.h">
       <Filter>Headers</Filter>
     </ClInclude>
@@ -230,6 +233,9 @@
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvprefsvalues.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvsearch.cpp">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvprefs.cpp">

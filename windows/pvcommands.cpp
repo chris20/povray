@@ -68,8 +68,8 @@ static const std::vector<MenuRow> BarTable =
   { 1, mrEntry,   CM_PRINT,                   "&Print ...", "Prints this file or a part of it.", "printer paper" },
   { 1, mrEntry,   CM_PAGESETUP,               "Pa&ge Setup ...", "Sets the paper, the margins and what is printed at the edge of the page.", "printer paper margins border page numbers" },
   { 1, mrLine },
-  { 1, mrEntry,   CM_SHOWFILEINFOLDER,        "Show This &File in Folder", "Opens the folder of this file, with the file selected.", "open containing folder explorer location" },
-  { 1, mrEntry,   CM_SHOWLASTPICTURE,         "Show Last Pictu&re in Folder", "Opens the folder with the picture that was rendered last, with the picture selected.", "open image folder output find where saved png mail send" },
+  { 1, mrEntry,   CM_SHOWFILEINFOLDER,        "Show This &File in Folder", "Opens the folder of this file, with the file selected.", "open folder containing explorer location" },
+  { 1, mrEntry,   CM_SHOWLASTPICTURE,         "Show Last Pictu&re in Folder", "Opens the folder with the picture that was rendered last, with the picture selected.", "open folder image folder output find where saved png mail send" },
   { 1, mrEntry,   CM_COPYFILEPATH,            "Copy Pat&h of This File", "Puts the full path of this file on the clipboard.", "filename clipboard" },
   { 1, mrLine },
   { 1, mrList,    CM_LISTRECENT,              "(no recent files)", "Opens this file again at the place where you left it.", "recent files history last yesterday" },
@@ -931,6 +931,36 @@ std::vector<MenuListEntry> TakeMenuEntries (HMENU Menu)
   }
   DestroyMenu (Menu) ;
   return (entries) ;
+}
+
+static void AddListCommands (HMENU Menu, int At, int Count, int List, const std::string& Place, std::vector<MenuListCommand> *Found)
+{
+  for (int i = At ; i < At + Count ; i++)
+  {
+    char          text [512] = "" ;
+    HMENU         sub = GetSubMenu (Menu, i) ;
+
+    GetMenuString (Menu, (UINT) i, text, sizeof (text), MF_BYPOSITION) ;
+    if (char *key = strchr (text, '\t'))
+      *key = '\0' ;
+    MenuListCommand command = { (int) GetMenuItemID (Menu, i), PlainText (text), Place } ;
+    if (sub != NULL)
+      AddListCommands (sub, 0, GetMenuItemCount (sub), List, Place.empty () ? command.Text : Place + " > " + command.Text, Found) ;
+    else if (command.Id != 0 && command.Id != List && !command.Text.empty ())
+      Found->push_back (command) ;
+  }
+}
+
+std::vector<MenuListCommand> MenuListCommands (HMENU Bar, int List)
+{
+  std::vector<MenuListCommand> found ;
+  HMENU menu ;
+  int   at ;
+  int   count ;
+
+  if (FindList (Bar, List, &menu, &at, &count))
+    AddListCommands (menu, at, count, List, "", &found) ;
+  return (found) ;
 }
 
 void EnableMenuList (HMENU Bar, int List, bool Enabled)

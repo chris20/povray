@@ -73,8 +73,6 @@ extern bool             rendering ;
 extern unsigned         drop_choice ;
 extern unsigned         render_priority ;
 extern unsigned         on_completion ;
-extern unsigned         ThreadCount ;
-extern unsigned         NumberOfCPUs ;
 extern int              io_restrictions ;
 extern bool             AutoAppendPaths ;
 extern bool             render_complete_sound_enabled ;
@@ -285,7 +283,9 @@ void ApplyProgram (const PrefRow &row, int value)
   switch (row.Id)
   {
     case pcThreads :
+         // (0 in the file is one for each processor, on whatever computer it is read)
          ThreadCount = value ;
+         PutHKCU ("Renderer", "Threads", ThreadCount == NumberOfCPUs ? 0 : ThreadCount) ;
          break ;
 
     case pcReloadQueue :

@@ -267,6 +267,8 @@ private:
 };
 
 extern int              delay_next_status ;
+extern unsigned         ThreadCount ;           // that render
+extern unsigned         NumberOfCPUs ;
 extern char             EngineIniFileName[];
 extern char             BinariesPath[];
 extern char             DocumentsPath[];

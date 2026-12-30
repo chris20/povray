@@ -618,6 +618,9 @@ void read_INI_settings (void)
   renderwin_flags = GetHKCU("RenderWindow", "Flags", 0) ;
   renderwin_transparency = GetHKCU("RenderWindow", "Transparency", 128) ;
   alert_sound = GetHKCU("Renderer", "AlertSound", MB_ICONASTERISK) ;
+  // (without a number of its own, a render has the one it was given at the start: a thread for each processor)
+  if (GetHKCU("Renderer", "Threads", 0) >= 1 && GetHKCU("Renderer", "Threads", 0) <= 255)
+    ThreadCount = GetHKCU("Renderer", "Threads", 0) ;
   render_priority = GetHKCU("Renderer", "Priority", CM_RENDERPRIORITY_NORMAL) ;
   on_completion = GetHKCU("Renderer", "Completion", CM_COMPLETION_NOTHING) ;
   GetHKCU("General", "SecondaryINISection", "[512x384, No AA]", SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)) ;

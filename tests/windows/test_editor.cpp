@@ -613,6 +613,47 @@ TEST_GROUP (EditorInsertMenu)
 // The margins of a printed page are kept in hundredths of a millimeter where Windows measures in metric units, and are
 // printed in thousandths of an inch (25.4 mm).
 
+// The font that was chosen for the text can itself be bold or italic, or light: every kind of text is like that then, as the
+// Options dialog shows it, and the kinds that are to be bold, italic or underlined are that besides.
+TEST_GROUP (EditorChosenFont)
+{
+  static const struct { int Style ; BYTE CodemaxFontStyles::*Kind ; } kinds [] =
+  {
+    { SCE_POV_DEFAULT, &CodemaxFontStyles::Text },        { SCE_POV_IDENTIFIER, &CodemaxFontStyles::Text },
+    { SCE_POV_COMMENT, &CodemaxFontStyles::Comment },     { SCE_POV_NUMBER, &CodemaxFontStyles::Number },
+    { SCE_POV_OPERATOR, &CodemaxFontStyles::Operator },   { SCE_POV_STRING, &CodemaxFontStyles::String },
+    { SCE_POV_WORD2, &CodemaxFontStyles::Keyword },
+  } ;
+  HiddenEditor          h ;
+  CodemaxFontStyles     styles ;
+
+  h.Edit->SetLanguage (tlPOVRay) ;
+  for (int weight : { FW_LIGHT, FW_NORMAL, FW_SEMIBOLD, FW_BOLD })
+  {
+    for (int italic = 0 ; italic < 2 ; italic++)
+    {
+      h.Edit->SetFontSpec ("Courier New", 1000, weight, italic != 0) ;
+      for (BYTE style : { CODEMAX_FONT_NORMAL, CODEMAX_FONT_BOLD, CODEMAX_FONT_ITALIC, CODEMAX_FONT_BOLDITALIC, CODEMAX_FONT_UNDERLINE })
+      {
+        const bool      bold = style == CODEMAX_FONT_BOLD || style == CODEMAX_FONT_BOLDITALIC ;
+        const bool      slanted = italic != 0 || style == CODEMAX_FONT_ITALIC || style == CODEMAX_FONT_BOLDITALIC ;
+        memset (&styles, style, sizeof (styles)) ;
+        h.Edit->SetFontStyles (&styles) ;
+        CHECK_EQ ((int) h.Edit->Send (SCI_STYLEGETWEIGHT, STYLE_DEFAULT), weight) ;
+        for (const auto &kind : kinds)
+        {
+          CHECK_CONTEXT ("weight %d, italic %d, style %d, kind %d", weight, italic, style, kind.Style) ;
+          CHECK_EQ (styles.*kind.Kind, style) ;
+          CHECK_EQ ((int) h.Edit->Send (SCI_STYLEGETWEIGHT, kind.Style), bold ? FW_BOLD : weight) ;
+          CHECK_EQ ((int) h.Edit->Send (SCI_STYLEGETITALIC, kind.Style), (int) slanted) ;
+          CHECK_EQ ((int) h.Edit->Send (SCI_STYLEGETUNDERLINE, kind.Style), (int) (style == CODEMAX_FONT_UNDERLINE)) ;
+        }
+      }
+    }
+  }
+  CHECK_CONTEXT ("") ;
+}
+
 TEST_GROUP (EditorPrintMargins)
 {
   CHECK_EQ (MetricToInchThousandths (0), 0) ;

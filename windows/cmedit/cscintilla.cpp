@@ -1142,9 +1142,13 @@ void CScintilla::ApplyStyles (void)
     BYTE           fs = (&m_FontStyles.Text) [map->Class] ;
     Call (SCI_STYLESETFORE, map->Style, Pick (pair [0], text)) ;
     Call (SCI_STYLESETBACK, map->Style, Pick (pair [1], back)) ;
-    Call (SCI_STYLESETBOLD, map->Style, fs == CODEMAX_FONT_BOLD || fs == CODEMAX_FONT_BOLDITALIC) ;
-    Call (SCI_STYLESETITALIC, map->Style, fs == CODEMAX_FONT_ITALIC || fs == CODEMAX_FONT_BOLDITALIC) ;
-    Call (SCI_STYLESETUNDERLINE, map->Style, fs == CODEMAX_FONT_UNDERLINE) ;
+    // (a font that is itself bold or italic stays that for the normal text)
+    if (fs == CODEMAX_FONT_BOLD || fs == CODEMAX_FONT_BOLDITALIC)
+      Call (SCI_STYLESETBOLD, map->Style, 1) ;
+    if (fs == CODEMAX_FONT_ITALIC || fs == CODEMAX_FONT_BOLDITALIC)
+      Call (SCI_STYLESETITALIC, map->Style, 1) ;
+    if (fs == CODEMAX_FONT_UNDERLINE)
+      Call (SCI_STYLESETUNDERLINE, map->Style, 1) ;
   }
   if (m_Language == tlPOVRay)
     Call (SCI_STYLESETUNDERLINE, SCE_POV_BADDIRECTIVE, 1) ;   // new style: unknown #word

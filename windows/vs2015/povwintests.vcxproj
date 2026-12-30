@@ -260,6 +260,7 @@
     <ClCompile Include="..\pvcontinue.cpp" />
     <ClCompile Include="..\pvsizes.cpp" />
     <ClCompile Include="..\pvprefsdata.cpp" />
+    <ClCompile Include="..\pvpermittedlist.cpp" />
     <ClCompile Include="..\pvsearch.cpp" />
     <ClCompile Include="..\pvprefslayout.cpp" />
   </ItemGroup>
@@ -336,6 +337,7 @@
     </ClCompile>
     <ClCompile Include="..\..\tests\windows\test_prefslayout.cpp" />
     <ClCompile Include="..\..\tests\windows\test_search.cpp" />
+    <ClCompile Include="..\..\tests\windows\test_permittedlist.cpp" />
     <ClCompile Include="..\..\tests\windows\test_prefsdata.cpp">
       <UndefinePreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX</UndefinePreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;$(ScintillaRoot)lexilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>

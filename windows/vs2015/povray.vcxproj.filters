@@ -127,6 +127,9 @@
     <ClInclude Include="..\pvprefsdata.h">
       <Filter>Headers</Filter>
     </ClInclude>
+    <ClInclude Include="..\pvpermittedlist.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
     <ClInclude Include="..\pvlibfolders.h">
       <Filter>Headers</Filter>
     </ClInclude>
@@ -260,6 +263,9 @@
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvlibfolders.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvpermittedlist.cpp">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvprefs.cpp">

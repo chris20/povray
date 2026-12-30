@@ -558,6 +558,7 @@
     <ClInclude Include="..\pvsizes.h" />
     <ClInclude Include="..\pvprefs.h" />
     <ClInclude Include="..\pvprefsdata.h" />
+    <ClInclude Include="..\pvpermittedlist.h" />
     <ClInclude Include="..\pvlibfolders.h" />
     <ClInclude Include="..\pvprefsparts.h" />
     <ClInclude Include="..\pvfind.h" />
@@ -678,6 +679,10 @@
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\pvlibfolders.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="..\pvpermittedlist.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>

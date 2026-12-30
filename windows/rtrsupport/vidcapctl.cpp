@@ -49,6 +49,7 @@
 #include <vector>
 
 #include "vidcapctl.h"
+#include "vidcapask.h"
 #include "rtrsupport.h"
 
 // this must be the last file included
@@ -238,11 +239,12 @@ void ParseCaptureOptions(const char *params, CaptureOptions& opts)
 
 std::shared_ptr<VideoDevice> AcquireCaptureDevice(const CaptureOptions& opts)
 {
-  // scenes may switch the camera on only if the user has allowed it
-  if (!GetVideoCaptureAllowed())
-    throw std::runtime_error("Video capture is switched off, so this scene cannot use \":vidcap:\". To allow it, "
-                             "tick 'Allow scenes to use video capture' in Options > Other Settings > Video Source "
-                             "(setting AllowVideoCapture in the [RTR] section of pvengine.ini).");
+  // scenes may switch the camera on only if the user has allowed it (after a no the program asks the user, once the
+  // render has ended)
+  if (!TheCameraPermission.SceneAsks())
+    throw std::runtime_error("This scene uses the camera (\":vidcap:\"), and scenes may not do that at present. "
+                             "You can allow it under Options > Scene Permissions "
+                             "(AllowVideoCapture in the [RTR] section of pvengine.ini).");
   std::string reason;
   if (!VideoCaptureSupported(&reason))
     throw std::runtime_error(reason);

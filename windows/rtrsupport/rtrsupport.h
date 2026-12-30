@@ -48,7 +48,8 @@ namespace povwin
   void SetVideoSourceName(const char *Name);
   std::string GetVideoSourceName(void);
 
-  // whether scenes may use video capture at all ([RTR] AllowVideoCapture, off by default)
+  // the user's setting whether scenes may use video capture ([RTR] AllowVideoCapture, off by default);
+  // for a single render it can be granted as well: see vidcapask.h
   void SetVideoCaptureAllowed(bool allowed);
   bool GetVideoCaptureAllowed(void);
 

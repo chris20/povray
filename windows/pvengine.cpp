@@ -103,6 +103,8 @@
 #ifdef RTR_SUPPORT
 #include "rtrsupport.h"
 #include "rtrvidcap.h"
+#include "vidcapask.h"
+#include "pvcamera.h"
 #endif
 
 #include "cpuid.h"
@@ -1925,6 +1927,62 @@ void cancel_render (void)
   }
 }
 
+#ifdef RTR_SUPPORT
+// A scene that wants the camera and may not use it fails. The program then asks the user, and after a yes it renders the
+// scene again just as it was started, for which every start leaves a note.
+static struct
+{
+  bool                  IgnoreSource ;
+  bool                  OwnCommandLine ;        // not the one in the toolbar
+  bool                  OwnRegion ;             // a region selected for that render only
+  char                  CommandLine [sizeof (command_line)] ;
+  char                  SourceFile [sizeof (source_file_name)] ;
+  char                  Region [sizeof (RegionStr)] ;
+} LastStart ;
+static bool             CameraGranted ;         // the render that starts next may use the camera
+
+static void note_start (bool ignore_source_file)
+{
+  LastStart.IgnoreSource = ignore_source_file ;
+  LastStart.OwnCommandLine = restore_command_line ;
+  LastStart.OwnRegion = temp_render_region ;
+  strcpy (LastStart.CommandLine, command_line) ;
+  strcpy (LastStart.SourceFile, source_file_name) ;
+  strcpy (LastStart.Region, RegionStr) ;
+  TheCameraPermission.RenderStarts (CameraGranted) ;
+  CameraGranted = false ;
+}
+
+static void start_again (void)
+{
+  if (LastStart.OwnCommandLine)
+  {
+    if (!restore_command_line)
+      strcpy (old_command_line, command_line) ;
+    restore_command_line = true ;
+    strcpy (command_line, LastStart.CommandLine) ;
+  }
+  strcpy (source_file_name, LastStart.SourceFile) ;
+  strcpy (RegionStr, LastStart.Region) ;
+  temp_render_region = LastStart.OwnRegion ;
+  start_rendering (LastStart.IgnoreSource) ;
+  temp_render_region = false ;
+}
+
+static void ask_for_camera (void)
+{
+  // while files wait in the queue the question has an end: the user may have left the computer to them
+  CameraAnswer          answer = AskForCamera (main_window, InputFileName.c_str (), TheFileQueue.Ready (auto_render != 0) ? 60 : 0) ;
+
+  if (answer == caAlways && !GetVideoCaptureAllowed ())
+    SendMessage (main_window, WM_COMMAND, CM_ALLOWVIDEOCAPTURE, 0) ;
+  if (answer == caNo || rendering)
+    return ;
+  CameraGranted = true ;
+  start_again () ;
+}
+#endif
+
 // TODO: we have a problem here - if the parse completes very quickly, it's
 // possible for the VFE code to process the change to rendering mode before
 // we exit start_rendering() [note that the VFE worker thread runs at a higher
@@ -1953,6 +2011,9 @@ bool start_rendering (bool ignore_source_file)
     return false;
   }
 
+#ifdef RTR_SUPPORT
+  note_start (ignore_source_file) ;
+#endif
   Session.Clear();
   Session.ClearOptions();
   // the pane keeps its history: each render is a block of its own, the previous one closed
@@ -2692,6 +2753,11 @@ void render_stopped (void)
                         "sounds", false) ;
       }
     }
+#ifdef RTR_SUPPORT
+    // (the last thing here: a yes starts the next render; the queue waits for the answer, see WinMain)
+    if (TheCameraPermission.AskUser (false, stop_rendering, UnattendedStart ()))
+      PostMessage (main_window, CAMERA_QUESTION_MESSAGE, 0, 0) ;
+#endif
   }
 
   // update the mapping of included files to source files
@@ -4155,6 +4221,11 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
     case VIDEO_CAPTURE_NOTE_MESSAGE :
          message_printf ("%s\n", (char *) lParam) ;
          free ((void *) lParam) ;
+         return (0) ;
+
+    case CAMERA_QUESTION_MESSAGE :
+         if (!rendering)
+           ask_for_camera () ;
          return (0) ;
 #endif
 

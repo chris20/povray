@@ -560,6 +560,7 @@
     <ClInclude Include="..\pvfolder.h" />
     <ClInclude Include="..\pvhdr.h" />
     <ClInclude Include="..\pvqueue.h" />
+    <ClInclude Include="..\pvcamera.h" />
     <ClInclude Include="..\pvabout.h" />
     <ClInclude Include="..\pvunderlay.h" />
     <ClInclude Include="..\pvunderlaygui.h" />
@@ -616,6 +617,10 @@
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\pvqueue.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="..\pvcamera.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>

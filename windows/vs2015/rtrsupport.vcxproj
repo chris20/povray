@@ -315,6 +315,7 @@
   <ItemGroup>
     <ClInclude Include="..\rtrsupport\rtrsupport.h" />
     <ClInclude Include="..\rtrsupport\rtrvidcap.h" />
+    <ClInclude Include="..\rtrsupport\vidcapask.h" />
     <ClInclude Include="..\rtrsupport\vidcapctl.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

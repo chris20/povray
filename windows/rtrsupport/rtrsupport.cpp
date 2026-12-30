@@ -43,11 +43,11 @@
 
 #ifdef RTR_SUPPORT
 
-#include <atomic>
 #include <mutex>
 
 #include "rtrvidcap.h"
 #include "rtrsupport.h"
+#include "vidcapask.h"
 
 // this must be the last file included
 #include "syspovdebug.h"
@@ -55,11 +55,11 @@
 namespace povwin
 {
 
-// both are set by the GUI thread and read by the parser when a scene asks for video
-// capture, hence the lock and the atomic.
+// set by the GUI thread and read by the parser when a scene asks for video capture,
+// hence the lock (the permission sees to that by itself).
 static std::mutex VideoSourceMutex;
 static std::string VideoSourceName;
-static std::atomic<bool> VideoCaptureAllowed(false);
+CameraPermission TheCameraPermission;
 
 bool GetVideoSourceNames(std::vector<std::string>& result)
 {
@@ -80,12 +80,12 @@ std::string GetVideoSourceName(void)
 
 void SetVideoCaptureAllowed(bool allowed)
 {
-  VideoCaptureAllowed = allowed;
+  TheCameraPermission.Allow(allowed);
 }
 
 bool GetVideoCaptureAllowed(void)
 {
-  return VideoCaptureAllowed;
+  return TheCameraPermission.Allowed();
 }
 
 }

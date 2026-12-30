@@ -3014,8 +3014,14 @@ void DragFunction (HDROP handle)
     const bool usable = NameInCodePage (wide, name) ;
     if (IsPictureFile (name.c_str ()))
     {
-      // for the render window, the first of them (that takes a name with any characters)
-      if (picture.empty ())
+      // shown in a window, the first of them, unless an extension takes it (a window takes a name with any characters and of any length)
+      bool taken = false ;
+      if (usable && name.length () < sizeof (szFile))
+      {
+        strcpy (szFile, name.c_str ()) ;
+        taken = ExternalDragFunction (szFile, dfRealDrop) != 0 ;
+      }
+      if (!taken && picture.empty ())
         picture = wide ;
       continue ;
     }

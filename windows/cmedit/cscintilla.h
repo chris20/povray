@@ -248,6 +248,8 @@ public:
   LRESULT SaveFile (LPCTSTR pszFileName, BOOL bClearUndo = TRUE);
   LRESULT InsertFile (LPCTSTR FileName, const CodemaxPos *pPos = NULL);
   bool IsModified (void) { return Call (SCI_GETMODIFY) != 0; }
+  // whether the text is nowhere but here: it has changes that are not saved, or its file was removed
+  bool HasUnsavedText (void) { return IsModified () || m_FileMissing; }
   void SetReadOnly (bool State) { Call (SCI_SETREADONLY, State); }
   bool IsReadOnly (void) { return Call (SCI_GETREADONLY) != 0; }
 

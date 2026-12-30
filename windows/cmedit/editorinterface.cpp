@@ -357,7 +357,7 @@ void SetStatusLine (void)
   if (Editor != NULL)
   {
     SendMessage (hStatusWindow, SB_SETTEXT, StatusIns, (LPARAM) (Editor->IsOvertypeMode () ? "\tOvr" : "\tIns")) ;
-    SendMessage (hStatusWindow, SB_SETTEXT, StatusModified, (LPARAM) (Editor->IsModified () ? "\tMod" : "")) ;
+    SendMessage (hStatusWindow, SB_SETTEXT, StatusModified, (LPARAM) (Editor->HasUnsavedText () ? "\tMod" : "")) ;
     Editor->GetSel (&range, false) ;
     sprintf (str, "\tL: %d", range.End.Line + 1) ;
     SendMessage (hStatusWindow, SB_SETTEXT, StatusLine, (LPARAM) str) ;
@@ -371,6 +371,15 @@ void SetStatusLine (void)
     SendMessage (hStatusWindow, SB_SETTEXT, StatusLine, (LPARAM) "") ;
     SendMessage (hStatusWindow, SB_SETTEXT, StatusCol, (LPARAM) "") ;
   }
+}
+
+// the text in front has to be saved now, or no longer: the status line, and the title and "Save" of the main window
+static void ShowModified (void)
+{
+  bool                  unsaved = Editor->HasUnsavedText () ;
+
+  SendMessage (hStatusWindow, SB_SETTEXT, StatusModified, (LPARAM) (unsaved ? "\tMod" : "")) ;
+  SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + NotifyModifiedChange, unsaved) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -1541,10 +1550,14 @@ void CheckReload (void)
     }
     if (step == rlReload && !e->ReloadFile ())
       step = rlMissing ;
-    if (step == rlMissing && !e->m_FileMissing)
+    if ((step == rlMissing) == e->m_FileMissing)
+      continue ;
+    e->m_FileMissing = step == rlMissing ;
+    if (e->m_FileMissing)
       EditNotice ((std::string ("File '") + e->m_Tag.ShortName + "' was removed or cannot be read. The editor keeps its text.").c_str (),
                   std::vector<std::string> (1, e->m_Tag.LongName)) ;
-    e->m_FileMissing = step == rlMissing ;
+    if (e == Editor)
+      ShowModified () ;
   }
   active = false ;
 }
@@ -1754,7 +1767,7 @@ bool CloseAll (CCodeMax *except /* = NULL */)
     e = Editors [i] ;
     if (e == except)
       continue;
-    if (e->IsModified ())
+    if (e->HasUnsavedText ())
     {
       discard = false ;
       if (!saveAll)
@@ -1764,7 +1777,7 @@ bool CloseAll (CCodeMax *except /* = NULL */)
           PlaySound ("SystemQuestion", NULL, SND_ASYNC | SND_ALIAS | SND_NOWAIT) ;
           soundPlayed = true ;
         }
-        switch (ShowFileChangedDialog (e->m_Tag.ShortName, true))
+        switch (ShowFileChangedDialog (e, true))
         {
           case IDSAVEALL :
                saveAll = true ;
@@ -1899,10 +1912,10 @@ bool CloseFile (int index)
 
   UpdateRecent () ;
   e = Editors [index] ;
-  if (e->IsModified ())
+  if (e->HasUnsavedText ())
   {
     PlaySound ("SystemQuestion", NULL, SND_ASYNC | SND_ALIAS | SND_NOWAIT) ;
-    switch (ShowFileChangedDialog (e->m_Tag.ShortName, false))
+    switch (ShowFileChangedDialog (e, false))
     {
       case IDSAVE :
       case IDSAVEALL :
@@ -1953,10 +1966,10 @@ bool CloseFile (char *FileName)
   if (index == -1)
     return (false) ;
   e = Editors [index] ;
-  if (e->IsModified ())
+  if (e->HasUnsavedText ())
   {
     PlaySound ("SystemQuestion", NULL, SND_ASYNC | SND_ALIAS | SND_NOWAIT) ;
-    switch (ShowFileChangedDialog (e->m_Tag.ShortName, false))
+    switch (ShowFileChangedDialog (e, false))
     {
       case IDSAVE :
       case IDSAVEALL :
@@ -2022,7 +2035,7 @@ DWORD GetFlags (void)
 
   if (Editor != NULL)
   {
-    if (Editor->IsModified ())
+    if (Editor->HasUnsavedText ())
       flags |= EDIT_CURRENT_MODIFIED ;
     if (Editor->CanUndo ())
       flags |= EDIT_CAN_UNDO ;
@@ -2037,7 +2050,7 @@ DWORD GetFlags (void)
     flags |= EDIT_MSG_SELECTED ;
   for (int i = 0 ; i < EditorCount ; i++)
   {
-    if (Editors [i]->IsModified ())
+    if (Editors [i]->HasUnsavedText ())
     {
       flags |= EDIT_ANY_MODIFIED ;
       break ;
@@ -2072,7 +2085,8 @@ static bool ChangedElsewhere (const CCodeMax *e, FILETIME *Time)
 
 // Saves the files that have changed; true if there were any. Asked: by the user, who is then asked for the names that are
 // missing. Otherwise, when another program comes to the front or by the timer, files without a name are left alone, and so
-// are those that another program has changed as well: CheckReload asks about them.
+// are those that another program has changed as well: CheckReload asks about them. A file that was removed, and whose text has
+// no changes, comes back only if the user asks.
 bool SaveAllFiles (bool Asked)
 {
   bool                  callUR = true ;
@@ -2093,7 +2107,7 @@ bool SaveAllFiles (bool Asked)
     if (e->m_Tag.LongName [0] == '\0')
       if (!Asked)
         continue ;
-    if (e->IsModified ())
+    if (Asked ? e->HasUnsavedText () : e->IsModified ())
     {
       if (!Asked && ChangedElsewhere (e, &time))
       {
@@ -2139,7 +2153,7 @@ bool CanClose (bool AllFiles)
   {
     for (int i = 0 ; i < EditorCount ; i++, e++)
     {
-      if ((*e)->IsModified ())
+      if ((*e)->HasUnsavedText ())
       {
         if (!saveAll)
         {
@@ -2148,7 +2162,7 @@ bool CanClose (bool AllFiles)
             PlaySound ("SystemQuestion", NULL, SND_ASYNC | SND_ALIAS | SND_NOWAIT) ;
             soundPlayed = true ;
           }
-          switch (ShowFileChangedDialog ((*e)->m_Tag.ShortName, true))
+          switch (ShowFileChangedDialog (*e, true))
           {
             case IDSAVE :
                  break ;
@@ -2175,9 +2189,9 @@ bool CanClose (bool AllFiles)
   }
   else
   {
-    if (Editor != NULL && Editor->IsModified ())
+    if (Editor != NULL && Editor->HasUnsavedText ())
     {
-      switch (ShowFileChangedDialog (Editor->m_Tag.ShortName, false))
+      switch (ShowFileChangedDialog (Editor, false))
       {
         case IDSAVE :
         case IDSAVEALL :
@@ -2775,7 +2789,7 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
                       UINT onDisk = e->m_Tag.LongName [0] == '\0' || IsBuiltinName (e->m_Tag.LongName) ? MF_GRAYED : MF_ENABLED ;
                       EnableMenuItem (hTabMenu, cmOpenContainingFolder, MF_BYCOMMAND | onDisk) ;
                       EnableMenuItem (hTabMenu, cmCopyFilenameToClipboard, MF_BYCOMMAND | onDisk) ;
-                      EnableMenuItem (hTabMenu, cmSaveThisFile, MF_BYCOMMAND | (e->IsModified() ? MF_ENABLED : MF_DISABLED)) ;
+                      EnableMenuItem (hTabMenu, cmSaveThisFile, MF_BYCOMMAND | (e->HasUnsavedText() ? MF_ENABLED : MF_DISABLED)) ;
                       EnableMenuItem (hTabMenu, cmCloseThisFile, MF_BYCOMMAND | (CCodeMax::SaveDialogActive ? MF_DISABLED : MF_ENABLED)) ;
                       EnableMenuItem (hTabMenu, cmCloseOtherFiles, MF_BYCOMMAND | (CCodeMax::SaveDialogActive || EditorCount < 2 ? MF_DISABLED : MF_ENABLED)) ;
                       EnableMenuItem (hTabMenu, cmShiftTabLeft, MF_BYCOMMAND | (tab == 1 ? MF_DISABLED : MF_ENABLED)) ;
@@ -3075,8 +3089,7 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
           case SCN_SAVEPOINTLEFT :
                // was CODEMAX_NOTIFY_MODIFIEDCHANGE
                Editor->ClearErrorLine () ;
-               SendMessage (hStatusWindow, SB_SETTEXT, StatusModified, (LPARAM) (Editor->IsModified () ? "\tMod" : "")) ;
-               SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + NotifyModifiedChange, Editor->IsModified ()) ;
+               ShowModified () ;
                return (true) ;
 
           case SCN_UPDATEUI :

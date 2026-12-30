@@ -54,7 +54,7 @@
 
 #define DONTASKAGAINFLAG        0x80000000
 
-int ShowFileChangedDialog (char *FileName, bool HasSaveAll = true) ;
+int ShowFileChangedDialog (const CCodeMax *e, bool HasSaveAll) ;     // what happens to a text that would be lost
 int ShowReloadDialog (const char *FileName, bool Modified) ;
 int ShowSaveBeforeRenderDialog (char *FileName) ;
 int ShowEnterValueDialog (char *caption, unsigned short min, unsigned short max, unsigned int initial) ;

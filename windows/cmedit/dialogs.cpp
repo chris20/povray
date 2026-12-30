@@ -151,12 +151,16 @@ INT_PTR CALLBACK FileChangedDialogProc (HWND hDlg, UINT message, WPARAM wParam, 
   char                  str [_MAX_FNAME + 64] ;
   RECT                  rect ;
   HWND                  hText ;
+  const CCodeMax        *e ;
 
   switch (message)
   {
     case WM_INITDIALOG :
          CCodeMax::SaveDialogActive = true ;
-         sprintf (str, "File '%s' has been modified", (LPCSTR) lParam) ;
+         e = (const CCodeMax *) lParam ;
+         if (e->m_FileMissing)
+           SetWindowText (hDlg, "File is missing") ;
+         sprintf (str, e->m_FileMissing ? "File '%s' was removed or cannot be read" : "File '%s' has been modified", e->m_Tag.ShortName) ;
          SetDlgItemText (hDlg, IDC_MESSAGE, str) ;
          hText = GetDlgItem (hDlg, IDC_MESSAGE) ;
          width = GetTextWidth (hText, str) ;
@@ -208,7 +212,7 @@ INT_PTR CALLBACK FileChangedDialogProc (HWND hDlg, UINT message, WPARAM wParam, 
   return (false) ;
 }
 
-int ShowFileChangedDialog (char *FileName, bool HasSaveAll)
+int ShowFileChangedDialog (const CCodeMax *e, bool HasSaveAll)
 {
   int                   idDialog ;
 
@@ -217,7 +221,7 @@ int ShowFileChangedDialog (char *FileName, bool HasSaveAll)
                                 MAKEINTRESOURCE (idDialog),
                                 hMainWindow,
                                 (DLGPROC) FileChangedDialogProc,
-                                (LPARAM) FileName)) ;
+                                (LPARAM) e)) ;
 }
 
 struct TReloadQuestion

@@ -952,6 +952,7 @@ void CScintilla::LoadText (const std::string &text)
   ResetScrollWidth () ;                             // the earlier text's lines do not count
   Call (SCI_SETUNDOCOLLECTION, 1) ;
   Call (SCI_EMPTYUNDOBUFFER) ;
+  m_FileMissing = false ;                           // before the save point, which is reported
   Call (SCI_SETSAVEPOINT) ;
   ApplyChangeHistory () ;                           // possible only now, with an empty undo buffer
   Call (SCI_SETEOLMODE, GuessEolMode (text)) ;
@@ -976,6 +977,7 @@ LRESULT CScintilla::SaveFile (LPCTSTR pszFileName, BOOL bClearUndo)
     return (0) ;
   if (bClearUndo)
     Call (SCI_EMPTYUNDOBUFFER) ;                   // CodeMax: ClearRedoChain (TRUE) = whole history
+  m_FileMissing = false ;                           // before the save point, which is reported
   Call (SCI_SETSAVEPOINT) ;
   return (CODEMAX_SUCCESS) ;
 }

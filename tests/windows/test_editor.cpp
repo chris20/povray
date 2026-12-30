@@ -940,6 +940,71 @@ TEST_GROUP (EditorSavesUnasked)
   CreateBackups = backups ;
 }
 
+// A file that is open here and was removed (or cannot be read any more): the editor says that it keeps the text. So the text
+// counts as one that is not saved: it can be saved, and closing it is asked about, although nothing was typed. It is not
+// saved unasked: a file that the user removed does not come back by itself.
+
+TEST_GROUP (EditorFileRemoved)
+{
+  HiddenTabs    tabs ;
+  TempTree      tree ;
+  const std::string text = Lines ("line", 3) ;
+  CCodeMax      *e = CreateNewEditor (tree.File ("gone.pov", text).c_str (), false, false, false) ;
+  const DWORD   unsaved = EDIT_CURRENT_MODIFIED | EDIT_ANY_MODIFIED ;
+  const int     reload = AutoReload ;
+  const bool    backups = CreateBackups ;
+
+  CHECK (e != NULL) ;
+  if (e == NULL)
+    return ;
+  Editor = e ;
+  AutoReload = 1 ;
+  CreateBackups = false ;
+  CheckReload () ;
+  CHECK_EQ (GetFlags () & unsaved, 0u) ;
+  CHECK (!e->HasUnsavedText ()) ;
+
+  CHECK_CONTEXT ("removed") ;
+  CHECK (DeleteFile (tree.Name ("gone.pov").c_str ())) ;
+  CheckReload () ;
+  CHECK_EQ (tabs.Status (), std::string ("File 'gone.pov' was removed or cannot be read. The editor keeps its text.")) ;
+  CHECK (e->HasUnsavedText () && !e->IsModified ()) ;
+  CHECK_EQ (GetFlags () & unsaved, unsaved) ;
+
+  CHECK_CONTEXT ("another program comes to the front") ;
+  CHECK (!SaveAllFiles (false)) ;
+  CHECK (!FileExists (tree.Name ("gone.pov").c_str ())) ;
+
+  CHECK_CONTEXT ("Save") ;
+  CHECK (SaveFile (NULL)) ;
+  CHECK_EQ (tree.Read ("gone.pov"), text) ;
+  CHECK (!e->HasUnsavedText ()) ;
+  CHECK_EQ (GetFlags () & unsaved, 0u) ;
+
+  CHECK_CONTEXT ("removed again, and Save All") ;
+  CHECK (DeleteFile (tree.Name ("gone.pov").c_str ())) ;
+  CheckReload () ;
+  CHECK (e->HasUnsavedText ()) ;
+  CHECK (SaveAllFiles (true)) ;
+  CHECK_EQ (tree.Read ("gone.pov"), text) ;
+  CHECK (!e->HasUnsavedText ()) ;
+
+  CHECK_CONTEXT ("removed once more, and another program writes it") ;
+  CHECK (DeleteFile (tree.Name ("gone.pov").c_str ())) ;
+  CheckReload () ;
+  CHECK (e->HasUnsavedText ()) ;
+  tree.Theirs ("gone.pov", "theirs\r\n", 60) ;
+  AutoReload = 2 ;
+  CheckReload () ;                                  // without a question: nothing was typed here
+  CHECK_EQ (TextOf (e), std::string ("theirs\r\n")) ;
+  CHECK (!e->HasUnsavedText ()) ;
+
+  EditNoticeKeyPressed () ;
+  Editor = NULL ;
+  AutoReload = reload ;
+  CreateBackups = backups ;
+}
+
 // The file that a name in an #include leads to, as a render finds it: beside the file it is in, then in the folders of the
 // Library_Path lines of povray.ini, then in the documents' include folder, and last among the built-in files.
 

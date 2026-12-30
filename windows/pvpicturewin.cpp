@@ -82,7 +82,7 @@ class WinPictureDisplay : public WinLegacyDisplay
   public:
     WinPictureDisplay (std::unique_ptr<PictureStore>& Picture, const std::wstring& Name) :
       WinLegacyDisplay (Picture->Width, Picture->Height, NULL, true),
-      m_Picture (std::move (Picture)), m_Name (Name), m_Exposure (0), m_Panning (false), m_PixelShown (false), m_Wheel (0)
+      m_Picture (std::move (Picture)), m_Name (Name), m_Exposure (0), m_Panning (false), m_PixelShown (false)
     {
       m_Rendering = false ;
     }
@@ -94,13 +94,13 @@ class WinPictureDisplay : public WinLegacyDisplay
   protected:
     LRESULT WindowProc (UINT message, WPARAM wParam, LPARAM lParam) ;
     double OpeningZoom (void) { return (ScreenZoom ()) ; }
+    void ContextMenu (POINT pt) ;
     void Title (void) ;
 
   private:
     void Draw (void) ;
     void SetTitle (const std::wstring& Text) ;
     void SetExposure (int HalfStops) ;
-    void ContextMenu (POINT pt) ;
 
     std::unique_ptr<PictureStore> m_Picture ;
     std::wstring          m_Name ;
@@ -109,7 +109,6 @@ class WinPictureDisplay : public WinLegacyDisplay
     POINT                 m_PanFrom ;
     POINT                 m_PanOffset ;
     bool                  m_PixelShown ;                  // the title shows the pixel under the mouse
-    int                   m_Wheel ;                       // the turns of the wheel that have not made a zoom step yet
 } ;
 
 // the picture at the present exposure: into the bitmap, and as floats while a monitor is in HDR mode
@@ -194,21 +193,8 @@ void WinPictureDisplay::Command (int id)
          SetExposure (0) ;
          break ;
 
-    case CM_PICTUREZOOMIN :
-    case CM_PICTUREZOOMOUT :
-         {
-           double zoom = NextZoom (ZoomNow (), id == CM_PICTUREZOOMIN) ;
-           if (zoom != ZoomNow ())
-             SetZoom (zoom, NULL) ;
-         }
-         break ;
-
-    case CM_PICTUREACTUALSIZE :
-         SetZoom (1.0, NULL) ;
-         break ;
-
-    case CM_PICTUREFIT :
-         ShowWhole () ;
+    default :
+         WinLegacyDisplay::Command (id) ;
          break ;
   }
 }
@@ -237,10 +223,10 @@ void WinPictureDisplay::ContextMenu (POINT pt)
   AppendMenu (menu, MF_STRING | (m_Exposure <= -ExposureLimit ? MF_GRAYED : 0), CM_PICTUREDARKER, "&Darker\tD") ;
   AppendMenu (menu, MF_STRING | (m_Exposure == 0 ? MF_GRAYED : 0), CM_PICTUREEXPOSURE0, "Brightness as in the &File") ;
   AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
-  AppendMenu (menu, MF_STRING, CM_PICTUREZOOMIN, "Zoom &In\tCtrl++") ;
-  AppendMenu (menu, MF_STRING, CM_PICTUREZOOMOUT, "Zoom Ou&t\tCtrl+-") ;
-  AppendMenu (menu, MF_STRING, CM_PICTUREACTUALSIZE, "&Actual Size\tCtrl+0") ;
-  AppendMenu (menu, MF_STRING, CM_PICTUREFIT, "Fit to the &Screen") ;
+  AppendMenu (menu, MF_STRING | (CanZoom (CM_PICTUREZOOMIN) ? 0 : MF_GRAYED), CM_PICTUREZOOMIN, "Zoom &In\tCtrl++") ;
+  AppendMenu (menu, MF_STRING | (CanZoom (CM_PICTUREZOOMOUT) ? 0 : MF_GRAYED), CM_PICTUREZOOMOUT, "Zoom Ou&t\tCtrl+-") ;
+  AppendMenu (menu, MF_STRING | (CanZoom (CM_PICTUREACTUALSIZE) ? 0 : MF_GRAYED), CM_PICTUREACTUALSIZE, "&Actual Size\tCtrl+0") ;
+  AppendMenu (menu, MF_STRING | (CanZoom (CM_PICTUREFIT) ? 0 : MF_GRAYED), CM_PICTUREFIT, "Fit to the &Screen") ;
   AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
   const int position = GetMenuItemCount (menu) ;
   if (hdr != NULL)
@@ -255,7 +241,6 @@ void WinPictureDisplay::ContextMenu (POINT pt)
 
 LRESULT WinPictureDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam)
 {
-  RECT                  rect ;
   POINT                 pt = { GET_X_LPARAM (lParam), GET_Y_LPARAM (lParam) } ;
   POINT                 at ;
   float                 pixel [4] ;
@@ -321,71 +306,15 @@ LRESULT WinPictureDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lPara
          break ;
 
     case WM_KEYDOWN :
-         if (GetKeyState (VK_CONTROL) < 0)
-         {
-           if (Dragging ())
+         if (wParam == VK_SHIFT)
+           return (0) ;
+         if (GetKeyState (VK_CONTROL) >= 0)
+           if (int steps = ExposureKey ((unsigned) wParam, GetKeyState (VK_SHIFT) < 0))
+           {
+             Command (steps > 0 ? CM_PICTUREBRIGHTER : CM_PICTUREDARKER) ;
              return (0) ;
-           if (wParam == VK_OEM_PLUS || wParam == VK_ADD)
-             Command (CM_PICTUREZOOMIN) ;
-           else if (wParam == VK_OEM_MINUS || wParam == VK_SUBTRACT)
-             Command (CM_PICTUREZOOMOUT) ;
-           else if (wParam == '0' || wParam == VK_NUMPAD0)
-             Command (CM_PICTUREACTUALSIZE) ;
-           else
-             break ;
-           return (0) ;
-         }
-         if (int steps = ExposureKey ((unsigned) wParam, GetKeyState (VK_SHIFT) < 0))
-         {
-           Command (steps > 0 ? CM_PICTUREBRIGHTER : CM_PICTUREDARKER) ;
-           return (0) ;
-         }
-         switch (wParam)
-         {
-           case VK_LEFT :
-           case VK_RIGHT :
-           case VK_UP :
-           case VK_DOWN :
-                GetClientRect (m_Handle, &rect) ;
-                ScrollTo (renderwin_xoffset + (wParam == VK_RIGHT ? rect.right / 8 : wParam == VK_LEFT ? -rect.right / 8 : 0),
-                          renderwin_yoffset + (wParam == VK_DOWN ? rect.bottom / 8 : wParam == VK_UP ? -rect.bottom / 8 : 0)) ;
-                return (0) ;
-
-           case VK_SHIFT :
-                return (0) ;
-         }
+           }
          break ;
-
-    case WM_MOUSEWHEEL :
-         {
-           int turns = GET_WHEEL_DELTA_WPARAM (wParam) ;
-           if (turns == 0 || Dragging ())
-             return (0) ;
-           if ((GET_KEYSTATE_WPARAM (wParam) & MK_CONTROL) != 0)
-           {
-             // a touchpad reports many small turns: a step for each whole one
-             m_Wheel = (m_Wheel > 0) == (turns > 0) ? m_Wheel + turns : turns ;
-             if (abs (m_Wheel) < WHEEL_DELTA)
-               return (0) ;
-             m_Wheel = 0 ;
-             double zoom = NextZoom (ZoomNow (), turns > 0) ;
-             if (zoom != ZoomNow ())
-               SetZoom (zoom, &pt) ;
-           }
-           else
-           {
-             GetClientRect (m_Handle, &rect) ;
-             if ((GET_KEYSTATE_WPARAM (wParam) & MK_SHIFT) != 0)
-               ScrollTo (renderwin_xoffset - turns * rect.right / (8 * WHEEL_DELTA), renderwin_yoffset) ;
-             else
-               ScrollTo (renderwin_xoffset, renderwin_yoffset - turns * rect.bottom / (8 * WHEEL_DELTA)) ;
-           }
-         }
-         return (0) ;
-
-    case WM_RBUTTONDOWN :
-         ContextMenu (pt) ;
-         return (0) ;
 
     case WM_TIMER :
          {
@@ -586,7 +515,7 @@ void PictureCommand (int id)
       ShowPictureFile (path, main_window) ;
     return ;
   }
-  WinPictureDisplay *window = dynamic_cast<WinPictureDisplay *> (pov_frontend::GetRenderWindow ()) ;
+  pov_frontend::WinLegacyDisplay *window = dynamic_cast<pov_frontend::WinLegacyDisplay *> (pov_frontend::GetRenderWindow ()) ;
   if (window != NULL)
     window->Command (id) ;
 }

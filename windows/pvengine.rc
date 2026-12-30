@@ -395,6 +395,11 @@ BEGIN
     END
     POPUP "Render Popup Menu"
     BEGIN
+        MENUITEM "Zoo&m In\tCtrl++",            CM_PICTUREZOOMIN
+        MENUITEM "Zoom Ou&t\tCtrl+-",           CM_PICTUREZOOMOUT
+        MENUITEM "Actual Si&ze\tCtrl+0",        CM_PICTUREACTUALSIZE
+        MENUITEM "Fit to the Scree&n",          CM_PICTUREFIT
+        MENUITEM SEPARATOR
         MENUITEM "Get &Focus On Creation",      CM_RENDERACTIVE
         MENUITEM "&Keep Above Main",            CM_RENDERABOVEMAIN
         MENUITEM "&Hide When Main Minimized",   CM_RENDERHIDE

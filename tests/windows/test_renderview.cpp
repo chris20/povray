@@ -333,6 +333,14 @@ TEST_GROUP (ViewSelections)
 
 // ---- the zoom ---------------------------------------------------------------------------------------------------------
 
+TEST_GROUP (ZoomTitles)
+{
+  CHECK_EQ (ZoomTitle ("45% complete", 1.0), std::string ("45% complete")) ;
+  CHECK_EQ (ZoomTitle ("45% complete", 2.0), std::string ("45% complete - shown at 200%")) ;
+  CHECK_EQ (ZoomTitle ("12,30 [0.030,0.134]", 2.0 / 3), std::string ("12,30 [0.030,0.134] - shown at 67%")) ;
+  CHECK_EQ (ZoomTitle ("POV-Ray Render Window", 1.0 / 16), std::string ("POV-Ray Render Window - shown at 6%")) ;
+}
+
 TEST_GROUP (ZoomSteps)
 {
   CHECK_NEAR (NextZoom (1.0, true), 1.5, 1e-9) ;

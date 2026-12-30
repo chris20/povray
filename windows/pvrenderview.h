@@ -40,6 +40,8 @@
 
 #include <windows.h>
 
+#include <string>
+
 namespace povwin
 {
 
@@ -87,6 +89,8 @@ double NextZoom (double Zoom, bool In) ;
 double FitZoom (unsigned Width, unsigned Height, int AvailableWidth, int AvailableHeight) ;
 // a picture's side at a zoom, in pixels of the screen: at least 1
 int ZoomedSize (unsigned Size, double Zoom) ;
+// the title of a render's window at this zoom: what it says otherwise, and the zoom unless the picture has its own size
+std::string ZoomTitle (const std::string& Caption, double Zoom) ;
 
 // What the window is there to show, in pixels of the picture and fractions of them: all of it, or the part that the user
 // has made the window as large as. A zoom enlarges this part, and the window with it.

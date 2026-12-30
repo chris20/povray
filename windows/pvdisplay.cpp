@@ -43,6 +43,7 @@
 #include <shellapi.h>
 
 #include <mutex>
+#include <string>
 #include <vector>
 
 #include "pvengine.h"
@@ -147,6 +148,9 @@ static POINT            RenderwinLargest ;          // how large the user can ma
 static ZoomPath         Zooms ;
 static RECT             ZoomedTo ;                  // where a zoom has put it: not the place that the next window is to have
 static bool             Placing ;                   // the program changes its size or its bars, and paints it when that is done
+static std::string      RenderwinCaption ;          // a render's title, without what it says of the zoom
+static int              WheelTurns ;                // turns of the wheel that are not a step of the zoom yet
+static int              WheelPixels ;               // ... that are not a pixel to scroll by yet
 
 void RenderPlacementPending (void)
 {
@@ -621,6 +625,7 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   RenderwinAcross = RenderwinDown = false ;
   SetRectEmpty (&ZoomedTo) ;
   Zooms.Forget () ;
+  RenderwinCaption = "POV-Ray" ;
   rect.left = 0 ;
   rect.top = 0 ;
   rect.right = ShownWidth() ;
@@ -689,7 +694,7 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   // (WS_CLIPCHILDREN: the HDR presenter's window, when there is one, covers the client area)
   if ((m_Handle = CreateWindowEx (0,
                                   PovLegacyRenderWinClass,
-                                  "POV-Ray",
+                                  RenderwinCaption.c_str (),
                                   flags | renderwin_flags | WS_CLIPCHILDREN,
                                   renderwin_left,
                                   renderwin_top,
@@ -1355,6 +1360,114 @@ void WinLegacyDisplay::SetZoom (double Zoom, const POINT *At)
   Title () ;
 }
 
+bool WinLegacyDisplay::CanZoom (int id)
+{
+  const double          zoom = ZoomNow () ;
+  const bool            maximized = IsZoomed (m_Handle) != 0 ;
+
+  switch (id)
+  {
+    case CM_PICTUREZOOMIN :
+    case CM_PICTUREZOOMOUT :
+         return (NextZoom (zoom, id == CM_PICTUREZOOMIN) != zoom) ;
+
+    case CM_PICTUREACTUALSIZE :
+         return (maximized || zoom != 1.0) ;
+
+    case CM_PICTUREFIT :
+         return (maximized || RenderwinAcross || RenderwinDown || zoom != ScreenZoom ()) ;
+  }
+  return (false) ;
+}
+
+void WinLegacyDisplay::Command (int id)
+{
+  if (m_Handle == NULL || Dragging () || !CanZoom (id))
+    return ;
+  switch (id)
+  {
+    case CM_PICTUREZOOMIN :
+    case CM_PICTUREZOOMOUT :
+         SetZoom (NextZoom (ZoomNow (), id == CM_PICTUREZOOMIN), NULL) ;
+         break ;
+
+    case CM_PICTUREACTUALSIZE :
+         SetZoom (1.0, NULL) ;
+         break ;
+
+    case CM_PICTUREFIT :
+         ShowWhole () ;
+         break ;
+  }
+}
+
+// WM_KEYDOWN: Ctrl with plus, minus or 0 zooms, the arrows scroll. False for any other key.
+bool WinLegacyDisplay::ViewKey (unsigned Key)
+{
+  int                   id = 0 ;
+  RECT                  rect ;
+
+  if (GetKeyState (VK_CONTROL) < 0)
+  {
+    if (Key == VK_OEM_PLUS || Key == VK_ADD)
+      id = CM_PICTUREZOOMIN ;
+    else if (Key == VK_OEM_MINUS || Key == VK_SUBTRACT)
+      id = CM_PICTUREZOOMOUT ;
+    else if (Key == '0' || Key == VK_NUMPAD0)
+      id = CM_PICTUREACTUALSIZE ;
+    // (with Alt as well it is AltGr, and a character)
+    if (id == 0 || GetKeyState (VK_MENU) < 0)
+      return (false) ;
+    Command (id) ;
+    return (true) ;
+  }
+  if (Key != VK_LEFT && Key != VK_RIGHT && Key != VK_UP && Key != VK_DOWN)
+    return (false) ;
+  if (!Dragging () && GetClientRect (m_Handle, &rect))
+    ScrollTo (renderwin_xoffset + (Key == VK_RIGHT ? rect.right / 8 : Key == VK_LEFT ? -rect.right / 8 : 0),
+              renderwin_yoffset + (Key == VK_DOWN ? rect.bottom / 8 : Key == VK_UP ? -rect.bottom / 8 : 0)) ;
+  return (true) ;
+}
+
+// WM_MOUSEWHEEL: with Ctrl it zooms at the point At of the screen, without it scrolls, with Shift sideways. A touchpad reports
+// many small turns, which are added up.
+void WinLegacyDisplay::Wheel (int Turns, unsigned Keys, POINT At)
+{
+  RECT                  rect ;
+
+  if (Dragging () || !GetClientRect (m_Handle, &rect))
+    return ;
+  if ((Keys & MK_CONTROL) != 0)
+  {
+    double zoom = ZoomNow () ;
+    WheelTurns = (WheelTurns < 0) == (Turns < 0) ? WheelTurns + Turns : Turns ;
+    for (int i = abs (WheelTurns) / WHEEL_DELTA ; i > 0 ; i--)
+      zoom = NextZoom (zoom, Turns > 0) ;
+    WheelTurns %= WHEEL_DELTA ;
+    if (zoom != ZoomNow ())
+      SetZoom (zoom, &At) ;
+    return ;
+  }
+  // a whole turn is an eighth of the window
+  const bool sideways = (Keys & MK_SHIFT) != 0 ;
+  WheelPixels -= Turns * (sideways ? rect.right : rect.bottom) ;
+  const int pixels = WheelPixels / (8 * WHEEL_DELTA) ;
+  WheelPixels %= 8 * WHEEL_DELTA ;
+  ScrollTo (renderwin_xoffset + (sideways ? pixels : 0), renderwin_yoffset + (sideways ? 0 : pixels)) ;
+}
+
+// the right-click menu, at a point of the client area; what the zoom cannot do is gray
+void WinLegacyDisplay::ContextMenu (POINT pt)
+{
+  static const int      zooms [] = { CM_PICTUREZOOMIN, CM_PICTUREZOOMOUT, CM_PICTUREACTUALSIZE, CM_PICTUREFIT } ;
+  HMENU                 menu = GetSubMenu (hPopupMenus, 1) ;
+
+  for (int id : zooms)
+    EnableMenuItem (menu, id, MF_BYCOMMAND | (CanZoom (id) ? MF_ENABLED : MF_GRAYED)) ;
+  ClientToScreen (m_Handle, &pt) ;
+  TrackPopupMenu (menu, TPM_LEFTALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, main_window, NULL) ;
+}
+
 // All of the picture, as large as the screen has room for: also when the user had made the window smaller than it
 void WinLegacyDisplay::ShowWhole (void)
 {
@@ -1869,6 +1982,19 @@ unsigned WinLegacyDisplay::PictureGenerationCount (void)
   return ((unsigned) PictureGeneration) ;
 }
 
+void WinLegacyDisplay::SetCaption (LPCTSTR Caption)
+{
+  RenderwinCaption = Caption ;
+  Title () ;
+}
+
+// (maximized, the picture is as large as there is room for: the title does not say how large)
+void WinLegacyDisplay::Title (void)
+{
+  if (m_Handle != NULL)
+    SetWindowText (m_Handle, ZoomTitle (RenderwinCaption, IsZoomed (m_Handle) ? 1.0 : RenderwinZoom).c_str ()) ;
+}
+
 void WinLegacyDisplay::SetRenderState(bool IsRendering)
 {
   if (m_Rendering != IsRendering)
@@ -1970,6 +2096,8 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
            }
            return (0) ;
          }
+         if (message == WM_KEYDOWN && ViewKey ((unsigned) wParam))
+           return (0) ;
          // Shift changes what a drag would do: the cursor says so at once
          if (wParam == VK_SHIFT && GetCursorPos (&pt) && WindowFromPoint (pt) == m_Handle)
            SetCursor (LoadCursor (NULL, DragWouldSelect (message == WM_KEYDOWN) ? IDC_CROSS : IDC_ARROW)) ;
@@ -2081,7 +2209,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
            if (message != WM_LBUTTONUP)
            {
              sprintf (str, "%d,%d - %d,%d", x1, y1, x2, y2) ;
-             SetWindowText (m_Handle, str) ;
+             SetCaption (str) ;
              pts [1].x = m_RB2.x ;
              pts [2] = m_RB2 ;
              pts [3] = m_RB2 ;
@@ -2119,7 +2247,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
                InvalidateRect (m_Handle, NULL, false) ;
                UpdateWindow (m_Handle) ;
              }
-             SetWindowText (m_Handle, "Render Window") ;
+             SetCaption ("Render Window") ;
              // the message boxes below run their own message loop, during which this display can
              // be destroyed (an auto-render starting, a second instance, a GUI extension). So take
              // what is needed from it now, and touch no member once a box has been shown.
@@ -2192,7 +2320,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
              {
                ViewPixel (view, width, height, pt, &pt) ;
                sprintf (str, "%d,%d [%.3f,%.3f]", pt.x, pt.y, (float) pt.x / (width - 1), (float) pt.y / (height - 1)) ;
-               SetWindowText (m_Handle, str) ;
+               SetCaption (str) ;
              }
            }
          }
@@ -2209,7 +2337,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
            {
              m_RBand = 0 ;
              m_BandShown = false ;
-             SetWindowText (m_Handle, "Render Window") ;
+             SetCaption ("Render Window") ;
              InvalidateRect (m_Handle, NULL, false) ;
            }
          }
@@ -2221,13 +2349,24 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          return (0) ;
 
     case WM_RBUTTONDOWN :
-         if (hPopupMenus != NULL)
-         {
-           pt.x = LOWORD (lParam) ;
-           pt.y = HIWORD (lParam) ;
-           ClientToScreen (m_Handle, &pt) ;
-           TrackPopupMenu (GetSubMenu (hPopupMenus, 1), TPM_LEFTALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, main_window, NULL) ;
-         }
+         pt.x = GET_X_LPARAM (lParam) ;
+         pt.y = GET_Y_LPARAM (lParam) ;
+         ContextMenu (pt) ;
+         return (0) ;
+
+    case WM_CONTEXTMENU :
+         // From the mouse it is for the title bar and the scroll bars, which have menus of their own: in the client area the
+         // button brings the menu up when it goes down.
+         if (lParam != -1)
+           break ;
+         pt.x = pt.y = 0 ;
+         ContextMenu (pt) ;
+         return (0) ;
+
+    case WM_MOUSEWHEEL :
+         pt.x = GET_X_LPARAM (lParam) ;
+         pt.y = GET_Y_LPARAM (lParam) ;
+         Wheel (GET_WHEEL_DELTA_WPARAM (wParam), GET_KEYSTATE_WPARAM (wParam), pt) ;
          return (0) ;
 
     case WM_ENTERSIZEMOVE :

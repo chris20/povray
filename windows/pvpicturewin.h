@@ -48,8 +48,8 @@ namespace povwin
 bool ShowPictureFile (const wchar_t *Path, HWND Owner) ;
 // whether this is the name of a file that ShowPictureFile() shows, by its extension
 bool IsPictureFile (const char *Name) ;
-// CM_OPENPICTURE asks for a file and shows it; the other CM_PICTURE... commands change the exposure and the zoom of the
-// picture shown, and do nothing when there is none
+// CM_OPENPICTURE asks for a file and shows it; the other CM_PICTURE... commands change the exposure of a picture that is shown,
+// and the zoom of whatever the render window shows
 void PictureCommand (int id) ;
 
 }

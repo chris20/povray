@@ -3514,7 +3514,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_PICTUREZOOMOUT :
     case CM_PICTUREACTUALSIZE :
     case CM_PICTUREFIT :
-         // Render > Open Picture, and the right-click menu of the picture's window (pvpicturewin.cpp)
+         // Render > Open Picture, and the right-click menus of the render window (pvpicturewin.cpp)
          PictureCommand (LOWORD (wParam)) ;
          return (true) ;
 

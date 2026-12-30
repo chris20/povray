@@ -122,8 +122,11 @@ namespace pov_frontend
       void DrawPixelBlock(unsigned int x1, unsigned int y1, unsigned int x2, unsigned int y2, const RGBA8 *colour);
       void Clear();
       void SharedBufferUnmapping();                 // vfe's worker thread: the shared display buffer (+SM) is going
+      void SetCaption (LPCTSTR Caption);
       void SetRenderState(bool IsRendering);
       bool CreateRenderWindow (void);
+      // the zoom commands of the render window (CM_PICTUREZOOMIN and the three after it)
+      virtual void Command (int id);
       static LRESULT CALLBACK StaticWindowProc (HWND handle, UINT message, WPARAM wParam, LPARAM lParam);
       static HPALETTE CreatePalette (RGBQUAD *rgb, int entries, bool use8bpp);
       BITMAPINFOHEADER& GetBMIH(void) { return m_Bitmap.header; }
@@ -168,9 +171,13 @@ namespace pov_frontend
       double ZoomNow (void) ;                       // also of a maximized window
       void SetZoom (double Zoom, const POINT *At) ;
       void ShowWhole (void) ;
+      bool CanZoom (int id) ;                       // the command would change something
       void ScrollTo (int x, int y) ;
       bool Dragging (void) ;                        // a zoom would move the window away under the mouse
-      virtual void Title (void) {}                  // the zoom has changed, or the window has been maximized or restored
+      bool ViewKey (unsigned Key) ;
+      void Wheel (int Turns, unsigned Keys, POINT At) ;
+      virtual void ContextMenu (POINT pt) ;
+      virtual void Title (void) ;                   // again, when the zoom has changed or the window has another state
       // a row of the bitmap, as blue, green, red (y from the top)
       void PutRow (unsigned y, const unsigned char *bgr) ;
       bool DragWouldSelect (bool shift);

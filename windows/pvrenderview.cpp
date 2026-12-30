@@ -185,6 +185,16 @@ int ZoomedSize (unsigned Size, double Zoom)
   return (std::max (1, (int) floor (Size * Zoom + 0.5))) ;
 }
 
+std::string ZoomTitle (const std::string& Caption, double Zoom)
+{
+  char                  str [40] ;
+
+  if (Zoom == 1.0)
+    return (Caption) ;
+  sprintf_s (str, " - shown at %.0f%%", Zoom * 100.0) ;
+  return (Caption + str) ;
+}
+
 static int Round (double Value)
 {
   return ((int) floor (Value + 0.5)) ;

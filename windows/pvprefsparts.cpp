@@ -689,6 +689,14 @@ void AddPermitted (HWND part)
   PreferencesAsk ([&] { folder = ChooseFolder (GetAncestor (part, GA_ROOT), L"Folder Where Scenes May Read and Write", start) ; return (0) ; }) ;
   if (folder.empty () || !IsWindow (part))
     return ;
+  // (the engine compares long names; another computer is not asked for one)
+  if (!FolderIsElsewhere (folder))
+    folder = FolderToPermit (folder) ;
+  if (folder.empty ())
+  {
+    Tell (part, "There is no such folder, or it cannot be opened.") ;
+    return ;
+  }
   const int known = Permitted->List.Find (folder) ;
   if (known >= 0)
   {

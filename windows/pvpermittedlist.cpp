@@ -132,10 +132,11 @@ int PermittedList::Room (bool Write) const
 
 int PermittedList::Add (const std::string& Folder)
 {
-  const int             place = Room (true) ;
+  const std::string     text = Folder.empty () ? Folder : PermittedText (PermittedFolder (Folder, false)) ;
+  const int             place = text.empty () ? -1 : Room (true) ;
 
   if (place >= 0)
-    m_Entries.insert (m_Entries.begin () + place, PermittedEntry ({ true, PermittedText (PermittedFolder (Folder, false)), Folder, false })) ;
+    m_Entries.insert (m_Entries.begin () + place, PermittedEntry ({ true, text, Folder, false })) ;
   return (place) ;
 }
 
@@ -146,8 +147,9 @@ int PermittedList::Change (int Entry, bool Write, bool WithFolders)
   PermittedEntry        entry = m_Entries [Entry] ;
   const int             place = entry.Write == Write ? Entry : Room (Write) ;
 
-  if (place < 0)
+  if (place < 0 || entry.Folder.empty ())
     return (-1) ;
+  // (the name in front of the mark is what the entry is read as, whatever else stands there: with that name there always is a text)
   if (entry.WithFolders != WithFolders)
     entry.Text = PermittedText (PermittedFolder (PermittedFolderOf (entry.Text).Folder, WithFolders)) ;
   entry.WithFolders = WithFolders ;

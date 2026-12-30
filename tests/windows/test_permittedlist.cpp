@@ -349,6 +349,73 @@ TEST_GROUP (PermittedListChanges)
   }
 }
 
+// An entry for one folder alone must stay one, whatever happens to the others: without its mark it would permit the folders in it too.
+TEST_GROUP (PermittedListMark)
+{
+  const PermittedList::Section write = { "C:\\a\\", "C:\\b\\|this folder only", "C:\\c\\" } ;
+  const std::string     marked = write [1] ;
+
+  for (int gone = 0 ; gone < 3 ; gone++)
+    for (int read = 0 ; read < 2 ; read++)
+    {
+      if (gone == 1)
+        continue ;
+      CHECK_CONTEXT ("the folders where scenes may %s, without number %d", read ? "read" : "write", gone) ;
+      const PermittedList::Section none ;
+      PermittedList list (read ? none : write, read ? write : none, Words) ;
+      const int added = list.Add ("D:\\new\\") ;
+      CHECK_EQ (added, read ? 0 : 3) ;
+      File file = Written (list, read ? none : write, read ? write : none) ;
+      CHECK (file.Has (read == 0, marked)) ;
+      list.Remove (read ? gone + 1 : gone) ;
+      file = Written (list, read ? none : write, read ? write : none) ;
+      CHECK (file.Has (read == 0, marked)) ;
+      CHECK (!file.Has (read == 0, write [gone])) ;
+      // and it is read as what it was
+      PermittedList::Section texts ;
+      for (const auto& number : file.Of [read == 0])
+        texts.push_back (number.second) ;
+      const PermittedList again (read ? none : texts, read ? texts : none, Words) ;
+      const int place = again.Find ("C:\\b\\") ;
+      if (CHECK (place >= 0))
+        CHECK (!again.Entries () [place].WithFolders) ;
+    }
+}
+
+// Names that no folder can have, but that a file can: they stay as they are, and none is written anew.
+TEST_GROUP (PermittedListStrange)
+{
+  const std::string     strange = "C:\\Users\\me|\\pictures\\|this folder only" ;
+  const PermittedList::Section write = { "C:\\a\\", strange, "|", "C:\\b\\" } ;
+  PermittedList         list (write, PermittedList::Section (), Words) ;
+
+  CHECK_CONTEXT ("what it means") ;
+  CHECK_EQ (Shown (list.Entries () [1]), std::string ("write C:\\Users\\me\\ alone")) ;
+
+  CHECK_CONTEXT ("the others are changed") ;
+  list.Remove (0) ;
+  CHECK_EQ (list.Change (2, true, false), 2) ;
+  File file = Written (list, write, PermittedList::Section ()) ;
+  CHECK_EQ (file.Of [1] [0], strange) ;
+  CHECK_EQ (file.Of [1] [1], std::string ("|")) ;
+  CHECK_EQ (file.Of [1] [2], std::string ("C:\\b\\|this folder only")) ;
+
+  CHECK_CONTEXT ("changed itself, it is written as what it means") ;
+  PermittedList other (write, PermittedList::Section (), Words) ;
+  CHECK_EQ (other.Change (1, true, true), 1) ;
+  CHECK_EQ (other.Entries () [1].Text, std::string ("C:\\Users\\me")) ;
+
+  // there is no text for these, and an empty one would stand for no entry, or push another one aside
+  CHECK_CONTEXT ("no text") ;
+  PermittedList         third (write, PermittedList::Section (), Words) ;
+  CHECK_EQ (third.Add ("C:\\Users\\me|\\pictures\\"), -1) ;
+  CHECK_EQ (third.Add (""), -1) ;
+  CHECK_EQ (third.Change (2, true, true), -1) ;
+  CHECK_EQ (third.Change (2, false, true), -1) ;
+  CHECK_EQ (third.Entries ().size (), (size_t) 4) ;
+  CHECK (third.Steps ().empty ()) ;
+}
+
 TEST_GROUP (PermittedListFull)
 {
   std::vector<std::string> all ;

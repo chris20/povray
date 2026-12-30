@@ -91,10 +91,10 @@ class PermittedList
     int                 Find (const std::string& Folder) const ;
 
     // Scenes may write into this folder from now on, and read there, but not in those in it: as when they have asked for it before a render.
-    // Gives back where the entry is; -1: there is no room for it.
+    // Gives back where the entry is; -1: there is no room for it, or no folder can have this name.
     int                 Add (const std::string& Folder) ;
 
-    // Permits more or less with an entry. Gives back where it is now; -1: there is no room for it where it has to go.
+    // Permits more or less with an entry. Gives back where it is now; -1: there is no room for it where it has to go, or it means no folder.
     int                 Change (int Entry, bool Write, bool WithFolders) ;
 
     void                Remove (int Entry) ;

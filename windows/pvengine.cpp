@@ -6525,6 +6525,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
   if (debugging)
     debug_output ("exiting WinMain()\n") ;
-  // with /EXIT, let the caller tell a failed render from a successful one
-  return (exit_after_render ? povray_return_code : 0) ;
+  // with /EXIT, /DEMO and /BENCHMARK, let the caller tell a failed render from a successful one
+  return (UnattendedStart () ? povray_return_code : 0) ;
 }

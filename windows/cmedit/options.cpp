@@ -678,6 +678,21 @@ std::string OptionsFile (int Which)
   return ((LPCSTR) EditIniFile (EDIT_INI_NAME)) ;
 }
 
+bool OptionsFileUnsaved (const std::string &File)
+{
+  CCodeMax *e = FindEditor (GetFullPath (File.c_str ())) ;
+
+  return (e != NULL && e->IsModified ()) ;
+}
+
+void OptionsFileWritten (const std::string &File)
+{
+  CCodeMax *e = FindEditor (GetFullPath (File.c_str ())) ;
+
+  if (e != NULL)
+    e->ReloadFile () ;
+}
+
 //------------------------------------------------------------------------------------------------------------------------
 // The parts of these pages that are dialogs of their own, in pvengine.rc. Each is there once at most; the window tells it
 // from time to time that it is to show what is set now (OptionsPartRefresh), and it does so where that has changed.

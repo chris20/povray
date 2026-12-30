@@ -232,6 +232,11 @@
 #define IDC_PREFS_NOTHING               5007
 // the lists with their buttons on its pages (pvprefsparts.cpp)
 #define IDC_PART_LIST                   5015
+#define IDC_PART_ADD                    5016
+#define IDC_PART_REMOVE                 5017
+#define IDC_PART_UP                     5018
+#define IDC_PART_DOWN                   5019
+#define IDC_PART_NOTE                   5020
 // Find a Command or Setting (pvfind.cpp)
 #define IDC_FIND_LABEL                  5010
 #define IDC_FIND_TEXT                   5011
@@ -246,6 +251,7 @@
 #define IDD_PREFSPANEBLOCKS             6075
 #define IDD_FINDCOMMAND                 6076
 #define IDD_PREFSEXTENSIONS             6077
+#define IDD_PREFSINCLUDE                6078
 #define IDI_PVENGINE_XP                 6500
 #define IDI_RENDERWINDOW_XP             6505
 #define IDI_PVENGINE                    6510

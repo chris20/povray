@@ -93,6 +93,10 @@ enum { ofEditor, ofKeys, ofMacros } ;
 std::string OptionsFile (int Which) ;
 int  OptionsBackupsDefault (void) ;                        // how many daily copies of each file are kept (settings.h)
 
+// A file that a page changes itself may be open in the editor.
+bool OptionsFileUnsaved (const std::string &File) ;        // it is, with changes that are not saved
+void OptionsFileWritten (const std::string &File) ;        // the page has written it: the editor shows what is in it now
+
 // The parts of the pages that are dialogs of their own (IDD_PREFSKEYS ... in pvengine.rc), as visible child windows. Asked to
 // refresh, a part shows what is set now.
 const UINT WM_PARTREFRESH = WM_APP + 20 ;

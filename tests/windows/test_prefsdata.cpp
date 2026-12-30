@@ -173,7 +173,7 @@ const Designed          Design [] =
   { ppMessages,     "Open at first", pcPaneBlocks },
   { ppMessages,     "Remember the state I last gave each kind of block", pcPaneRemember },
   { ppMessages,     "Lines kept", pcPaneLines },
-  { ppInclude,      "Scenes find include files, pictures and fonts in these folders", 0 },
+  { ppInclude,      "Scenes find include files, pictures and fonts in these folders", pcIncludeFolders },
   { ppInclude,      "Always search the program's own include folder too", pcOwnInclude },
   { ppPermissions,  "Everywhere", pcRestrictions },
   { ppPermissions,  "Read everywhere, write only in the permitted folders (without any: nowhere)", pcRestrictions + 1 },
@@ -194,7 +194,6 @@ const struct
   const char            *Reason ;
 }                       Missing [] =
 {
-  { "Scenes find include files, pictures and fonts in these folders", "the program cannot read and write the list yet" },
   { "Permitted folders: Add, Remove", "the program cannot take a folder out of the list yet" },
 } ;
 

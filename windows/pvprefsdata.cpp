@@ -400,6 +400,9 @@ const PrefRow           PrefRows [] =
   { pcPaneLines,        ppMessages, pkNumber, "&Lines kept", "Lines of messages kept", pfMessages, "Messages/MaxLines", 1000, 5000000, NULL, { 0 },
     "history limit memory", NULL, prWhenDone },
 
+  { 0,                  ppInclude, pkGroup, "Scenes find include files, pictures and fonts in these folders" },
+  { pcIncludeFolders,   ppInclude, pkPart, "Folders for include files, pictures and fonts", NULL, pfNone, NULL, 0, 0, NULL, { 0 },
+    "library path povray.ini directory" },
   { 0,                  ppInclude, pkGroup, "The program's own folder" },
   { pcOwnInclude,       ppInclude, pkCheck, "Always &search the program's own include folder too", NULL, pfProgram, "General/AutoAppendPaths", 0, 1,
     NULL, { 0 }, "standard include append", "It holds the include files that come with POV-Ray, such as colors.inc." },
@@ -445,6 +448,7 @@ const struct
   { pcMacros,           IDD_PREFSMACROS },
   { pcPaneColors,       IDD_PREFSPANECOLORS },
   { pcPaneBlocks,       IDD_PREFSPANEBLOCKS },
+  { pcIncludeFolders,   IDD_PREFSINCLUDE },
   { pcExtensionList,    IDD_PREFSEXTENSIONS },
 } ;
 

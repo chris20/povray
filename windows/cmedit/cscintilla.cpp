@@ -558,6 +558,8 @@ Sci_Position CScintilla::PosFromLineCol (int Line0, int Col0, Sci_Position *Virt
   Sci_Position start = Call (SCI_POSITIONFROMLINE, Line0) ;
   Sci_Position end = Call (SCI_GETLINEENDPOSITION, Line0) ;
   Sci_Position pos = start + (Col0 < 0 ? 0 : Col0) ;
+  if (pos > start && pos < end)
+    pos = Call (SCI_POSITIONAFTER, pos - 1) ;       // a column inside a character of several bytes: its end
   if (Virtual != NULL)
     *Virtual = pos > end ? pos - end : 0 ;
   return (pos > end ? end : pos) ;
@@ -879,15 +881,24 @@ LRESULT CScintilla::OpenFile (LPCTSTR File)
 }
 
 // The file's text again, after another program has changed it; false if it cannot be read, and the text stays. The file's
-// time is taken first, so that a change made while it is read is noticed later.
+// time is taken first, so that a change made while it is read is noticed later. The caret and the first line shown stay
+// where they are in the text, as far as it reaches.
 bool CScintilla::ReloadFile (void)
 {
+  int         line = GetLineNo () ;
+  int         col = GetColNo () ;
+  int         top = GetTopLine () ;
   FILETIME    time ;
 
   GetFileTimeFromDisk (m_Tag.LongName, time) ;
   if (OpenFile (m_Tag.LongName) != CODEMAX_SUCCESS)
     return (false) ;
   m_Tag.TimeSaved = time ;
+  line = min (line, (int) Call (SCI_GETLINECOUNT)) ;
+  if ((Call (SCI_GETVIRTUALSPACEOPTIONS) & SCVS_USERACCESSIBLE) == 0)
+    col = min (col, GetLineLength (line) + 1) ;
+  SetCaretPos (line, col) ;
+  SetTopLine (top) ;
   UnderlayTextChanged () ;
   return (true) ;
 }

@@ -37,7 +37,78 @@
 #include "cmedit/cscintilla.h"
 #include "cmedit/editorinterface.h"
 
+#include <stdio.h>
+#include <string>
+
 #include "check.h"
+
+namespace
+{
+
+// one editor window with its own file, in a container that is never shown
+class HiddenEditor
+{
+public:
+  HiddenEditor ()
+  {
+    char        folder [MAX_PATH] ;
+
+    Scintilla_RegisterClasses (GetModuleHandle (NULL)) ;
+    Container = CreateWindowEx (0, "STATIC", "", WS_POPUP, 0, 0, 500, 300, NULL, NULL, GetModuleHandle (NULL), NULL) ;
+    Edit = new CCodeMax (Container) ;
+    CHECK (GetTempPath (sizeof (folder), folder) != 0 && GetTempFileName (folder, "pov", 0, Edit->m_Tag.LongName) != 0) ;
+  }
+
+  ~HiddenEditor ()
+  {
+    remove (Edit->m_Tag.LongName) ;
+    delete Edit ;
+    DestroyWindow (Container) ;
+  }
+
+  // the file on the disk, as another program would write it
+  void Write (const std::string &Text)
+  {
+    FILE        *f = fopen (Edit->m_Tag.LongName, "wb") ;
+
+    CHECK (f != NULL) ;
+    if (f != NULL)
+    {
+      CHECK_EQ (fwrite (Text.data (), 1, Text.size (), f), Text.size ()) ;
+      fclose (f) ;
+    }
+  }
+
+  std::string Text (void) const
+  {
+    std::string s ((size_t) Edit->Send (SCI_GETLENGTH), '\0') ;
+    for (size_t i = 0 ; i < s.size () ; i++)
+      s [i] = (char) Edit->Send (SCI_GETCHARAT, i) ;
+    return (s) ;
+  }
+
+  // the caret's line and column and the first line shown, all from 1
+  std::string Place (void) const
+  {
+    return (std::to_string (Edit->GetLineNo ()) + "," + std::to_string (Edit->GetColNo ()) + " top " + std::to_string (Edit->GetTopLine ())) ;
+  }
+
+  CCodeMax    *Edit ;
+
+private:
+  HWND        Container ;
+} ;
+
+std::string Lines (const char *Word, int Count)
+{
+  std::string s ;
+
+  for (int i = 1 ; i <= Count ; i++)
+    s += std::string (Word) + " " + std::to_string (i) + "\r\n" ;
+  return (s) ;
+}
+
+} // namespace
 
 // ReloadStep (editorinterface.h) says what is done about a file when the program comes to the front: it compares the time
 // the file had when it was read or saved with the one it has on the disk. A time of zero is a file that cannot be opened.
@@ -77,4 +148,69 @@ TEST_GROUP (EditorReloadStep)
       CHECK_EQ ((int) ReloadStep (setting, cases [i].Known, cases [i].OnDisk, cases [i].Modified), (int) cases [i].Expected [setting]) ;
     }
   }
+}
+
+// CScintilla::ReloadFile: the place in the text stays, as far as the text that was read reaches.
+
+TEST_GROUP (EditorReloadPlace)
+{
+  HiddenEditor  window ;
+  CCodeMax      *e = window.Edit ;
+
+  window.Write (Lines ("line", 200)) ;
+  CHECK_EQ (e->OpenFile (e->m_Tag.LongName), CODEMAX_SUCCESS) ;
+  CHECK_EQ (window.Place (), std::string ("1,1 top 1")) ;
+  e->SetCaretPos (120, 5) ;
+  e->SetTopLine (110) ;
+  CHECK_EQ (window.Place (), std::string ("120,5 top 110")) ;
+
+  CHECK_CONTEXT ("another text with as many lines") ;
+  window.Write (Lines ("other line", 200)) ;
+  CHECK (e->ReloadFile ()) ;
+  CHECK_EQ (window.Text (), Lines ("other line", 200)) ;
+  CHECK_EQ (window.Place (), std::string ("120,5 top 110")) ;
+  CHECK (!e->IsModified () && !e->CanUndo ()) ;
+
+  CHECK_CONTEXT ("the caret is not in the part that is shown") ;
+  e->SetTopLine (20) ;
+  CHECK (e->ReloadFile ()) ;
+  CHECK_EQ (window.Place (), std::string ("120,5 top 20")) ;
+
+  CHECK_CONTEXT ("the line is shorter: its end") ;
+  window.Write (Lines ("x", 200)) ;
+  e->SetCaretPos (120, 12) ;
+  e->SetTopLine (110) ;
+  CHECK (e->ReloadFile ()) ;
+  CHECK_EQ (window.Place (), std::string ("120,6 top 110")) ;
+
+  CHECK_CONTEXT ("the line is shorter, and the caret may stand beyond its end") ;
+  e->Send (SCI_SETVIRTUALSPACEOPTIONS, SCVS_USERACCESSIBLE) ;
+  e->SetCaretPos (120, 12) ;
+  CHECK (e->ReloadFile ()) ;
+  CHECK_EQ (window.Place (), std::string ("120,12 top 110")) ;
+  e->Send (SCI_SETVIRTUALSPACEOPTIONS, SCVS_NONE) ;
+
+  CHECK_CONTEXT ("the text is shorter: its last line") ;
+  window.Write (Lines ("line", 3)) ;
+  CHECK (e->ReloadFile ()) ;
+  CHECK_EQ (window.Place (), std::string ("4,1 top 1")) ;
+
+  // the second byte of a character is no place for the caret: what is typed there would break the character
+  CHECK_CONTEXT ("a character of two bytes where the caret was") ;
+  window.Write ("\xEF\xBB\xBF" "abcd\r\n") ;
+  CHECK (e->ReloadFile ()) ;
+  e->SetCaretPos (1, 6) ;
+  window.Write ("\xEF\xBB\xBF" "a\xC3\xA4" "cd\r\n") ;
+  CHECK (e->ReloadFile ()) ;
+  CHECK_EQ (window.Place (), std::string ("1,7 top 1")) ;
+
+  CHECK_CONTEXT ("the file is gone: the text and the place stay") ;
+  window.Write (Lines ("line", 200)) ;
+  CHECK (e->ReloadFile ()) ;
+  e->SetCaretPos (120, 5) ;
+  e->SetTopLine (110) ;
+  remove (e->m_Tag.LongName) ;
+  CHECK (!e->ReloadFile ()) ;
+  CHECK_EQ (window.Text (), Lines ("line", 200)) ;
+  CHECK_EQ (window.Place (), std::string ("120,5 top 110")) ;
 }

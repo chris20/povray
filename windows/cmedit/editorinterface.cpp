@@ -44,6 +44,7 @@
 #include "dialogs.h"
 #include "..\pvedit.h"
 #include "..\pvdpi.h"
+#include "..\pvfilename.h"
 #include "..\pvfolder.h"
 #include "..\pvunderlaygui.h"
 #include "msgpane.h"
@@ -54,7 +55,6 @@
 // povlangdef.h retired: LexPOV word lists are built by CScintilla::SetKeywordLists
 
 #include <windowsx.h>
-#include <cderr.h>
 #include <gdiplus.h>
 #include "sys/stat.h"
 
@@ -1690,10 +1690,8 @@ bool BrowseFile (bool CreateNewWindow)
   ofn.Flags = OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR | OFN_EXTENSIONDIFFERENT ;
   ofn.Flags |= OFN_CREATEPROMPT | OFN_ALLOWMULTISELECT | OFN_EXPLORER ;
 
-  if (GetOpenFileName ((struct tagOFNA *) &ofn) != 0)
+  if (povwin::ChooseOpenName (&ofn))
     ok = OpenChosenFiles (szFile, ofn.nFileOffset) ;
-  else if (CommDlgExtendedError () == FNERR_BUFFERTOOSMALL)
-    ShowMessage ("Too many files were selected to open in one go.\n\nPlease select fewer files at a time.", MB_ICONEXCLAMATION) ;
   if (ok)
   {
     TabCtrl_SetCurSel (hTabWindow, EditorCount) ;

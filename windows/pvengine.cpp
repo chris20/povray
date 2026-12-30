@@ -89,6 +89,7 @@
 #include "pvguiext.h"
 #include "pvedit.h"
 #include "pvdpi.h"
+#include "pvfilename.h"
 #include "pvfolder.h"
 #include "pvabout.h"
 #include "pvask.h"
@@ -3044,7 +3045,7 @@ char *file_open (HWND hWnd)
   validatePath (lastRenderPath) ;
   init_ofn (&ofnTemp, hWnd, "Render File", name, sizeof (name), lastRenderPath, "pov") ;
   ofnTemp.lpstrFilter = "POV source and INI (*.pov;*.ini)\0*.pov;*.ini\0POV files (*.pov)\0*.pov\0INI files (*.ini)\0*.ini\0Text Files (*.txt)\0*.txt\0All Files (*.*)\0*.*\0" ;
-  if ((result = GetOpenFileName (&ofnTemp)) != 0)
+  if ((result = ChooseOpenName (&ofnTemp)) != 0)
   {
     strcpy (lastRenderPath, name) ;
     // this removes the name AND the trailing '\' [which is what we want]
@@ -3061,21 +3062,34 @@ void DragFunction (HDROP handle)
   int         i ;
   char        szFile [_MAX_PATH] ;
   std::wstring picture ;
+  std::vector<std::wstring> not_usable ;
 
   cFiles = DragQueryFile (handle, -1, NULL, 0) ;
   if (rendering)
     message_printf ("\n") ;
   for (i = 0 ; i < cFiles ; i++)
   {
-    DragQueryFile (handle, i, szFile, sizeof (szFile)) ;
-    if (IsPictureFile (szFile))
+    const std::wstring wide = DroppedName (handle, i) ;
+    std::string name ;
+    const bool usable = NameInCodePage (wide, name) ;
+    if (IsPictureFile (name.c_str ()))
     {
-      // for the render window, the first of them (its name in full: the code page may lack characters of it)
-      wchar_t wide [1024] ;
-      if (picture.empty () && DragQueryFileW (handle, i, wide, sizeof (wide) / sizeof (wide [0])) != 0)
+      // for the render window, the first of them (that takes a name with any characters)
+      if (picture.empty ())
         picture = wide ;
       continue ;
     }
+    if (!usable)
+    {
+      not_usable.push_back (wide) ;
+      continue ;
+    }
+    if (name.length () >= sizeof (szFile))
+    {
+      message_printf ("A dropped file was not opened: its name is too long (%d characters).\n", (int) name.length ()) ;
+      continue ;
+    }
+    strcpy (szFile, name.c_str ()) ;
     // a scene or an INI file goes where the user has set; every other file, also one that scenes include, to an
     // extension that takes it or else into the editor
     if (drop_choice != dcOpenInEditor && !is_non_primary_file (szFile))
@@ -3102,6 +3116,7 @@ void DragFunction (HDROP handle)
   if (rendering)
     message_printf ("\n") ;
   DragFinish (handle) ;
+  SayNotUsable (main_window, not_usable) ;
   if (!picture.empty ())
   {
     ShowPictureFile (picture.c_str (), main_window) ;
@@ -5767,6 +5782,15 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   // /EXIT, /DEMO, /BENCHMARK: whether this start is unattended (UnattendedStart), known from here on, before anything
   // shows a message or writes a setting; preparse_commandline sets the same flags later
   UnattendedCommandLine = !sole_quoted_file (szCmdLine, str) && preparse_unattended (szCmdLine) ;
+
+  // A name with characters that the code page lacks has become another one on its way into szCmdLine, perhaps that of
+  // another file: nothing is done with it. (An unattended start waits for nobody, and fails with that name.)
+  const std::vector<std::wstring> changed = ChangedArguments (GetCommandLineW ()) ;
+  if (!UnattendedCommandLine && !changed.empty ())
+  {
+    SayNotUsable (NULL, changed) ;
+    return (1) ;
+  }
 
   // an unattended start creates nothing: it takes a given folder as it finds it
   if (given > 0 && !set_settings_dir (givenDir, !UnattendedCommandLine))

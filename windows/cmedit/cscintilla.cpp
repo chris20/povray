@@ -16,6 +16,7 @@
 #include "dialogs.h"
 #include "..\pvedit.h"
 #include "..\pvdpi.h"
+#include "..\pvfilename.h"
 #include "..\pvunderlaygui.h"
 #include "ILexer.h"           // Scintilla::ILexer5, needed before Lexilla.h
 #include "Lexilla.h"
@@ -2341,7 +2342,7 @@ bool CCodeMax::AskFileName (EditTagStruct *t)
   // after a No, or a name that cannot be taken, the dialog comes back with the name that was typed
   bool chosen = false ;
   SaveDialogActive = true ;
-  while (!chosen && GetSaveFileName (&ofn) != 0)
+  while (!chosen && povwin::ChooseSaveName (&ofn))
   {
     std::string name ;
     TSaveName   step = FinishSaveName (szFile, ofn.nFilterIndex, name) ;

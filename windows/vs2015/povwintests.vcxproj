@@ -147,6 +147,7 @@
        Add each product file at the end of this group. -->
   <ItemGroup>
     <ClCompile Include="..\pvdpi.cpp" />
+    <ClCompile Include="..\pvfilename.cpp" />
     <ClCompile Include="..\pvfolder.cpp" />
     <ClCompile Include="..\pvhdr.cpp" />
     <ClCompile Include="..\pvbeside.cpp" />
@@ -261,6 +262,7 @@
     <ClCompile Include="..\..\tests\windows\main.cpp" />
     <ClCompile Include="..\..\tests\windows\hoststubs.cpp" />
     <ClCompile Include="..\..\tests\windows\test_dpi.cpp" />
+    <ClCompile Include="..\..\tests\windows\test_filename.cpp" />
     <ClCompile Include="..\..\tests\windows\test_folder.cpp" />
     <ClCompile Include="..\..\tests\windows\test_beside.cpp" />
     <ClCompile Include="..\..\tests\windows\test_queue.cpp" />

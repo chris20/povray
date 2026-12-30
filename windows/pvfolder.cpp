@@ -35,6 +35,7 @@
 //******************************************************************************
 
 #include "pvfolder.h"
+#include "pvfilename.h"
 
 #include <objbase.h>
 #include <process.h>
@@ -62,19 +63,6 @@ std::wstring WithBackslashes (std::wstring Name)
 {
   std::replace (Name.begin (), Name.end (), L'/', L'\\') ;
   return (Name) ;
-}
-
-// a name of the program's own, which is in Windows' code page
-std::wstring Wide (const char *Name)
-{
-  int                   length = Name == NULL || *Name == '\0' ? 0 : MultiByteToWideChar (CP_ACP, 0, Name, -1, NULL, 0) ;
-
-  if (length < 2)
-    return (std::wstring ()) ;
-  std::wstring          wide (length, L'\0') ;
-  MultiByteToWideChar (CP_ACP, 0, Name, -1, &wide [0], length) ;
-  wide.resize (length - 1) ;
-  return (wide) ;
 }
 
 bool AskToOpen (HWND Owner, const wchar_t *Action, const wchar_t *Folder)
@@ -141,7 +129,7 @@ FolderShell             TheFolderShell = { AskToOpen, AskToSelect, TellUser } ;
 
 void OpenFolder (HWND Owner, const char *Folder, DWORD Wait)
 {
-  std::wstring          name = FolderForShell (Wide (Folder)) ;
+  std::wstring          name = FolderForShell (WideText (Folder)) ;
 
   if (!name.empty ())
     Send (Owner, name, std::wstring (), Wait) ;
@@ -149,7 +137,7 @@ void OpenFolder (HWND Owner, const char *Folder, DWORD Wait)
 
 void ShowFileInFolder (HWND Owner, const char *File, DWORD Wait)
 {
-  std::wstring          name = WithBackslashes (Wide (File)) ;
+  std::wstring          name = WithBackslashes (WideText (File)) ;
   std::wstring          folder = FolderOfFile (name) ;
 
   if (!folder.empty ())
@@ -164,14 +152,13 @@ std::string ChooseFolder (HWND Owner, const wchar_t *Title, const std::string& S
   IShellItem            *item = NULL ;
   FILEOPENDIALOGOPTIONS options = 0 ;
   wchar_t               *name = NULL ;
-  char                  narrow [MAX_PATH * 2] ;
 
   if (SUCCEEDED (CoCreateInstance (__uuidof (FileOpenDialog), NULL, CLSCTX_INPROC_SERVER, IID_PPV_ARGS (&dialog))))
   {
     dialog->GetOptions (&options) ;
     dialog->SetOptions (options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR) ;
     dialog->SetTitle (Title) ;
-    if (SUCCEEDED (SHCreateItemFromParsingName (WithBackslashes (Wide (Start.c_str ())).c_str (), NULL, IID_PPV_ARGS (&item))))
+    if (SUCCEEDED (SHCreateItemFromParsingName (WithBackslashes (WideText (Start.c_str ())).c_str (), NULL, IID_PPV_ARGS (&item))))
     {
       dialog->SetFolder (item) ;
       item->Release () ;
@@ -180,8 +167,11 @@ std::string ChooseFolder (HWND Owner, const wchar_t *Title, const std::string& S
     {
       if (SUCCEEDED (item->GetDisplayName (SIGDN_FILESYSPATH, &name)))
       {
-        if (WideCharToMultiByte (CP_ACP, 0, FolderForShell (name).c_str (), -1, narrow, sizeof (narrow), NULL, NULL) != 0)
-          chosen = narrow ;
+        if (!NameInCodePage (FolderForShell (name), chosen))
+        {
+          chosen.clear () ;
+          SayNotUsable (Owner, std::vector<std::wstring> (1, name)) ;
+        }
         CoTaskMemFree (name) ;
       }
       item->Release () ;

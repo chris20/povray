@@ -40,7 +40,6 @@
 
 #include <windows.h>
 #include <commdlg.h>
-#include <cderr.h>
 #include <commctrl.h>
 #include <htmlhelp.h>
 #include <shellapi.h>
@@ -53,6 +52,7 @@
 #include "pvdisplay.h"
 #include "pvdialog.h"
 #include "pvbeside.h"
+#include "pvfilename.h"
 #include "pvqueue.h"
 #include "renderpos.h"
 #include "base/builtinfiles.h"
@@ -122,7 +122,7 @@ static void AddQueue (HWND hWnd)
   init_ofn (&ofnTemp, hWnd, "Add to Queue", name, sizeof (name), lastQueuePath, "pov") ;
   ofnTemp.lpstrFilter = "POV source and INI (*.pov;*.ini)\0*.pov;*.ini\0POV files (*.pov)\0*.pov\0INI files (*.ini)\0*.ini\0All Files (*.*)\0*.*\0" ;
   ofnTemp.Flags |= OFN_ALLOWMULTISELECT ;
-  if (GetOpenFileName (&ofnTemp) != false)
+  if (ChooseOpenName (&ofnTemp))
   {
     // convert spaces into NULL's if we're not using the new interface so it works with the below code
     if (!IsW95UserInterface)
@@ -151,8 +151,6 @@ static void AddQueue (HWND hWnd)
     }
     update_queue_status (true) ;
   }
-  else if (CommDlgExtendedError () == FNERR_BUFFERTOOSMALL)
-    PovMessageBox ("Too many files were selected to add in one go.\n\nPlease select fewer files at a time.", "Add to Queue") ;
 }
 
 char *SelectSound (HWND hWnd, char *currentSound)
@@ -167,7 +165,7 @@ char *SelectSound (HWND hWnd, char *currentSound)
   init_ofn (&ofnTemp, hWnd, "Select Sound File", name, sizeof (name), path, "wav") ;
   ofnTemp.Flags &= ~OFN_HIDEREADONLY ;
   ofnTemp.lpstrFilter = "Sound Files (*.wav)\0*.wav\0All Files (*.*)\0*.*\0" ;
-  if ((result = GetOpenFileName (&ofnTemp)) != 0)
+  if ((result = ChooseOpenName (&ofnTemp)) != 0)
     return (name) ;
   return (NULL) ;
 }
@@ -347,13 +345,18 @@ void FileQueueChanged (void)
 // Files dropped on this window go into the queue, whatever is set for those dropped on the main window.
 static void DropOnQueue (HDROP Files)
 {
-  char                  name [_MAX_PATH] ;
+  std::string           file ;
+  std::vector<std::wstring> not_usable ;
   UINT                  count = DragQueryFile (Files, (UINT) -1, NULL, 0) ;
 
   for (UINT i = 0 ; i < count ; i++)
   {
-    if (DragQueryFile (Files, i, name, sizeof (name)) == 0)
+    if (!NameInCodePage (DroppedName (Files, i), file))
+    {
+      not_usable.push_back (DroppedName (Files, i)) ;
       continue ;
+    }
+    const char          *name = file.c_str () ;
     if (is_non_primary_file (name))
       wrapped_printf ("File '%s' was not put into the queue: only scenes (.pov) and INI files can be rendered.", name) ;
     else if (!TheFileQueue.Add (name, false))
@@ -361,6 +364,7 @@ static void DropOnQueue (HDROP Files)
   }
   DragFinish (Files) ;
   update_queue_status (true) ;
+  SayNotUsable (FileQueueWindow, not_usable) ;
 }
 
 static INT_PTR CALLBACK FileQueueProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)

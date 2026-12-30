@@ -52,6 +52,7 @@
 #include "pvengine.h"
 #include "resource.h"
 #include "pvedit.h"
+#include "pvfilename.h"
 #include "pvfolder.h"
 #include "pvoptline.h"
 #include "pvpicsettings.h"
@@ -197,7 +198,7 @@ std::string ChooseFile (HWND Owner, char *Title, const char *Filter, const std::
     validatePath (path) ;
   init_ofn (&ofn, Owner, Title, name, sizeof (name), path, NULL) ;
   ofn.lpstrFilter = Filter ;
-  return (GetOpenFileName (&ofn) ? std::string (name) : std::string ()) ;
+  return (ChooseOpenName (&ofn) ? std::string (name) : std::string ()) ;
 }
 
 // A render takes the names in its options from the folder of the scene, and so does the window when it reads them.

@@ -2343,17 +2343,25 @@ bool start_rendering (bool ignore_source_file, bool go_on)
     if (opts.GetOptions().TryGetInt(kPOVAttrib_RenderBlockSize, 32) < 4)
       throw POV_EXCEPTION (kParseErr, "Minimum permitted render block size is 4 (+BS4 or Render_Block_Size=4)") ;
 
-    if (go_on)
+    // A render goes on with an unfinished picture for this once (go_on), or because its options say so (+C). The engine takes the blocks
+    // that are there without a look at the picture they are for, so that is looked at here.
+    if (opts.GetOptions ().TryGetBool (kPOVAttrib_ContinueTrace, false) && !StartInsertRender)
     {
       const ContinueFacts left = FindUnfinished (opts.GetOptions (), render_width, render_height) ;
-      wrapped_printf ("%s", ContinueText (left).c_str ()) ;
-      if (!ToContinue (left))
+      const std::string text = ContinueText (left, !go_on) ;
+
+      // a program or a batch file that has started this one learns of the wrong size by the exit code. (A finished picture is no error for
+      // it: the engine leaves that alone.)
+      if (UnattendedStart () && left.Left == plOther)
+        throw POV_EXCEPTION_STRING (text.c_str ()) ;
+      wrapped_printf ("%s", text.c_str ()) ;
+      if (!ToContinue (left) && !UnattendedStart ())
       {
         // the picture and the unfinished render stay as they are, and so does what the render window shows
         PVEnableMenuItem (CM_RENDERSHOW, MF_ENABLED) ;
         update_menu_for_render (false) ;
         EditShowMessages (true) ;
-        say_status_message (StatusMessage, ContinueText (left).c_str ()) ;
+        say_status_message (StatusMessage, text.c_str ()) ;
         msgmodel_render_end (roCancelled, 0) ;
         return (false) ;
       }

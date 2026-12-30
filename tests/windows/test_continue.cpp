@@ -194,6 +194,22 @@ TEST_GROUP (ContinueAnimationText)
     "Not rendered: all 100 pictures of this animation are finished, so there is nothing to go on with. Render > Start Rendering renders them again.")) ;
 }
 
+// The options of the render say that it goes on (+C), and so they do for the next one: Start Rendering would not begin it again.
+TEST_GROUP (ContinueByOptionText)
+{
+  CHECK_EQ (ContinueText (Facts (plPart, 43), true), std::string ("Going on with the unfinished render of \"read.png\": 43% of the picture is there.")) ;
+  CHECK_EQ (ContinueText (Facts (plNothing), true), std::string ("There is no unfinished render of \"read.png\", so it starts from the beginning.")) ;
+  CHECK_EQ (ContinueText (Facts (plOther), true), std::string (
+    "Not rendered: the unfinished render of \"read.png\" had another size than 320 x 240, or was for a part of the picture only. Choose the settings it had and "
+    "try again. To start from the beginning, turn off \"Continue a picture that was not finished\" in Render > Picture Settings (the option +C).")) ;
+  CHECK_EQ (ContinueText (Facts (plWhole, -1, 1, 1), true), std::string (
+    "Not rendered: \"read.png\" is finished, so there is nothing to go on with. To render it again, "
+    "turn off \"Continue a picture that was not finished\" in Render > Picture Settings (the option +C).")) ;
+  CHECK_EQ (ContinueText (Facts (plWhole, -1, 100, 100, "read100.png"), true), std::string (
+    "Not rendered: all 100 pictures of this animation are finished, so there is nothing to go on with. To render them again, "
+    "turn off \"Continue a picture that was not finished\" in Render > Picture Settings (the option +C).")) ;
+}
+
 TEST_GROUP (ContinueOrNot)
 {
   CHECK (ToContinue (Facts (plPart, 43))) ;

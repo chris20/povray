@@ -84,7 +84,10 @@ struct ContinueFacts
 PictureLeft BlocksLeft (const std::vector<StateBlock>& Blocks, int Width, int Height, int BlockSize, int& Percent) ;
 
 bool ToContinue (const ContinueFacts& Facts) ;                                    // there is something to render, and it can be rendered
-std::string ContinueText (const ContinueFacts& Facts) ;                           // what happens, for the message pane
+
+// What happens, for the message pane. ByOption: the options of the render say that it goes on (+C, a box in Picture Settings), and so they
+// do for the next one; otherwise it does so for this once, with the command of the menu.
+std::string ContinueText (const ContinueFacts& Facts, bool ByOption = false) ;
 
 // Looks for what is left of the picture, or of the animation, that a render with these options makes (pvcontinuefile.cpp).
 ContinueFacts FindUnfinished (POVMS_Object& Options, int Width, int Height) ;

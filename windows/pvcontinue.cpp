@@ -80,18 +80,21 @@ bool ToContinue (const ContinueFacts& Facts)
   return (Facts.Finished < Facts.Pictures && Facts.Left != plOther) ;
 }
 
-std::string ContinueText (const ContinueFacts& Facts)
+std::string ContinueText (const ContinueFacts& Facts, bool ByOption)
 {
   const std::string     name = "\"" + Facts.Name + "\"" ;
   const std::string     pictures = std::to_string (Facts.Pictures) + " pictures of this animation" ;
+  const std::string     turnOff = "turn off \"Continue a picture that was not finished\" in " + CommandPath (CM_COMMANDLINE) + " (the option +C)." ;
   const bool            animation = Facts.Pictures > 1 ;
+  const std::string     them = animation ? "them" : "it" ;
 
   if (Facts.Finished >= Facts.Pictures)
     return ("Not rendered: " + (animation ? "all " + pictures + " are" : name + " is") + " finished, so there is nothing to go on with. " +
-            CommandPath (CM_STARTRENDER) + " renders " + (animation ? "them" : "it") + " again.") ;
+            (ByOption ? "To render " + them + " again, " + turnOff : CommandPath (CM_STARTRENDER) + " renders " + them + " again.")) ;
   if (Facts.Left == plOther)
     return ("Not rendered: the unfinished render of " + name + " had another size than " + std::to_string (Facts.Width) + " x " + std::to_string (Facts.Height) +
-            ", or was for a part of the picture only. Choose the settings it had and try again, or start from the beginning with " + CommandPath (CM_STARTRENDER) + ".") ;
+            ", or was for a part of the picture only. Choose the settings it had and try again" +
+            (ByOption ? ". To start from the beginning, " + turnOff : ", or start from the beginning with " + CommandPath (CM_STARTRENDER) + ".")) ;
   if (Facts.Finished > 0)
     return ("The first " + (Facts.Finished > 1 ? std::to_string (Facts.Finished) + " " : std::string ()) + "of the " + pictures +
             (Facts.Finished > 1 ? " are" : " is") + " finished: going on with " + name + ".") ;

@@ -5796,7 +5796,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
         for (i = 0 ; i < EditFileCount ; i++)
         {
           s = EditFiles [i] ;
-          if ((isalpha (s [0]) && s [1] == ':') || (isPathSeparator(s [0]) && isPathSeparator(s [1])))
+          if ((isalpha (s [0]) && s [1] == ':') || (isPathSeparator(s [0]) && isPathSeparator(s [1])) || IsBuiltinFilePath (ASCIItoUCS2String (s)))
           {
             cd.cbData = (int) strlen (s) + 1 ;
             cd.lpData = s ;

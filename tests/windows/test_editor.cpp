@@ -48,6 +48,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -1071,8 +1072,23 @@ TEST_GROUP (EditorFileRemoved)
   CreateBackups = backups ;
 }
 
-// The file that a name in an #include leads to, as a render finds it: beside the file it is in, then in the folders of the
-// Library_Path lines of povray.ini, then in the documents' include folder, and last among the built-in files.
+// The file that a name in an #include leads to, as a render finds it: beside the file it is in, then in the folders that the
+// settings folder's povray.ini names and in those of a povray.ini beside the file, then in the documents' include folder, and
+// last among the built-in files. What the two files name is said by a function of the program (windows/pvlibfolders.cpp, which
+// has tests of its own).
+
+namespace
+{
+
+std::map<std::string, std::vector<std::string> > TestFolders ;      // of an INI file
+
+std::vector<std::string> TestLibraryFolders (const std::string &IniFile)
+{
+  const std::map<std::string, std::vector<std::string> >::const_iterator i = TestFolders.find (IniFile) ;
+  return (i == TestFolders.end () ? std::vector<std::string> () : i->second) ;
+}
+
+} // namespace
 
 TEST_GROUP (EditorIncludeFile)
 {
@@ -1098,8 +1114,19 @@ TEST_GROUP (EditorIncludeFile)
   tree.File ("a library\\quoted.inc") ;
   tree.File ("documents\\include\\everywhere.inc") ;
   tree.File ("documents\\include\\own.inc") ;
-  POVRayIniPath = tree.File ("povray.ini", "Width=320\r\nLibrary_Path=" + tree.Name ("library") + "\r\n  library_path = \"" + tree.Name ("a library") +
-                                           "\"\r\nLibrary_Path=parts\r\n").c_str () ;
+  tree.Folder ("$HOME %TEMP%") ;
+  tree.File ("$HOME %TEMP%\\signs.inc") ;
+  tree.Folder ("beside") ;
+  tree.File ("beside\\beside.inc") ;
+  tree.File ("beside\\twice.inc") ;
+  tree.File ("beside\\own.inc") ;
+  tree.File ("scene\\parts\\nut.inc") ;
+  tree.Folder ("scene\\more") ;
+  tree.File ("scene\\more\\nail.inc") ;
+  POVRayIniPath = tree.Name ("povray.ini").c_str () ;
+  TestFolders [tree.Name ("povray.ini")] = { tree.Name ("library"), tree.Name ("a library"), "parts", tree.Name ("$HOME %TEMP%") } ;
+  TestFolders [tree.Name ("scene\\povray.ini")] = { tree.Name ("beside"), "more" } ;
+  SetLibraryFolders (&TestLibraryFolders) ;
   DocumentsPath = (tree.Name ("documents") + "\\").c_str () ;
   SetBuiltinFiles (&TestBuiltin) ;
 
@@ -1116,7 +1143,12 @@ TEST_GROUP (EditorIncludeFile)
     { "twice.inc",               scene, tree.Name ("library\\twice.inc") },
     { "quoted.inc",              scene, tree.Name ("a library\\quoted.inc") },
     { "bolt.inc",                scene, tree.Name ("scene\\parts\\bolt.inc") },    // a relative library path
-    { "own.inc",                 scene, tree.Name ("documents\\include\\own.inc") },
+    { "signs.inc",               scene, tree.Name ("$HOME %TEMP%\\signs.inc") },   // a folder is taken as it is given
+    { "beside.inc",              scene, tree.Name ("beside\\beside.inc") },
+    { "nail.inc",                scene, tree.Name ("scene\\more\\nail.inc") },
+    { "own.inc",                 scene, tree.Name ("beside\\own.inc") },          // before the documents' include folder
+    { "own.inc",                 tree.Name ("library\\twice.inc"), tree.Name ("documents\\include\\own.inc") },
+    { "beside.inc",              tree.Name ("library\\twice.inc"), "" },
     { "ash.map",                 scene, tree.Name ("library\\ash.map") },          // a copy on the disk comes first
     { "colors.inc",              scene, "<builtin>/colors.inc" },
     { "Colors.INC",              scene, "<builtin>/Colors.INC" },
@@ -1147,6 +1179,12 @@ TEST_GROUP (EditorIncludeFile)
   tree.File ("scene\\colors.inc") ;
   CHECK_EQ (std::string (FindIncludeFile ("colors.inc", scene.c_str ())), tree.Name ("scene\\colors.inc")) ;
   CHECK_EQ (std::string (FindIncludeFile ("<builtin>/colors.inc", scene.c_str ())), std::string ("<builtin>/colors.inc")) ;
+
+  CHECK_CONTEXT ("without the program's function: the documents' include folder and the built-in files") ;
+  SetLibraryFolders (NULL) ;
+  CHECK_EQ (std::string (FindIncludeFile ("twice.inc", scene.c_str ())), std::string ("")) ;
+  CHECK_EQ (std::string (FindIncludeFile ("own.inc", scene.c_str ())), tree.Name ("documents\\include\\own.inc")) ;
+  TestFolders.clear () ;
 
   POVRayIniPath = savedIni ;
   DocumentsPath = savedDocuments ;

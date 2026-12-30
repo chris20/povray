@@ -46,6 +46,7 @@
 #include <sys/stat.h>
 #include "pvengine.h"
 #include "pvedit.h"
+#include "pvlibfolders.h"
 #include "pvstartupfiles.h"
 #include "cmedit/builtin.h"
 #include "base/builtinfiles.h"
@@ -113,6 +114,7 @@ extern "C"
   const char **GetWindowList (void) ;
   void SetInheritVersions (const char * const *Versions) ;
   void SetUnwantedFiles (const std::vector<std::string> &Files) ;
+  void SetLibraryFolders (std::vector<std::string> (*Folders) (const std::string &IniFile)) ;
   void EditorDpiChanged (int Dpi) ;
   void ForwardToEditors (UINT message, WPARAM wParam, LPARAM lParam) ;
   void SetSettingsFolder (const char *Folder, bool NoEarlierInstallation, bool MayCreate) ;
@@ -280,6 +282,7 @@ HWND InitialiseEditor (HWND ParentWindow, HWND StatusWindow, const char *Binarie
   SetInheritVersions (TakenOverVersions) ;
   SetUnwantedFiles (unwanted_files (DocumentsPath)) ;
   SetBuiltinFiles (&builtin_files) ;
+  SetLibraryFolders (LibraryFolders) ;
   // the folder of its settings files; an unattended start makes neither the folder nor a file in it
   SetSettingsFolder (SettingsPath, TakenOverVersions [0] == NULL, !UnattendedStart ()) ;
   // NULL is a critical start-up error, reported by WinMain

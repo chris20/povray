@@ -404,15 +404,22 @@ static bool IsAbsolutePath (const CStdString &Name)
   return (Name [0] == '\\' || Name [0] == '/' || (Name.length () > 1 && isalpha ((unsigned char) Name [0]) && Name [1] == ':')) ;
 }
 
-// The file that a name in an #include leads to: in the folder of the file it is in (Current), in the folders of the library
-// paths in the settings folder's povray.ini, or built into the program. "" if there is none. (A render can have more library
-// paths: from the other INI files, and from its options.) The standard files that a built-in file includes are the built-in
-// ones.
+static LibraryFoldersFunction LibraryFoldersOf ;
+
+extern "C" void SetLibraryFolders (LibraryFoldersFunction Folders)
+{
+  LibraryFoldersOf = Folders ;
+}
+
+// The file that a name in an #include leads to: in the folder of the file it is in (Current), in the folders that the settings
+// folder's povray.ini names and in those of a povray.ini beside the file, in the documents' include folder, or built into the
+// program. "" if there is none. (A render can have more folders: from the options beside the toolbar's list of sizes, and from
+// an INI file that is rendered.) The standard files that a built-in file includes are the built-in ones.
 CStdString FindIncludeFile (LPCSTR Name, LPCSTR Current)
 {
   CStdString            folder ;                    // of the file it is in; a new or a built-in file has none
   CStdString            str ;
-  CStdStringList        sl ;
+  std::vector<std::string> libraries ;
   std::string           builtin = BuiltinName (Name) ;
 
   if (IsBuiltinName (Name) || IsAbsolutePath (Name))
@@ -427,19 +434,19 @@ CStdString FindIncludeFile (LPCSTR Name, LPCSTR Current)
   if (folder != "" && FileExists (folder + "\\" + Name))
     return (folder + "\\" + Name) ;
 
-  sl.LoadFromFile (POVRayIniPath) ;
-  str.Format ("Library_Path=%sinclude", DocumentsPath) ;
-  sl.AppendItem (str) ;
-  for (int i = 0, count = sl.ItemCount () ; i < count ; i++)
+  if (LibraryFoldersOf != NULL)
   {
-    str = sl [i].Trim () ;
-    if (str.Left (12).CompareNoCase ("Library_Path") != 0)
-      continue ;
-    str = str.Mid (12).TrimLeft () ;
-    if (str [0] != '=')
-      continue ;
-    str.Delete (0) ;
-    str = FixPath (UnquotePath (str) + "\\" + Name) ;
+    libraries = LibraryFoldersOf ((LPCSTR) POVRayIniPath) ;
+    if (folder != "")
+    {
+      const std::vector<std::string> beside = LibraryFoldersOf ((LPCSTR) (folder + "\\povray.ini")) ;
+      libraries.insert (libraries.end (), beside.begin (), beside.end ()) ;
+    }
+  }
+  libraries.push_back (std::string ((LPCSTR) DocumentsPath) + "include") ;
+  for (const std::string &library : libraries)
+  {
+    str = FixPath (CStdString (library.c_str ()) + "\\" + Name) ;
     if (!IsAbsolutePath (str))
     {
       if (folder == "")

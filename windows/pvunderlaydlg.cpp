@@ -69,7 +69,6 @@ namespace povwin
 
 extern HWND             main_window ;
 extern HMENU            hMenuBar ;
-extern HMENU            hPopupMenus ;
 
 namespace
 {
@@ -655,8 +654,6 @@ void UnderlayWindowFill (void)
 
   if (hMenuBar != NULL)
     MarkMenu (hMenuBar, s, hc) ;
-  if (hPopupMenus != NULL)
-    MarkMenu (hPopupMenus, s, hc) ;
   if (Window != NULL)
     Fill () ;
 }
@@ -668,8 +665,6 @@ void UnderlayPeekMenu (bool InMenuLoop)
 
   if (hMenuBar != NULL)
     EnablePeek (hMenuBar, enabled) ;
-  if (hPopupMenus != NULL)
-    EnablePeek (hPopupMenus, enabled) ;
   if (shown != NULL && shown != hMenuBar)
     EnablePeek (shown, enabled) ;
 }

@@ -1568,13 +1568,15 @@ void ListMenu (HMENU Menu, const std::string &Name, bool Open, std::vector<MenuE
   }
 }
 
-// the bar's menus as they are when one is opened now
+// both menus as they are when one is opened now
 std::vector<MenuEntry> EditorMenus (void)
 {
   std::vector<MenuEntry> entries ;
+  HMENU         click = Editor->ClickMenu (-1, -1) ;    // (sets the states of the bar's entries first)
 
-  SetMenuState () ;
   ListMenu (hMainMenu, "", true, entries) ;
+  ListMenu (click, "right", true, entries) ;
+  povwin::DestroyClickMenu (click) ;
   return (entries) ;
 }
 
@@ -1647,7 +1649,7 @@ TEST_GROUP (EditorReadOnlyMenus)
   CHECK_EQ (gray, std::string ("")) ;
   CHECK_EQ (notBack, std::string ("")) ;
   CHECK_EQ (off, std::string ("")) ;
-  CHECK (changing >= 38) ;
+  CHECK (changing >= 48) ;
 
   // chosen all the same, as a macro or another program could: nothing happens, and the status line says why. (Not Save,
   // Replace and the files of the Insert menu: they would show a window or need a file if they went on.)

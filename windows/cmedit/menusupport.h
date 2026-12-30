@@ -43,7 +43,6 @@ void MakeOlderMenus (void) ;
 void SetMenuShortcuts (void) ;
 void EnableMenuItem (DWORD id, bool state) ;
 void CheckMenuItem (DWORD id, bool state) ;
-void SetMenuItemText (DWORD idItem, LPCSTR str) ;
 void SetMenuState (void) ;
 bool MenuCommandEnabled (WORD Id) ;                         // the menu bar's entry for this command can be chosen now
 void AddToRecent (LPCTSTR FileName) ;

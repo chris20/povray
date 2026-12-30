@@ -50,6 +50,7 @@
 #include "pvpicturewin.h"
 #include "pvhdr.h"
 #include "pvunderlaygui.h"
+#include "pvcommands.h"
 #include "resource.h"
 
 #include "base/fileinputoutput.h"
@@ -68,7 +69,6 @@ extern int              renderwin_yoffset ;
 extern bool             rendering ;
 extern bool             rendersleep ;
 extern HWND             main_window ;
-extern HMENU            hPopupMenus ;
 
 }
 
@@ -199,44 +199,17 @@ void WinPictureDisplay::Command (int id)
   }
 }
 
-// the HDR Display sub-menu of the render window's right-click menu, with its ticks as they are
-static HMENU HdrMenu (void)
-{
-  HMENU                 menu = GetSubMenu (hPopupMenus, 1) ;
-
-  for (int i = GetMenuItemCount (menu) - 1 ; i >= 0 ; i--)
-    if (GetSubMenu (menu, i) != NULL && GetMenuItemID (GetSubMenu (menu, i), 0) == CM_RENDERHDRAUTO)
-      return (GetSubMenu (menu, i)) ;
-  return (NULL) ;
-}
-
 void WinPictureDisplay::ContextMenu (POINT pt)
 {
-  HMENU                 menu = CreatePopupMenu () ;
-  HMENU                 hdr = HdrMenu () ;
+  HMENU                 menu = ClickMenuNow (CM_CLICKPICTURE) ;
 
-  if (menu == NULL)
-    return ;
-  AppendMenu (menu, MF_STRING, CM_OPENPICTURE, "&Open Picture ...") ;
-  AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
-  AppendMenu (menu, MF_STRING | (m_Exposure >= ExposureLimit ? MF_GRAYED : 0), CM_PICTUREBRIGHTER, "&Brighter\tB") ;
-  AppendMenu (menu, MF_STRING | (m_Exposure <= -ExposureLimit ? MF_GRAYED : 0), CM_PICTUREDARKER, "&Darker\tD") ;
-  AppendMenu (menu, MF_STRING | (m_Exposure == 0 ? MF_GRAYED : 0), CM_PICTUREEXPOSURE0, "Brightness as in the &File") ;
-  AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
-  AppendMenu (menu, MF_STRING | (CanZoom (CM_PICTUREZOOMIN) ? 0 : MF_GRAYED), CM_PICTUREZOOMIN, "Zoom &In\tCtrl++") ;
-  AppendMenu (menu, MF_STRING | (CanZoom (CM_PICTUREZOOMOUT) ? 0 : MF_GRAYED), CM_PICTUREZOOMOUT, "Zoom Ou&t\tCtrl+-") ;
-  AppendMenu (menu, MF_STRING | (CanZoom (CM_PICTUREACTUALSIZE) ? 0 : MF_GRAYED), CM_PICTUREACTUALSIZE, "&Actual Size\tCtrl+0") ;
-  AppendMenu (menu, MF_STRING | (CanZoom (CM_PICTUREFIT) ? 0 : MF_GRAYED), CM_PICTUREFIT, "Fit to the &Screen") ;
-  AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
-  const int position = GetMenuItemCount (menu) ;
-  if (hdr != NULL)
-    AppendMenu (menu, MF_POPUP, (UINT_PTR) hdr, "&HDR Display") ;
-  AppendMenu (menu, MF_STRING, CM_RENDERCLOSE, "&Close") ;
+  SetClickEntry (menu, CM_PICTUREBRIGHTER, m_Exposure < ExposureLimit) ;
+  SetClickEntry (menu, CM_PICTUREDARKER, m_Exposure > -ExposureLimit) ;
+  SetClickEntry (menu, CM_PICTUREEXPOSURE0, m_Exposure != 0) ;
+  for (int id : { CM_PICTUREZOOMIN, CM_PICTUREZOOMOUT, CM_PICTUREACTUALSIZE, CM_PICTUREFIT })
+    SetClickEntry (menu, id, CanZoom (id)) ;
   ClientToScreen (m_Handle, &pt) ;
-  TrackPopupMenu (menu, TPM_LEFTALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, main_window, NULL) ;
-  if (hdr != NULL)
-    RemoveMenu (menu, position, MF_BYPOSITION) ;    // it belongs to the other menu, and must not go with this one
-  DestroyMenu (menu) ;
+  ShowClickMenu (menu, pt) ;
 }
 
 LRESULT WinPictureDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam)

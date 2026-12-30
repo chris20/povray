@@ -181,8 +181,20 @@ HMENU MakeMenuBar () ;                                  // everything enabled, n
 HMENU MakeClickMenu (int Menu, HMENU Bar, const KeyTextFunction& KeyText) ;
 void DestroyClickMenu (HMENU Menu) ;
 
+// What is different in it for the place that was clicked: the state of an entry, and its text unless that is ""; entries
+// that do not apply there are taken out, and with them the lines that would stand first, last or twice.
+void SetClickEntry (HMENU Menu, int Id, bool Enabled, const std::string& Text = "") ;
+void RemoveClickEntries (HMENU Menu, const std::vector<int>& Ids) ;
+
+// Shows it at a point of the screen until an entry is chosen or it is closed, and destroys it. Returns the number of the
+// entry, or 0. Nothing is sent to Owner, whose status line describes the entries: what happens is up to the caller.
+int TrackClickMenu (HMENU Menu, POINT Point, HWND Owner) ;
+
+// One for this moment, with the states and the keys that the menu bar of the program has now (pvmenu.cpp)
+HMENU ClickMenuNow (int Menu) ;
+
 HMENU FindMenu (HMENU Top, int Id) ;                    // the heading, sub-menu with this number; NULL if there is none
-int MenuNumber (HMENU Top, HMENU Menu) ;                // the number of a heading or sub-menu; 0 if it is not in Top
+int MenuNumber (HMENU Top, HMENU Menu) ;                // the number of a right-click menu, or of a heading or sub-menu in Top; or 0
 int HighlightedNumber (WPARAM wParam, LPARAM lParam) ;  // of the entry, heading or sub-menu that WM_MENUSELECT is about; 0: none
 
 void SetMenuKeys (HMENU Bar, const KeyTextFunction& KeyText) ;         // writes each entry's key behind its text

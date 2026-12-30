@@ -14,6 +14,7 @@
 #include "eventhandlers.h"
 #include "editorinterface.h"
 #include "dialogs.h"
+#include "..\pvcommands.h"
 #include "..\pvedit.h"
 #include "..\pvdpi.h"
 #include "..\pvfilename.h"
@@ -41,8 +42,6 @@ extern bool             MessagePaneVisible ;
 extern HWND             hMainWindow ;
 extern HWND             hTabWindow ;
 extern HWND             hNotifyWindow ;
-extern HMENU            hPopupMenu ;
-extern HMENU            hInsertMenu ;
 extern HINSTANCE        hInstance ;
 extern CCodeMax         *Editor ;
 extern CStdString       BinariesPath ;
@@ -496,9 +495,21 @@ LRESULT CScintilla::WndProc (UINT message, WPARAM wParam, LPARAM lParam)
   {
     if (Editor != this)
       return (0) ;
+    // the commands that follow the focus (Copy, Select All ...) are to act on the text
+    SetFocus (m_hWnd) ;
     GetCursorPos (&point) ;
-    PopupMenuPopup () ;
-    int id = TrackPopupMenuEx (hPopupMenu, TPM_RETURNCMD, point.x, point.y, hMainWindow, NULL) ;
+    if (lParam == -1)
+    {
+      // from the keyboard (Shift+F10 or the menu key): for what stands at the caret, and shown there
+      sptr_t at = Call (SCI_GETCURRENTPOS) ;
+      Call (SCI_SCROLLCARET) ;
+      point.x = (LONG) Call (SCI_POINTXFROMPOSITION, 0, at) ;
+      point.y = (LONG) (Call (SCI_POINTYFROMPOSITION, 0, at) + Call (SCI_TEXTHEIGHT, 0)) ;
+      ClientToScreen (m_hWnd, &point) ;
+      m_RMBDownLine = GetLineNo () ;
+      m_RMBDownCol = GetColNo () ;
+    }
+    int id = povwin::TrackClickMenu (ClickMenu (m_RMBDownLine, m_RMBDownCol), point, hMainWindow) ;
     m_RMBDownLine = m_RMBDownCol = -1 ;
     if (id == CM_OPENFILEUNDERCURSOR)
       OpenFileUnderCursorClick (id, 0) ;            // the file or the command line at the place that was clicked
@@ -2541,39 +2552,21 @@ CStdString CCodeMax::GetCurrentKeyword (void)
 
 //------------------------------------------------------------------------------------------------------------------------
 
-void CCodeMax::PopupMenuPopup (void)
+// The right-click menu for a place in the text (its line and column count from 1; -1: beside the text). The include file
+// or the command line that stands there is kept for OpenFileUnderCursorClick.
+HMENU CCodeMax::ClickMenu (int Line, int Col)
 {
-  int                   line ;
-  int                   col ;
+  HMENU                 menu = povwin::ClickMenuNow (CM_CLICKTEXT) ;
 
-  if (GetSubMenu (hPopupMenu, 0) != hInsertMenu)
-    InsertMenu (hPopupMenu, 0, MF_BYPOSITION | MF_POPUP, (UINT_PTR) hInsertMenu, "Insert") ;
-  SetMenuState () ;
-  SetMenuItemText (CM_OPENFILEUNDERCURSOR, "Open Include File/Insert Command Line") ;
-  EnableMenuItem (CM_OPENFILEUNDERCURSOR, false) ;
-  if ((line = m_RMBDownLine) == -1 || (col = m_RMBDownCol) == -1)
-    return ;
-  IncludeFilename = LocateIncludeFilename (line, col) ;
+  IncludeFilename = LocateIncludeFilename (Line, Col) ;
+  CommandLine = IncludeFilename == "" ? LocateCommandLine (Line) : CStdString ("") ;
   if (IncludeFilename != "")
-  {
-    CStdString str = IncludeFilename ;
-    if (str.length () > 32)
-      str = str.Left (29) + "..." ;
-    SetMenuItemText (CM_OPENFILEUNDERCURSOR, CStdString ("Open \"") + str + "\"") ;
-    EnableMenuItem (CM_OPENFILEUNDERCURSOR, true) ;
-  }
+    povwin::SetClickEntry (menu, CM_OPENFILEUNDERCURSOR, true, "&Open \"" + std::string ((LPCSTR) MenuFileName (IncludeFilename)) + "\"") ;
+  else if (CommandLine != "")
+    povwin::SetClickEntry (menu, CM_OPENFILEUNDERCURSOR, true, "Cop&y \"" + std::string ((LPCSTR) MenuFileName (CommandLine)) + "\" to Command-Line") ;
   else
-  {
-    CommandLine = LocateCommandLine (line) ;
-    if (CommandLine != "")
-    {
-      CStdString str = CommandLine ;
-      if (str.length () > 32)
-        str = str.Left (29) + "..." ;
-      SetMenuItemText (CM_OPENFILEUNDERCURSOR, CStdString ("Cop&y \"") + str + "\" to Command-Line") ;
-      EnableMenuItem (CM_OPENFILEUNDERCURSOR, true) ;
-    }
-  }
+    povwin::RemoveClickEntries (menu, { CM_OPENFILEUNDERCURSOR }) ;
+  return (menu) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------

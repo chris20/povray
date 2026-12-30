@@ -69,6 +69,7 @@ extern CStdStringList   OlderFiles ;
 void MakeRecentMenus (void) ;
 void MakeOlderMenus (void) ;
 void UpdateWindowMenu (void) ;
+HMENU TabClickMenu (int Tab) ;
 
 namespace
 {
@@ -484,6 +485,117 @@ TEST_GROUP (MenuBarTabs)
 }
 
 // with the keyboard in the message pane, or on its tab, some entries of Edit, Search and View act on it
+// The right-click menu of the text: that of the bar at this moment, and what stands at the place that was clicked
+TEST_GROUP (ClickMenuOfText)
+{
+  Bar         bar ;
+  FileInFront file ;
+  const struct { int Line ; int Col ; const char *Entry ; } places [] =
+  {
+    { 1, 14, "&Open \"colors.inc\"" },
+    { 1, 3, "&Open \"colors.inc\"" },                // anywhere before the name
+    { 2, 3, NULL },
+    { 3, 5, "Cop&y \"+W320 +H240\" to Command-Line" },
+    { 4, 14, "&Open \"a && b.inc\"" },               // an "&" of a name is no letter to choose it by
+    { 5, 1, NULL },
+    { -1, -1, NULL },                                 // beside the text
+  } ;
+  int         count = 0 ;                             // the entries of the first one
+
+  FillInsertMenu () ;
+  Set ("#include \"colors.inc\"\nsphere { 0, 1 }\n// +W320 +H240\n#include \"a & b.inc\"\n\n") ;
+  for (const auto& p : places)
+  {
+    HMENU menu = Editor->ClickMenu (p.Line, p.Col) ;
+    char  str [256] = "" ;
+
+    CHECK_CONTEXT ("line %d, column %d", p.Line, p.Col) ;
+    if (!CHECK (menu != NULL))
+      continue ;
+    CHECK_EQ (GetMenuString (menu, CM_OPENFILEUNDERCURSOR, str, sizeof (str), MF_BYCOMMAND) != 0, p.Entry != NULL) ;
+    CHECK_EQ (std::string (str), std::string (p.Entry != NULL ? p.Entry : "")) ;
+    if (p.Entry != NULL)
+      CHECK_EQ (GetMenuState (menu, CM_OPENFILEUNDERCURSOR, MF_BYCOMMAND), (UINT) MF_ENABLED) ;
+    // with and without this entry it is the same menu
+    if (count == 0)
+      count = GetMenuItemCount (menu) ;
+    CHECK_EQ (GetMenuItemCount (menu), count - (p.Entry != NULL ? 0 : 1)) ;
+    // its first entry is the menu Insert of the bar, and nothing is selected, so nothing can be cut
+    CHECK (GetSubMenu (menu, 0) == povwin::FindMenu (hMainMenu, CM_MENUINSERT)) ;
+    CHECK_EQ (GetMenuState (menu, CM_CUT, MF_BYCOMMAND) & MF_GRAYED, (UINT) MF_GRAYED) ;
+    CHECK_EQ (GetMenuState (menu, CM_LINEDUPLICATE, MF_BYCOMMAND) & MF_GRAYED, (UINT) 0) ;
+    povwin::DestroyClickMenu (menu) ;
+  }
+  CHECK_CONTEXT ("") ;
+  CHECK (IsMenu (povwin::FindMenu (hMainMenu, CM_MENUINSERT)) != FALSE) ;
+
+  // with a selection
+  Editor->Send (SCI_SETSEL, 0, 5) ;
+  HMENU menu = Editor->ClickMenu (2, 3) ;
+  CHECK_EQ (GetMenuState (menu, CM_CUT, MF_BYCOMMAND) & MF_GRAYED, (UINT) 0) ;
+  // the letter of the entry that copies a command line is not that of another entry of this menu
+  for (int i = 0 ; i < GetMenuItemCount (menu) ; i++)
+  {
+    char str [256] = "" ;
+    GetMenuString (menu, i, str, sizeof (str), MF_BYPOSITION) ;
+    CHECK_CONTEXT ("%s", str) ;
+    CHECK (strstr (str, "&y") == NULL && strstr (str, "&Y") == NULL) ;
+  }
+  povwin::DestroyClickMenu (menu) ;
+}
+
+// The right-click menu of a tab is about the file of that tab
+TEST_GROUP (ClickMenuOfTab)
+{
+  Bar         bar ;
+  FileInFront file ;
+  auto        gray = [] (int Tab, int Id)
+  {
+    HMENU menu = TabClickMenu (Tab) ;
+    UINT  state = GetMenuState (menu, Id, MF_BYCOMMAND) ;
+    povwin::DestroyClickMenu (menu) ;
+    return (state == (UINT) -1 ? -1 : (state & MF_GRAYED) != 0 ? 1 : 0) ;
+  } ;
+
+  // a new file, as it was made: no place on the disk, nothing to save, no other tab
+  CHECK_EQ (gray (1, CM_SAVE), 1) ;
+  CHECK_EQ (gray (1, CM_CLOSEFILE), 0) ;
+  CHECK_EQ (gray (1, CM_CLOSEALLBUTTHIS), 1) ;
+  CHECK_EQ (gray (1, CM_SHOWFILEINFOLDER), 1) ;
+  CHECK_EQ (gray (1, CM_COPYFILEPATH), 1) ;
+  CHECK_EQ (gray (1, CM_SHIFTLEFT), 1) ;
+  CHECK_EQ (gray (1, CM_SHIFTRIGHT), 1) ;
+  Editor->Send (SCI_ADDTEXT, 1, (LPARAM) "x") ;
+  CHECK_EQ (gray (1, CM_SAVE), 0) ;
+
+  // one with a name, first and second of two
+  strcpy (Editor->m_Tag.LongName, "K:\\scenes\\one.pov") ;
+  Editors [1] = Editor ;
+  EditorCount = 2 ;
+  CHECK_EQ (gray (1, CM_SHOWFILEINFOLDER), 0) ;
+  CHECK_EQ (gray (1, CM_COPYFILEPATH), 0) ;
+  CHECK_EQ (gray (1, CM_CLOSEALLBUTTHIS), 0) ;
+  CHECK_EQ (gray (1, CM_SHIFTLEFT), 1) ;
+  CHECK_EQ (gray (1, CM_SHIFTRIGHT), 0) ;
+  CHECK_EQ (gray (2, CM_SHIFTLEFT), 0) ;
+  CHECK_EQ (gray (2, CM_SHIFTRIGHT), 1) ;
+
+  // one that is built into the program
+  strcpy (Editor->m_Tag.LongName, "<builtin>/colors.inc") ;
+  CHECK_EQ (gray (1, CM_SHOWFILEINFOLDER), 1) ;
+  CHECK_EQ (gray (1, CM_COPYFILEPATH), 1) ;
+
+  // while the question about a file that has changed is open
+  CCodeMax::SaveDialogActive = true ;
+  CHECK_EQ (gray (1, CM_SAVE), 1) ;
+  CHECK_EQ (gray (1, CM_CLOSEFILE), 1) ;
+  CHECK_EQ (gray (1, CM_CLOSEALLBUTTHIS), 1) ;
+  CCodeMax::SaveDialogActive = false ;
+  Editor->m_Tag.LongName [0] = '\0' ;
+  Editors [1] = NULL ;
+  EditorCount = 1 ;
+}
+
 TEST_GROUP (MenuBarInPane)
 {
   Bar         bar ;

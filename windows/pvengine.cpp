@@ -416,7 +416,6 @@ extern bool             TrackMem;
 extern __int64          PeakMem;
 extern HFONT            tab_font ;
 extern HMENU            hMenuBar ;
-extern HMENU            hPopupMenus ;
 
 #define MAX_INSERT_MENU_SECTIONS  8192
 
@@ -2506,24 +2505,11 @@ static bool             hdr_offer_due ;
 static double           hdr_offer_headroom ;
 static UINT_PTR         hdr_message_timer ;
 
-// HDR Display in the render window's menus: checked and greyed as the settings are
-static void hdr_menus (void)
-{
-  UINT limit = RenderwinHdrLimit == 2 ? CM_RENDERHDR2 : RenderwinHdrLimit == 4 ? CM_RENDERHDR4 :
-               RenderwinHdrLimit == 8 ? CM_RENDERHDR8 : CM_RENDERHDRMAX ;
-
-  PVCheckMenuRadioItem (CM_RENDERHDRAUTO, CM_RENDERHDROFF, RenderwinHdr == HdrAutomatic ? CM_RENDERHDRAUTO : CM_RENDERHDROFF) ;
-  PVCheckMenuRadioItem (CM_RENDERHDRMAX, CM_RENDERHDR2, limit) ;
-  for (int id = CM_RENDERHDRMAX ; id <= CM_RENDERHDR2 ; id++)
-    PVEnableMenuItem (id, RenderwinHdr == HdrAutomatic ? MF_ENABLED : MF_GRAYED) ;
-}
-
 // a setting changed (and saved): the render window shows its picture as it now says
 static void hdr_apply (void)
 {
   HWND hwnd = GetRenderwinHandle () ;
 
-  hdr_menus () ;
   HdrSettings (RenderwinHdr, RenderwinHdrLimit) ;
   // the monitors looked at as the setting now has it (and how often they are looked at again)
   WinLegacyDisplay::DisplayChanged () ;
@@ -4215,13 +4201,9 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          {
            if (ListenMode)
              return (0) ;
-           if (hPopupMenus != NULL)
-           {
-             GetCursorPos (&pt) ;
-             SetForegroundWindow (main_window) ;
-             TrackPopupMenu (GetSubMenu (hPopupMenus, 0), TPM_LEFTALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, main_window, NULL) ;
-             return (0) ;
-           }
+           GetCursorPos (&pt) ;
+           SetForegroundWindow (main_window) ;
+           ShowClickMenu (ClickMenuNow (CM_CLICKTRAY), pt) ;
          }
          return (0) ;
 
@@ -4867,25 +4849,6 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
   return (DefWindowProc (hwnd, message, wParam, lParam)) ;
 }
 
-// the commands of the message pane's context menu that need the line clicked (returned by TrackPopupMenu, never
-// sent); the others are the host's own commands, posted
-#define MESSAGE_MENU_GOTO       1
-#define MESSAGE_MENU_FOLDER     2
-#define MESSAGE_MENU_COPYNAME   3
-#define MESSAGE_MENU_COPYPATH   4
-
-// the message pane's context menu while it is shown (its own commands' status-line help needs it: their ids are not
-// command ids)
-static HMENU message_menu ;
-
-// the string of the status-line help of an item of the message pane's context menu, or 0 if Id is not one of its own
-UINT message_pane_menu_help (UINT id, HMENU menu)
-{
-  if (menu == NULL || menu != message_menu || id < MESSAGE_MENU_GOTO || id > MESSAGE_MENU_COPYPATH)
-    return (0) ;
-  return (IDS_PANEMENU_GOTO + id - MESSAGE_MENU_GOTO) ;
-}
-
 // a file name as menu text: an ampersand would be taken for the mnemonic
 static std::string menu_text (const std::string& s)
 {
@@ -4900,22 +4863,19 @@ static std::string menu_text (const std::string& s)
   return (result) ;
 }
 
-// The message pane's context menu: on a line that refers to a file, going there, opening its folder and copying its
+// The message pane's right-click menu: on a line that names a file, going there, showing it in its folder and copying its
 // name or its full path; then the pane's own commands
 static void message_pane_menu (LPARAM lParam)
 {
   int                   cmd ;
   bool                  keyboard ;
   bool                  hasRef ;
-  bool                  empty ;
   char                  str [64] ;
   HMENU                 menu ;
   POINT                 pt ;
   std::string           text ;
   MessagePaneReference  ref ;
 
-  if ((menu = CreatePopupMenu ()) == NULL)
-    return ;
   MessagePaneFlush () ;
   // the commands that follow the focus (Find, Fold All ...) are to act on the pane
   if (MessagePaneWindow () != NULL)
@@ -4927,59 +4887,50 @@ static void message_pane_menu (LPARAM lParam)
   hasRef = MessagePaneGetReference (keyboard ? NULL : &pt, &ref) ;
   if (keyboard && !MessagePaneCaretPoint (&pt))
     GetCursorPos (&pt) ;
+  menu = ClickMenuNow (CM_CLICKPANE) ;
   if (hasRef)
   {
     size_t i = ref.File.find_last_of ("\\/") ;
-    UINT onDisk = IsBuiltinFilePath (ASCIItoUCS2String (ref.File.c_str ())) ? MF_GRAYED : MF_ENABLED ;
+    // a file that is built into the program has no place on the disk
+    bool onDisk = !IsBuiltinFilePath (ASCIItoUCS2String (ref.File.c_str ())) ;
     text = "&Go to \"" + menu_text (i == std::string::npos ? ref.File : ref.File.substr (i + 1)) + "\"" ;
     if (ref.Line > 0)
     {
-      sprintf (str, " line %d", ref.Line) ;
+      sprintf (str, " Line %d", ref.Line) ;
       text += str ;
     }
-    AppendMenu (menu, MF_STRING, MESSAGE_MENU_GOTO, text.c_str ()) ;
-    AppendMenu (menu, MF_STRING | (i == std::string::npos ? MF_GRAYED : onDisk), MESSAGE_MENU_FOLDER, "Open Fold&er") ;
-    AppendMenu (menu, MF_STRING, MESSAGE_MENU_COPYNAME, "Copy File &Name") ;
-    AppendMenu (menu, MF_STRING | onDisk, MESSAGE_MENU_COPYPATH, "Copy F&ull Path") ;
-    AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
+    SetClickEntry (menu, CM_PANEGOTO, true, text) ;
+    SetClickEntry (menu, CM_PANEFOLDER, onDisk && i != std::string::npos) ;
+    SetClickEntry (menu, CM_PANEPATH, onDisk) ;
   }
-  empty = MessagePaneIsEmpty () ;
-  AppendMenu (menu, MF_STRING | (MessagePaneHasSelection () ? MF_ENABLED : MF_GRAYED), CM_PANECOPY, "&Copy") ;
-  AppendMenu (menu, MF_STRING | (empty ? MF_GRAYED : MF_ENABLED), CM_PANESELECTALL, "Select &All") ;
-  AppendMenu (menu, MF_STRING | (empty ? MF_GRAYED : MF_ENABLED), CM_PANEFIND, "&Find ...") ;
-  AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
-  AppendMenu (menu, MF_STRING | (empty ? MF_GRAYED : MF_ENABLED), CM_PANEFOLDALL, "F&old All") ;
-  AppendMenu (menu, MF_STRING | (empty ? MF_GRAYED : MF_ENABLED), CM_PANEUNFOLDALL, "Unfol&d All") ;
-  AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
-  AppendMenu (menu, MF_STRING | (empty ? MF_GRAYED : MF_ENABLED), CM_CLEARMESSAGES, "Clear &Messages") ;
-  AppendMenu (menu, MF_STRING, CM_MESSAGEOPTIONS, "Message &Pane Preferences ...") ;
-  message_menu = menu ;
-  cmd = TrackPopupMenu (menu, TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD, pt.x, pt.y, 0, main_window, NULL) ;
-  message_menu = NULL ;
-  DestroyMenu (menu) ;
+  else
+    RemoveClickEntries (menu, { CM_PANEGOTO, CM_PANEFOLDER, CM_PANENAME, CM_PANEPATH }) ;
+  SetClickEntry (menu, CM_PANECOPY, MessagePaneHasSelection ()) ;
+  for (int id : { CM_PANESELECTALL, CM_PANEFIND, CM_PANEFOLDALL, CM_PANEUNFOLDALL })
+    SetClickEntry (menu, id, !MessagePaneIsEmpty ()) ;
+  cmd = TrackClickMenu (menu, pt, main_window) ;
   switch (cmd)
   {
     case 0 :
          break ;
 
-    case MESSAGE_MENU_GOTO :
+    case CM_PANEGOTO :
          EditGotoFilePosition (ref.File.c_str (), ref.Line, ref.Column) ;
          break ;
 
-    case MESSAGE_MENU_FOLDER :
+    case CM_PANEFOLDER :
          povwin::ShowFileInFolder (main_window, ref.File.c_str ()) ;
          break ;
 
-    case MESSAGE_MENU_COPYNAME :
+    case CM_PANENAME :
          copy_text_to_clipboard (ref.File.substr (ref.File.find_last_of ("\\/") + 1).c_str ()) ;
          break ;
 
-    case MESSAGE_MENU_COPYPATH :
+    case CM_PANEPATH :
          copy_text_to_clipboard (ref.File.c_str ()) ;
          break ;
 
     default :
-         // TPM_RETURNCMD sends nothing: pass the host's own commands on as the menu would have
          PostMessage (main_window, WM_COMMAND, cmd, 0) ;
          break ;
   }
@@ -5253,8 +5204,6 @@ void cleanup_all (void)
   if (hBmpIcon != NULL)
     DeleteObject (hBmpIcon) ;
   // (the menu bar has gone with the main window)
-  if (hPopupMenus)
-    DestroyMenu (hPopupMenus) ;
   if (hPalApp)
     DeleteObject (hPalApp) ;
   if (tab_font)
@@ -6132,7 +6081,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   PVCheckMenuItem (CM_RENDERDRAGSELECTS, RenderwinDragSelects ? MF_CHECKED : MF_UNCHECKED) ;
   for (int id = CM_RENDERSIDEAUTO ; id <= CM_RENDERFOLLOWNEVER ; id++)
     PVEnableMenuItem (id, RenderwinPlacement == rpWhereLeft ? MF_GRAYED : MF_ENABLED) ;
-  hdr_menus () ;
 
   PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
   PVEnableMenuItem (CM_RENDERCLOSE, MF_GRAYED) ;

@@ -56,6 +56,7 @@
 #include "renderpos.h"
 #include "pvunderlaygui.h"
 #include "pvdpi.h"
+#include "pvcommands.h"
 
 #ifdef RTR_SUPPORT
   #include "rtrsupport.h"
@@ -103,7 +104,6 @@ extern char             TempRegionStr [128] ;
 extern char             command_line [_MAX_PATH * 3] ;
 extern HWND             main_window ;
 extern HWND             toolbar_cmdline ;
-extern HMENU            hPopupMenus ;
 extern unsigned         screen_width ;
 extern unsigned         screen_height ;
 extern HPALETTE         hPalApp ;
@@ -1459,13 +1459,12 @@ void WinLegacyDisplay::Wheel (int Turns, unsigned Keys, POINT At)
 // the right-click menu, at a point of the client area; what the zoom cannot do is gray
 void WinLegacyDisplay::ContextMenu (POINT pt)
 {
-  static const int      zooms [] = { CM_PICTUREZOOMIN, CM_PICTUREZOOMOUT, CM_PICTUREACTUALSIZE, CM_PICTUREFIT } ;
-  HMENU                 menu = GetSubMenu (hPopupMenus, 1) ;
+  HMENU                 menu = ClickMenuNow (CM_CLICKRENDER) ;
 
-  for (int id : zooms)
-    EnableMenuItem (menu, id, MF_BYCOMMAND | (CanZoom (id) ? MF_ENABLED : MF_GRAYED)) ;
+  for (int id : { CM_PICTUREZOOMIN, CM_PICTUREZOOMOUT, CM_PICTUREACTUALSIZE, CM_PICTUREFIT })
+    SetClickEntry (menu, id, CanZoom (id)) ;
   ClientToScreen (m_Handle, &pt) ;
-  TrackPopupMenu (menu, TPM_LEFTALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, main_window, NULL) ;
+  ShowClickMenu (menu, pt) ;
 }
 
 // All of the picture, as large as the screen has room for: also when the user had made the window smaller than it
@@ -2164,10 +2163,9 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
                !RenderwinDragSelects && !running_demo && !demo_mode && !benchmark_mode)
              FeatureNotify ("RenderwinDragMove",
                             "POV-Ray - Render Window",
-                            "Dragging in the render window now moves it, so that even a small one can be moved.\n\n"
+                            ("Dragging in the render window now moves it, so that even a small one can be moved.\n\n"
                             "To select an area to render, hold Shift while you drag (Ctrl and Shift for a region kept on the "
-                            "command line). To have a drag select an area again, tick Drag Selects an Area in the render "
-                            "window's right-click menu.",
+                            "command line). To have a drag select an area again, see " + CommandPath (CM_PREFSRENDERWINDOW) + ".").c_str (),
                             "Render Window Menu",
                             true) ;
            return (0) ;

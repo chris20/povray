@@ -969,9 +969,13 @@ TEST_GROUP (CommandClickMenus)
       CHECK_EQ (item.State, (UINT) (item.Id == CM_STOPRENDER ? MFS_GRAYED : item.Id == CM_RENDERSLEEP ? MFS_CHECKED : 0)) ;
       CHECK (item.SubMenu == (rows [i]->Kind == mrBarMenu ? FindMenu (bar, item.Id) : NULL)) ;
     }
+    // F1 in it asks for the page about this menu, and in one of its sub-menus for that of the bar's
+    CHECK_CONTEXT ("menu %d", id) ;
+    CHECK_EQ (MenuNumber (bar, menu), id) ;
     DestroyClickMenu (menu) ;
     CHECK (!IsMenu (menu)) ;
   }
+  CHECK_EQ (MenuNumber (bar, FindMenu (bar, CM_MENUPRIORITY)), CM_MENUPRIORITY) ;
   // the sub-menus of the bar are still there, and as they were
   CHECK_CONTEXT ("") ;
   CHECK_EQ (ItemOf (bar, CM_RENDERPRIORITY_LOW).State, (UINT) MFS_CHECKED) ;
@@ -981,6 +985,54 @@ TEST_GROUP (CommandClickMenus)
   CHECK (MakeClickMenu (CM_MENUFILE, bar, NoKey) == NULL) ;
   CHECK (MakeClickMenu (CM_CUT, bar, NoKey) == NULL) ;
   CHECK (MakeClickMenu (0, bar, NoKey) == NULL) ;
+  DestroyMenu (bar) ;
+}
+
+// What belongs to the place that was clicked: an entry gets its own text and its own state, or it goes, and with it the
+// lines that would stand first, last or twice
+TEST_GROUP (CommandClickPlace)
+{
+  HMENU bar = MakeMenuBar () ;
+  HMENU menu = MakeClickMenu (CM_CLICKPANE, bar, NoKey) ;
+  int   count = GetMenuItemCount (menu) ;
+
+  SetClickEntry (menu, CM_PANEGOTO, true, "&Go to \"a && b.pov\" Line 3") ;
+  SetClickEntry (menu, CM_PANEFOLDER, false) ;
+  CHECK_EQ (ItemOf (menu, CM_PANEGOTO).Text, std::string ("&Go to \"a && b.pov\" Line 3")) ;
+  CHECK_EQ (ItemOf (menu, CM_PANEGOTO).State, (UINT) 0) ;
+  CHECK_EQ (ItemOf (menu, CM_PANEFOLDER).Text, S (CommandText (CM_PANEFOLDER))) ;
+  CHECK_EQ (ItemOf (menu, CM_PANEFOLDER).State, (UINT) MFS_GRAYED) ;
+  SetClickEntry (menu, CM_PANEFOLDER, true) ;
+  CHECK_EQ (ItemOf (menu, CM_PANEFOLDER).State, (UINT) 0) ;
+
+  // an entry that this menu does not have
+  SetClickEntry (menu, CM_SAVE, false, "wrong") ;
+  RemoveClickEntries (menu, { CM_SAVE }) ;
+  RemoveClickEntries (menu, {}) ;
+  CHECK_EQ (GetMenuItemCount (menu), count) ;
+
+  // the first ones, some in the middle, the last ones, all
+  RemoveClickEntries (menu, { CM_PANEGOTO, CM_PANEFOLDER, CM_PANENAME, CM_PANEPATH }) ;
+  CHECK_EQ (GetMenuItemCount (menu), count - 5) ;
+  CHECK_EQ (ItemAt (menu, 0).Id, CM_PANECOPY) ;
+  RemoveClickEntries (menu, { CM_PANEUNFOLDALL, CM_PANEFOLDALL }) ;
+  CHECK_EQ (GetMenuItemCount (menu), count - 8) ;
+  CHECK ((ItemAt (menu, 3).Type & MFT_SEPARATOR) != 0) ;
+  CHECK_EQ (ItemAt (menu, 4).Id, CM_CLEARMESSAGES) ;
+  RemoveClickEntries (menu, { CM_CLEARMESSAGES, CM_DUMPPANE, CM_MESSAGEOPTIONS }) ;
+  CHECK_EQ (GetMenuItemCount (menu), 3) ;
+  CHECK_EQ (ItemAt (menu, 2).Id, CM_PANEFIND) ;
+  RemoveClickEntries (menu, { CM_PANECOPY, CM_PANESELECTALL, CM_PANEFIND }) ;
+  CHECK_EQ (GetMenuItemCount (menu), 0) ;
+  DestroyClickMenu (menu) ;
+
+  // a tick stays when an entry is grayed, and so does the key when it keeps its text
+  CheckMenuItem (bar, CM_RENDERSLEEP, MF_BYCOMMAND | MF_CHECKED) ;
+  menu = MakeClickMenu (CM_CLICKRENDER, bar, [] (int) { return (std::string ("F5")) ; }) ;
+  SetClickEntry (menu, CM_RENDERSLEEP, false) ;
+  CHECK_EQ (ItemOf (menu, CM_RENDERSLEEP).State, (UINT) (MFS_GRAYED | MFS_CHECKED)) ;
+  CHECK_EQ (ItemOf (menu, CM_RENDERSLEEP).Text, CommandText (CM_RENDERSLEEP) + std::string ("\tF5")) ;
+  DestroyClickMenu (menu) ;
   DestroyMenu (bar) ;
 }
 

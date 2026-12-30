@@ -40,11 +40,17 @@
 #include <windows.h>
 
 // The declarations come from the host's own header, so a stub whose signature drifts from the host's fails to compile.
+#include "pvcommands.h"
 #include "pvprefs.h"
 #include "pvunderlaygui.h"
+#include "cmedit/cmedit.h"
+#include "cmedit/keymap.h"
+#include "cmedit/menusupport.h"
 
 // editorinterface.cpp calls PlaySound; the host gets winmm the same way (pvengine.cpp).
 #pragma comment(lib, "winmm")
+
+extern HMENU            hMainMenu ;                   // cmedit/editorinterface.cpp
 
 // The render shown under the text of a pane (pvunderlaygui.cpp): off, so no window gets a function.
 
@@ -69,4 +75,12 @@ void UnderlayPanesMoved (void) {}
 
 // pvprefs.cpp: shows the settings. Does nothing.
 void ShowPreferences (int) {}
+
+// pvmenu.cpp: a right-click menu with the states of the menu bar, for which the program asks its main window. Here those
+// of the editor are set.
+HMENU ClickMenuNow (int Menu)
+{
+  SetMenuState () ;
+  return (MakeClickMenu (Menu, hMainMenu, MenuKeyText)) ;
+}
 }

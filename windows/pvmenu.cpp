@@ -69,8 +69,8 @@ namespace povwin
 {
 
 HMENU                   hMenuBar ;              // the menu bar of the main window, made from the table in pvcommands.cpp
-HMENU                   hPopupMenus ;
 
+extern HWND             main_window ;
 extern HWND             toolbar_window ;
 extern HWND             rebar_window ;
 extern bool             rendering ;
@@ -86,7 +86,6 @@ static bool             RenderBegun ;           // from before a render starts u
 // the state of a command's button on the toolbar, and of its menu entry
 bool PVEnableMenuItem (UINT idItem, UINT state)
 {
-  EnableMenuItem (hPopupMenus, idItem, state) ;
   EnableMenuItem (hMenuBar, idItem, state) ;
   SendMessage (toolbar_window, TB_ENABLEBUTTON, idItem, MAKELONG (state == MF_ENABLED, 0)) ;
   if (idItem == CM_RENDERCLOSE)
@@ -99,14 +98,12 @@ bool PVEnableMenuItem (UINT idItem, UINT state)
 
 bool PVCheckMenuItem (UINT idItem, UINT state)
 {
-  CheckMenuItem (hPopupMenus, idItem, state) ;
   CheckMenuItem (hMenuBar, idItem, state) ;
   return (true) ;
 }
 
 bool PVCheckMenuRadioItem (UINT idFirst, UINT idLast, UINT idItem)
 {
-  CheckMenuRadioItem (hPopupMenus, idFirst, idLast, idItem, MF_BYCOMMAND) ;
   CheckMenuRadioItem (hMenuBar, idFirst, idLast, idItem, MF_BYCOMMAND) ;
   return (true) ;
 }
@@ -114,7 +111,6 @@ bool PVCheckMenuRadioItem (UINT idFirst, UINT idLast, UINT idItem)
 // before the settings are read, which set ticks
 void init_menus (void)
 {
-  hPopupMenus = LoadMenu (hInstance, MAKEINTRESOURCE (POPUP_MENUS32)) ;
   hMenuBar = MakeMenuBar () ;
 }
 
@@ -165,11 +161,8 @@ void UpdateMenuBar (void)
 {
   for (const MenuEntryState& s : MenuStates (FactsNow ()))
   {
-    for (HMENU menu : { hMenuBar, hPopupMenus })
-    {
-      EnableMenuItem (menu, s.Id, MF_BYCOMMAND | (s.Enabled ? MF_ENABLED : MF_GRAYED)) ;
-      CheckMenuItem (menu, s.Id, MF_BYCOMMAND | (s.Checked ? MF_CHECKED : MF_UNCHECKED)) ;
-    }
+    EnableMenuItem (hMenuBar, s.Id, MF_BYCOMMAND | (s.Enabled ? MF_ENABLED : MF_GRAYED)) ;
+    CheckMenuItem (hMenuBar, s.Id, MF_BYCOMMAND | (s.Checked ? MF_CHECKED : MF_UNCHECKED)) ;
   }
 }
 
@@ -180,12 +173,36 @@ void RenderIsBegun (bool Begun)
   UpdateMenuBar () ;
 }
 
+static std::string KeyOf (int Id)
+{
+  return (EditMenuKeyText (Id)) ;
+}
+
+// a right-click menu, in which can be chosen what can be chosen in the menu bar at this moment
+HMENU ClickMenuNow (int Menu)
+{
+  // (the entry for the picture in place of the text is gray in an open menu while there is none, but not for its key)
+  MenuIsOpen (true) ;
+  SendMessage (main_window, WM_INITMENU, (WPARAM) hMenuBar, 0) ;
+  MenuIsOpen (false) ;
+  return (MakeClickMenu (Menu, hMenuBar, KeyOf)) ;
+}
+
+// shows one, and sends what is chosen in it to the main window, as a menu of the bar does
+void ShowClickMenu (HMENU Menu, POINT Point)
+{
+  const int id = TrackClickMenu (Menu, Point, main_window) ;
+
+  if (id != 0)
+    PostMessage (main_window, WM_COMMAND, (WPARAM) id, 0) ;
+}
+
 // what a button of the toolbar does, and its key; valid until the next call
 const char *ToolbarTip (int Id)
 {
   static std::string tip ;
 
-  tip = CommandTip (Id, [] (int id) { return (std::string (EditMenuKeyText (id))) ; }) ;
+  tip = CommandTip (Id, KeyOf) ;
   return (tip.c_str ()) ;
 }
 

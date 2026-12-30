@@ -222,7 +222,7 @@ public:
   operator const HWND () const { return this->m_hWnd; }
 
   // ---- host logic carried over from ccodemax.cpp unchanged --------------------
-  void PopupMenuPopup (void);
+  HMENU ClickMenu (int Line, int Col);
   CStdString LocateIncludeFilename (int line, int col);
   CStdString LocateCommandLine (int line);
   LRESULT WndProc (UINT message, WPARAM wParam, LPARAM lParam);

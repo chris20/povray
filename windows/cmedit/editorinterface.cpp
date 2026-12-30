@@ -107,9 +107,6 @@ HWND                    hDividerWindow ;
 HWND                    hCurrentHintWindow ;
 HWND                    hCodeListWindow ;
 HMENU                   hMainMenu ;             // the menu bar of the main window (pvcommands.cpp)
-HMENU                   hPopupMenu ;
-HMENU                   hInsertMenu ;
-HMENU                   hTabMenu;
 DWORD                   InsertThreadID ;
 HANDLE                  hInsertThread ;
 Bitmap                  *pCurrentHintBitmap;
@@ -149,19 +146,6 @@ extern bool             LastOverwrite ;
 extern bool             UndoAfterSave ;
 extern HINSTANCE        hInstance ;
 extern EditConfigStruct EditConfig ;
-
-enum
-{
-  cmOpenContainingFolder = 1,
-  cmCopyFilenameToClipboard,
-  cmSaveThisFile,
-  cmCloseThisFile,
-  cmCloseOtherFiles,
-  cmShiftTabLeft,
-  cmShiftTabRight
-};
-
-//------------------------------------------------------------------------------------------------------------------------
 
 void debug (char *format, ...)
 {
@@ -1165,18 +1149,6 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
   }
 
   OldTabWndProc = (WNDPROC) SetWindowLongPtr (hTabWindow, GWLP_WNDPROC, (LONG_PTR) TabWndProc) ;
-
-  hPopupMenu = GetSubMenu (LoadMenu (hInstance, "POPUPMENU"), 0) ;
-  hInsertMenu = povwin::FindMenu (hMainMenu, CM_MENUINSERT) ;
-
-  hTabMenu = CreatePopupMenu();
-  AppendMenu(hTabMenu, MF_STRING, cmOpenContainingFolder, "Open Containing &Folder");
-  AppendMenu(hTabMenu, MF_STRING, cmCopyFilenameToClipboard, "&Copy Filename to Clipboard");
-  AppendMenu(hTabMenu, MF_STRING, cmSaveThisFile, "&Save This File");
-  AppendMenu(hTabMenu, MF_STRING, cmCloseThisFile, "Close &This File");
-  AppendMenu(hTabMenu, MF_STRING, cmCloseOtherFiles, "Close &All But This");
-  AppendMenu(hTabMenu, MF_STRING, cmShiftTabLeft, "Move Tab &Left");
-  AppendMenu(hTabMenu, MF_STRING, cmShiftTabRight, "Move Tab &Right");
 
   // before the first editor is created (its constructor installs the key map). The letters of the menu bar are the
   // Alt + letter keys that the Keyboard page warns about.
@@ -2641,9 +2613,23 @@ bool CopyTextToClipboard(CStdString str)
 
 //------------------------------------------------------------------------------------------------------------------------
 
-UINT TabMenuFlags (bool RightAligned)
+// the right-click menu of a tab: it is for the file of that tab, not for the one in front
+HMENU TabClickMenu (int Tab)
 {
-  return ((RightAligned ? TPM_RIGHTALIGN : TPM_LEFTALIGN) | TPM_RIGHTBUTTON | TPM_RETURNCMD) ;
+  CCodeMax    *e = Editors [Tab - 1] ;
+  HMENU       menu = povwin::ClickMenuNow (CM_CLICKTAB) ;
+  // a new file and one that is built into the program have no place on the disk
+  const bool  onDisk = e->m_Tag.LongName [0] != '\0' && !IsBuiltinName (e->m_Tag.LongName) ;
+  const bool  asking = CCodeMax::SaveDialogActive ;
+
+  povwin::SetClickEntry (menu, CM_SAVE, !asking && e->HasUnsavedText ()) ;
+  povwin::SetClickEntry (menu, CM_CLOSEFILE, !asking) ;
+  povwin::SetClickEntry (menu, CM_CLOSEALLBUTTHIS, !asking && EditorCount > 1) ;
+  povwin::SetClickEntry (menu, CM_SHOWFILEINFOLDER, onDisk) ;
+  povwin::SetClickEntry (menu, CM_COPYFILEPATH, onDisk) ;
+  povwin::SetClickEntry (menu, CM_SHIFTLEFT, Tab > 1) ;
+  povwin::SetClickEntry (menu, CM_SHIFTRIGHT, Tab < EditorCount) ;
+  return (menu) ;
 }
 
 bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD *rVal)
@@ -2694,55 +2680,41 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
                     if (tab > 0 && tab < EditorCount + 1)
                     {
                       CCodeMax *e = Editors[tab - 1];
-                      // a new file and one that is built into the program have no place on the disk
-                      UINT onDisk = e->m_Tag.LongName [0] == '\0' || IsBuiltinName (e->m_Tag.LongName) ? MF_GRAYED : MF_ENABLED ;
-                      EnableMenuItem (hTabMenu, cmOpenContainingFolder, MF_BYCOMMAND | onDisk) ;
-                      EnableMenuItem (hTabMenu, cmCopyFilenameToClipboard, MF_BYCOMMAND | onDisk) ;
-                      EnableMenuItem (hTabMenu, cmSaveThisFile, MF_BYCOMMAND | (e->HasUnsavedText() ? MF_ENABLED : MF_DISABLED)) ;
-                      EnableMenuItem (hTabMenu, cmCloseThisFile, MF_BYCOMMAND | (CCodeMax::SaveDialogActive ? MF_DISABLED : MF_ENABLED)) ;
-                      EnableMenuItem (hTabMenu, cmCloseOtherFiles, MF_BYCOMMAND | (CCodeMax::SaveDialogActive || EditorCount < 2 ? MF_DISABLED : MF_ENABLED)) ;
-                      EnableMenuItem (hTabMenu, cmShiftTabLeft, MF_BYCOMMAND | (tab == 1 ? MF_DISABLED : MF_ENABLED)) ;
-                      EnableMenuItem (hTabMenu, cmShiftTabRight, MF_BYCOMMAND | (tab == EditorCount ? MF_DISABLED : MF_ENABLED)) ;
-                      int id = TrackPopupMenuEx(hTabMenu,
-                                                TabMenuFlags(GetSystemMetrics(SM_MENUDROPALIGNMENT) != 0),
-                                                GET_X_LPARAM(pos),
-                                                GET_Y_LPARAM(pos),
-                                                hTabWindow,
-                                                NULL) ;
-                      switch(id)
+                      POINT at = {GET_X_LPARAM(pos), GET_Y_LPARAM(pos)};
+                      switch(povwin::TrackClickMenu (TabClickMenu (tab), at, hMainWindow))
                       {
                         case 0:
                           break;
 
-                        case cmOpenContainingFolder:
+                        case CM_SHOWFILEINFOLDER:
                           povwin::ShowFileInFolder (hMainWindow, e->m_Tag.LongName) ;
                           break;
 
-                        case cmCopyFilenameToClipboard:
+                        case CM_COPYFILEPATH:
                           CopyTextToClipboard(e->m_Tag.LongName);
                           break;
 
-                        case cmSaveThisFile:
+                        case CM_SAVE:
                           if (!CCodeMax::SaveDialogActive)
                             while ((result = e->TrySave (false)) == stRetry) ;
                           break;
 
-                        case cmCloseThisFile:
+                        case CM_CLOSEFILE:
                           if (!CCodeMax::SaveDialogActive)
                             CloseFile(tab);
                           break;
 
-                        case cmCloseOtherFiles:
+                        case CM_CLOSEALLBUTTHIS:
                           if (!CCodeMax::SaveDialogActive)
                             CloseAll(e);
                           break;
 
-                        case cmShiftTabLeft:
+                        case CM_SHIFTLEFT:
                           if (tab > 1)
                             ShiftTab(true, tab);
                           break;
 
-                        case cmShiftTabRight:
+                        case CM_SHIFTRIGHT:
                           if (tab < EditorCount)    // was EditorCount - 1, so the next-to-last tab could not move right
                             ShiftTab(false, tab);
                           break;
@@ -2853,18 +2825,6 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
     hTabWindow = NULL ;
 
   ClearBMPHint (message, wParam, lParam) ;
-
-  // The file tab's context menu is tracked with this window as its owner, so its items are highlighted here: their help
-  // in the status bar, as for the main window's menus, and the status bar cleared when the menu closes
-  if (message == WM_MENUSELECT)
-  {
-    UINT id = LOWORD (wParam) ;
-    str [0] = '\0' ;
-    if ((HIWORD (wParam) & MF_POPUP) == 0 && id >= cmOpenContainingFolder && id <= cmShiftTabRight)
-      LoadString (hInstance, IDS_TABMENU_FOLDER + id - cmOpenContainingFolder, str, sizeof (str)) ;
-    PutStatusMessage (str) ;
-    return (0) ;
-  }
 
   // a file tab can be dragged to a new place (tabdrag.cpp). A press that turns out to be a plain click is handed to
   // the control afterwards, so it selects the tab as before; the Messages tab (tab 0) neither moves nor

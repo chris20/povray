@@ -60,7 +60,6 @@ extern EditConfigStruct EditConfig ;
 extern bool             MessagePaneVisible ;
 extern HWND             hMainWindow ;
 extern HMENU            hMainMenu ;
-extern HMENU            hPopupMenu ;
 extern CCodeMax         *Editor ;
 extern const char       *WindowList[MAX_EDITORS + 1];
 extern char             MessageWinTitle [] ;
@@ -234,18 +233,11 @@ void UpdateRecent (void)
 void EnableMenuItem (DWORD id, bool state)
 {
   EnableMenuItem (hMainMenu, id, state ? MF_ENABLED : MF_GRAYED) ;
-  EnableMenuItem (hPopupMenu, id, state ? MF_ENABLED : MF_GRAYED) ;
 }
 
 void CheckMenuItem (DWORD id, bool state)
 {
   CheckMenuItem (hMainMenu, id, state ? MF_CHECKED : MF_UNCHECKED) ;
-}
-
-// an entry of the right-click menu
-void SetMenuItemText (DWORD idItem, LPCSTR str)
-{
-  ModifyMenu (hPopupMenu, idItem, MF_STRING, idItem, str) ;
 }
 
 // the keys behind the entries of the menu bar, from the key map
@@ -348,9 +340,7 @@ void SetMenuState (void)
   EnableMenuItem (CM_FOLDALL, pane ? messages : text && EditConfig.Display.FoldMargin) ;
   EnableMenuItem (CM_UNFOLDALL, pane ? messages : text) ;
 
-  // the right-click menu has this entry for the place that was clicked, the bar for the caret
-  EnableMenuItem (hMainMenu, CM_OPENFILEUNDERCURSOR,
-                  text && Editor->LocateIncludeFilename (Editor->GetLineNo (), Editor->GetColNo ()) != "" ? MF_ENABLED : MF_GRAYED) ;
+  EnableMenuItem (CM_OPENFILEUNDERCURSOR, text && Editor->LocateIncludeFilename (Editor->GetLineNo (), Editor->GetColNo ()) != "") ;
 
   // what changes the text is gray while it cannot be changed (the lists have looked for themselves)
   if (text && Editor->IsReadOnly ())

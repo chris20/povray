@@ -718,12 +718,15 @@ HMENU MakeClickMenu (int Menu, HMENU Bar, const KeyTextFunction& KeyText)
   size_t       at = 0 ;
   HMENU        menu ;
   MENUITEMINFO info = { sizeof (info) } ;
+  MENUINFO     number = { sizeof (number), MIM_MENUDATA } ;
 
   while (at < ClickTable.size () && ClickTable [at].Id != Menu)
     at++ ;
   if (at == ClickTable.size () || ClickTable [at].Level != 0)
     return (NULL) ;
   menu = CreatePopupMenu () ;
+  number.dwMenuData = (ULONG_PTR) Menu ;                // for MenuNumber
+  SetMenuInfo (menu, &number) ;
   for (at++ ; at < ClickTable.size () && ClickTable [at].Level > 0 ; at++)
   {
     const MenuRow& row = ClickTable [at] ;
@@ -758,6 +761,46 @@ void DestroyClickMenu (HMENU Menu)
   DestroyMenu (Menu) ;
 }
 
+void SetClickEntry (HMENU Menu, int Id, bool Enabled, const std::string& Text)
+{
+  MENUITEMINFO info = { sizeof (info) } ;
+  std::string  text = Text ;
+
+  EnableMenuItem (Menu, (UINT) Id, MF_BYCOMMAND | (Enabled ? MF_ENABLED : MF_GRAYED)) ;
+  if (Text.empty ())
+    return ;
+  info.fMask = MIIM_STRING ;
+  info.dwTypeData = &text [0] ;
+  SetMenuItemInfo (Menu, (UINT) Id, FALSE, &info) ;
+}
+
+void RemoveClickEntries (HMENU Menu, const std::vector<int>& Ids)
+{
+  bool wanted = false ;                                 // a line may follow
+
+  for (int id : Ids)
+    RemoveMenu (Menu, (UINT) id, MF_BYCOMMAND) ;
+  for (int i = 0 ; i < GetMenuItemCount (Menu) ; i++)
+  {
+    const bool line = (GetMenuState (Menu, (UINT) i, MF_BYPOSITION) & MF_SEPARATOR) != 0 && GetSubMenu (Menu, i) == NULL ;
+
+    if (line && (!wanted || i == GetMenuItemCount (Menu) - 1))
+      RemoveMenu (Menu, (UINT) i--, MF_BYPOSITION) ;
+    else
+      wanted = !line ;
+  }
+}
+
+int TrackClickMenu (HMENU Menu, POINT Point, HWND Owner)
+{
+  // (a tablet for the right hand has its menus on the left of the pointer)
+  const UINT side = GetSystemMetrics (SM_MENUDROPALIGNMENT) != 0 ? TPM_RIGHTALIGN : TPM_LEFTALIGN ;
+  const int  id = (int) TrackPopupMenu (Menu, side | TPM_RIGHTBUTTON | TPM_RETURNCMD, Point.x, Point.y, 0, Owner, NULL) ;
+
+  DestroyClickMenu (Menu) ;
+  return (id) ;
+}
+
 HMENU FindMenu (HMENU Top, int Id)
 {
   MENUITEMINFO info = { sizeof (info) } ;
@@ -768,6 +811,10 @@ HMENU FindMenu (HMENU Top, int Id)
 
 int MenuNumber (HMENU Top, HMENU Menu)
 {
+  MENUINFO number = { sizeof (number), MIM_MENUDATA } ;
+
+  if (GetMenuInfo (Menu, &number) && number.dwMenuData != 0)
+    return ((int) number.dwMenuData) ;
   for (int i = 0, id = 0 ; i < GetMenuItemCount (Top) ; i++)
   {
     MENUITEMINFO info = { sizeof (info) } ;

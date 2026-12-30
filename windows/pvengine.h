@@ -380,6 +380,7 @@ void init_menus (void) ;
 void MenuIsOpen (bool Open) ;
 void RenderIsBegun (bool Begun) ;
 void UpdateMenuBar (void) ;
+void ShowClickMenu (HMENU Menu, POINT Point) ;
 const char *ToolbarTip (int Id) ;
 const char *OpenMenuHelp (const HELPINFO *Info) ;
 #ifdef RTR_SUPPORT
@@ -395,7 +396,6 @@ const char *get_video_source_name (UINT id) ;
 void paint_statusbar (int nSection) ;
 void say_status_message (int section, const char *message) ;
 void handle_menu_select (WPARAM wParam, LPARAM lParam) ;
-UINT message_pane_menu_help (UINT id, HMENU menu) ;
 char *clean_str (const char *s) ;
 HWND create_toolbar (HWND hwndParent) ;
 int toolbar_image_scale (int dpi) ;                 // whole-number enlargement of the toolbar pictures

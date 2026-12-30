@@ -715,16 +715,12 @@ void draw_ordinary_listbox (DRAWITEMSTRUCT *d, bool fitpath)
 // The status line says what the highlighted entry, heading or sub-menu does. (The editor has shown the path of a file.)
 void handle_menu_select (WPARAM wParam, LPARAM lParam)
 {
-  char        str [128] ;
   int         id = HighlightedNumber (wParam, lParam) ;         // 0 when the menu has closed
-  UINT        own ;
 
   if (id >= CM_FIRSTGUIEXT && id <= CM_LASTGUIEXT)
     say_status_message (StatusMessage, ExternalMenuTip (id)) ;
   else if (id >= CM_FIRSTTOOL && id <= CM_LASTTOOL)
     say_status_message (StatusMessage, tool_help [id - CM_FIRSTTOOL] [0] != '\0' ? tool_help [id - CM_FIRSTTOOL] : CommandHelp (CM_LISTTOOLS)) ;
-  else if ((own = message_pane_menu_help (id, (HMENU) lParam)) != 0 && LoadString (hInstance, own, str, sizeof (str)) != 0)
-    say_status_message (StatusMessage, str) ;
   else
     say_status_message (StatusMessage, CommandHelp (id)) ;
 }

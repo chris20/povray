@@ -54,8 +54,7 @@ struct AskChoice
 } ;
 
 // Shows the question and returns the index of the answer chosen. The box has neither a Cancel button nor a close box,
-// so it cannot be put away without an answer. Returns -1 if it could not be shown (Windows before Vista has no task
-// dialog; so has a program without version 6 of the common controls): the caller then asks in another way.
+// so it cannot be put away without an answer. Returns -1 if it could not be shown: the caller then asks in another way.
 // Owner may be NULL (the question is then a window of its own on the desktop); Icon is a resource id of Instance, or 0
 // for no icon; Default is the index of the answer that Enter chooses.
 int AskChoices (HWND Owner, HINSTANCE Instance, int Icon, const char *Title, const char *Heading, const char *Text,

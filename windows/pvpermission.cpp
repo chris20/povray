@@ -48,9 +48,6 @@ namespace povwin
 namespace
 {
 
-// Looked up at run time, as in pvabout.cpp: only version 6 of the common controls has it.
-typedef HRESULT (WINAPI *TaskDialogIndirectFn) (const TASKDIALOGCONFIG *, int *, int *, BOOL *) ;
-
 const int               ThisTimeButton = 101 ;
 const int               AlwaysButton = 102 ;
 const int               NoButton = 103 ;
@@ -94,14 +91,12 @@ std::wstring Wide (const char *Text)
 }
 
 // Shows a question whose answers are explained on their buttons; NoButton is the default one, and what closing the window means.
-// Seconds: after that time without an answer it is a no; 0: it stays. Plain: how the same is asked where there is no such window (a
+// Seconds: after that time without an answer it is a no; 0: it stays. Plain: how the same is asked if this window cannot be shown (a
 // question to be answered with yes or no; yes is the first of the buttons then).
 int Ask (HWND Owner, const wchar_t *Title, const std::wstring& Text, const TASKDIALOG_BUTTON *Buttons, int Count, unsigned Seconds, const wchar_t *Plain)
 {
   std::wstring          footer = FooterText (Seconds) ;
   Question              question = { Seconds, Seconds } ;
-  HMODULE               controls = GetModuleHandleW (L"comctl32.dll") ;
-  TaskDialogIndirectFn  show = NULL ;
   TASKDIALOGCONFIG      page ;
   int                   pressed = NoButton ;
 
@@ -124,12 +119,10 @@ int Ask (HWND Owner, const wchar_t *Title, const std::wstring& Text, const TASKD
     page.lpCallbackData = (LONG_PTR) &question ;
   }
 
-  if (controls != NULL)
-    show = (TaskDialogIndirectFn) GetProcAddress (controls, "TaskDialogIndirect") ;
-  if (show != NULL && SUCCEEDED (show (&page, &pressed, NULL, NULL)))
+  if (SUCCEEDED (TaskDialogIndirect (&page, &pressed, NULL, NULL)))
     return (pressed == IDCANCEL ? NoButton : pressed) ;
 
-  // no task dialog: a plain question, without a limit of time
+  // it could not be shown: a plain question, without a limit of time
   return (MessageBoxW (Owner, (Text + L"\n\n" + Plain).c_str (), Title, MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) == IDYES ?
           Buttons [0].nButtonID : NoButton) ;
 }

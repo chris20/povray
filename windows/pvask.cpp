@@ -34,15 +34,8 @@
 ///
 //******************************************************************************
 
-// The task dialog is in version 6 of the common controls (Windows Vista and later), which the program's manifest asks
-// for. This file compiles against the Vista headers on its own, for the declarations, as pvabout.cpp does; the rest of
-// the program targets Windows XP. The function is looked up at run time: where it is missing, or fails, the caller is
-// told so and asks in a plain message box.
-
-#undef WINVER
-#undef _WIN32_WINNT
-#define WINVER       0x0600
-#define _WIN32_WINNT 0x0600
+// The question is a task dialog of Windows, with its answers as buttons that have room for an explanation. If it cannot be
+// shown, the caller is told so and asks in a plain message box.
 
 #include <windows.h>
 #include <commctrl.h>
@@ -59,8 +52,6 @@ namespace povwin
 
 namespace
 {
-
-typedef HRESULT (WINAPI *TaskDialogIndirectFn) (const TASKDIALOGCONFIG *, int *, int *, BOOL *) ;
 
 // the id of the first answer's button; Windows' common buttons have the ids of a message box (IDOK and so on), below it
 const int FirstChoiceButton = 100 ;
@@ -98,18 +89,7 @@ std::wstring Plain (const std::wstring& text)
 int AskChoices (HWND Owner, HINSTANCE Instance, int Icon, const char *Title, const char *Heading, const char *Text,
                 const std::vector<AskChoice>& Choices, int Default)
 {
-  HMODULE               controls = GetModuleHandleW (L"comctl32.dll") ;
-  TaskDialogIndirectFn  show = NULL ;
-
-  // The program's own calls into the common controls go through the SDK's isolation-aware wrappers (the projects define
-  // ISOLATION_AWARE_ENABLED), which load the library at the first of them. A question asked before that, as the one in
-  // the first lines of WinMain is, finds no library yet: so it is loaded here. The program's manifest makes that
-  // version 6. It is not freed: the program uses it for as long as it runs.
-  if (controls == NULL)
-    controls = LoadLibraryW (L"comctl32.dll") ;
-  if (controls != NULL)
-    show = (TaskDialogIndirectFn) GetProcAddress (controls, "TaskDialogIndirect") ;
-  if (show == NULL || Choices.empty ())
+  if (Choices.empty ())
     return (-1) ;
 
   std::wstring                    title = Wide (Title) ;
@@ -150,7 +130,7 @@ int AskChoices (HWND Owner, HINSTANCE Instance, int Icon, const char *Title, con
   page.pButtons = &buttons [0] ;
   page.nDefaultButton = FirstChoiceButton + (Default >= 0 && (size_t) Default < Choices.size () ? Default : 0) ;
 
-  if (FAILED (show (&page, &pressed, NULL, NULL)))
+  if (FAILED (TaskDialogIndirect (&page, &pressed, NULL, NULL)))
     return (-1) ;
   if (pressed < FirstChoiceButton || (size_t) (pressed - FirstChoiceButton) >= Choices.size ())
     return (-1) ;

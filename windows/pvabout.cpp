@@ -35,17 +35,8 @@
 
 // The box is Windows' task dialog: the program's icon, its name as the heading, then the version, who built it, the
 // copyright, the paragraph on warranty and license, and a row of links; below them the buttons. Windows lays it out,
-// at the scaling of the screen the owner is on, so there is no picture and no pixel position in it.
-//
-// The task dialog is in version 6 of the common controls (Windows Vista and later), which the program's manifest asks
-// for. This file compiles against the Vista headers on its own, for the declarations; the rest of the program targets
-// Windows XP. The function is looked up at run time, as the DPI functions are in pvdpi.cpp: where it is missing, or
-// fails, the same text is shown in a plain message box, without the links and the extra buttons.
-
-#undef WINVER
-#undef _WIN32_WINNT
-#define WINVER       0x0600
-#define _WIN32_WINNT 0x0600
+// at the scaling of the screen the owner is on, so there is no picture and no pixel position in it. If it cannot be shown,
+// the same text comes in a plain message box, without the links and the extra buttons.
 
 #include <windows.h>
 #include <commctrl.h>
@@ -61,8 +52,6 @@ namespace povwin
 
 namespace
 {
-
-typedef HRESULT (WINAPI *TaskDialogIndirectFn) (const TASKDIALOGCONFIG *, int *, int *, BOOL *) ;
 
 // the ids of the box's own buttons; Windows' common buttons have the ids of a message box (IDOK and so on)
 const int CopyDetailsButton = 100 ;
@@ -214,49 +203,39 @@ bool ShowAboutDialog (const AboutBoxInfo& Info)
 {
   BoxState              state ;
   std::wstring          text = Wide (Info.Version) + L"\n" + Wide (Info.Build) + L"\n" + Wide (Info.Copyright) + L"\n\n" + Wide (Info.Legal) ;
-  HMODULE               controls = GetModuleHandleW (L"comctl32.dll") ;
-  TaskDialogIndirectFn  show = NULL ;
+  bool                  first = true ;
+  TASKDIALOGCONFIG      page ;
+  TASKDIALOG_BUTTON     buttons [2] ;
+  int                   pressed = 0 ;
 
   state.Info = &Info ;
   state.Name = Wide (Info.Name) ;
   state.Title = L"About " + state.Name ;
-  state.Icon = NULL ;
+  state.Icon = (HICON) LoadImageW (Info.Instance, MAKEINTRESOURCEW (Info.Icon), IMAGE_ICON, Info.IconSize, Info.IconSize, LR_DEFAULTCOLOR) ;
   state.Copied = false ;
-
-  if (controls != NULL)
-    show = (TaskDialogIndirectFn) GetProcAddress (controls, "TaskDialogIndirect") ;
-  if (show != NULL)
+  state.Content = Plain (text) + L" You may view a copy of the license through the License link below.\n\n" ;
+  for (size_t i = 0 ; i < LinkCount ; i++)
   {
-    state.Content = Plain (text) + L" You may view a copy of the license through the License link below.\n\n" ;
-    bool first = true ;
-    for (size_t i = 0 ; i < LinkCount ; i++)
-    {
-      if (Links [i].NeedsHelp && !Info.HelpLinks)
-        continue ;
-      if (!first)
-        state.Content += LinkSeparator ;
-      first = false ;
-      state.Content += L"<a href=\"" ;
-      state.Content += Links [i].Id ;
-      state.Content += L"\">" ;
-      state.Content += Links [i].Text ;
-      state.Content += L"</a>" ;
-    }
-    state.Icon = (HICON) LoadImageW (Info.Instance, MAKEINTRESOURCEW (Info.Icon), IMAGE_ICON, Info.IconSize, Info.IconSize, LR_DEFAULTCOLOR) ;
-
-    TASKDIALOGCONFIG  page ;
-    TASKDIALOG_BUTTON buttons [2] ;
-    int               pressed = 0 ;
-
-    FillPage (page, buttons, state) ;
-    HRESULT result = show (&page, &pressed, NULL, NULL) ;
-    if (state.Icon != NULL)
-      DestroyIcon (state.Icon) ;
-    if (SUCCEEDED (result))
-      return (pressed == CheckForUpdatesButton) ;
+    if (Links [i].NeedsHelp && !Info.HelpLinks)
+      continue ;
+    if (!first)
+      state.Content += LinkSeparator ;
+    first = false ;
+    state.Content += L"<a href=\"" ;
+    state.Content += Links [i].Id ;
+    state.Content += L"\">" ;
+    state.Content += Links [i].Text ;
+    state.Content += L"</a>" ;
   }
 
-  // no task dialog: the same text in a plain box
+  FillPage (page, buttons, state) ;
+  HRESULT result = TaskDialogIndirect (&page, &pressed, NULL, NULL) ;
+  if (state.Icon != NULL)
+    DestroyIcon (state.Icon) ;
+  if (SUCCEEDED (result))
+    return (pressed == CheckForUpdatesButton) ;
+
+  // it could not be shown: the same text in a plain box
   MessageBoxW (Info.Owner, (state.Name + L"\n" + text + L" " + Wide (Info.LicenseElsewhere)).c_str (), state.Title.c_str (), MB_OK | MB_ICONINFORMATION) ;
   return (false) ;
 }

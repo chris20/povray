@@ -284,7 +284,8 @@ static MenuFacts FactsNow (void)
   else
     facts.ToRender = (flags & EDIT_CURRENT_MODIFIED) != 0 ;
 
-  facts.RenderWindow = GetRenderWindow () != NULL ;
+  // (a render whose picture Windows cannot draw has none)
+  facts.RenderWindow = GetRenderwinHandle () != NULL ;
   facts.RenderWindowShown = facts.RenderWindow && IsWindowVisible (GetRenderwinHandle ()) ;
   facts.FinishedPicture = RenderedPicture () != NULL ;
   facts.LastPicture = !LastPictureFile ().empty () ;

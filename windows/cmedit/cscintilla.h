@@ -237,7 +237,7 @@ public:
 
   // ---- files -----------------------------------------------------------------
   LRESULT OpenFile (LPCTSTR File);
-  void LoadText (const char *Text) { Call (SCI_SETTEXT, 0, (sptr_t) Text); Call (SCI_EMPTYUNDOBUFFER); Call (SCI_SETSAVEPOINT); }   // one that is built in
+  void LoadText (const std::string &text);
   LRESULT SaveFile (LPCTSTR pszFileName, BOOL bClearUndo = TRUE);
   LRESULT InsertFile (LPCTSTR FileName, const CodemaxPos *pPos = NULL);
   bool IsModified (void) { return Call (SCI_GETMODIFY) != 0; }

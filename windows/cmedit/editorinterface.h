@@ -47,7 +47,7 @@ extern "C" void SetMessageWindow (HWND MsgWindow) ;
 extern "C" void RestoreState (int RestoreFiles) ;
 extern "C" void SaveState (void) ;
 extern "C" bool SelectFile (const char *FileName) ;
-extern "C" __declspec (dllexport) bool ShowBuiltinText (const char *Name, const char *Text) ;
+extern "C" bool ShowBuiltinText (const char *Name, const char *Text) ;
 extern "C" bool ShowParseError (char *FileName, char *Message, int Line, int Col) ;
 extern "C" bool GotoFilePosition (const char *FileName, int Line, int Col) ;
 // the message pane's settings and commands (msgoptions.cpp)

@@ -2045,18 +2045,16 @@ TEST_GROUP (SettingsMigrateNoKey)
     CHECK_EQ (ReadFileBytes (file).compare (0, sizeof (HeaderStart) - 1, HeaderStart), 0) ;
     CHECK_EQ (SectionText (file, "Editor"), std::string ("Version=1")) ;
     CHECK_EQ (SectionText (file, "Font"), std::string ("Face=Lucida Console | Size=8.25")) ;
-    CHECK_EQ (SectionText (file, "Open Files"), std::string ("CurrentTab=0 | File0=C:\\Docs\\Changes.txt,1,1,0,0,8,2 | "
-              "File1=C:\\Docs\\Revision.txt,1,1,0,0,8,2 | File2=C:\\Docs\\scenes\\advanced\\biscuit.pov,1,1,0,6,8,2 | "
-              "File3=C:\\Docs\\scenes\\advanced\\woodbox.pov,1,1,0,6,8,2")) ;
-    CHECK_EQ (SectionText (file, "Recent Files"), std::string ("File0=C:\\Docs\\Changes.txt,1,1,0,0,8,2 | "
-              "File1=C:\\Docs\\Revision.txt,1,1,0,0,8,2 | File2=C:\\Docs\\scenes\\advanced\\biscuit.pov,1,1,0,6,8,2 | "
-              "File3=C:\\Docs\\scenes\\advanced\\woodbox.pov,1,1,0,6,8,2")) ;
+    CHECK_EQ (SectionText (file, "Open Files"), std::string ("CurrentTab=0 | File0=C:\\Docs\\scenes\\advanced\\biscuit.pov,1,1,0,6,8,2 | "
+              "File1=C:\\Docs\\scenes\\advanced\\woodbox.pov,1,1,0,6,8,2")) ;
+    CHECK_EQ (SectionText (file, "Recent Files"), std::string ("File0=C:\\Docs\\scenes\\advanced\\biscuit.pov,1,1,0,6,8,2 | "
+              "File1=C:\\Docs\\scenes\\advanced\\woodbox.pov,1,1,0,6,8,2")) ;
     EditConfigStruct got ;
     SetDefaultSettings (&got) ;
     CEditIni t (file.c_str (), "Editor") ;
     GetSettings (&t, &got, false) ;
     CHECK_EQ (got.FontSizeCenti, 825) ;
-    CHECK_EQ (RecentFiles.ItemCount (), 4) ;
+    CHECK_EQ (RecentFiles.ItemCount (), 2) ;
   }
   CHECK_CONTEXT ("the made-up registry key still does not exist") ;
   CHECK (!KeyExists (key)) ;

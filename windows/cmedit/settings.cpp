@@ -1040,6 +1040,12 @@ void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+// whether the file in a tab can be opened again the next time: a tab that has no name yet cannot, nor can a built-in file
+static bool IsRestorable (CCodeMax *e)
+{
+  return (e->m_Tag.LongName [0] != '\0' && !IsBuiltinName (e->m_Tag.LongName)) ;
+}
+
 static void WriteFileList (CEditIni *t, LPCSTR Section, int Max, CStdStringList &List)
 {
   std::vector<std::string> lines ;
@@ -1132,7 +1138,7 @@ void PutSettings (CEditIni *t, EditConfigStruct *ec)
   if (!EditNoRestore)
   {
     // The files are written in tab order, so a reordered tab strip comes back in the same order.
-    // CurrentTab counts the tabs as they will be restored: an untitled tab is not written, so it is not counted
+    // CurrentTab counts the tabs as they will be restored: an untitled tab or a built-in file is not written, so it is not counted
     // (before, a tab after an untitled one came back one place off).
     std::vector<std::string> lines ;
     int current = 0 ;
@@ -1140,8 +1146,13 @@ void PutSettings (CEditIni *t, EditConfigStruct *ec)
     for (int i = 0, n = 0 ; i < EditorCount ; i++)
     {
       e = Editors [i] ;
-      if (e->m_Tag.LongName [0] == '\0')
+      if (!IsRestorable (e))
+      {
+        // it will not be there the next time: if it is in front, the tab before it is then
+        if (e == Editor)
+          current = n ;
         continue ;
+      }
       if (e == Editor)
         current = n + 1 ;
       params.Format ("File%d=%s,%d,%d,%d,%d,%d,%d",
@@ -1422,11 +1433,9 @@ void WriteMigratedSettings (const LegacyEditSettings &In, LPCSTR IniFile)
 
 void WriteDefaultSettingsFile (LPCSTR IniFile, LPCSTR DocsPath)
 {
-  // what CloneOptions put into the registry for a new user: four files opened at the first start
+  // what CloneOptions put into the registry for a new user: the files opened at the first start
   static const char * const StartFiles [] =
   {
-    "%sChanges.txt,1,1,0,0,8,2",
-    "%sRevision.txt,1,1,0,0,8,2",
     "%sscenes\\advanced\\biscuit.pov,1,1,0,6,8,2",
     "%sscenes\\advanced\\woodbox.pov,1,1,0,6,8,2"
   } ;
@@ -1440,7 +1449,7 @@ void WriteDefaultSettingsFile (LPCSTR IniFile, LPCSTR DocsPath)
   ini.WriteString ("Face", DEF_FONTFACE) ;
   ini.WriteString ("Size", CentiPointsToText (DEF_FONTSIZECENTI)) ;
   open.push_back ("CurrentTab=0") ;
-  for (int i = 0 ; i < 4 ; i++)
+  for (int i = 0 ; i < (int) (sizeof (StartFiles) / sizeof (StartFiles [0])) ; i++)
   {
     sprintf (str, "File%d=", i) ;
     std::string prefix (str) ;

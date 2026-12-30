@@ -873,6 +873,13 @@ LRESULT CScintilla::OpenFile (LPCTSTR File)
 
   if (!ReadWholeFile (File, text))
     return (0) ;
+  LoadText (text) ;
+  return (CODEMAX_SUCCESS) ;
+}
+
+// the whole text, as it comes from a file (or is built into the program): nothing to undo, nothing modified
+void CScintilla::LoadText (const std::string &text)
+{
   sptr_t readOnly = Call (SCI_GETREADONLY) ;
   Call (SCI_SETREADONLY, 0) ;
   Call (SCI_SETCHANGEHISTORY, SC_CHANGE_HISTORY_DISABLED) ;   // history restarts with the file (load and reload)
@@ -889,7 +896,6 @@ LRESULT CScintilla::OpenFile (LPCTSTR File)
   Call (SCI_SETREADONLY, readOnly) ;
   Call (SCI_GOTOPOS, 0) ;
   ClearErrorLine () ;
-  return (CODEMAX_SUCCESS) ;
 }
 
 LRESULT CScintilla::SaveFile (LPCTSTR pszFileName, BOOL bClearUndo)
@@ -2228,7 +2234,8 @@ bool CCodeMax::AskFileName (EditTagStruct *t)
   memset(&tag, 0, sizeof(tag));
   if (t == NULL)
     t = &m_Tag ;
-  str = GetFilePath (t->LongName) ;
+  if (!IsBuiltinName (t->LongName))
+    str = GetFilePath (t->LongName) ;
   if (str == "")
     str = InitialDir ;
 
@@ -2333,7 +2340,7 @@ TSaveType CCodeMax::SaveEditorFile (void)
   PutStatusMessage ("") ;
   ClearErrorLine () ;
   strcpy (oldName, m_Tag.LongName) ;
-  if (m_Tag.LongName [0] == '\0')
+  if (m_Tag.LongName [0] == '\0' || IsBuiltinName (m_Tag.LongName))
     if (!AskFileName (&tag))
       return (stCancel) ;
   if (CreateBackups && !m_BackedUp)
@@ -2364,6 +2371,9 @@ TSaveType CCodeMax::SaveEditorFile (void)
     if (strcmp (tag.LongName, oldName) != 0)
     {
       m_Tag = tag ;
+      // a built-in file that has been saved is an ordinary one from now on
+      if (IsBuiltinName (oldName))
+        SetReadOnly (false) ;
       UnderlayFileNamed () ;
       item.mask = TCIF_TEXT ;
       item.dwState = item.dwStateMask = 0 ;

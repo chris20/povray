@@ -226,6 +226,10 @@
 #define IDC_PREFS_NAME                  5001
 #define IDC_PREFS_RESTORE               5002
 #define IDC_PREFS_NOTE                  5003
+#define IDC_PREFS_SEARCHLABEL           5004
+#define IDC_PREFS_SEARCH                5005
+#define IDC_PREFS_HITS                  5006
+#define IDC_PREFS_NOTHING               5007
 #define IDD_PREFERENCES                 6070
 #define IDD_PREFSKEYS                   6071
 #define IDD_PREFSCOLORS                 6072

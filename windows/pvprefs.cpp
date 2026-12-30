@@ -35,7 +35,8 @@
 
 // The window stays open beside the main window while the user works and renders: it is a dialog without a message loop of its
 // own, and the main message loop gives it its messages (PreferencesMessage). It has a list of pages at the left, and at the
-// right the page chosen. There is no OK and no Cancel: every change applies at once.
+// right the page chosen. There is no OK and no Cancel: every change applies at once. While there are words in the field above
+// the list of pages, the settings that they find stand in place of the page.
 //
 // A page is a dialog within the window. It is made when it is shown for the first time, from the table of settings
 // (pvprefsdata.h) with a template in memory; where everything stands is worked out by pvprefslayout.h, and again when the
@@ -65,10 +66,12 @@
 #include "pvcommands.h"
 #include "pvdpi.h"
 #include "pvedit.h"
+#include "pvhitlist.h"
 #include "pvprefs.h"
 #include "pvprefsdata.h"
 #include "pvprefslayout.h"
 #include "pvprefsvalues.h"
+#include "pvsearch.h"
 #include "pvunderlaygui.h"
 #include "cmedit/options.h"
 
@@ -94,6 +97,8 @@ const int               ListWidth = 112 ;           // of the list of pages
 const int               ListLine = 11 ;             // the height of a page's name in it ...
 const int               ListGap = 5 ;               // ... and the space above a group of them
 const int               NameHeight = 13 ;           // of the name of the page
+const int               SearchHeight = 13 ;         // of the field for the search
+const int               SearchSpace = 4 ;           // below it
 const int               ButtonHeight = 14 ;
 const int               CloseWidth = 50 ;
 const int               RestoreWidth = 140 ;
@@ -102,6 +107,8 @@ const int               AreaTop = Edge + NameHeight + Edge ;
 const int               BottomHeight = Edge + ButtonHeight + Edge ;
 const int               LeastHeight = 230 ;         // of the inside of the window
 const int               FirstHeight = 340 ;
+
+const int               MostHits = 14 ;             // of a search
 
 // its timers, and how long each waits (ms)
 const UINT_PTR          FollowTimer = 1 ;           // what is shown follows what is set elsewhere
@@ -117,6 +124,7 @@ const UINT              StorePause = 500 ;
 const UINT              RebuildMessage = WM_APP + 1 ; // the scale is another: the pages are made again
 const UINT              OpenFileMessage = WM_APP + 2 ; // it closes, and FileToOpen opens in the editor
 const UINT              FocusMessage = WM_APP + 3 ; // the keyboard is back
+const UINT              OpenHitMessage = WM_APP + 4 ; // wParam is the hit of the search that was clicked
 
 const char              IniSection [] = "Preferences" ; // where it stands and the page shown last, in pvengine.ini
 
@@ -141,6 +149,10 @@ int                     Marked = -1 ;               // the row with a frame arou
 RECT                    MarkedPlace ;               // that frame on the page, in pixels from its top
 HWND                    LastFocus ;                 // (seen by ShowFocus)
 std::string             FileToOpen ;
+FindIndex               Settings ;                  // what the search looks in
+std::vector<int>        Found ;                     // what it has found there
+bool                    Searching ;                 // it is shown in place of the page
+HitList                 Hits ;
 HFONT                   TitleFont ;                 // of the titles of groups
 HFONT                   NameFont ;                  // of the name of the page
 std::unique_ptr<PrefFonts> Fonts ;
@@ -186,6 +198,7 @@ void MakeFonts (void)
   NameFont = FontFrom (WindowFont (), FW_BOLD, 140) ;
   Fonts.reset (new PrefFonts (WindowFont (), TitleFont)) ;
   SendDlgItemMessage (Window, IDC_PREFS_NAME, WM_SETFONT, (WPARAM) NameFont, TRUE) ;
+  Hits.Attach (GetDlgItem (Window, IDC_PREFS_HITS), WindowFont (), TitleFont, Dpi ()) ;
 }
 
 int ClientHeight (HWND window)
@@ -917,10 +930,23 @@ void DropPages (void)
   Current = -1 ;
 }
 
+// the hits of a search go, and a page comes (which one is up to the caller)
+void LeaveSearch (void)
+{
+  if (!Searching)
+    return ;
+  Searching = false ;
+  ShowWindow (GetDlgItem (Window, IDC_PREFS_HITS), SW_HIDE) ;
+  ShowWindow (GetDlgItem (Window, IDC_PREFS_NOTHING), SW_HIDE) ;
+  if (GetWindowTextLength (GetDlgItem (Window, IDC_PREFS_SEARCH)) > 0)
+    SetDlgItemText (Window, IDC_PREFS_SEARCH, "") ;
+}
+
 void GoToPage (int number)
 {
   int before = Current ;
 
+  LeaveSearch () ;
   if (number < 0 || number >= ppCount)
     number = 0 ;
   if (number != Current)
@@ -948,6 +974,89 @@ void GoToPage (int number)
   SetWindowText (Window, ("Preferences - " + PrefPageName (number)).c_str ()) ;
   EnableWindow (GetDlgItem (Window, IDC_PREFS_RESTORE), PrefCanRestore (number)) ;
   PutHKCU (IniSection, "Page", (unsigned) number) ;
+}
+
+// ---- the search --------------------------------------------------------------------------------------------------------
+
+// The text in the field is another one: what it finds is shown in place of the page, or the page again when it has no word.
+void Search (void)
+{
+  char                  text [256] ;
+  std::vector<HitLine>  lines ;
+
+  GetDlgItemText (Window, IDC_PREFS_SEARCH, text, sizeof (text)) ;
+  if (FindWords (text).empty ())
+  {
+    if (!Searching)
+      return ;
+    // (what is typed stays: a sign that is no word, and the word comes after it)
+    Searching = false ;
+    ShowWindow (GetDlgItem (Window, IDC_PREFS_HITS), SW_HIDE) ;
+    ShowWindow (GetDlgItem (Window, IDC_PREFS_NOTHING), SW_HIDE) ;
+    GoToPage (Current) ;
+    return ;
+  }
+  if (!Searching)
+  {
+    FinishPage () ;
+    Unmark () ;
+    ShowWindow (Pages [Current].Dialog, SW_HIDE) ;
+    SendDlgItemMessage (Window, IDC_PREFS_PAGES, LB_SETCURSEL, (WPARAM) -1, 0) ;
+    SetDlgItemText (Window, IDC_PREFS_NAME, "Settings Found") ;
+    SetWindowText (Window, "Preferences - Search") ;
+    EnableWindow (GetDlgItem (Window, IDC_PREFS_RESTORE), FALSE) ;
+    Searching = true ;
+  }
+  if (Settings.empty ())
+    FindAddSettings (Settings) ;
+  Found = FindIn (Settings, text, MostHits) ;
+  for (int i : Found)
+  {
+    HitLine line = { Settings [i].Name, Settings [i].Place, "", false } ;
+    lines.push_back (line) ;
+  }
+  Hits.Show (lines) ;
+  ShowWindow (GetDlgItem (Window, IDC_PREFS_HITS), Found.empty () ? SW_HIDE : SW_SHOWNA) ;
+  ShowWindow (GetDlgItem (Window, IDC_PREFS_NOTHING), Found.empty () ? SW_SHOWNA : SW_HIDE) ;
+}
+
+void OpenHit (int hit)
+{
+  if (!Searching || hit < 0 || hit >= (int) Found.size ())
+    return ;
+  const FindEntry &entry = Settings [Found [hit]] ;
+  if (entry.Kind == fkPage)
+    ShowPreferences (entry.Id) ;
+  else
+    ShowPreferencesAt (entry.Id) ;
+}
+
+void FocusOn (int id)
+{
+  SendMessage (Window, WM_NEXTDLGCTL, (WPARAM) GetDlgItem (Window, id), TRUE) ;
+}
+
+// a key that was pressed in the field or in the list of hits: true if it is for the search
+bool SearchKey (HWND focus, UINT key)
+{
+  bool field = focus == GetDlgItem (Window, IDC_PREFS_SEARCH) ;
+
+  if (!field && focus != GetDlgItem (Window, IDC_PREFS_HITS))
+    return (false) ;
+  if (key == VK_ESCAPE && GetWindowTextLength (GetDlgItem (Window, IDC_PREFS_SEARCH)) > 0)
+  {
+    SetDlgItemText (Window, IDC_PREFS_SEARCH, "") ;
+    FocusOn (IDC_PREFS_SEARCH) ;
+    return (true) ;
+  }
+  if (field && Searching)
+    return (Hits.Moves (key)) ;
+  if (field && key == VK_DOWN)
+  {
+    FocusOn (IDC_PREFS_PAGES) ;
+    return (true) ;
+  }
+  return (false) ;
 }
 
 // ---- the window --------------------------------------------------------------------------------------------------------
@@ -1001,7 +1110,10 @@ void PlaceControls (void)
     return ;                                        // (minimized)
   int bottom = inside.bottom - Fonts->DownToPixels (Edge) ;
   int buttons = bottom - Fonts->DownToPixels (ButtonHeight) ;
-  PutControl (IDC_PREFS_PAGES, edge, top, edge + Fonts->AcrossToPixels (ListWidth), area.bottom) ;
+  PutControl (IDC_PREFS_SEARCH, edge, top, edge + Fonts->AcrossToPixels (ListWidth), Fonts->DownToPixels (Edge + SearchHeight)) ;
+  PutControl (IDC_PREFS_PAGES, edge, Fonts->DownToPixels (Edge + SearchHeight + SearchSpace), edge + Fonts->AcrossToPixels (ListWidth), area.bottom) ;
+  PutControl (IDC_PREFS_HITS, area.left, area.top, area.right, area.bottom) ;
+  PutControl (IDC_PREFS_NOTHING, area.left, area.top, area.right, area.bottom) ;
   PutControl (IDC_PREFS_NAME, area.left, top, area.right, Fonts->DownToPixels (Edge + NameHeight)) ;
   PutControl (IDC_PREFS_RESTORE, area.left, buttons, area.left + Fonts->AcrossToPixels (RestoreWidth), bottom) ;
   PutControl (IDC_PREFS_NOTE, area.left + Fonts->AcrossToPixels (RestoreWidth + Edge), buttons + Fonts->DownToPixels (3),
@@ -1095,6 +1207,7 @@ void Rebuild (void)
 {
   int page = Current ;
 
+  LeaveSearch () ;
   FinishPage () ;
   Unmark () ;
   DropPages () ;
@@ -1126,6 +1239,8 @@ INT_PTR CALLBACK WindowProc (HWND dlg, UINT message, WPARAM wParam, LPARAM lPara
          MakeFonts () ;
          for (int i = 0 ; i < ppCount ; i++)
            SendDlgItemMessage (dlg, IDC_PREFS_PAGES, LB_ADDSTRING, 0, (LPARAM) PrefPageName (i).c_str ()) ;
+         SendDlgItemMessage (dlg, IDC_PREFS_SEARCH, EM_SETCUEBANNER, TRUE, (LPARAM) L"Find a setting") ;
+         SendDlgItemMessage (dlg, IDC_PREFS_SEARCH, EM_LIMITTEXT, 200, 0) ;
          PlaceWindow () ;
          PlaceControls () ;
          SetTimer (dlg, FollowTimer, FollowPause, NULL) ;
@@ -1172,9 +1287,12 @@ INT_PTR CALLBACK WindowProc (HWND dlg, UINT message, WPARAM wParam, LPARAM lPara
          return (TRUE) ;
 
     case WM_DRAWITEM :
-         if (wParam != IDC_PREFS_PAGES || !Fonts)
+         if ((wParam != IDC_PREFS_PAGES && wParam != IDC_PREFS_HITS) || !Fonts)
            break ;
-         DrawPageName ((const DRAWITEMSTRUCT *) lParam) ;
+         if (wParam == IDC_PREFS_HITS)
+           Hits.Draw ((const DRAWITEMSTRUCT *) lParam) ;
+         else
+           DrawPageName ((const DRAWITEMSTRUCT *) lParam) ;
          return (TRUE) ;
 
     case WM_TIMER :
@@ -1194,6 +1312,10 @@ INT_PTR CALLBACK WindowProc (HWND dlg, UINT message, WPARAM wParam, LPARAM lPara
          HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
          return (TRUE) ;
 
+    case OpenHitMessage :
+         OpenHit ((int) wParam) ;
+         return (TRUE) ;
+
     case OpenFileMessage :
     {
          std::string file = FileToOpen ;
@@ -1210,12 +1332,21 @@ INT_PTR CALLBACK WindowProc (HWND dlg, UINT message, WPARAM wParam, LPARAM lPara
                   GoToPage ((int) SendDlgItemMessage (dlg, IDC_PREFS_PAGES, LB_GETCURSEL, 0, 0)) ;
                 break ;
 
+           case IDC_PREFS_SEARCH :
+                if (HIWORD (wParam) == EN_CHANGE && Current >= 0)
+                  Search () ;
+                break ;
+
            case IDC_PREFS_RESTORE :
                 RestorePage () ;
                 break ;
 
            case IDOK :
-                TakeTyped (true) ;                  // (Enter: there is nothing to confirm, but a number that was typed is taken)
+                // (Enter: there is nothing to confirm, but the hit that is chosen opens, and a number that was typed is taken)
+                if (Searching)
+                  OpenHit (Hits.Chosen ()) ;
+                else
+                  TakeTyped (true) ;
                 break ;
 
            case IDCANCEL :
@@ -1230,6 +1361,7 @@ INT_PTR CALLBACK WindowProc (HWND dlg, UINT message, WPARAM wParam, LPARAM lPara
            break ;                                  // (it could not be made)
          StorePlace () ;
          FinishPage () ;
+         Searching = false ;
          DropPages () ;
          DropFonts () ;
          Marked = -1 ;
@@ -1256,6 +1388,11 @@ bool WheelScrolls (const MSG *message)
   if (_stricmp (name, "ListBox") == 0 || _stricmp (name, "ComboLBox") == 0 || _stricmp (name, WC_LISTVIEW) == 0)
   {
     SendMessage (under, WM_MOUSEWHEEL, message->wParam, message->lParam) ;
+    return (true) ;
+  }
+  if (Searching)
+  {
+    SendDlgItemMessage (Window, IDC_PREFS_HITS, WM_MOUSEWHEEL, message->wParam, message->lParam) ;
     return (true) ;
   }
   SystemParametersInfo (SPI_GETWHEELSCROLLLINES, 0, &lines, 0) ;
@@ -1305,8 +1442,9 @@ void ShowPreferences (int Page)
   if (Page >= 0 || !open)
     GoToPage (Page >= 0 ? Page : ReadNumber ("Page", 0)) ;
   BringForward () ;
+  // who has asked for no page in particular is looking for something, or goes down into the list of pages with one key
   if (Page >= 0 || !open)
-    SendMessage (Window, WM_NEXTDLGCTL, (WPARAM) GetDlgItem (Window, IDC_PREFS_PAGES), TRUE) ;
+    FocusOn (Page >= 0 ? IDC_PREFS_PAGES : IDC_PREFS_SEARCH) ;
   ShowFocus () ;
 }
 
@@ -1382,10 +1520,20 @@ bool PreferencesMessage (MSG *Message)
     return (true) ;
   if (Message->message == WM_MOUSEWHEEL && WheelScrolls (Message))
     return (true) ;
+  if (Message->message == WM_LBUTTONUP && Searching && Message->hwnd == GetDlgItem (Window, IDC_PREFS_HITS) && Hits.At (Message->lParam) >= 0)
+    PostMessage (Window, OpenHitMessage, Hits.At (Message->lParam), 0) ;    // (once the list has done its own part)
+  if (Message->message == WM_KEYDOWN && SearchKey (Message->hwnd, vk))
+    return (true) ;
   // (a control that wants every key is the field that takes the new key of a command)
   if (key && (SendMessage (Message->hwnd, WM_GETDLGCODE, vk, (LPARAM) Message) & DLGC_WANTALLKEYS) == 0)
   {
     int place = GetParent (Message->hwnd) == Pages [ppUnderlay].Dialog ? GetDlgCtrlID (Message->hwnd) - pcBehindPlace : -1 ;
+    // Find means the search here
+    if (vk == 'F' && GetKeyState (VK_CONTROL) < 0 && GetKeyState (VK_SHIFT) >= 0 && GetKeyState (VK_MENU) >= 0)
+    {
+      FocusOn (IDC_PREFS_SEARCH) ;
+      return (true) ;
+    }
     // the accelerators of the main window are applied by the caller, the keys of the editor's commands here
     if (!OwnKey (Message->hwnd, vk) && UnderlayKeyOfProgram (vk, GetKeyState (VK_CONTROL) < 0))
       return (EditBesideKey (vk)) ;

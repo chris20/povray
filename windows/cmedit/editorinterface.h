@@ -100,6 +100,7 @@ bool FileExists (LPCSTR FileName) ;                // on the disk, or built into
 void MakeFileNames (EditTagStruct *t, LPCSTR str) ;
 CStdString GetFilePath (LPCSTR str) ;
 CStdString GetFileExt (LPCSTR str) ;
+bool ContainsWords (CStdString Text, CStdString Words) ;    // a filter: every word of Words, in any order and letter case
 CStdString GetFullPath (LPCSTR str) ;
 CStdString GetBaseName (LPCSTR str) ;
 CStdString GetFileNameNoExt (LPCSTR str) ;

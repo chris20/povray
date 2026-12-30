@@ -50,6 +50,7 @@
 #define CM_SAVEAS                       3175
 #define CM_SAVEALL                      3180
 #define CM_OPENFILE                     3185
+#define CM_OPENBUILTINFILE              2650
 #define CM_CLOSEFILE                    3190
 #define CM_PRINT                        3195
 #define CM_FIND                         3200

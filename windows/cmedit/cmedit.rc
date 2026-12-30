@@ -107,6 +107,7 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "&New File",                   CM_NEWFILE
         MENUITEM "&Open File ...",              CM_OPENFILE
+        MENUITEM "Open &Built-in Include File ...", CM_OPENBUILTINFILE
         MENUITEM SEPARATOR
         MENUITEM "&Close",                      CM_CLOSEFILE
         MENUITEM "Close A&ll",                  CM_CLOSEALLFILES
@@ -751,6 +752,7 @@ END
 STRINGTABLE
 BEGIN
     CM_OPENFILE             "Loads a file into a new edit window"
+    CM_OPENBUILTINFILE      "Shows one of the include files that are built into POV-Ray"
     CM_CLOSEFILE            "Close this file"
     CM_PRINT                "Print all or part of the current file"
 END

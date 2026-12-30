@@ -184,6 +184,21 @@ BEGIN
     PUSHBUTTON      "&Edit File ...",IDC_KEYS_EDITFILE,64,236,60,14
 END
 
+// one of the files that are built into the program (builtin.cpp, where the controls follow the size of the dialog)
+IDD_BUILTINFILES DIALOGEX 0, 0, 220, 230
+STYLE DS_SETFONT | DS_FIXEDSYS | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
+EXSTYLE WS_EX_DLGMODALFRAME
+CAPTION "Open Built-in Include File"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    LTEXT           "&Name contains:",IDC_STATIC,7,9,56,8
+    EDITTEXT        IDC_BUILTIN_WORDS,66,7,147,12,ES_AUTOHSCROLL
+    LTEXT           "",IDC_BUILTIN_COUNT,7,26,206,8
+    LISTBOX         IDC_BUILTIN_LIST,7,36,206,166,LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "&Open",IDOK,109,209,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,163,209,50,14
+END
+
 // the first-start question about the key set (keydialog.cpp); the list under the buttons is shown on request
 IDD_KEYSET DIALOGEX 0, 0, 300, 236
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU

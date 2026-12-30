@@ -85,13 +85,6 @@ LRESULT CaptureKeyMessage (CaptureState *s, UINT Message, WPARAM wParam, LPARAM 
 //------------------------------------------------------------------------------------------------------------------------
 // the dialog's logic, on a copy of the key map (reachable from tests)
 
-static std::string Lower (std::string s)
-{
-  for (size_t i = 0 ; i < s.size () ; i++)
-    s [i] = (char) tolower ((unsigned char) s [i]) ;
-  return (s) ;
-}
-
 typedef struct
 {
   int         Row ;
@@ -108,19 +101,8 @@ static bool RowLess (const SortRow &a, const SortRow &b)
 
 std::vector<int> KeyDialogRows (const KeyMapVector &Map, const char *Filter)
 {
-  std::vector<std::string> tokens ;
   std::vector<SortRow>     rows ;
-  std::string              f = Lower (Filter != NULL ? Filter : "") ;
 
-  for (size_t start = 0 ; start < f.size () ; )
-  {
-    size_t end = f.find (' ', start) ;
-    if (end == std::string::npos)
-      end = f.size () ;
-    if (end > start)
-      tokens.push_back (f.substr (start, end - start)) ;
-    start = end + 1 ;
-  }
   for (int r = 0 ; r < EditCommandCount ; r++)
   {
     SortRow     row ;
@@ -129,11 +111,7 @@ std::vector<int> KeyDialogRows (const KeyMapVector &Map, const char *Filter)
     row.Category = c.Category ;
     row.Label = c.Label ;
     std::string text = std::string (EditCategoryNames [c.Category]) + "\n" + c.Label + "\n" + c.Name + "\n" + KeysForCommand (Map, r) ;
-    text = Lower (text) ;
-    bool match = true ;
-    for (size_t t = 0 ; t < tokens.size () && match ; t++)
-      match = text.find (tokens [t]) != std::string::npos ;
-    if (match)
+    if (ContainsWords (text, Filter != NULL ? Filter : ""))
       rows.push_back (row) ;
   }
   std::stable_sort (rows.begin (), rows.end (), RowLess) ;

@@ -587,6 +587,10 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
          BrowseFile (true) ;
          return (true) ;
 
+    case CM_OPENBUILTINFILE:
+         OpenBuiltinFileDialog () ;
+         return (true) ;
+
     case CM_NEWFILE:
          LoadFile (NULL) ;
          return (true) ;

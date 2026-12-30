@@ -410,6 +410,7 @@ const MenuShortcutPair MenuShortcuts [] =
   { CM_SHOWMESSAGES,             CM_SHOWMESSAGES },
   { CM_NEWFILE,                  CM_NEWFILE },
   { CM_OPENFILE,                 CM_OPENFILE },
+  { CM_OPENBUILTINFILE,          CM_OPENBUILTINFILE },
   { CM_PRINT,                    CM_PRINT },
   { CM_PAGESETUP,                CM_PAGESETUP },
   { CM_CLOSECURRENTFILE,         CM_CLOSECURRENTFILE },
@@ -440,6 +441,7 @@ void SetMenuState (void)
 
   debug ("SetMenuState\n") ;
   EnableMenuItem (CM_OPENFILE, EditorCount < MAX_EDITORS) ;
+  EnableMenuItem (CM_OPENBUILTINFILE, EditorCount < MAX_EDITORS) ;
   EnableMenuItem (CM_UNDO, Editor != NULL && Editor->CanUndo ()) ;
   EnableMenuItem (CM_REDO, Editor != NULL && Editor->CanRedo ()) ;
   EnableMenuItem (CM_CUT, canCut) ;

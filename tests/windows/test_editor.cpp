@@ -656,3 +656,47 @@ TEST_GROUP (EditorBuiltinTabs)
   EditNoticeKeyPressed () ;
   SetBuiltinFiles (NULL) ;
 }
+
+// What is typed into a filter: every word of it must occur, in any order and in any letter case. The Keyboard page of the
+// Preferences and the dialog of the built-in files narrow their lists with it.
+
+TEST_GROUP (EditorFilterWords)
+{
+  static const struct
+  {
+    const char  *Words ;
+    bool        Expected ;                          // for "stones2.inc"
+  } cases [] =
+  {
+    { "",                   true },
+    { " ",                  true },
+    { "stones2.inc",        true },
+    { "ston",               true },
+    { "STONE",              true },
+    { "ones2",              true },
+    { "inc sto",            true },
+    { "  2   s ",           true },
+    { "stones2.inc.",       false },
+    { "stones 3",           false },
+    { "stone map",          false },
+    { "s o x",              false },
+    { "*",                  false },                // no wild cards
+  } ;
+
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    CHECK_CONTEXT ("'%s'", cases [i].Words) ;
+    CHECK_EQ (ContainsWords ("stones2.inc", cases [i].Words), cases [i].Expected) ;
+  }
+  CHECK_CONTEXT ("") ;
+  CHECK (ContainsWords ("Stones2.INC", "stones INC") && ContainsWords ("", "") && !ContainsWords ("", "a")) ;
+
+  // the names keep their order
+  static const char * const all [] = { "colors.inc", "colors_ral.inc", "stones.inc", "stones1.inc", "teak.map" } ;
+  std::vector<std::string> names (all, all + 5) ;
+  CHECK (NamesWithWords (names, "") == names) ;
+  CHECK (NamesWithWords (names, "INC s1") == std::vector<std::string> (1, "stones1.inc")) ;
+  CHECK (NamesWithWords (names, "co") == std::vector<std::string> (all, all + 2)) ;
+  CHECK (NamesWithWords (names, "marble").empty ()) ;
+  CHECK (NamesWithWords (std::vector<std::string> (), "").empty ()) ;
+}

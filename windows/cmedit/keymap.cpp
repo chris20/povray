@@ -166,6 +166,7 @@ const EditCommand EditCommands [] =
   { "ClearBookmarks",           "Clear all bookmarks",                         ccBookmarks, 1, CODEMAX_CMD_BOOKMARKCLEARALL,         CM_CLEARALLBOOKMARKS, 0, "" },
   { "KeywordExpand",            "Expand the keyword at the caret (or Tab)",    ccEdit,      1, 0,                                    ID_KEYWORDEXPAND,     0, "" },
   { "KeywordExpandBack",        "Previous keyword expansion (or Shift+Tab)",   ccEdit,      1, 0,                                    ID_KEYWORDEXPANDBACK, 0, "" },
+  { "OpenBuiltinFile",          "Open built-in include file ...",              ccFile,      0, CM_OPENBUILTINFILE,                   CM_OPENBUILTINFILE,   0, "" },
   { "CloseAllFiles",            "Close all files",                             ccFile,      0, CM_CLOSEALLFILES,                     CM_CLOSEALLFILES,     0, "" },
   { "CloseAllButThis",          "Close all other files",                       ccFile,      0, CM_CLOSEALLBUTTHIS,                   CM_CLOSEALLBUTTHIS,   0, "" },
   { "PageSetup",                "Page setup ...",                              ccFile,      0, CM_PAGESETUP,                         CM_PAGESETUP,         0, "" },

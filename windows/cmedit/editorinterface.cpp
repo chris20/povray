@@ -468,6 +468,24 @@ CStdString GetFileExt (LPCSTR str)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+bool ContainsWords (CStdString Text, CStdString Words)
+{
+  Text.MakeLower () ;
+  Words.MakeLower () ;
+  for (size_t start = 0 ; start < Words.size () ; )
+  {
+    size_t end = Words.find (' ', start) ;
+    if (end == std::string::npos)
+      end = Words.size () ;
+    if (Text.find (Words.substr (start, end - start)) == std::string::npos)
+      return (false) ;
+    start = end + 1 ;
+  }
+  return (true) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+
 CStdString GetFullPath (LPCSTR str)
 {
   char        path [_MAX_PATH] ;

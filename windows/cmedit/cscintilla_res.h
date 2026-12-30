@@ -239,3 +239,8 @@
 #define IDC_KEYSET_STANDARD             1904
 #define IDC_KEYSET_SHOW                 1905
 #define IDC_KEYSET_LIST                 1906
+// the list of the built-in files (builtin.cpp)
+#define IDD_BUILTINFILES                2651
+#define IDC_BUILTIN_WORDS               2652
+#define IDC_BUILTIN_COUNT               2653
+#define IDC_BUILTIN_LIST                2654

@@ -58,5 +58,7 @@ bool IsBuiltinName (LPCSTR FileName) ;              // <builtin>/ and anything a
 std::string BuiltinName (LPCSTR FileName) ;         // <builtin>/ and this name
 bool ReadBuiltinFile (std::string &Name, std::string &Text) ;    // as BuiltinFiles::Read
 bool IsBuiltinInclude (LPCSTR FileName) ;           // whether it is the name (<builtin>/...) of a file on the list
+std::vector<std::string> NamesWithWords (const std::vector<std::string> &Names, const char *Words) ;     // see ContainsWords
+void OpenBuiltinFileDialog (void) ;                 // the user chooses one of the files on the list, and it is opened
 
 #endif

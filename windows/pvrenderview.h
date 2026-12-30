@@ -94,7 +94,8 @@ bool IsSelection (POINT From, POINT To) ;
 RECT ViewSelection (const RenderView& View, unsigned Width, unsigned Height, POINT From, POINT To) ;
 // The options for a render of just these pixels, with a space in front. They give the places in the picture, 0 to 1, where the area
 // starts and ends. The renderer takes the pixel at the first, and the one before the pixel at the second (View::StartRender () in
-// source/backend/scene/view.cpp): so both lie in the middle of a pixel, where no rounding can make it another one.
+// source/backend/scene/view.cpp): so both lie in the middle of a pixel, where no rounding can make it another one. The edges of the
+// picture are 0 and 1: an area that reaches one of them does so also when it is kept for a render of another size.
 std::string RegionOptions (const RECT& Pixels, unsigned Width, unsigned Height) ;
 
 // ---- the zoom ---------------------------------------------------------------------------------------------------------

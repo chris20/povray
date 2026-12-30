@@ -383,12 +383,26 @@ static void Rendered (float Start, float End, unsigned Size, int *First, int *La
   *Last = end >= 0.0 && end <= 1.0 ? int (double (Size) * end) - 1 : int (end - 1) ;
 }
 
+// what is rendered of an area when the picture is rendered with another size than the one at which it was marked
+static bool RenderedArea (const RECT& Marked, unsigned Size, unsigned Now, RECT *Area)
+{
+  double                sc, sr, ec, er ;
+  int                   left, top, right, bottom ;
+
+  if (sscanf_s (RegionOptions (Marked, Size, Size).c_str (), " +sc%lf +sr%lf +ec%lf +er%lf", &sc, &sr, &ec, &er) != 4)
+    return (false) ;
+  Rendered ((float) sc, (float) ec, Now, &left, &right) ;
+  Rendered ((float) sr, (float) er, Now, &top, &bottom) ;
+  SetRect (Area, left, top, right, bottom) ;
+  return (true) ;
+}
+
 TEST_GROUP (ViewRegions)
 {
   const RECT part = { 100, 60, 109, 69 } ;
   CHECK_EQ (RegionOptions (part, 800, 600), std::string (" +sc0.125625 +sr0.100833 +ec0.138125 +er0.117500")) ;
   const RECT all = { 0, 0, 799, 599 } ;
-  CHECK_EQ (RegionOptions (all, 800, 600), std::string (" +sc0.000625 +sr0.000833 +ec1.000000 +er1.000000")) ;
+  CHECK_EQ (RegionOptions (all, 800, 600), std::string (" +sc0.000000 +sr0.000000 +ec1.000000 +er1.000000")) ;
 
   // every column as the first of an area and as the last, and the rows with it: what is rendered is what was selected
   std::vector<unsigned> sizes ;
@@ -402,20 +416,28 @@ TEST_GROUP (ViewRegions)
     for (unsigned x = 0 ; x < n ; x++)
     {
       const RECT r = { (LONG) x, (LONG) (n - 1 - x), (LONG) x, (LONG) (n - 1 - x) } ;
-      double sc, sr, ec, er ;
-      int left, top, right, bottom ;
-      if (sscanf_s (RegionOptions (r, n, n).c_str (), " +sc%lf +sr%lf +ec%lf +er%lf", &sc, &sr, &ec, &er) != 4)
-      {
-        wrong++ ;
-        continue ;
-      }
-      Rendered ((float) sc, (float) ec, n, &left, &right) ;
-      Rendered ((float) sr, (float) er, n, &top, &bottom) ;
-      wrong += left != r.left || right != r.right || top != r.top || bottom != r.bottom ;
+      RECT area ;
+      wrong += !RenderedArea (r, n, n, &area) || !EqualRect (&area, &r) ;
     }
     CHECK_CONTEXT ("%u pixels", n) ;
     CHECK_EQ (wrong, 0) ;
   }
+
+  // an area can be kept for the next renders, which may have another size: one that was marked from an edge reaches that edge
+  for (unsigned marked : { 160u, 320u, 640u, 799u, 800u, 1024u, 1920u })
+    for (unsigned now : { 80u, 320u, 640u, 799u, 1280u, 1600u, 1920u, 3200u, 3840u, 8000u, 16384u })
+    {
+      const RECT first = { 0, 0, (LONG) (marked / 2), (LONG) (marked / 3) } ;
+      const RECT last = { (LONG) (marked / 2), (LONG) (marked / 3), (LONG) (marked - 1), (LONG) (marked - 1) } ;
+      RECT area ;
+      CHECK_CONTEXT ("marked at %u pixels, rendered at %u", marked, now) ;
+      CHECK (RenderedArea (first, marked, now, &area)) ;
+      CHECK_EQ (area.left, 0) ;
+      CHECK_EQ (area.top, 0) ;
+      CHECK (RenderedArea (last, marked, now, &area)) ;
+      CHECK_EQ (area.right, (LONG) now - 1) ;
+      CHECK_EQ (area.bottom, (LONG) now - 1) ;
+    }
 }
 
 TEST_GROUP (ViewClicks)

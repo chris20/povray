@@ -164,17 +164,27 @@ RECT ViewSelection (const RenderView& View, unsigned Width, unsigned Height, POI
   return (pixels) ;
 }
 
+// where an area begins and ends in one direction, as a part of the picture
+static double AreaBegin (LONG First, unsigned Size)
+{
+  return (First == 0 ? 0.0 : (First + 0.5) / Size) ;
+}
+
+static double AreaEnd (LONG Last, unsigned Size)
+{
+  return (std::min (1.0, (Last + 1.5) / Size)) ;
+}
+
 std::string RegionOptions (const RECT& Pixels, unsigned Width, unsigned Height)
 {
   char                  str [128] ;
 
-  // (the end of the picture is 1: that takes the last pixel)
   sprintf (str,
            " +sc%f +sr%f +ec%f +er%f",
-           (Pixels.left + 0.5) / Width,
-           (Pixels.top + 0.5) / Height,
-           std::min (1.0, (Pixels.right + 1.5) / Width),
-           std::min (1.0, (Pixels.bottom + 1.5) / Height)) ;
+           AreaBegin (Pixels.left, Width),
+           AreaBegin (Pixels.top, Height),
+           AreaEnd (Pixels.right, Width),
+           AreaEnd (Pixels.bottom, Height)) ;
   return (str) ;
 }
 

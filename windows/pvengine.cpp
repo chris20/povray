@@ -2423,9 +2423,10 @@ bool start_rendering (bool ignore_source_file, bool go_on)
     // is started, not after: once StartRender() has been called, the VFE worker thread can take
     // the display over or replace it at any moment, and display_cleanup() must not run beside it.
     // (the renders of the Insert menu leave the window of the render before alone.)
+    const bool keyboard = RenderWindowHasKeyboard () ;
     if (!StartInsertRender)
       display_cleanup (false) ;
-    RenderWindowStarts () ;
+    RenderWindowStarts (keyboard) ;
 
     result = Session.StartRender();
     if (result < 0)
@@ -6369,8 +6370,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
             if (HtmlHelp (NULL, NULL, HH_PRETRANSLATEMESSAGE, (DWORD_PTR) &msg))
               continue ;
     #endif
-        // the picture in place of the text sees each key first: its key going up ends it, and while it shows the editor
-        // gets no keys
+        RenderWindowInput (msg) ;
+        // Peek at Render sees each key first: its key going up ends it, and while it shows the editor gets no keys
         int peek = UnderlayPeekFilter (&msg) ;
         if (peek == 1)
           continue ;

@@ -2653,6 +2653,8 @@ static void ShowOrHide (WinDisplay *Display, bool OnScreen, int How)
     ShowWindow (hWnd, How == scKeyboard ? SW_SHOW : SW_SHOWNA) ;
 }
 
+static void ClosePicture (bool KeepKeyboard) ;
+
 // Both windows are shown or hidden as the rules say, one that comes as How says. (The picture file's first: when it is opened,
 // it is there before the render window behind it goes.)
 static void ApplyWindows (int How)
@@ -2662,10 +2664,39 @@ static void ApplyWindows (int How)
   RenderWindowMenus () ;
 }
 
-void RenderWindowStarts (void)
+bool RenderWindowHasKeyboard (void)
 {
-  ClosePictureFile () ;
-  gWindows.RenderStarts () ;
+  const HWND            hWnd = GetRenderwinHandle () ;
+
+  return (hWnd != NULL && GetActiveWindow () == hWnd) ;
+}
+
+// Whoever types or clicks somewhere while a scene is read wants the keyboard to stay there. (A key that is still held from
+// before the render does not count.)
+void RenderWindowInput (const MSG& Message)
+{
+  switch (Message.message)
+  {
+    case WM_KEYDOWN :
+    case WM_SYSKEYDOWN :
+         if ((HIWORD (Message.lParam) & KF_REPEAT) == 0)
+           gWindows.UserInput () ;
+         break ;
+
+    case WM_LBUTTONDOWN :
+    case WM_RBUTTONDOWN :
+    case WM_MBUTTONDOWN :
+    case WM_NCLBUTTONDOWN :
+    case WM_NCRBUTTONDOWN :
+         gWindows.UserInput () ;
+         break ;
+  }
+}
+
+void RenderWindowStarts (bool HadKeyboard)
+{
+  ClosePicture (HadKeyboard) ;
+  gWindows.RenderStarts (HadKeyboard) ;
   RenderWindowMenus () ;
 }
 
@@ -2674,7 +2705,7 @@ void RenderWindowAsked (void)
   if (GetLastRender () == NULL)
     return ;
   gWindows.RenderAsks (UnderlayHidesRenderWindow () && UnderlayPictureOnShow ()) ;
-  ApplyWindows (MakeRenderwinActive || (RenderwinIsChild && GetForegroundWindow () == main_window) ? scKeyboard : scInFront) ;
+  ApplyWindows (gWindows.TakesKeyboard (MakeRenderwinActive) ? scKeyboard : scInFront) ;
 }
 
 void ShowRenderWindow (void)
@@ -2725,7 +2756,8 @@ void PictureFileOpened (const shared_ptr<Display>& Picture)
   UpdateWindow (GetRenderwinHandle ()) ;
 }
 
-void ClosePictureFile (void)
+// KeepKeyboard: the render window takes the keyboard over if it comes
+static void ClosePicture (bool KeepKeyboard)
 {
   const shared_ptr<Display> picture = gWindows.ClosePicture () ;        // (it goes when this function ends)
 
@@ -2750,7 +2782,7 @@ void ClosePictureFile (void)
   if (closing != NULL && GetActiveWindow () == closing)
   {
     // The keyboard goes back to the main window; but not if that would come over the render window then, or is not there itself
-    const bool over = !comes || GetWindow (render, GW_OWNER) == main_window ;
+    const bool over = !comes || (!KeepKeyboard && GetWindow (render, GW_OWNER) == main_window) ;
     const bool there = IsWindowVisible (main_window) && !IsIconic (main_window) ;
     if (over && there)
       SetActiveWindow (main_window) ;
@@ -2760,6 +2792,11 @@ void ClosePictureFile (void)
   if (closing != NULL)
     ShowWindow (closing, SW_HIDE) ;
   RenderWindowMenus () ;
+}
+
+void ClosePictureFile (void)
+{
+  ClosePicture (false) ;
 }
 
 // The render window for the picture behind the text (pvunderlaygui.h): what is asked and said is about the render window, also

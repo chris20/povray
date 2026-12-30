@@ -79,7 +79,7 @@ void Do (Windows& w, int event)
     case evStart :
          // (the program closes a picture file first)
          w.ClosePicture () ;
-         w.RenderStarts () ;
+         w.RenderStarts (false) ;
          break ;
 
     case evAsk :        w.RenderAsks (false) ;                      break ;
@@ -166,7 +166,7 @@ TEST_GROUP (RenderWindowsWhose)
           case doRender :                           // a render that runs to its end
           case doStart :                            // ... that has only started, in the window of the one before
                w.ClosePicture () ;
-               w.RenderStarts () ;
+               w.RenderStarts (false) ;
                if (step == doRender || renders == 0)
                {
                  render = std::make_shared<int> (++renders) ;
@@ -411,4 +411,27 @@ TEST_GROUP (RenderWindowsStories)
   // the X of the picture file closes that, and its own X the render window
   Do (w, evClose) ;
   CHECK (!w.RenderOnScreen ()) ;
+}
+
+TEST_GROUP (RenderWindowsKeyboard)
+{
+  Windows w ;
+
+  // the setting decides
+  w.RenderStarts (false) ;
+  CHECK (!w.TakesKeyboard (false)) ;
+  CHECK (w.TakesKeyboard (true)) ;
+  // the window that was in front had the keyboard: the next one takes it over, once
+  w.RenderStarts (true) ;
+  CHECK (w.TakesKeyboard (false)) ;
+  CHECK (!w.TakesKeyboard (false)) ;
+  // not after a key or a click somewhere else, unless the setting says so
+  w.RenderStarts (true) ;
+  w.UserInput () ;
+  CHECK (!w.TakesKeyboard (false)) ;
+  CHECK (w.TakesKeyboard (true)) ;
+  // and not in a later render
+  w.RenderStarts (true) ;
+  w.RenderStarts (false) ;
+  CHECK (!w.TakesKeyboard (false)) ;
 }

@@ -77,7 +77,9 @@ namespace povwin
   // The two windows that show a picture come and go by these calls: the render window, and that of a picture file, which is in
   // front of it while one is open (the rules are in pvrenderwin.h). All are for the UI thread; a render's own thread only asks
   // for its window (WinLegacyDisplay::Show()).
-  void RenderWindowStarts (void) ;                  // a render starts: a picture file that is open is closed
+  bool RenderWindowHasKeyboard (void) ;             // the window in front
+  void RenderWindowInput (const MSG& Message) ;     // every message of the main loop
+  void RenderWindowStarts (bool HadKeyboard) ;      // a render starts: a picture file that is open is closed
   void RenderWindowAsked (void) ;                   // RENDER_SHOW_MESSAGE
   void ShowRenderWindow (void) ;                    // CM_RENDERSHOW: the one in front, with the keyboard
   void CloseRenderWindow (void) ;                   // CM_RENDERCLOSE: the render window is hidden, a picture file is closed

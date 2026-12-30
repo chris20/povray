@@ -57,14 +57,15 @@ namespace povwin
 template <class Display> class RenderWindows
 {
   public:
-    RenderWindows (void) : m_Asked (false), m_Closed (false), m_Kept (false), m_Away (false) {}
+    RenderWindows (void) : m_Asked (false), m_Closed (false), m_Kept (false), m_Away (false), m_PassKeyboard (false) {}
 
     // ---- the render window
 
     // A render starts, with no picture file open any more. A render window that is on the screen stays there; any other waits
-    // until the render asks for it.
-    void RenderStarts (void)
+    // until the render asks for it. HadKeyboard: the window that was in front had the keyboard (TakesKeyboard ()).
+    void RenderStarts (bool HadKeyboard)
     {
+      m_PassKeyboard = HadKeyboard ;
       if (m_Closed || m_Kept)
         m_Asked = false ;
       m_Closed = m_Kept = false ;
@@ -80,6 +81,19 @@ template <class Display> class RenderWindows
       m_Asked = true ;
       m_Kept = BehindText ;
     }
+
+    // Whether a window that comes because its render has asked for it takes the keyboard, for this one time. Setting says so
+    // ([RenderWindow] TakesKeyboard); or it stands in for a window that had the keyboard when the render started: whoever starts
+    // a render there goes on working there. But not once the user has pressed a key or a mouse button since.
+    bool TakesKeyboard (bool Setting)
+    {
+      const bool takes = Setting || m_PassKeyboard ;
+      m_PassKeyboard = false ;
+      return (takes) ;
+    }
+
+    // the user has pressed a key or a mouse button somewhere in the program
+    void UserInput (void) { m_PassKeyboard = false ; }
 
     // the window has been destroyed: the next one waits until its render asks for it
     void RenderWindowGone (void) { m_Asked = m_Kept = false ; }
@@ -146,6 +160,7 @@ template <class Display> class RenderWindows
     bool                      m_Closed ;
     bool                      m_Kept ;
     bool                      m_Away ;
+    bool                      m_PassKeyboard ;      // to the window that the render asks for
     std::shared_ptr<Display>  m_Picture ;
 } ;
 

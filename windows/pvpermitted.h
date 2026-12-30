@@ -64,6 +64,11 @@ PermittedFolder PermittedFolderOf (const std::string& Text) ;
 // of this program. (In the settings the user can permit every folder.)
 bool CanOfferFolder (const std::string& Folder, const std::vector<std::string>& Closed, const std::vector<std::string>& Alone) ;
 
+// Whether a folder has a name as those on other computers have it, or one that only programs use ("\\?\C:\pics\"). Such a name can lead to a
+// folder of this computer too ("\\localhost\c$\Users"), and which one it is cannot be seen without asking the other computer, which would tell
+// it who the user is. So the program does not offer to permit it.
+bool FolderIsElsewhere (const std::string& Folder) ;
+
 // For Closed: the folders of programs and of their settings, as this Windows has them. For Alone: the user's folder.
 std::vector<std::string> FoldersOfPrograms (void) ;
 std::string FolderOfUser (void) ;

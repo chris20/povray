@@ -115,6 +115,7 @@
 #include "rtrvidcap.h"
 #include "vidcapask.h"
 #include "pvpermission.h"
+#include "pvpermitted.h"
 #endif
 
 #include "cpuid.h"
@@ -2113,7 +2114,13 @@ static void ask_for_picture_folder (const vfeSession& Session, const std::string
       return ;
   if (Session.TestAccessAllowed (Path (std::string (folder) + "x"), true))
     return ;
-  // nor is a yes offered where it would give a scene from somebody else a way into other programs
+  // nor is a yes offered where it would give a scene from somebody else a way into other programs, or could do so
+  if (FolderIsElsewhere (folder))
+  {
+    wrapped_printf ("Scenes may not write into '%s'. The program cannot see where a name that begins with '\\\\' leads, so it does not offer to "
+                    "allow the folder. You can allow it yourself under Options > Scene Permissions.\n", folder) ;
+    return ;
+  }
   if (!can_offer_folder (folder))
   {
     wrapped_printf ("The picture cannot go into '%s': Windows or other programs keep files there that scenes must not change. Choose another "

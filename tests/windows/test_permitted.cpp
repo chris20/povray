@@ -121,7 +121,6 @@ TEST_GROUP (PermittedOffers)
     { "a name that begins like it",                     "C:\\Windows pictures\\",               true },
     { "a program",                                      "c:\\program files\\Some Program\\",    false },
     { "a disk",                                         "D:\\",                                 true },
-    { "another computer",                               "\\\\server\\pics\\",                   true },
     { "this program, on another disk",                  "D:\\POV-Ray",                          false },
     { "a folder beside it",                             "D:\\POV-Ray\\renders\\",               true },
   } ;
@@ -132,6 +131,28 @@ TEST_GROUP (PermittedOffers)
   }
   CHECK_CONTEXT ("nothing is known") ;
   CHECK (CanOfferFolder ("C:\\Users\\u\\", std::vector<std::string> (), std::vector<std::string> (1))) ;
+}
+
+TEST_GROUP (PermittedElsewhere)
+{
+  static const struct { const char *Folder ; bool Elsewhere ; } cases [] =
+  {
+    { "\\\\server\\pics\\",                                  true },
+    { "//server/pics/",                                     true },
+    { "\\\\localhost\\c$\\Users\\u\\AppData\\Roaming\\",     true },
+    { "\\\\?\\C:\\Users\\u\\AppData\\Roaming\\",             true },
+    { "\\\\.\\C:\\pics\\",                                 true },
+    { "C:\\pics\\",                                        false },
+    { "Z:\\",                                              false },
+    { "\\pics\\",                                          false },
+    { "\\",                                                false },
+    { "",                                                   false },
+  } ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    CHECK_CONTEXT ("%s", cases [i].Folder) ;
+    CHECK_EQ (FolderIsElsewhere (cases [i].Folder), cases [i].Elsewhere) ;
+  }
 }
 
 TEST_GROUP (PermittedOnThisWindows)

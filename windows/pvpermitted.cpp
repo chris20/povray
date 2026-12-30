@@ -91,6 +91,11 @@ bool CanOfferFolder (const std::string& Folder, const std::vector<std::string>& 
   return (true) ;
 }
 
+bool FolderIsElsewhere (const std::string& Folder)
+{
+  return (Folder.find_first_not_of ("\\/") >= 2 && Folder.size () > 2) ;
+}
+
 std::vector<std::string> FoldersOfPrograms (void)
 {
   static const KNOWNFOLDERID *const ids [] =

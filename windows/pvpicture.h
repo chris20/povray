@@ -47,7 +47,7 @@ namespace povwin
 
 // ---- the file's header ------------------------------------------------------------------------------------------------
 
-enum PictureKind { pkUnknown, pkOpenExr, pkRadiance } ;
+enum PictureKind { pkUnknown, pkOpenExr, pkRadiance, pkPng } ;
 
 struct PictureHeader
 {
@@ -56,8 +56,8 @@ struct PictureHeader
   unsigned long long    Height ;
 } ;
 
-// The kind and the size an OpenEXR or a Radiance HDR file claims, from its start. False when it is neither (Kind is
-// pkUnknown then) or its header is damaged.
+// The kind and the size an OpenEXR, a Radiance HDR or a PNG file claims, from its start. False when it is none of them
+// (Kind is pkUnknown then) or its header is damaged.
 bool ReadPictureHeader (std::istream& file, PictureHeader *header) ;
 
 enum PictureProblem { ppNone, ppNoPixels, ppTooLarge, ppTooLittleMemory, ppCutShort } ;

@@ -48,7 +48,8 @@ using namespace povwin ;
 // The file formats as their makers describe them: OpenEXR (openexr.com, "OpenEXR File Layout": magic number, version, then
 // attributes of a name, a type, a size and the data, ended by an empty name; the data window is a box of four 32-bit
 // integers, its corners included) and Radiance HDR (radsite.lbl.gov, "File Formats": lines of text, an empty line, the
-// resolution string such as "-Y 480 +X 640").
+// resolution string such as "-Y 480 +X 640"), PNG (w3.org, "PNG Specification": a signature of eight bytes, then chunks of
+// a length, a type, the data and a checksum, the first of them IHDR with 13 bytes; numbers begin with the highest byte).
 
 namespace
 {
@@ -171,13 +172,46 @@ TEST_GROUP (PictureHeaderRadiance)
   CHECK (!Read ("#?RADIANCE\n" + std::string (5000000, 'x'), &h)) ;
 }
 
+TEST_GROUP (PictureHeaderPng)
+{
+  PictureHeader h ;
+  const std::string start ("\x89PNG\r\n\x1a\n", 8) ;
+  const std::string rest ("\x08\x02\0\0\0\x12\x34\x56\x78", 9) ;
+  const std::string whole = start + std::string ("\0\0\0\x0dIHDR\0\0\x02\x80\0\0\x01\xe0", 16) + rest ;
+
+  if (CHECK (Read (whole, &h)))
+  {
+    CHECK_EQ ((int) h.Kind, (int) pkPng) ;
+    CHECK_EQ (h.Width, 640ull) ;
+    CHECK_EQ (h.Height, 480ull) ;
+  }
+  CHECK_CONTEXT ("the largest number there is") ;
+  if (CHECK (Read (start + std::string ("\0\0\0\x0dIHDR\xff\xff\xff\xff\x80\0\0\0", 16) + rest, &h)))
+  {
+    CHECK_EQ (h.Width, 4294967295ull) ;
+    CHECK_EQ (h.Height, 2147483648ull) ;
+  }
+  for (size_t n = 8 ; n < 24 ; n++)
+  {
+    CHECK_CONTEXT ("cut after %u bytes", (unsigned) n) ;
+    CHECK (!Read (whole.substr (0, n), &h)) ;
+    CHECK_EQ ((int) h.Kind, (int) pkPng) ;
+  }
+  CHECK_CONTEXT ("another chunk first") ;
+  CHECK (!Read (start + std::string ("\0\0\0\x0dIDAT\0\0\x02\x80\0\0\x01\xe0", 16) + rest, &h)) ;
+  CHECK_CONTEXT ("a wrong length") ;
+  CHECK (!Read (start + std::string ("\0\0\0\x0cIHDR\0\0\x02\x80\0\0\x01\xe0", 16) + rest, &h)) ;
+}
+
 TEST_GROUP (PictureHeaderOther)
 {
   PictureHeader h ;
 
   CHECK (!Read ("", &h)) ;
   CHECK_EQ ((int) h.Kind, (int) pkUnknown) ;
-  CHECK (!Read ("\x89PNG\r\n\x1a\n", &h)) ;
+  CHECK (!Read ("GIF89a\x10\0\x10\0", &h)) ;
+  CHECK_EQ ((int) h.Kind, (int) pkUnknown) ;
+  CHECK (!Read ("\x89PNG\n\n\x1a\n", &h)) ;                               // damaged on the way by a change of line ends
   CHECK_EQ ((int) h.Kind, (int) pkUnknown) ;
   CHECK (!Read ("camera { location <0, 1, -4> }\n-Y 480 +X 640\n", &h)) ;
   CHECK_EQ ((int) h.Kind, (int) pkUnknown) ;

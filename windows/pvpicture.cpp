@@ -142,6 +142,20 @@ static bool ReadRadianceHeader (std::istream& file, PictureHeader *header)
   return (false) ;
 }
 
+// PNG, after the first four bytes: the rest of the signature, then the chunk IHDR, which begins with the size
+static bool ReadPngHeader (std::istream& file, PictureHeader *header)
+{
+  unsigned char         b [20] ;
+
+  if (!file.read ((char *) b, sizeof (b)))
+    return (false) ;
+  if (memcmp (b + 4, "\0\0\0\x0dIHDR", 8) != 0)
+    return (false) ;
+  header->Width = (unsigned long long) b [12] << 24 | b [13] << 16 | b [14] << 8 | b [15] ;
+  header->Height = (unsigned long long) b [16] << 24 | b [17] << 16 | b [18] << 8 | b [19] ;
+  return (true) ;
+}
+
 bool ReadPictureHeader (std::istream& file, PictureHeader *header)
 {
   char                  start [4] = { 0, 0, 0, 0 } ;
@@ -155,6 +169,14 @@ bool ReadPictureHeader (std::istream& file, PictureHeader *header)
   {
     header->Kind = pkOpenExr ;
     return (ReadExrHeader (file, header)) ;
+  }
+  if (memcmp (start, "\x89PNG", 4) == 0)
+  {
+    if (file.get () != '\r' || file.get () != '\n' || file.get () != 0x1a || file.get () != '\n')
+      return (false) ;
+    file.seekg (-4, std::ios::cur) ;
+    header->Kind = pkPng ;
+    return (ReadPngHeader (file, header)) ;
   }
   if (start [0] == '#' && start [1] == '?')
   {

@@ -820,7 +820,7 @@ BEGIN
     CM_UNDERLAYBOTH         "Show the render behind both panes."
     CM_UNDERLAYHIDEWINDOW   "Do not open the render window by itself while the picture shows behind the text."
     CM_UNDERLAYSETTINGS     "Change the picture's placement, strength and the current line's opacity."
-    CM_OPENPICTURE          "Show an OpenEXR or Radiance HDR picture in the render window, in HDR if the monitor is in HDR mode."
+    CM_OPENPICTURE          "Show an OpenEXR, Radiance HDR or PNG picture in the render window, in HDR if the monitor is in HDR mode."
     CM_PICTUREBRIGHTER      "Show the picture half a stop brighter. The file is not changed."
     CM_PICTUREDARKER        "Show the picture half a stop darker. The file is not changed."
     CM_PICTUREEXPOSURE0     "Show the picture as bright as it is in the file."

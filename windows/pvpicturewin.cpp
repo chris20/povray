@@ -54,6 +54,7 @@
 
 #include "base/fileinputoutput.h"
 #include "base/path.h"
+#include "base/image/colourspace.h"
 #include "base/image/image.h"
 
 // this must be the last file included
@@ -559,7 +560,7 @@ static std::unique_ptr<PictureStore> ReadPicture (const wchar_t *Path, std::wstr
   file.seekg (0) ;
   if (!known)
   {
-    *Why = header.Kind == pkUnknown ? L"It is neither an OpenEXR nor a Radiance HDR file." : L"The start of the file is damaged." ;
+    *Why = header.Kind == pkUnknown ? L"It is neither an OpenEXR nor a Radiance HDR nor a PNG file." : L"The start of the file is damaged." ;
     return (picture) ;
   }
   GlobalMemoryStatusEx (&memory) ;
@@ -598,7 +599,15 @@ static std::unique_ptr<PictureStore> ReadPicture (const wchar_t *Path, std::wstr
       return (picture) ;
     }
     pov_base::IMemStream in (&data [0], data.size (), pov_base::UCS2String (Path, Path + wcslen (Path))) ;
-    std::unique_ptr<pov_base::Image> image (pov_base::Image::Read (header.Kind == pkOpenExr ? pov_base::Image::EXR : pov_base::Image::HDR, &in)) ;
+    pov_base::Image::ReadOptions options ;
+    if (header.Kind == pkPng)
+    {
+      // a PNG file's values are encoded, in the way it says or else as sRGB; those of the other two are light as it is
+      options.gammacorrect = true ;
+      options.defaultGamma = pov_base::SRGBGammaCurve::Get () ;
+    }
+    std::unique_ptr<pov_base::Image> image (pov_base::Image::Read (header.Kind == pkOpenExr ? pov_base::Image::EXR :
+                                                                   header.Kind == pkRadiance ? pov_base::Image::HDR : pov_base::Image::PNG, &in, options)) ;
     if (image == nullptr || image->GetWidth () != header.Width || image->GetHeight () != header.Height)
     {
       *Why = L"The file is damaged." ;
@@ -676,7 +685,7 @@ bool IsPictureFile (const char *Name)
 {
   const char            *dot = strrchr (Name, '.') ;
 
-  return (dot != NULL && (_stricmp (dot, ".exr") == 0 || _stricmp (dot, ".hdr") == 0)) ;
+  return (dot != NULL && (_stricmp (dot, ".exr") == 0 || _stricmp (dot, ".hdr") == 0 || _stricmp (dot, ".png") == 0)) ;
 }
 
 void PictureCommand (int id)
@@ -687,7 +696,7 @@ void PictureCommand (int id)
     OPENFILENAMEW         ofn = { sizeof (ofn) } ;
 
     ofn.hwndOwner = main_window ;
-    ofn.lpstrFilter = L"HDR Pictures (*.exr; *.hdr)\0*.exr;*.hdr\0OpenEXR (*.exr)\0*.exr\0Radiance HDR (*.hdr)\0*.hdr\0All Files (*.*)\0*.*\0" ;
+    ofn.lpstrFilter = L"Pictures (*.exr; *.hdr; *.png)\0*.exr;*.hdr;*.png\0OpenEXR (*.exr)\0*.exr\0Radiance HDR (*.hdr)\0*.hdr\0PNG (*.png)\0*.png\0All Files (*.*)\0*.*\0" ;
     ofn.lpstrFile = path ;
     ofn.nMaxFile = sizeof (path) / sizeof (path [0]) ;
     ofn.lpstrTitle = L"Open Picture" ;

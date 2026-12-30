@@ -1955,7 +1955,7 @@ DWORD GetFlags (void)
       flags |= EDIT_CAN_UNDO ;
     if (Editor->CanRedo ())
       flags |= EDIT_CAN_REDO ;
-    if (!Editor->IsReadOnly () && Editor->m_Tag.LongName != "")
+    if (!Editor->IsReadOnly () && Editor->m_Tag.LongName [0] != '\0')
       flags |= EDIT_CAN_WRITE ;
     if (EditPaneDragActive)
       flags |= EDIT_DRAG_ACTIVE ;

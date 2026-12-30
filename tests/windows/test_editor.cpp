@@ -37,6 +37,7 @@
 #include "cmedit/cscintilla.h"
 #include "cmedit/editorinterface.h"
 #include "cmedit/eventhandlers.h"
+#include "pvedit.h"
 
 #include <stdio.h>
 #include <string>
@@ -44,6 +45,7 @@
 #include "check.h"
 
 // editorinterface.cpp
+extern CCodeMax         *Editor ;                   // the editor in front
 extern int              ExpansionAnchorCol ;        // where the keyword expansion stands, -1 none
 extern HMENU            hInsertMenu ;
 extern CStdString       InsertPath ;                // the folder that the Insert menu shows
@@ -411,4 +413,24 @@ TEST_GROUP (EditorPrintMargins)
   CHECK_EQ (MetricToInchThousandths (2540), 1000) ;
   CHECK_EQ (MetricToInchThousandths (1000), 394) ;  // 10 mm are 0.3937 inch
   CHECK_EQ (MetricToInchThousandths (29700), 11693) ;
+}
+
+// GetFlags tells the rest of the program about the editor in front. Its text can be written to its file if it has one and
+// may be changed.
+
+TEST_GROUP (EditorCanWriteFlag)
+{
+  HiddenEditor  window ;
+  std::string   name = window.Edit->m_Tag.LongName ;
+
+  Editor = window.Edit ;
+  CHECK (window.Edit->m_Tag.LongName [0] != '\0' && (GetFlags () & EDIT_CAN_WRITE) != 0) ;
+  Editor->SetReadOnly (true) ;
+  CHECK_EQ (GetFlags () & EDIT_CAN_WRITE, 0u) ;
+  Editor->SetReadOnly (false) ;
+  CHECK_CONTEXT ("a text without a name") ;
+  window.Edit->m_Tag.LongName [0] = '\0' ;
+  CHECK_EQ (GetFlags () & EDIT_CAN_WRITE, 0u) ;
+  strcpy (window.Edit->m_Tag.LongName, name.c_str ()) ;
+  Editor = NULL ;
 }

@@ -5599,6 +5599,12 @@ static bool sole_quoted_file (const char *CmdLine, char *Name)
   return (false) ;
 }
 
+static BOOL CALLBACK hide_window (HWND hwnd, LPARAM)
+{
+  ShowWindow (hwnd, SW_HIDE) ;
+  return (TRUE) ;
+}
+
 int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 {
 #ifdef BUILD_SSE2
@@ -6469,6 +6475,17 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
   try
   {
+    // The loop also ends while the main window is still there: after /DEMO and /BENCHMARK, and when a render has not stopped 15 seconds
+    // after the program was closed. The window goes first, for its procedure needs the session; it writes the settings when it goes.
+    if (IsWindow (main_window))
+    {
+      DestroyWindow (main_window) ;
+      PeekMessage (&msg, NULL, WM_QUIT, WM_QUIT, PM_REMOVE) ;           // it would close the message boxes that may follow
+    }
+    // a render window that does not belong to the main window: the session may wait for a busy engine now, and nobody has to look at a
+    // window that no longer answers
+    EnumThreadWindows (GetCurrentThreadId (), hide_window, 0) ;
+
     DeleteFrontend();
 #ifdef RTR_SUPPORT
     // normally done when the render ends; this catches an exit during a render. a reader

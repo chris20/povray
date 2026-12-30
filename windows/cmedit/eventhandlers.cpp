@@ -214,12 +214,45 @@ int MetricToInchThousandths (int Hundredths)
   return (MulDiv (Hundredths, 1000, 2540)) ;
 }
 
+// The number of pages that were printed, or -1 and the reason in GetLastError (). Output is a file to print into, NULL for
+// the printer itself; with "FILE:" Windows asks for its name.
+int PrintText (CCodeMax *e, const CodemaxPrintEx &What, const char *Output)
+{
+  const int       x = GetDeviceCaps (What.DC, PHYSICALOFFSETX) ;
+  const int       y = GetDeviceCaps (What.DC, PHYSICALOFFSETY) ;
+  PrintPaper      paper = { GetDeviceCaps (What.DC, LOGPIXELSX), GetDeviceCaps (What.DC, LOGPIXELSY),
+                            { -x, -y, GetDeviceCaps (What.DC, PHYSICALWIDTH) - x, GetDeviceCaps (What.DC, PHYSICALHEIGHT) - y } } ;
+  const HWND      window = e->m_hWnd ;
+  DOCINFO         di ;
+  int             pages = 0 ;
+
+  memset (&di, 0, sizeof (di)) ;
+  di.cbSize = sizeof (di) ;
+  di.lpszDocName = e->m_Tag.ShortName ;
+  di.lpszOutput = Output ;
+  if (StartDoc (What.DC, &di) <= 0)
+    return (-1) ;
+  // (Windows may have asked for the name of a file, and the text can have been closed while it did)
+  if (IsWindow (window))
+    pages = e->PrintPages (What, paper, StartPage, EndPage) ;
+  if (pages <= 0)
+  {
+    const DWORD error = GetLastError () ;
+    AbortDoc (What.DC) ;
+    SetLastError (error) ;
+  }
+  else if (EndDoc (What.DC) <= 0)
+    pages = -1 ;
+  return (pages) ;
+}
+
 void PrintClick (void)
 {
   CodemaxRange    range ;
   PRINTDLG        pd ;
   CodemaxPrintEx  cmpex ;
   CCodeMax        *e = Editor ;
+  const CStdString name = e->m_Tag.ShortName ;
 
   memset (&range, 0, sizeof (CodemaxRange)) ;
   e->GetSel (&range) ;
@@ -247,9 +280,7 @@ void PrintClick (void)
 
     ZeroMemory (&cmpex, sizeof (cmpex)) ;
 
-    // e->Print() will delete the DC for us
     cmpex.DC = pd.hDC ;
-    cmpex.Flags = CODEMAX_PRINT_HDC ;
 
     if (PrintUseColor)
       cmpex.Flags |= CODEMAX_PRINT_COLOR ;
@@ -265,7 +296,7 @@ void PrintClick (void)
     if (PrintUseFileName)
     {
       cmpex.Flags |= CODEMAX_PRINT_FILENAME ;
-      cmpex.FileName = e->m_Tag.ShortName ;
+      cmpex.FileName = name ;
     }
 
     if ((pd.Flags & PD_SELECTION) != 0)
@@ -299,7 +330,13 @@ void PrintClick (void)
       }
     }
 
-    e->Print (&cmpex) ;
+    const int     pages = PrintText (e, cmpex, (pd.Flags & PD_PRINTTOFILE) != 0 ? "FILE:" : NULL) ;
+    const DWORD   error = GetLastError () ;
+    DeleteDC (pd.hDC) ;
+    if (pages == 0)
+      ShowMessage ("Nothing was printed: there is no text on these pages.", MB_ICONINFORMATION) ;
+    else if (pages < 0 && error != ERROR_CANCELLED && error != ERROR_PRINT_CANCELLED)     // (no name given for the file)
+      ShowErrorMessage (name, "This file could not be printed", error) ;
   }
 }
 

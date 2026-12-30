@@ -87,16 +87,12 @@ struct _EditConfigStruct;
 #define CODEMAX_FONT_BOLDITALIC                 3
 #define CODEMAX_FONT_UNDERLINE                  4
 
-#define CODEMAX_PRINT_PROMPTDLG                 0x0000
-#define CODEMAX_PRINT_DEFAULTPRN                0x0001
-#define CODEMAX_PRINT_HDC                       0x0002
 #define CODEMAX_PRINT_RICHFONTS                 0x0004
 #define CODEMAX_PRINT_COLOR                     0x0008
 #define CODEMAX_PRINT_PAGENUMS                  0x0010
 #define CODEMAX_PRINT_DATETIME                  0x0020
 #define CODEMAX_PRINT_BORDERTHIN                0x0040
 #define CODEMAX_PRINT_BORDERTHICK               0x0080
-#define CODEMAX_PRINT_BORDERDOUBLE              0x0100
 #define CODEMAX_PRINT_SELECTION                 0x0200
 #define CODEMAX_PRINT_FILENAME                  0x0400
 #define CODEMAX_PRINT_PAGERANGE                 0x0800
@@ -142,7 +138,7 @@ typedef struct
 typedef struct { int Line; int Col; } CodemaxPos;
 typedef struct { CodemaxPos Start; CodemaxPos End; BOOL ColumnSel; } CodemaxRange;
 
-// what Print () is given; PrintClick in eventhandlers.cpp fills it
+// what is printed, and how (PrintClick in eventhandlers.cpp)
 typedef struct
 {
   HDC     DC;
@@ -153,6 +149,9 @@ typedef struct
   DWORD   PointSize;
   RECT    Margin;           // thousandths of an inch
 } CodemaxPrintEx;
+
+// a sheet of paper in the units of the device context, whose (0, 0) is the first point that the printer can reach
+typedef struct { int DpiX, DpiY; RECT Sheet; } PrintPaper;
 
 // the [Display] section of pvedit.ini, held in EditConfigStruct and applied by SetDisplay.
 // The defaults (SetDefaultSettings) leave only the brace highlight and the error text on, so a first start looks
@@ -284,7 +283,9 @@ public:
   void FindNext (void);
   void Replace (void);
   void ShowProperties (void);                         // the font
-  LRESULT Print (CodemaxPrintEx *cmpex);              // deletes the device context
+  // draws the pages that are asked for; Begin and End start and finish one, as StartPage and EndPage do. How many were
+  // printed, or -1 if one of the two failed.
+  int PrintPages (const CodemaxPrintEx &What, const PrintPaper &Paper, int (WINAPI *Begin) (HDC), int (WINAPI *End) (HDC));
 
   // ---- parse-error line ------------------------------------------------------
   // 1-based; marker with SC_MARK_BACKGROUND, and the message as an end-of-line annotation on that line

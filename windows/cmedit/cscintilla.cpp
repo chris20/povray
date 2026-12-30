@@ -25,6 +25,7 @@
 #include "keymap.h"
 #include "editcmds.h"
 #include "msgpane.h"
+#include "msgsettings.h"
 
 #include <string>
 #include <vector>
@@ -1902,94 +1903,181 @@ void CScintilla::ShowProperties (void)
 //------------------------------------------------------------------------------------------------------------------------
 // printing, page by page with SCI_FORMATRANGEFULL
 
-LRESULT CScintilla::Print (CodemaxPrintEx *cmpex)
+// A color of the window as it is printed. Paper is white: what is lighter than its background in the window becomes as
+// dark as it was light, and dark enough to be read.
+static COLORREF OnPaper (COLORREF c, COLORREF Back)
 {
-  HDC          hdc = cmpex->DC ;
-  DOCINFO      di ;
-  char         str [_MAX_PATH + 64] ;
-  int          dpiX = GetDeviceCaps (hdc, LOGPIXELSX) ;
-  int          dpiY = GetDeviceCaps (hdc, LOGPIXELSY) ;
-  int          offsetX = GetDeviceCaps (hdc, PHYSICALOFFSETX) ;
-  int          offsetY = GetDeviceCaps (hdc, PHYSICALOFFSETY) ;
-  int          width = GetDeviceCaps (hdc, PHYSICALWIDTH) ;
-  int          height = GetDeviceCaps (hdc, PHYSICALHEIGHT) ;
-  RECT         margin = cmpex->Margin ;
+  const COLORREF white = RGB (255, 255, 255) ;
+  const double   light = (GetRValue (c) + GetGValue (c) + GetBValue (c)) / 3.0 ;
+
+  if (MessageContrast (c, white) >= MessageContrast (Back, white))
+    return (c) ;
+  for (double part = min (1.0, (255 - light) / max (light, 1.0)) ; ; part *= 0.9)
+  {
+    const COLORREF dark = RGB ((int) (GetRValue (c) * part), (int) (GetGValue (c) * part), (int) (GetBValue (c) * part)) ;
+    if (MessageContrast (dark, white) >= 4.5)
+      return (dark) ;
+  }
+}
+
+namespace
+{
+
+// Takes away for the time of printing what the window shows and the paper shall not. (Where Scintilla does not print the
+// margin with a mark in it, it colors the whole line instead.) The styles are changed one by one: to set another scheme
+// would also move the text in the window back to its left end.
+class PrintLook
+{
+public:
+  PrintLook (CScintilla &e, const CodemaxPrintEx &What, int LastStyle) : Edit (e)
+  {
+    const sptr_t weight = Edit.Send (SCI_STYLEGETWEIGHT, STYLE_DEFAULT) ;
+    const sptr_t italic = Edit.Send (SCI_STYLEGETITALIC, STYLE_DEFAULT) ;
+
+    // all of them, also those that are not printed: the largest font makes the height of every line
+    for (int style = 0 ; style <= LastStyle ; style++)
+    {
+      const bool text = style < STYLE_DEFAULT || (style > STYLE_LASTPREDEFINED && style <= STYLE_MAX) ;   // the lexer's
+
+      Set (SCI_STYLESETFORE, SCI_STYLEGETFORE, style,
+           OnPaper ((COLORREF) Edit.Send (SCI_STYLEGETFORE, style), (COLORREF) Edit.Send (SCI_STYLEGETBACK, style))) ;
+      if (What.PointSize != 0)
+        Set (SCI_STYLESETSIZEFRACTIONAL, SCI_STYLEGETSIZEFRACTIONAL, style, (sptr_t) What.PointSize * SC_FONT_SIZE_MULTIPLIER) ;
+      if (!text || (What.Flags & CODEMAX_PRINT_RICHFONTS) == 0)
+      {
+        Set (SCI_STYLESETWEIGHT, SCI_STYLEGETWEIGHT, style, weight) ;
+        Set (SCI_STYLESETITALIC, SCI_STYLEGETITALIC, style, italic) ;
+        Set (SCI_STYLESETUNDERLINE, SCI_STYLEGETUNDERLINE, style, 0) ;
+      }
+    }
+    for (int marker = 0 ; marker <= MARKER_MAX ; marker++)
+      Set (SCI_MARKERDEFINE, SCI_MARKERSYMBOLDEFINED, marker, SC_MARK_EMPTY) ;
+    for (int indicator = 0 ; indicator <= INDICATOR_MAX ; indicator++)
+      Set (SCI_INDICSETSTYLE, SCI_INDICGETSTYLE, indicator, INDIC_HIDDEN) ;
+    Set (SCI_EOLANNOTATIONSETVISIBLE, SCI_EOLANNOTATIONGETVISIBLE, EOLANNOTATION_HIDDEN) ;
+    Set (SCI_SETVIEWWS, SCI_GETVIEWWS, SCWS_INVISIBLE) ;
+    Set (SCI_SETVIEWEOL, SCI_GETVIEWEOL, 0) ;
+  }
+
+  // (the reason why a page could not be printed is still wanted)
+  ~PrintLook ()
+  {
+    const DWORD error = GetLastError () ;
+
+    for (const Step &step : Before)
+      Edit.Send (step.Message, step.First, step.Second) ;
+    SetLastError (error) ;
+  }
+
+private:
+  struct Step { UINT Message ; uptr_t First ; sptr_t Second ; } ;
+
+  // a setting of one of several styles, markers or indicators
+  void Set (UINT Message, UINT Ask, int Which, sptr_t Value)
+  {
+    const sptr_t before = Edit.Send (Ask, Which) ;
+
+    if (before == Value)
+      return ;
+    Before.push_back ({ Message, (uptr_t) Which, before }) ;
+    Edit.Send (Message, Which, Value) ;
+  }
+
+  // a setting of the whole window
+  void Set (UINT Message, UINT Ask, int Value)
+  {
+    Before.push_back ({ Message, (uptr_t) Edit.Send (Ask), 0 }) ;
+    Edit.Send (Message, Value) ;
+  }
+
+  CScintilla        &Edit ;
+  std::vector<Step> Before ;
+} ;
+
+}
+
+int CScintilla::PrintPages (const CodemaxPrintEx &What, const PrintPaper &Paper, int (WINAPI *Begin) (HDC), int (WINAPI *End) (HDC))
+{
+  const HDC    hdc = What.DC ;
+  const int    dpiX = Paper.DpiX ;
+  const int    dpiY = Paper.DpiY ;
+  char         str [64] ;
+  RECT         margin = What.Margin ;
+  int          pages = 0 ;
+  DWORD        error = 0 ;
   Sci_Position start = 0 ;
   Sci_Position end = Call (SCI_GETLENGTH) ;
   SYSTEMTIME   now ;
 
   if (margin.left == 0 && margin.right == 0 && margin.top == 0 && margin.bottom == 0)
     SetRect (&margin, 750, 750, 750, 750) ;         // 0.75 inch when no page setup was made
-  // page and text rectangles in device units of the printable area
-  RECT page = { -offsetX, -offsetY, width - offsetX, height - offsetY } ;
-  RECT body = { MulDiv (margin.left, dpiX, 1000) - offsetX, MulDiv (margin.top, dpiY, 1000) - offsetY,
-                width - MulDiv (margin.right, dpiX, 1000) - offsetX, height - MulDiv (margin.bottom, dpiY, 1000) - offsetY } ;
+  RECT body = { Paper.Sheet.left + MulDiv (margin.left, dpiX, 1000), Paper.Sheet.top + MulDiv (margin.top, dpiY, 1000),
+                Paper.Sheet.right - MulDiv (margin.right, dpiX, 1000), Paper.Sheet.bottom - MulDiv (margin.bottom, dpiY, 1000) } ;
   int lineHeight = MulDiv (12, dpiY, 72) ;
   HFONT font = CreateFont (-MulDiv (9, dpiY, 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, "Arial") ;
-  RECT text = body ;
-  if ((cmpex->Flags & (CODEMAX_PRINT_FILENAME | CODEMAX_PRINT_DATETIME)) != 0)
-    text.top += lineHeight * 3 / 2 ;
-  if ((cmpex->Flags & CODEMAX_PRINT_PAGENUMS) != 0)
-    text.bottom -= lineHeight * 3 / 2 ;
+  const int border = (What.Flags & CODEMAX_PRINT_BORDERTHICK) != 0 ? MulDiv (2, dpiX, 72) :
+                     (What.Flags & CODEMAX_PRINT_BORDERTHIN) != 0 ? max (1, MulDiv (1, dpiX, 144)) : 0 ;
+  RECT box = body ;                                 // between the head and the foot
+  if ((What.Flags & (CODEMAX_PRINT_FILENAME | CODEMAX_PRINT_DATETIME)) != 0)
+    box.top += lineHeight * 3 / 2 ;
+  if ((What.Flags & CODEMAX_PRINT_PAGENUMS) != 0)
+    box.bottom -= lineHeight * 3 / 2 ;
+  RECT text = box ;
+  if (border != 0)
+    InflateRect (&text, -border - lineHeight / 2, -border - lineHeight / 2) ;
 
-  if ((cmpex->Flags & CODEMAX_PRINT_SELECTION) != 0)
+  if ((What.Flags & CODEMAX_PRINT_SELECTION) != 0)
   {
     start = Call (SCI_GETSELECTIONSTART) ;
     end = Call (SCI_GETSELECTIONEND) ;
+    // (whole lines are printed, but not one that the selection only comes to the beginning of)
+    if (end > start && end == Call (SCI_POSITIONFROMLINE, Call (SCI_LINEFROMPOSITION, end)))
+      end = Call (SCI_POSITIONBEFORE, end) ;
   }
-  Call (SCI_SETPRINTCOLOURMODE, (cmpex->Flags & CODEMAX_PRINT_COLOR) != 0 ? SC_PRINT_COLOURONWHITE : SC_PRINT_BLACKONWHITE) ;
-  if (cmpex->PointSize != 0)
-    Call (SCI_SETPRINTMAGNIFICATION, (int) cmpex->PointSize - (int) Call (SCI_STYLEGETSIZE, STYLE_DEFAULT)) ;
+  Call (SCI_SETPRINTCOLOURMODE, (What.Flags & CODEMAX_PRINT_COLOR) != 0 ? SC_PRINT_COLOURONWHITE : SC_PRINT_BLACKONWHITE) ;
   GetLocalTime (&now) ;
+  PrintLook look (*this, What, m_ErrorTextStyle + 1) ;     // Scintilla has one style more than it was asked for
 
-  memset (&di, 0, sizeof (di)) ;
-  di.cbSize = sizeof (di) ;
-  di.lpszDocName = m_Tag.ShortName ;
-  if (StartDoc (hdc, &di) <= 0)
-  {
-    DeleteDC (hdc) ;
-    DeleteObject (font) ;
-    return (0) ;
-  }
   for (int pageNo = 1 ; start < end ; pageNo++)
   {
-    bool printing = (cmpex->Flags & CODEMAX_PRINT_PAGERANGE) == 0 || (pageNo >= (int) cmpex->FirstPage && pageNo <= (int) cmpex->LastPage) ;
-    if ((cmpex->Flags & CODEMAX_PRINT_PAGERANGE) != 0 && pageNo > (int) cmpex->LastPage)
+    bool printing = (What.Flags & CODEMAX_PRINT_PAGERANGE) == 0 || (pageNo >= (int) What.FirstPage && pageNo <= (int) What.LastPage) ;
+    if ((What.Flags & CODEMAX_PRINT_PAGERANGE) != 0 && pageNo > (int) What.LastPage)
       break ;
     if (printing)
     {
-      StartPage (hdc) ;
+      if (Begin (hdc) <= 0)
+      {
+        pages = -1 ;
+        error = GetLastError () ;
+        break ;
+      }
       HGDIOBJ old = SelectObject (hdc, font) ;
       SetTextColor (hdc, RGB (0, 0, 0)) ;
       SetBkMode (hdc, TRANSPARENT) ;
-      if ((cmpex->Flags & CODEMAX_PRINT_FILENAME) != 0 && cmpex->FileName != NULL)
-        TextOut (hdc, body.left, body.top, cmpex->FileName, (int) strlen (cmpex->FileName)) ;
-      if ((cmpex->Flags & CODEMAX_PRINT_DATETIME) != 0)
+      SetTextAlign (hdc, TA_LEFT | TA_TOP) ;        // (Scintilla leaves its own behind, after the first page)
+      RECT head = body ;
+      if ((What.Flags & CODEMAX_PRINT_DATETIME) != 0)
       {
+        SIZE size = { 0, 0 } ;
         sprintf (str, "%04d-%02d-%02d %02d:%02d", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute) ;
-        SetTextAlign (hdc, TA_RIGHT) ;
-        TextOut (hdc, body.right, body.top, str, (int) strlen (str)) ;
-        SetTextAlign (hdc, TA_LEFT) ;
+        GetTextExtentPoint32 (hdc, str, (int) strlen (str), &size) ;
+        TextOut (hdc, body.right - size.cx, body.top, str, (int) strlen (str)) ;
+        head.right -= size.cx + lineHeight ;
       }
-      if ((cmpex->Flags & CODEMAX_PRINT_PAGENUMS) != 0)
+      if ((What.Flags & CODEMAX_PRINT_FILENAME) != 0 && What.FileName != NULL)
+        DrawText (hdc, What.FileName, -1, &head, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS) ;
+      if ((What.Flags & CODEMAX_PRINT_PAGENUMS) != 0)
       {
+        RECT foot = { body.left, body.bottom - lineHeight, body.right, body.bottom } ;
         sprintf (str, "Page %d", pageNo) ;
-        SetTextAlign (hdc, TA_CENTER) ;
-        TextOut (hdc, (body.left + body.right) / 2, body.bottom - lineHeight, str, (int) strlen (str)) ;
-        SetTextAlign (hdc, TA_LEFT) ;
+        DrawText (hdc, str, -1, &foot, DT_CENTER | DT_TOP | DT_SINGLELINE | DT_NOCLIP) ;
       }
-      if ((cmpex->Flags & (CODEMAX_PRINT_BORDERTHIN | CODEMAX_PRINT_BORDERTHICK | CODEMAX_PRINT_BORDERDOUBLE)) != 0)
+      if (border != 0)
       {
-        int thickness = (cmpex->Flags & CODEMAX_PRINT_BORDERTHICK) != 0 ? MulDiv (2, dpiX, 72) : MulDiv (1, dpiX, 144) ;
-        HPEN pen = CreatePen (PS_SOLID, thickness, RGB (0, 0, 0)) ;
-        HGDIOBJ oldPen = SelectObject (hdc, pen) ;
-        HGDIOBJ oldBrush = SelectObject (hdc, GetStockObject (NULL_BRUSH)) ;
-        Rectangle (hdc, text.left - thickness * 4, text.top - thickness * 4, text.right + thickness * 4, text.bottom + thickness * 4) ;
-        if ((cmpex->Flags & CODEMAX_PRINT_BORDERDOUBLE) != 0)
-          Rectangle (hdc, text.left - thickness * 8, text.top - thickness * 8, text.right + thickness * 8, text.bottom + thickness * 8) ;
-        SelectObject (hdc, oldBrush) ;
-        SelectObject (hdc, oldPen) ;
-        DeleteObject (pen) ;
+        const RECT sides [4] = { { box.left, box.top, box.right, box.top + border }, { box.left, box.bottom - border, box.right, box.bottom },
+                                 { box.left, box.top, box.left + border, box.bottom }, { box.right - border, box.top, box.right, box.bottom } } ;
+        for (const RECT &side : sides)
+          FillRect (hdc, &side, (HBRUSH) GetStockObject (BLACK_BRUSH)) ;
       }
       SelectObject (hdc, old) ;
     }
@@ -1999,24 +2087,32 @@ LRESULT CScintilla::Print (CodemaxPrintEx *cmpex)
     fr.rc.top = text.top ;
     fr.rc.right = text.right ;
     fr.rc.bottom = text.bottom ;
-    fr.rcPage.left = page.left ;
-    fr.rcPage.top = page.top ;
-    fr.rcPage.right = page.right ;
-    fr.rcPage.bottom = page.bottom ;
+    fr.rcPage.left = Paper.Sheet.left ;
+    fr.rcPage.top = Paper.Sheet.top ;
+    fr.rcPage.right = Paper.Sheet.right ;
+    fr.rcPage.bottom = Paper.Sheet.bottom ;
     fr.chrg.cpMin = start ;
     fr.chrg.cpMax = end ;
     Sci_Position next = Call (SCI_FORMATRANGEFULL, printing, (sptr_t) &fr) ;
     if (printing)
-      EndPage (hdc) ;
+    {
+      if (End (hdc) <= 0)
+      {
+        pages = -1 ;
+        error = GetLastError () ;
+        break ;
+      }
+      pages++ ;
+    }
     if (next <= start)
       break ;
     start = next ;
   }
   Call (SCI_FORMATRANGEFULL, FALSE, 0) ;           // release Scintilla's print cache
-  EndDoc (hdc) ;
-  DeleteDC (hdc) ;                                  // (PrintClick in eventhandlers.cpp leaves that to this function)
   DeleteObject (font) ;
-  return (CODEMAX_SUCCESS) ;
+  if (pages < 0)
+    SetLastError (error) ;
+  return (pages) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------

@@ -43,6 +43,7 @@
 #include <shellapi.h>
 
 #include <mutex>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -568,6 +569,9 @@ bool WinLegacyDisplay::TakeOver(WinDisplay *display)
     return (false);
   if ((GetWidth() != p->GetWidth()) || (GetHeight() != p->GetHeight()))
     return (false);
+  // one whose window could not be made has nothing to give: this one makes its own
+  if ((p->m_Handle == NULL) || (p->m_BitmapSurface == NULL))
+    return (false);
 
   // the UI thread may be putting a real-time render's frame into the picture: that is finished first, and the display
   // given up takes no frame into it afterwards (its bitmap is gone)
@@ -680,11 +684,8 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
     }
   }
 
-  if (m_BitmapSurface != NULL)
-  {
-    free (m_BitmapSurface) ;
-    m_BitmapSurface = NULL ;
-  }
+  delete[] m_BitmapSurface ;
+  m_BitmapSurface = NULL ;
   m_Bitmap = m_BitmapTemplate ;
   m_Bitmap.header.biSize = sizeof (BITMAPINFOHEADER) ;
   m_Bitmap.header.biWidth = GetWidth() ;
@@ -705,7 +706,9 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   }
   m_Bitmap.header.biSizeImage = m_BytesPerLine * GetHeight() ;
   m_Bitmap.header.biClrImportant = 0 ;
-  m_BitmapSurface = new unsigned char [m_Bitmap.header.biSizeImage];
+  // (for test tools: with this property on the main window there is no memory for it)
+  if (GetPropA (main_window, "PovPicture.NoWindow") == NULL)
+    m_BitmapSurface = new (std::nothrow) unsigned char [m_Bitmap.header.biSizeImage] ;
   if (m_BitmapSurface == NULL)
     return (false);
 

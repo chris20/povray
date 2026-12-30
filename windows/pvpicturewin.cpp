@@ -147,8 +147,7 @@ bool WinPictureDisplay::Open (void)
   m_Initialised = true ;
   // what could not be shown in HDR before this was another picture
   HdrRenderStarts () ;
-  // (for test tools: with this property on the main window the window cannot be made)
-  if (GetPropA (main_window, "PovPicture.NoWindow") != NULL || !CreateRenderWindow ())
+  if (!CreateRenderWindow ())
     return (false) ;
   Draw () ;
   Title () ;

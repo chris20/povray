@@ -253,8 +253,8 @@ void set_newuser_menu (HMENU hMenu, UINT ID, bool hide, bool separator)
 
 void set_newuser_menus (bool hide)
 {
-  set_newuser_menu (hFileMenu, CM_FILEMENUHELP, hide, true) ;
-  set_newuser_menu (hEditMenu, CM_EDITMENUHELP, hide, true) ;
+  set_newuser_menu (hFileMenu, CM_PANEFILEMENUHELP, hide, true) ;
+  set_newuser_menu (hEditMenu, CM_PANEEDITMENUHELP, hide, true) ;
   set_newuser_menu (hRenderMenu, CM_RENDERMENUHELP, hide, true) ;
   set_newuser_menu (hOptionsMenu, CM_OPTIONSMENUHELP, hide, true) ;
   set_newuser_menu (hToolsMenu, CM_TOOLSMENUHELP, hide, false) ;

@@ -34,7 +34,6 @@
 #define IDD_PRINT                       1538
 #define IDD_PRINTSETUP                  1539
 #define IDD_PAGESETUP                   1546
-#define CM_FIRST                        3100
 #define CM_CUT                          3105
 #define CM_COPY                         3110
 #define CM_PASTE                        3115
@@ -139,7 +138,6 @@
 #define CM_SHIFTRIGHT                   3991
 #define CM_FIRSTWINDOW                  6000
 #define CM_LASTWINDOW                   6099
-#define CM_LAST                         6999
 #define CM_FIRSTINSERTMENUITEM          21000
 #define CM_LASTINSERTMENUITEM           29999
 #define IDC_STATIC                      -1

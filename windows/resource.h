@@ -12,7 +12,6 @@
 #define IDC_STATUS_DATA_LAST            19
 #define IDC_STATUS_PROGRESS             20
 #define IDC_STATUS_ID_LAST              20
-#define CM_FIRST                        2000
 #define CM_ALERT                        2000
 #define CM_AUTORENDER                   2005
 #define CM_CLEARQUEUE                   2010
@@ -175,17 +174,13 @@
 #define CM_FIRSTEDITNOTIFY              2900
 #define CM_LASTEDITNOTIFY               2925
 #define CM_FIRSTMENUHELP                2930
-#define CM_FILEMENUHELP                 2930
-#define CM_EDITMENUHELP                 2931
-#define CM_SEARCHMENUHELP               2932
-#define CM_TEXTMENUHELP                 2933
-#define CM_EDITORMENUHELP               2934
+#define CM_PANEFILEMENUHELP             2930
+#define CM_PANEEDITMENUHELP             2931
 #define CM_RENDERMENUHELP               2935
 #define CM_OPTIONSMENUHELP              2936
 #define CM_TOOLSMENUHELP                2937
 #define CM_GUIEXTMENUHELP               2938
 #define CM_RENDERWINMENUHELP            2939
-#define CM_WINDOWMENUHELP               2941
 #define CM_LASTMENUHELP                 2942
 #define CM_HIDENEWUSERHELP              2945
 #define CM_PRESERVERENDERBITMAP         2950
@@ -337,8 +332,6 @@
 #define ID_STATUS                       8100
 #define CM_FIRSTGUIEXT                  16384
 #define CM_LASTGUIEXT                   20479
-#define CM_FIRSTINSERTMENUITEM          21000
-#define CM_LASTINSERTMENUITEM           29999
 #define IDC_STATIC                      -1
 
 // Next default values for new objects

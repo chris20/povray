@@ -514,13 +514,13 @@ PVENGINE_MENU32 MENU
 BEGIN
     POPUP "&File"
     BEGIN
-        MENUITEM "&Help On This Menu",          CM_FILEMENUHELP
+        MENUITEM "&Help On This Menu",          CM_PANEFILEMENUHELP
         MENUITEM SEPARATOR
         MENUITEM "E&xit\tAlt+X",                CM_FILEEXIT
     END
     POPUP "&Edit"
     BEGIN
-        MENUITEM "&Help On This Menu",          CM_EDITMENUHELP
+        MENUITEM "&Help On This Menu",          CM_PANEEDITMENUHELP
         MENUITEM SEPARATOR
         MENUITEM "&Copy",                       CM_PANECOPY
         MENUITEM "Copy A&ll",                   CM_DUMPPANE
@@ -913,12 +913,11 @@ END
 
 STRINGTABLE
 BEGIN
-    CM_FILEMENUHELP         "Open the help topic for the File menu."
-    CM_EDITMENUHELP         "Open the help topic for the Edit menu."
+    CM_PANEFILEMENUHELP     "Open the help topic for the File menu."
+    CM_PANEEDITMENUHELP     "Open the help topic for the Edit menu."
     CM_RENDERMENUHELP       "Open the help topic for the Render menu."
     CM_OPTIONSMENUHELP      "Open the help topic for the Options menu."
     CM_TOOLSMENUHELP        "Open the help topic for the Tools menu."
-    CM_WINDOWMENUHELP       "Open the help topic for the Window menu."
     CM_RENDERWINMENUHELP    "Open the help topic for the render window's menu."
     CM_RENDERTHREADCOUNT    "Set the number of threads a render uses."
     CM_PREVENTSLEEP         "Keep the computer from going to sleep while a render runs."

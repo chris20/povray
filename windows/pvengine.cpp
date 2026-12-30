@@ -777,24 +777,12 @@ void menuhelp (UINT idCommand)
 {
   switch (idCommand)
   {
-    case CM_FILEMENUHELP :
+    case CM_PANEFILEMENUHELP :
          hh_aklink.pszKeywords = "File Menu" ;
          break ;
 
-    case CM_EDITMENUHELP :
+    case CM_PANEEDITMENUHELP :
          hh_aklink.pszKeywords = "Edit Menu" ;
-         break ;
-
-    case CM_SEARCHMENUHELP :
-         hh_aklink.pszKeywords = "Search Menu" ;
-         break ;
-
-    case CM_TEXTMENUHELP :
-         hh_aklink.pszKeywords = "Text Menu" ;
-         break ;
-
-    case CM_EDITORMENUHELP :
-         hh_aklink.pszKeywords = "Editor Menu" ;
          break ;
 
     case CM_RENDERMENUHELP :
@@ -807,10 +795,6 @@ void menuhelp (UINT idCommand)
 
     case CM_TOOLSMENUHELP :
          hh_aklink.pszKeywords = "Tools Menu" ;
-         break ;
-
-    case CM_WINDOWMENUHELP :
-         hh_aklink.pszKeywords = "Window Menu" ;
          break ;
 
     case CM_RENDERWINMENUHELP :

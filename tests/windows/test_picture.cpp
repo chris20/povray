@@ -237,6 +237,12 @@ TEST_GROUP (PictureChecked)
   CHECK_EQ ((int) CheckPicture (exr, 5000, 8 * GB), (int) ppTooLarge) ;
   // 16384 x 16384 are 268 million pixels: the reader takes 28 bytes for each, 7.5 GB
   exr.Width = exr.Height = 16384 ;
+  if (sizeof (void *) == 4)
+  {
+    // a 32-bit program cannot have that much, however much is free
+    CHECK_EQ ((int) CheckPicture (exr, 5000, 100 * GB), (int) ppTooLarge) ;
+    return ;
+  }
   CHECK_EQ ((int) CheckPicture (exr, 5000, 100 * GB), (int) ppNone) ;
   CHECK_EQ ((int) CheckPicture (exr, 5000, 7 * GB), (int) ppTooLittleMemory) ;
   // the file is in memory too while it is read

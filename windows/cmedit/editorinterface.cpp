@@ -145,7 +145,6 @@ int EditCurrentDpi (void)
 CStdStringList          RecentFiles ;
 CStdStringList          OlderFiles ;
 CStdStringList          InsertMenuItems ;
-OSVERSIONINFO           VersionInfo ;
 
 WNDPROC                 OldTabWndProc ;
 
@@ -181,31 +180,6 @@ void debug (char *format, ...)
 
   OutputDebugString (str) ;
 #endif
-}
-
-//------------------------------------------------------------------------------------------------------------------------
-
-bool HaveWin98OrLater (void)
-{
-  if (VersionInfo.dwPlatformId != VER_PLATFORM_WIN32_WINDOWS)
-    return (false) ;
-  if (VersionInfo.dwMajorVersion < 4)
-    return (false) ;
-  if (VersionInfo.dwMajorVersion > 4)
-    return (true) ;
-  return (VersionInfo.dwMinorVersion > 0) ;
-}
-
-bool HaveWin2kOrLater (void)
-{
-  return (VersionInfo.dwPlatformId == VER_PLATFORM_WIN32_NT && VersionInfo.dwMajorVersion >= 5) ;
-}
-
-bool HaveWinXPOrLater (void)
-{
-  if (VersionInfo.dwPlatformId != VER_PLATFORM_WIN32_NT || VersionInfo.dwMajorVersion < 5)
-    return (false) ;
-  return (VersionInfo.dwMajorVersion > 5 || (VersionInfo.dwMajorVersion == 5 && VersionInfo.dwMinorVersion > 0)) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -1045,9 +1019,6 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
   hStatusWindow = StatusWindowHandle ;
   BinariesPath = pBinariesPath ;
   DocumentsPath = pDocumentsPath ;
-
-  VersionInfo.dwOSVersionInfoSize = sizeof (OSVERSIONINFO) ;
-  GetVersionEx (&VersionInfo) ;
 
   InsertPath = FixPath (DocumentsPath + "Insert Menu") ;
   if (EditSettingsFolder.IsEmpty ())
@@ -2741,7 +2712,7 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
                     POINT p = {GET_X_LPARAM(pos), GET_Y_LPARAM(pos)};
                     ScreenToClient(hTabWindow, &p);
                     TCHITTESTINFO ht = {p, 0};
-                    int tab = SendMessage(hTabWindow, TCM_HITTEST, 0, (LPARAM) &ht);
+                    int tab = (int) SendMessage(hTabWindow, TCM_HITTEST, 0, (LPARAM) &ht);
                     if (tab > 0 && tab < EditorCount + 1)
                     {
                       CCodeMax *e = Editors[tab - 1];

@@ -213,11 +213,11 @@ int ShowFileChangedDialog (char *FileName, bool HasSaveAll)
   int                   idDialog ;
 
   idDialog = HasSaveAll ? IDD_SAVEALLMODIFIED : IDD_SAVEMODIFIED ;
-  return (DialogBoxParam (hInstance,
-                          MAKEINTRESOURCE (idDialog),
-                          hMainWindow,
-                          (DLGPROC) FileChangedDialogProc,
-                          (LPARAM) FileName)) ;
+  return ((int) DialogBoxParam (hInstance,
+                                MAKEINTRESOURCE (idDialog),
+                                hMainWindow,
+                                (DLGPROC) FileChangedDialogProc,
+                                (LPARAM) FileName)) ;
 }
 
 INT_PTR CALLBACK ReloadFileDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
@@ -295,11 +295,11 @@ INT_PTR CALLBACK ReloadFileDialogProc (HWND hDlg, UINT message, WPARAM wParam, L
 
 int ShowReloadDialog (char *FileName)
 {
-  return (DialogBoxParam (hInstance,
-                          MAKEINTRESOURCE (IDD_RELOADFILE),
-                          hMainWindow,
-                          (DLGPROC) ReloadFileDialogProc,
-                          (LPARAM) FileName)) ;
+  return ((int) DialogBoxParam (hInstance,
+                                MAKEINTRESOURCE (IDD_RELOADFILE),
+                                hMainWindow,
+                                (DLGPROC) ReloadFileDialogProc,
+                                (LPARAM) FileName)) ;
 }
 
 INT_PTR CALLBACK SaveBeforeRenderDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
@@ -375,11 +375,11 @@ INT_PTR CALLBACK SaveBeforeRenderDialogProc (HWND hDlg, UINT message, WPARAM wPa
 
 int ShowSaveBeforeRenderDialog (char *FileName)
 {
-  return (DialogBoxParam (hInstance,
-                          MAKEINTRESOURCE (IDD_SAVEBEFORERENDER),
-                          hMainWindow,
-                          (DLGPROC) SaveBeforeRenderDialogProc,
-                          (LPARAM) FileName)) ;
+  return ((int) DialogBoxParam (hInstance,
+                                MAKEINTRESOURCE (IDD_SAVEBEFORERENDER),
+                                hMainWindow,
+                                (DLGPROC) SaveBeforeRenderDialogProc,
+                                (LPARAM) FileName)) ;
 }
 
 INT_PTR CALLBACK EnterValueDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
@@ -430,11 +430,11 @@ int ShowEnterValueDialog (char *caption, unsigned short min, unsigned short max,
   params.min = min ;
   params.initial = initial ;
   params.caption = caption ;
-  return (DialogBoxParam (hInstance,
-                          MAKEINTRESOURCE (IDD_ENTERVALUE),
-                          hMainWindow,
-                          (DLGPROC) EnterValueDialogProc,
-                          (LPARAM) &params)) ;
+  return ((int) DialogBoxParam (hInstance,
+                                MAKEINTRESOURCE (IDD_ENTERVALUE),
+                                hMainWindow,
+                                (DLGPROC) EnterValueDialogProc,
+                                (LPARAM) &params)) ;
 }
 
 UINT_PTR CALLBACK PageSetupHook (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)

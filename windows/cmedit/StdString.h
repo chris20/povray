@@ -3228,7 +3228,7 @@ public:
 
 	MYTYPE Mid(int nFirst ) const
 	{
-		return Mid(nFirst, this->size()-static_cast<MYSIZE>(nFirst));
+		return Mid(nFirst, static_cast<int>(this->size())-nFirst);
 	}
 
 	MYTYPE Mid(int nFirst, int nCount) const

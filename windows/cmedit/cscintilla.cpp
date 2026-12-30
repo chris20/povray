@@ -2415,7 +2415,7 @@ TSaveType CCodeMax::TrySave (bool ContinueOption)
 
     default :
          if (ContinueOption)
-           flags |= HaveWin2kOrLater () ? MB_CANCELTRYCONTINUE : MB_ABORTRETRYIGNORE ;
+           flags |= MB_CANCELTRYCONTINUE ;
          else
            flags |= MB_RETRYCANCEL ;
          sprintf (str, "Failed to save file '%s'", m_Tag.ShortName) ;
@@ -2493,7 +2493,7 @@ CStdString CCodeMax::GetCurrentKeyword (void)
   const char *start = s ;
   while (*s && (isalnum (*s) || *s == '_' || *s == '#'))
     s++ ;
-  return (ln.Mid (start - line, s - start)) ;
+  return (ln.Mid ((int) (start - line), (int) (s - start))) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------

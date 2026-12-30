@@ -41,6 +41,7 @@
 #include "cmedit/options.h"
 #include "cmedit/editorinterface.h"
 #include "pvedit.h"
+#include "pvprefsdata.h"
 
 #include <stdio.h>
 #include <map>
@@ -1632,6 +1633,55 @@ TEST_GROUP (SettingsSwitchedByCommand)
   HandleCommand (CM_CONSTRAINCARET, 0) ;
   HandleCommand (CM_CURSORBEYONDEOL, 0) ;
   CHECK (CursorBeyondEOL && !EditConfig.SelBoundsEnabled) ;
+  CHECK_CONTEXT ("temporary folder removed") ;
+  CHECK (folder.Remove ()) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// The Preferences (pvprefsdata.h): whatever the editor writes to pvedit.ini has a control there, or is no setting.
+
+TEST_GROUP (SettingsAllInPreferences)
+{
+  SavedState saved ;
+  TabWindow  tabs ;
+  if (!NoEditorOpen ())
+    return ;
+  TempFolder folder ("preferences") ;
+  if (!CHECK (folder.Ok ()))
+    return ;
+  EditRegistryBase = NoSuchKey ().c_str () ;
+  EditSettingsFolder = EditIniDir = folder.Path ().c_str () ;
+  std::string ini = folder.File ("pvedit.ini") ;
+  {
+    CEditIni t (ini.c_str (), "Editor") ;
+    GetSettings (&t, &EditConfig, false) ;
+    PutSettings (&t, &EditConfig) ;
+    PutOptionSettings (&t, &EditConfig) ;
+  }
+
+  char sections [1024] ;
+  int keys = 0 ;
+  CHECK (GetPrivateProfileSectionNames (sections, sizeof (sections), ini.c_str ()) < sizeof (sections) - 2) ;
+  for (const char *section = sections ; *section != '\0' ; section += strlen (section) + 1)
+  {
+    char names [8192] ;
+    CHECK (GetPrivateProfileString (section, NULL, "", names, sizeof (names), ini.c_str ()) < sizeof (names) - 2) ;
+    for (const char *name = names ; *name != '\0' ; name += strlen (name) + 1)
+    {
+      std::string key = std::string (section) + "/" + name ;
+      CHECK_CONTEXT ("%s", key.c_str ()) ;
+      bool found = strcmp (section, "Open Files") == 0 ;            // (what was open the last time)
+      for (int i = 0 ; OptionStateKeys [i] != NULL ; i++)
+        found = found || key == OptionStateKeys [i] ;
+      for (int i = 0 ; i < povwin::PrefRowCount ; i++)
+        found = found || ((povwin::PrefRows [i].Family == povwin::pfEditor || povwin::PrefRows [i].Family == povwin::pfMessages) &&
+                          povwin::PrefHoldsKey (povwin::PrefRows [i], key)) ;
+      CHECK (found) ;
+      keys++ ;
+    }
+  }
+  CHECK_CONTEXT ("the number of keys in the file") ;
+  CHECK (keys > 50) ;
   CHECK_CONTEXT ("temporary folder removed") ;
   CHECK (folder.Remove ()) ;
 }

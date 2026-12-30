@@ -238,6 +238,14 @@
 #define IDD_PICPICTURE                  6061
 #define IDD_PICANIMATION                6062
 #define IDD_PICFILES                    6063
+// the Preferences: their window, and the parts of pages that are dialogs of their own (6070 to 6099)
+#define IDD_PREFERENCES                 6070
+#define IDD_PREFSPAGE                   6071
+#define IDD_PREFSKEYS                   6072
+#define IDD_PREFSCOLORS                 6073
+#define IDD_PREFSMACROS                 6074
+#define IDD_PREFSPANECOLORS             6075
+#define IDD_PREFSPANEBLOCKS             6076
 #define IDI_PVENGINE_XP                 6500
 #define IDI_RENDERWINDOW_XP             6505
 #define IDI_PVENGINE                    6510

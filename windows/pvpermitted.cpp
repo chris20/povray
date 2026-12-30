@@ -49,15 +49,15 @@ namespace
 // (a name cannot have the first of these characters)
 const char              ThisFolderOnly [] = "|this folder only" ;
 
-// empty if this Windows has no such folder, or if its name cannot be written in the code page
+// empty if this Windows has no such folder, or none that the program can name
 std::string KnownFolder (const KNOWNFOLDERID& Id)
 {
   std::string           name ;
   wchar_t               *path = NULL ;
 
   // (not verified: a folder that is on another computer would be asked for there)
-  if (SUCCEEDED (SHGetKnownFolderPath (Id, KF_FLAG_DONT_VERIFY, NULL, &path)) && !NameInCodePage (path, name))
-    name.clear () ;
+  if (SUCCEEDED (SHGetKnownFolderPath (Id, KF_FLAG_DONT_VERIFY, NULL, &path)))
+    name = NameToUse (path) ;
   CoTaskMemFree (path) ;
   return (name) ;
 }
@@ -127,7 +127,6 @@ std::string FolderItLeadsTo (const std::string& Folder)
   static const wchar_t  prefix [] = L"\\\\?\\" ;
   static const size_t   length = sizeof (prefix) / sizeof (prefix [0]) - 1 ;
   std::vector<wchar_t>  path (32768) ;
-  std::string           result ;
 
   // (a look at another computer would tell it who the user is)
   if (Folder.size () < 3 || Folder [1] != ':')
@@ -140,7 +139,8 @@ std::string FolderItLeadsTo (const std::string& Folder)
   if (size == 0 || size >= path.size () || wcsncmp (path.data (), prefix, length) != 0)
     return (Folder) ;
   // (what is on another computer has "UNC\" there, and is none of the folders that somebody asks about here)
-  return (NameInCodePage (path.data () + length, result) ? result : Folder) ;
+  const std::string     result = NameToUse (path.data () + length) ;
+  return (result.empty () ? Folder : result) ;
 }
 
 }

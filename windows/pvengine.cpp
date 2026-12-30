@@ -1175,6 +1175,14 @@ static bool place_file_exists (const std::string& name)
   return (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) ;
 }
 
+// a folder of the user's, as Windows has it: empty if there is none, or none that the program can name
+static std::string users_folder (int id)
+{
+  wchar_t     name [_MAX_PATH] ;
+
+  return (SHGetFolderPathW (NULL, id, NULL, SHGFP_TYPE_CURRENT, name) == S_OK ? NameToUse (name) : std::string ()) ;
+}
+
 // What this machine says about where things are, for ChoosePlaces (pvplaces.h) to decide from. The registry is only
 // read, and with /INIDIR not at all. Called when /INIDIR and the unattended flag are known.
 static void gather_place_facts (PlaceFacts& facts)
@@ -1182,25 +1190,18 @@ static void gather_place_facts (PlaceFacts& facts)
   // The versions whose settings can be taken over, nearest first. The betas of this generation kept theirs in
   // Documents\POV-Ray\v<generation>-beta\ini, and those files are this program's own; then the two generations before.
   static const char * const olderNames [] = { "v" POV_RAY_GENERATION "-beta", "v3.7", "v3.6" } ;
-  char        str [_MAX_PATH] ;
-  char        *s ;
-  DWORD       n ;
+  wchar_t     name [_MAX_PATH] ;
+  DWORD       n = GetModuleFileNameW (NULL, name, _MAX_PATH) ;
+  wchar_t     *s = n != 0 && n < _MAX_PATH ? wcsrchr (name, L'\\') : NULL ;
 
-  str [0] = '\0' ;
-  n = GetModuleFileName (NULL, str, sizeof (str)) ;
-  if (n != 0 && n < sizeof (str) && (s = findLastPathSeparator (str)) != NULL)
-  {
-    *s = '\0' ;
-    facts.programDir = str ;
-  }
+  if (s != NULL)
+    facts.programDir = NameToUse (std::wstring (name, s)) ;
   if (SettingsDirGiven)
     facts.givenSettingsDir = SettingsPath ;
-  if (SHGetFolderPath (NULL, CSIDL_PROFILE, NULL, SHGFP_TYPE_CURRENT, str) == S_OK)
-    facts.userDir = str ;
-  else if ((n = GetEnvironmentVariable ("USERPROFILE", str, sizeof (str))) != 0 && n < sizeof (str))
-    facts.userDir = str ;
-  if (SHGetFolderPath (NULL, CSIDL_MYDOCUMENTS, NULL, SHGFP_TYPE_CURRENT, str) == S_OK)
-    facts.shellDocumentsDir = str ;
+  facts.userDir = users_folder (CSIDL_PROFILE) ;
+  if (facts.userDir.empty () && (n = GetEnvironmentVariableW (L"USERPROFILE", name, _MAX_PATH)) != 0 && n < _MAX_PATH)
+    facts.userDir = NameToUse (name) ;
+  facts.shellDocumentsDir = users_folder (CSIDL_MYDOCUMENTS) ;
   if (!SettingsDirGiven)
   {
     facts.registryHome = registry_version_string (REGVERKEY, "Home") ;

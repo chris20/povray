@@ -99,6 +99,17 @@ void TestTell (HWND, const std::wstring& Text)
   Asked += L"tell " + Text + L" | " ;
 }
 
+std::wstring            ShortAnswer ;               // empty: Windows has none
+
+DWORD WINAPI TestShort (const wchar_t *Name, wchar_t *Result, DWORD Size)
+{
+  Asked += std::wstring (L"short ") + Name + L" | " ;
+  if (ShortAnswer.size () + 1 > Size)
+    return ((DWORD) ShortAnswer.size () + 1) ;      // (the room it takes, and nothing written)
+  wcscpy (Result, ShortAnswer.c_str ()) ;
+  return ((DWORD) ShortAnswer.size ()) ;
+}
+
 // the test's functions in the place of the real ones, and a dialog that a caller has prepared
 class TestDialog
 {
@@ -108,7 +119,7 @@ class TestDialog
 
     TestDialog (const char *Start) : Choice (), m_Kept (TheFileNameShell)
     {
-      static const FileNameShell test = { TestOpen, TestSave, TestError, TestTell } ;
+      static const FileNameShell test = { TestOpen, TestSave, TestError, TestTell, TestShort } ;
 
       TheFileNameShell = test ;
       Asked.clear () ;
@@ -177,6 +188,35 @@ TEST_GROUP (FileNameInTheCodePage)
   CHECK_EQ (NameInCodePage (L"C:\\one" SLASH L"half.pov", name), EveryCharacter) ;
   if (!EveryCharacter)
     CHECK_EQ (name, std::string ("C:\\one?half.pov")) ;
+}
+
+// a name that nobody has chosen, and nobody can change: the folder of a user called "A/B", as it were
+
+TEST_GROUP (FileNameOfAFolder)
+{
+  const std::wstring    user = L"C:\\Users\\A" SLASH L"B" ;
+  TestDialog            dialog ("") ;
+
+  CHECK_CONTEXT ("a usual name") ;
+  ShortAnswer = L"C:\\Users\\CHRIST~1" ;
+  CHECK_EQ (NameToUse (L"C:\\Users\\Christopher"), std::string ("C:\\Users\\Christopher")) ;
+  CHECK_EQ (NameToUse (L""), std::string ("")) ;
+  CHECK (Asked == L"") ;
+
+  CHECK_CONTEXT ("a character that the code page lacks") ;
+  ShortAnswer = L"C:\\Users\\A4F2~1" ;
+  CHECK_EQ (NameToUse (user), std::string ("C:\\Users\\A4F2~1")) ;
+  CHECK (Asked == L"short " + user + L" | ") ;
+
+  CHECK_CONTEXT ("a drive without short names, for which Windows gives the long one") ;
+  ShortAnswer = user ;
+  CHECK_EQ (NameToUse (user), std::string ("")) ;
+  CHECK_CONTEXT ("no such folder") ;
+  ShortAnswer = L"" ;
+  CHECK_EQ (NameToUse (user), std::string ("")) ;
+  CHECK_CONTEXT ("a short name that is too long") ;
+  ShortAnswer = std::wstring (40000, L'x') ;
+  CHECK_EQ (NameToUse (user), std::string ("")) ;
 }
 
 TEST_GROUP (FileNameToSave)

@@ -202,7 +202,7 @@ BOOL ChooseName (OPENFILENAMEA *Choice, bool Save)
 
 }
 
-FileNameShell           TheFileNameShell = { GetOpenFileNameW, GetSaveFileNameW, CommDlgExtendedError, TellUser } ;
+FileNameShell           TheFileNameShell = { GetOpenFileNameW, GetSaveFileNameW, CommDlgExtendedError, TellUser, GetShortPathNameW } ;
 
 bool NameInCodePage (const std::wstring& Name, std::string& Result)
 {
@@ -221,6 +221,19 @@ bool NameInCodePage (const std::wstring& Name, std::string& Result)
   Result.resize (length) ;
   WideCharToMultiByte (CP_ACP, flags, Name.c_str (), (int) Name.size (), &Result [0], length, NULL, utf8 ? NULL : &lacking) ;
   return (!lacking) ;
+}
+
+std::string NameToUse (const std::wstring& Name)
+{
+  std::string           result ;
+  std::vector<wchar_t>  brief (32768) ;
+
+  if (NameInCodePage (Name, result))
+    return (result) ;
+  const DWORD           length = TheFileNameShell.Short (Name.c_str (), &brief [0], (DWORD) brief.size ()) ;
+  if (length == 0 || length >= brief.size () || !NameInCodePage (&brief [0], result))
+    result.clear () ;
+  return (result) ;
 }
 
 std::wstring WideText (const char *Text)

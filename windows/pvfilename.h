@@ -55,6 +55,10 @@ namespace povwin
 // Name in the code page. False if the page lacks a character of it: Result has a question mark there.
 bool NameInCodePage (const std::wstring& Name, std::string& Result) ;
 
+// The name for a file or folder that is there and that nobody has chosen, such as the folder of the user. If the page lacks a character of it,
+// this is its short name (C:\Users\4F2A~1), which Windows gives such files on most drives; empty if it has none.
+std::string NameToUse (const std::wstring& Name) ;
+
 // a text of the program, or a name that it has, for a function of Windows that takes every character
 std::wstring WideText (const char *Text) ;
 
@@ -80,6 +84,7 @@ struct FileNameShell
   BOOL        (WINAPI *Save) (OPENFILENAMEW *Choice) ;
   DWORD       (WINAPI *Error) (void) ;
   void        (*Tell) (HWND Owner, const std::wstring& Text) ;
+  DWORD       (WINAPI *Short) (const wchar_t *Name, wchar_t *Result, DWORD Size) ;
 } ;
 
 extern FileNameShell    TheFileNameShell ;

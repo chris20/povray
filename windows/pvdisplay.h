@@ -159,10 +159,18 @@ namespace pov_frontend
 
     protected:
       LRESULT WindowProc (UINT message, WPARAM wParam, LPARAM lParam);
-      // the size the picture is shown at when the window is not maximized, and scrolled over: that of the picture, except
-      // for a picture file that is zoomed
-      virtual unsigned ShownWidth (void) { return (GetWidth ()) ; }
-      virtual unsigned ShownHeight (void) { return (GetHeight ()) ; }
+      // The zoom (see SetZoom() in pvdisplay.cpp). The size shown is the picture's at the zoom of a window that is not
+      // maximized, which the window is scrolled over.
+      int ShownWidth (void) ;
+      int ShownHeight (void) ;
+      virtual double OpeningZoom (void) { return (1.0) ; }          // of a window that is made for this display
+      double ScreenZoom (void) ;                    // that shows the whole picture
+      double ZoomNow (void) ;                       // also of a maximized window
+      void SetZoom (double Zoom, const POINT *At) ;
+      void ShowWhole (void) ;
+      void ScrollTo (int x, int y) ;
+      bool Dragging (void) ;                        // a zoom would move the window away under the mouse
+      virtual void Title (void) {}                  // the zoom has changed, or the window has been maximized or restored
       // a row of the bitmap, as blue, green, red (y from the top)
       void PutRow (unsigned y, const unsigned char *bgr) ;
       bool DragWouldSelect (bool shift);
@@ -187,7 +195,9 @@ namespace pov_frontend
       RenderView View (void) ;                      // where the picture is in the window (any thread)
       void PaintPicture (HDC hdc) ;
       bool PaintHdr (void) ;
-      void ScrollPicture (int dx, int dy) ;
+      void PlaceWindow (HWND hWnd, const RenderPlace& Place) ;
+      void SetBars (HWND hWnd) ;
+      POINT LargestSize (HWND hWnd) ;
       unsigned char *m_BitmapSurface ;
       BitmapInfo m_Bitmap ;
       static BitmapInfo m_BitmapTemplate ;
@@ -200,8 +210,6 @@ namespace pov_frontend
       int m_LastMouseX;
       int m_LastMouseY;
       bool m_Depth8Bit;
-      unsigned m_MaxWidth;
-      unsigned m_MaxHeight;
       bool m_Rendering;
       bool m_Initialised;
 

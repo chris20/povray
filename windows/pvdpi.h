@@ -50,6 +50,7 @@ int  ScaleForDpi (int Pixels, int Dpi) ;           // a size in 96-DPI pixels ->
 int  UnscaleForDpi (int Pixels, int Dpi) ;         // pixels at Dpi -> 96-DPI pixels
 BOOL NonClientMetricsForDpi (NONCLIENTMETRICS *Metrics, int Dpi) ;   // fonts and sizes at Dpi
 int  SystemMetricForDpi (int Index, int Dpi) ;     // GetSystemMetricsForDpi, else GetSystemMetrics rescaled
+void WindowFrameForDpi (RECT *Frame, DWORD Style, int Dpi) ;         // the frame's width on each side, at the top with the title bar
 const char *DpiAwarenessText (void) ;              // "unaware", "system", "per-monitor", "per-monitor v2" (logging)
 
 #endif // PVDPI_H_INCLUDED

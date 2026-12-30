@@ -4,7 +4,7 @@
 ///
 /// A picture file shown in the render window (Render > Open Picture): all of it
 /// that needs no window. The size a file claims, checked before its reader takes
-/// memory; the picture kept as 16-bit floats; exposure and zoom.
+/// memory; the picture kept as 16-bit floats; its exposure.
 ///
 /// @copyright
 /// @parblock
@@ -66,7 +66,7 @@ enum PictureProblem { ppNone, ppNoPixels, ppTooLarge, ppTooLittleMemory, ppCutSh
 // FileBytes is the size of the file, FreeBytes the memory that is free.
 PictureProblem CheckPicture (const PictureHeader& header, unsigned long long FileBytes, unsigned long long FreeBytes) ;
 
-// ---- exposure and zoom ------------------------------------------------------------------------------------------------
+// ---- exposure ---------------------------------------------------------------------------------------------------------
 
 // The exposure is counted in half stops: two steps double the light.
 const int               ExposureLimit = 24 ;
@@ -75,15 +75,6 @@ int NextExposure (int HalfStops, int Steps) ;
 // the step that a key (a virtual key code) asks for in the window of a picture: 1 brighter (B, E), -1 darker (D, Shift+E),
 // 0 for any other key
 int ExposureKey (unsigned Key, bool Shift) ;
-
-// the next larger or smaller of the zoom steps (1/16 to 16 times); from a zoom between two of them, the nearer one that way
-double NextZoom (double Zoom, bool In) ;
-// the zoom that makes the whole picture fit, never above 1
-double FitZoom (unsigned Width, unsigned Height, int AvailableWidth, int AvailableHeight) ;
-// a picture's side at a zoom, in pixels of the screen: at least 1
-int ZoomedSize (unsigned Size, double Zoom) ;
-// the scroll offset at the new zoom that puts the point of the picture that was at OldPoint in the window to NewPoint
-int KeepPoint (int Offset, int OldPoint, double OldZoom, double NewZoom, int NewPoint) ;
 
 // ---- the pixels -------------------------------------------------------------------------------------------------------
 

@@ -4,7 +4,7 @@
 ///
 /// Tests of windows/pvrenderview.cpp: where the picture is in the render window,
 /// which pixel of it is at a point, what a block of it covers, what a selection
-/// holds.
+/// holds, and where the window goes when the zoom changes.
 ///
 /// @copyright
 /// @parblock
@@ -36,9 +36,9 @@
 //******************************************************************************
 
 #include "pvrenderview.h"
-#include "pvpicture.h"
 
 #include <algorithm>
+#include <map>
 #include <vector>
 
 #include "check.h"
@@ -328,5 +328,501 @@ TEST_GROUP (ViewSelections)
       CHECK_EQ (outside, 0) ;
       CHECK_EQ (gaps, 0) ;
     }
+  }
+}
+
+// ---- the zoom ---------------------------------------------------------------------------------------------------------
+
+TEST_GROUP (ZoomSteps)
+{
+  CHECK_NEAR (NextZoom (1.0, true), 1.5, 1e-9) ;
+  CHECK_NEAR (NextZoom (1.0, false), 2.0 / 3, 1e-9) ;
+  CHECK_NEAR (NextZoom (0.43, true), 0.5, 1e-9) ;
+  CHECK_NEAR (NextZoom (0.43, false), 1.0 / 3, 1e-9) ;
+  CHECK_NEAR (NextZoom (16.0, true), 16.0, 1e-9) ;
+  CHECK_NEAR (NextZoom (1.0 / 16, false), 1.0 / 16, 1e-9) ;
+  CHECK_NEAR (NextZoom (0.01, false), 0.01, 1e-9) ;                         // a huge picture made to fit: not enlarged by "out"
+  CHECK_NEAR (NextZoom (0.01, true), 1.0 / 16, 1e-9) ;
+  // up and down again is where it began
+  double z = 1.0 / 16 ;
+  int steps = 0 ;
+  while (NextZoom (z, true) > z && steps < 100)
+  {
+    CHECK_NEAR (NextZoom (NextZoom (z, true), false), z, 1e-9) ;
+    z = NextZoom (z, true) ;
+    steps++ ;
+  }
+  CHECK_NEAR (z, 16.0, 1e-9) ;
+
+  CHECK_NEAR (FitZoom (4000, 2000, 1000, 1000), 0.25, 1e-9) ;
+  CHECK_NEAR (FitZoom (2000, 4000, 1000, 1000), 0.25, 1e-9) ;
+  CHECK_NEAR (FitZoom (640, 480, 1000, 1000), 1.0, 1e-9) ;
+  CHECK (FitZoom (640, 480, 0, -5) > 0.0) ;                                 // a window with no room
+
+  CHECK_EQ (ZoomedSize (1920, 0.5), 960) ;
+  CHECK_EQ (ZoomedSize (3, 2.0 / 3), 2) ;
+  CHECK_EQ (ZoomedSize (5, 1.0 / 16), 1) ;
+}
+
+namespace
+{
+
+RECT Rectangle (int left, int top, int right, int bottom)
+{
+  RECT r = { left, top, right, bottom } ;
+  return (r) ;
+}
+
+// a full HD monitor with a taskbar of 40 pixels, and the frame and scroll bars of a window at 96 dpi
+const RenderRoom FullHd = { { 0, 0, 1920, 1040 }, { 8, 31, 8, 8 }, 17, 17, 136, 39 } ;
+
+RenderPlace Place (double Zoom, const RECT& Window, int XOffset, int YOffset, bool Across, bool Down, const RenderPart& Part)
+{
+  RenderPlace p = { Zoom, Window, XOffset, YOffset, Across, Down, Part } ;
+  return (p) ;
+}
+
+std::string Text (const RenderPlace& p)
+{
+  char str [200] ;
+  sprintf_s (str, "%d %d %d %d, scrolled %d %d%s%s", p.Window.left, p.Window.top, p.Window.right, p.Window.bottom, p.XOffset, p.YOffset,
+             p.Across ? ", bar across" : "", p.Down ? ", bar down" : "") ;
+  return (str) ;
+}
+
+// The client area on the screen of a window in this place, as Windows makes it: without the frame and the scroll bars it needs.
+RECT ClientOf (const Size& s, const RenderPlace& p, const RenderRoom& room, bool *Across, bool *Down)
+{
+  RECT client = { p.Window.left + room.Frame.left, p.Window.top + room.Frame.top, p.Window.right - room.Frame.right, p.Window.bottom - room.Frame.bottom } ;
+  *Across = p.Across ;
+  *Down = p.Down ;
+  BarsNeeded (client.right - client.left, client.bottom - client.top, ZoomedSize (s.Width, p.Zoom), ZoomedSize (s.Height, p.Zoom), room, Across, Down) ;
+  client.right -= *Down ? room.BarWidth : 0 ;
+  client.bottom -= *Across ? room.BarHeight : 0 ;
+  return (client) ;
+}
+
+RECT ClientOf (const Size& s, const RenderPlace& p, const RenderRoom& room)
+{
+  bool across ;
+  bool down ;
+  return (ClientOf (s, p, room, &across, &down)) ;
+}
+
+// a window as large as the picture shows, or as somebody has made it: with the bars that it needs then
+RenderPlace Opened (const Size& s, double Zoom, const RECT& Window, const RenderRoom& room)
+{
+  RenderPlace p = Place (Zoom, Window, 0, 0, false, false, WholePart (s.Width, s.Height)) ;
+  bool across ;
+  bool down ;
+  ClientOf (s, p, room, &across, &down) ;
+  p.Across = across ;
+  p.Down = down ;
+  return (p) ;
+}
+
+// one step of the zoom from this place, with the pointer at a point of the screen, or without
+RenderPlace Zoomed (ZoomPath& path, const Size& s, const RenderPlace& now, const RenderRoom& room, double zoom, const POINT *pointer)
+{
+  RenderPlace p = path.Next (s.Width, s.Height, now, false, ClientOf (s, now, room), pointer, zoom, room) ;
+  path.Done (p) ;
+  return (p) ;
+}
+
+}
+
+TEST_GROUP (ZoomBars)
+{
+  struct Case { int Width ; int Height ; int ShownWidth ; int ShownHeight ; bool HadAcross ; bool HadDown ; bool Across ; bool Down ; } ;
+  static const Case cases [] =
+  {
+    { 800, 600, 800, 600, false, false, false, false },     // all of it is seen
+    { 800, 620, 801, 600, false, false, true, false },      // too wide only: the bar along the bottom takes 17 pixels, of which there are 20
+    { 800, 610, 801, 600, false, false, true, true },       // with that bar it is too high as well
+    { 810, 600, 800, 601, false, false, true, true },       // the other way round
+    { 817, 600, 800, 601, false, false, false, true },
+    { 216, 129, 200, 113, false, false, false, false },     // all of it is seen without bars, and with both only 199 x 112 of it: either
+    { 216, 129, 200, 113, true, true, true, true },         // way it stays as it is
+    { 217, 130, 200, 113, true, true, false, false },       // now it fits beside the two bars
+    { 217, 129, 200, 113, true, true, false, false },       // one of them is not needed, and without it the other is not
+    { 216, 129, 200, 113, true, false, false, false },      // one bar does not keep itself
+    { 100, 100, 200, 113, true, true, true, true },
+  } ;
+
+  for (const Case& c : cases)
+  {
+    bool across = c.HadAcross ;
+    bool down = c.HadDown ;
+    CHECK_CONTEXT ("%d x %d for %d x %d, with bars %d %d", c.Width, c.Height, c.ShownWidth, c.ShownHeight, c.HadAcross, c.HadDown) ;
+    BarsNeeded (c.Width, c.Height, c.ShownWidth, c.ShownHeight, FullHd, &across, &down) ;
+    CHECK_EQ (across, c.Across) ;
+    CHECK_EQ (down, c.Down) ;
+  }
+}
+
+TEST_GROUP (ZoomParts)
+{
+  // the picture shows from end to end: all of it, also in one direction only
+  RenderPart part = PartShown (400, 225, 2.0, 0, 0, 800, 450) ;
+  CHECK_NEAR (part.Width, 400.0, 1e-9) ;
+  CHECK_NEAR (part.Height, 225.0, 1e-9) ;
+  part = PartShown (400, 225, 2.0, 0, 30, 900, 200) ;
+  CHECK_NEAR (part.X, 0.0, 1e-9) ;
+  CHECK_NEAR (part.Width, 400.0, 1e-9) ;
+  CHECK_NEAR (part.Y, 15.0, 1e-9) ;
+  CHECK_NEAR (part.Height, 100.0, 1e-9) ;
+  // scrolling takes it along, and not beyond the picture
+  part = PartScrolled (part, 400, 225, 2.0, 50, 40) ;
+  CHECK_NEAR (part.X, 0.0, 1e-9) ;
+  CHECK_NEAR (part.Y, 35.0, 1e-9) ;
+  part = PartScrolled (part, 400, 225, 2.0, 0, 5000) ;
+  CHECK_NEAR (part.Y, 125.0, 1e-9) ;
+  part = PartScrolled (part, 400, 225, 2.0, 0, -5000) ;
+  CHECK_NEAR (part.Y, 0.0, 1e-9) ;
+}
+
+// Each place is worked out by hand from the rules in pvrenderview.h
+TEST_GROUP (ZoomPlaces)
+{
+  const Size small = { 400, 225 } ;
+  const Size middle = { 800, 600 } ;
+  const Size large = { 4000, 3000 } ;
+  const RenderPart whole = WholePart (400, 225) ;
+  const RenderPlace now = Place (1.0, Rectangle (500, 300, 916, 564), 0, 0, false, false, whole) ;
+
+  {
+    // The pointer at pixel 270, 82 of the picture. Twice as large, that pixel begins 540 pixels from the picture's left edge and 164
+    // from its top: the window grows around it.
+    const POINT pointer = At (508 + 270, 331 + 82) ;
+    ZoomPath path ;
+    CHECK_EQ (Text (Zoomed (path, small, now, FullHd, 2.0, &pointer)), Text (Place (2.0, Rectangle (229, 217, 1045, 706), 0, 0, false, false, whole))) ;
+    // three times: 41 pixels do not fit at the left of the screen, and are reached with a scroll bar
+    path.Forget () ;
+    CHECK_EQ (Text (Zoomed (path, small, now, FullHd, 3.0, &pointer)), Text (Place (3.0, Rectangle (0, 135, 1175, 866), 41, 0, true, false, whole))) ;
+    // a quarter: Windows makes the window 136 pixels wide, 20 more than the picture needs. They are at the right; the pixel stays.
+    path.Forget () ;
+    CHECK_EQ (Text (Zoomed (path, small, now, FullHd, 0.25, &pointer)), Text (Place (0.25, Rectangle (703, 362, 839, 457), 0, 0, false, false, whole))) ;
+  }
+
+  {
+    // Pulled smaller by the user: 300 x 200 pixels of 800 x 600, from 100, 50 on. The pointer is at the pixel 250, 150.
+    RenderPlace part = Place (1.0, Rectangle (600, 400, 933, 656), 100, 50, true, true, PartShown (800, 600, 1.0, 100, 50, 300, 200)) ;
+    const POINT pointer = At (608 + 150, 431 + 100) ;
+    ZoomPath path ;
+    CHECK_EQ (Text (Zoomed (path, middle, part, FullHd, 2.0, &pointer)), Text (Place (2.0, Rectangle (449, 299, 1082, 755), 200, 100, true, true, whole))) ;
+    path.Forget () ;
+    CHECK_EQ (Text (Zoomed (path, middle, part, FullHd, 0.5, &pointer)), Text (Place (0.5, Rectangle (675, 450, 858, 606), 50, 25, true, true, whole))) ;
+    // with the keys the corner stays
+    path.Forget () ;
+    CHECK_EQ (Text (Zoomed (path, middle, part, FullHd, 2.0, NULL)), Text (Place (2.0, Rectangle (600, 400, 1233, 856), 200, 100, true, true, whole))) ;
+  }
+
+  {
+    // the keys: the corner stays as long as there is room to the right and below
+    ZoomPath path ;
+    CHECK_EQ (Text (Zoomed (path, small, now, FullHd, 2.0, NULL)), Text (Place (2.0, Rectangle (500, 300, 1316, 789), 0, 0, false, false, whole))) ;
+    path.Forget () ;
+    const RenderPlace corner = Place (1.0, Rectangle (1400, 700, 1816, 964), 0, 0, false, false, whole) ;
+    CHECK_EQ (Text (Zoomed (path, small, corner, FullHd, 2.0, NULL)), Text (Place (2.0, Rectangle (1104, 551, 1920, 1040), 0, 0, false, false, whole))) ;
+    // more than the screen has room for: the middle, 2000, 1500, stays in the middle of 1887 x 984
+    path.Forget () ;
+    const RenderPlace quarter = Place (0.25, Rectangle (100, 100, 1116, 889), 0, 0, false, false, WholePart (4000, 3000)) ;
+    CHECK_EQ (Text (Zoomed (path, large, quarter, FullHd, 1.0, NULL)), Text (Place (1.0, Rectangle (0, 0, 1920, 1040), 1057, 1008, true, true, whole))) ;
+  }
+
+  {
+    // In the corner of the screen, and a pixel of the picture cut off in each direction: both bars, though the window would hold all of it
+    // without them. The pointer is at the first pixel that is seen at a quarter; that is the picture's pixel 2, 2.
+    const POINT pointer = At (8, 31) ;
+    ZoomPath path ;
+    const RenderPlace corner = Place (0.25, Rectangle (0, 0, 136, 95), 0, 0, false, false, whole) ;
+    CHECK_EQ (Text (Zoomed (path, small, corner, FullHd, 0.5, &pointer)), Text (Place (0.5, Rectangle (0, 0, 232, 168), 1, 1, true, true, whole))) ;
+    CHECK_EQ (Text (Zoomed (path, small, Place (0.5, Rectangle (0, 0, 232, 168), 1, 1, true, true, whole), FullHd, 0.25, &pointer)), Text (corner)) ;
+  }
+
+  {
+    // From a maximized window, where the picture is 1808 x 1017 pixels large, 56 from the left. The pointer is at 904, 508 of them: that
+    // is in the picture's pixel 200, 112.
+    const RECT client = { 0, 23, 1920, 1040 } ;
+    const POINT pointer = At (960, 531) ;
+    ZoomPath path ;
+    RenderPlace part = now ;
+    part.Part.Width = 100 ;
+    RenderPlace p = path.Next (400, 225, part, true, client, &pointer, 4.0, FullHd) ;
+    CHECK_EQ (Text (p), Text (Place (4.0, Rectangle (152, 50, 1768, 989), 0, 0, false, false, whole))) ;
+    CHECK_NEAR (p.Part.Width, 400.0, 1e-9) ;
+    // there is no way back to it: a zoom of the same number is that of a normal window
+    path.Done (p) ;
+    p = path.Next (400, 225, p, false, ClientOf (small, p, FullHd), &pointer, 1.0, FullHd) ;
+    CHECK_EQ (Text (p), Text (Place (1.0, Rectangle (752, 388, 1168, 652), 0, 0, false, false, whole))) ;
+  }
+}
+
+namespace
+{
+
+// what went wrong in a sweep: how often, and the first time in words
+struct Faults
+{
+  Faults (void) : Count (0) {}
+
+  void Add (const Size& s, const RenderRoom& room, const RenderPlace& from, const RenderPlace& to, const POINT *pointer)
+  {
+    if (Count++ > 0)
+      return ;
+    char str [600] ;
+    sprintf_s (str, "%u x %u, work area %d %d %d %d, pointer %d %d; zoom %.4f: %s, part %.2f %.2f %.2f %.2f; zoom %.4f: %s", s.Width, s.Height,
+               room.Work.left, room.Work.top, room.Work.right, room.Work.bottom, pointer != NULL ? pointer->x : -99999, pointer != NULL ? pointer->y : -99999,
+               from.Zoom, Text (from).c_str (), to.Part.X, to.Part.Y, to.Part.Width, to.Part.Height, to.Zoom, Text (to).c_str ()) ;
+    First = str ;
+  }
+
+  int                   Count ;
+  std::string           First ;
+} ;
+
+struct Sweep
+{
+  Sweep (void) : Steps (0), Far (0), Moved (0) {}
+
+  int                   Steps ;
+  int                   Far ;                       // the pointer is not near the edges of the work area
+  int                   Moved ;                     // the pixel under the pointer could not stay
+  Faults                Pixel ;
+  Faults                Work ;
+  Faults                Whole ;
+  Faults                Part ;
+  Faults                Back ;
+} ;
+
+// Whether the window could lie so that the pixel is under the pointer, in one direction: with a client area of this size between Low and
+// High, and scrolled as far as there is something to show, the picture's edge can be at any place between two. First and Last are the
+// screen's pixels, counted from that edge, that show the pixel.
+bool CanStay (int pointer, int size, int shown, int low, int high, int first, int last)
+{
+  return (pointer - last <= high - size && pointer - first >= low - std::max (0, shown - size)) ;
+}
+
+// The pixels of the screen that show a pixel of the picture; smaller than life, those that stand for a bit of it.
+void PlacesOf (int pixel, unsigned size, int shown, int *first, int *last)
+{
+  if (shown >= (int) size)
+  {
+    *first = (int) ceil ((double) pixel * shown / size - 0.5 - 1e-9) ;
+    *last = (int) ceil ((pixel + 1.0) * shown / size - 0.5 - 1e-9) - 1 ;
+  }
+  else
+  {
+    *first = (int) floor ((double) pixel * shown / size + 1e-9) ;
+    *last = (int) ceil ((pixel + 1.0) * shown / size - 1e-9) - 1 ;
+  }
+}
+
+// One direction of what a zoom has made: false when the pixel, the picture's own number, is not under the pointer
+bool Stays (int pixel, unsigned size, int shown, int pointer, int clientFrom, int clientSize, int offset, int low, int high, bool *impossible)
+{
+  int first ;
+  int last ;
+  const int at = pointer - clientFrom + offset ;
+  PlacesOf (pixel, size, shown, &first, &last) ;
+  if (at >= first && at <= last)
+    return (true) ;
+  *impossible = !CanStay (pointer, clientSize, shown, low, high, first, last) ;
+  return (*impossible) ;
+}
+
+// One direction of what is seen: the part, as much of it as the work area has room for, and no more unless Windows makes the window larger.
+bool ShowsPart (unsigned size, int shown, double partFrom, double partSize, int clientFrom, int clientSize, int offset, int low, int high, int least)
+{
+  const int part = std::max (1, (int) floor (partSize * shown / size + 0.5)) ;
+  const int from = std::min ((int) floor (partFrom * shown / size + 0.5), shown - part) ;
+  if (clientSize <= least)
+    return (true) ;
+  return ((offset == from || (offset > from && clientFrom == low)) &&
+          (offset + clientSize == from + part || (offset + clientSize < from + part && clientFrom + clientSize == high))) ;
+}
+
+// What pvrenderview.h promises of a step of the zoom, checked from the outside: the window that comes out is taken apart as Windows would
+void CheckStep (Sweep& sweep, const Size& s, const RenderRoom& room, const RenderPlace& start, POINT pixel, const POINT *pointer, POINT stays, const RenderPlace& p)
+{
+  bool across ;
+  bool down ;
+  const RECT client = ClientOf (s, p, room, &across, &down) ;
+  const int width = client.right - client.left ;
+  const int height = client.bottom - client.top ;
+  const int shownWidth = ZoomedSize (s.Width, p.Zoom) ;
+  const int shownHeight = ZoomedSize (s.Height, p.Zoom) ;
+  const RECT low = { room.Work.left + room.Frame.left, room.Work.top + room.Frame.top, room.Work.right - room.Frame.right - (down ? room.BarWidth : 0),
+                     room.Work.bottom - room.Frame.bottom - (across ? room.BarHeight : 0) } ;
+
+  sweep.Steps++ ;
+  if (p.Window.left < room.Work.left || p.Window.top < room.Work.top || p.Window.right > room.Work.right || p.Window.bottom > room.Work.bottom)
+    sweep.Work.Add (s, room, start, p, pointer) ;
+  // nothing twice, nothing left out: the client area is full of picture, or all of the picture is in it; what is not has a scroll bar
+  if (across != p.Across || down != p.Down || across != (width < shownWidth) || down != (height < shownHeight) || p.XOffset < 0 || p.YOffset < 0 ||
+      p.XOffset > std::max (0, shownWidth - width) || p.YOffset > std::max (0, shownHeight - height))
+    sweep.Whole.Add (s, room, start, p, pointer) ;
+  if (!ShowsPart (s.Width, shownWidth, p.Part.X, p.Part.Width, client.left, width, p.XOffset, low.left, low.right, room.MinWidth - room.Frame.left - room.Frame.right - (down ? room.BarWidth : 0)) ||
+      !ShowsPart (s.Height, shownHeight, p.Part.Y, p.Part.Height, client.top, height, p.YOffset, low.top, low.bottom, room.MinHeight - room.Frame.top - room.Frame.bottom - (across ? room.BarHeight : 0)))
+    sweep.Part.Add (s, room, start, p, pointer) ;
+  if (pointer != NULL)
+  {
+    bool impossibleX = false ;
+    bool impossibleY = false ;
+    const bool x = Stays (pixel.x, s.Width, shownWidth, stays.x, client.left, width, p.XOffset, low.left, low.right, &impossibleX) ;
+    const bool y = Stays (pixel.y, s.Height, shownHeight, stays.y, client.top, height, p.YOffset, low.top, low.bottom, &impossibleY) ;
+    // farther from the edges of the work area than the smallest window is large, there is always room
+    const bool farX = stays.x >= room.Work.left + room.MinWidth + room.BarWidth && stays.x < room.Work.right - room.MinWidth - room.BarWidth ;
+    const bool farY = stays.y >= room.Work.top + room.MinHeight + room.BarHeight && stays.y < room.Work.bottom - room.MinHeight - room.BarHeight ;
+    if (!x || !y || (impossibleX && farX) || (impossibleY && farY))
+      sweep.Pixel.Add (s, room, start, p, pointer) ;
+    sweep.Far += farX && farY ;
+    sweep.Moved += impossibleX || impossibleY ;
+  }
+}
+
+// In to the largest zoom, out to the smallest and back to where it began, at one place of the pointer (or with the keys): every window on the
+// way, and the same window whenever the same zoom comes again
+void InAndOut (Sweep& sweep, const Size& s, const RenderRoom& room, const RenderPlace& start, const POINT *pointer)
+{
+  const RECT client = ClientOf (s, start, room) ;
+  std::map<double, std::string> seen ;
+  ZoomPath path ;
+  RenderPlace now = start ;
+  POINT pixel = { 0, 0 } ;
+  POINT stays = { 0, 0 } ;
+
+  if (pointer != NULL)
+  {
+    stays = At (std::max (client.left, std::min (pointer->x, client.right - 1)), std::max (client.top, std::min (pointer->y, client.bottom - 1))) ;
+    ViewPixel (ScrolledView (ZoomedSize (s.Width, now.Zoom), ZoomedSize (s.Height, now.Zoom), now.XOffset, now.YOffset), s.Width, s.Height,
+               At (stays.x - client.left, stays.y - client.top), &pixel) ;
+  }
+  seen [start.Zoom] = Text (start) ;
+  for (int leg = 0 ; leg < 3 ; leg++)
+  {
+    for (;;)
+    {
+      const double zoom = NextZoom (now.Zoom, leg != 1) ;
+      if (zoom == now.Zoom || (leg == 2 && now.Zoom >= start.Zoom))
+        break ;
+      now = Zoomed (path, s, now, room, zoom, pointer) ;
+      if (seen.count (zoom) == 0)
+        seen [zoom] = Text (now) ;
+      else if (seen [zoom] != Text (now))
+        sweep.Back.Add (s, room, start, now, pointer) ;
+      if (zoom != start.Zoom)
+        CheckStep (sweep, s, room, start, pixel, pointer, stays, now) ;
+    }
+  }
+}
+
+// monitors as they stand: the main one, one of 4K at 175 percent, one to the left, one above, one with the taskbar at its left, a small one
+const RenderRoom Rooms [] =
+{
+  { { 0, 0, 1920, 1040 }, { 8, 31, 8, 8 }, 17, 17, 136, 39 },
+  { { 0, 0, 3840, 2076 }, { 13, 53, 13, 13 }, 30, 30, 234, 67 },
+  { { -1920, 200, 0, 1280 }, { 8, 31, 8, 8 }, 17, 17, 136, 39 },
+  { { 0, -1200, 1920, 0 }, { 9, 38, 9, 9 }, 21, 21, 170, 48 },
+  { { 64, 0, 2560, 1440 }, { 8, 31, 8, 8 }, 17, 17, 136, 39 },
+  { { 2560, 0, 3840, 984 }, { 8, 31, 8, 8 }, 17, 17, 136, 39 },
+} ;
+
+const Size Pictures [] = { { 400, 225 }, { 3000, 1700 }, { 6000, 2500 }, { 101, 77 }, { 33, 700 }, { 1000, 3 }, { 5000, 60 }, { 16384, 16384 }, { 1, 1 } } ;
+
+}
+
+// Every combination of these monitors, pictures and zooms, with windows in the middle of the monitor, in its corners and hanging over its
+// edges, as large as the picture, pulled smaller by the user, and as a picture larger than the screen opens; the pointer in nine places of
+// each. At every step in and out it is checked that
+// - the pixel under the pointer stays there: exactly at 100% and more, below that within what one pixel of the screen stands for. Only near
+//   the edges of the work area it may move, and only if no window that lies in the work area could keep it there
+// - the window lies in the work area
+// - nothing of the picture is shown twice or left out: what does not show can be scrolled to
+// - the window shows the part it is there for, which grows and shrinks with the zoom: all of it, or as much as the screen has room for
+// - the same zoom brings the same window, the first one with it.
+TEST_GROUP (ZoomSweep)
+{
+  Sweep pointed ;
+  Sweep keys ;
+
+  for (const RenderRoom& room : Rooms)
+  {
+    for (const Size& s : Pictures)
+    {
+      for (double zoom : { 0.25, 0.43, 1.0, 1.5, 4.0 })
+      {
+        const int shownWidth = ZoomedSize (s.Width, zoom) ;
+        const int shownHeight = ZoomedSize (s.Height, zoom) ;
+        const int frameWidth = room.Frame.left + room.Frame.right ;
+        const int frameHeight = room.Frame.top + room.Frame.bottom ;
+        const int workWidth = room.Work.right - room.Work.left ;
+        const int workHeight = room.Work.bottom - room.Work.top ;
+        std::vector<RenderPlace> places ;
+
+        // as large as the picture, as Windows and the monitor allow: in the middle, in two corners, and hanging over two edges
+        const int width = std::max (room.MinWidth, shownWidth + frameWidth) ;
+        const int height = std::max (room.MinHeight, shownHeight + frameHeight) ;
+        const POINT corners [] = { At (room.Work.left + (workWidth - width) / 2, room.Work.top + (workHeight - height) / 2), At (room.Work.left, room.Work.top),
+                                   At (room.Work.right - width, room.Work.bottom - height), At (room.Work.left - 60, room.Work.top + 90),
+                                   At (room.Work.right - 130, room.Work.bottom - 120) } ;
+        for (const POINT& c : corners)
+          places.push_back (Opened (s, zoom, Rectangle (c.x, c.y, c.x + width, c.y + height), room)) ;
+        // as a picture larger than the screen opens
+        if (width > workWidth - 64 || height > workHeight - 48)
+        {
+          const RECT r = Rectangle (room.Work.left + 20, room.Work.top + 10, room.Work.left + 20 + std::min (width, workWidth - 64), room.Work.top + 10 + std::min (height, workHeight - 48)) ;
+          places.push_back (Opened (s, zoom, r, room)) ;
+        }
+        // pulled smaller by the user: in both directions, in one only; scrolled to the middle and to the end
+        for (int i = 0 ; i < 3 ; i++)
+        {
+          const int w = std::max (room.MinWidth, std::min (width, workWidth) * (i == 1 ? 10 : 4) / 10) ;
+          const int h = std::max (room.MinHeight, std::min (height, workHeight) * (i == 2 ? 10 : 5) / 10) ;
+          const int left = room.Work.left + (workWidth - w) * (i + 1) / 4 ;
+          const int top = room.Work.top + (workHeight - h) * (3 - i) / 4 ;
+          RenderPlace p = Opened (s, zoom, Rectangle (left, top, left + w, top + h), room) ;
+          const RECT client = ClientOf (s, p, room) ;
+          if (client.right <= client.left || client.bottom <= client.top)
+            continue ;                              // (nothing is seen of the picture)
+          p.XOffset = std::max (0, shownWidth - (int) (client.right - client.left)) * (i + 1) / (i == 1 ? 2 : 3) ;
+          p.YOffset = std::max (0, shownHeight - (int) (client.bottom - client.top)) * (i + 1) / (i == 1 ? 2 : 3) ;
+          p.Part = PartShown (s.Width, s.Height, zoom, p.XOffset, p.YOffset, client.right - client.left, client.bottom - client.top) ;
+          places.push_back (p) ;
+        }
+
+        for (const RenderPlace& p : places)
+        {
+          const RECT client = ClientOf (s, p, room) ;
+          InAndOut (keys, s, room, p, NULL) ;
+          for (int i = 0 ; i < 9 ; i++)
+          {
+            const POINT pointer = At (client.left + (client.right - client.left - 1) * (i % 3) * 13 / 26, client.top + (client.bottom - client.top - 1) * (i / 3) * 17 / 34) ;
+            // (only where the pointer can be on the window: what lies beyond the monitor or under the taskbar cannot be pointed at)
+            if (PtInRect (&room.Work, pointer))
+              InAndOut (pointed, s, room, p, &pointer) ;
+          }
+        }
+      }
+    }
+  }
+
+  printf ("       %d steps with the pointer (%d of them far from the edges), %d with the keys; near the edges the pixel could not stay in %d\n",
+          pointed.Steps, pointed.Far, keys.Steps, pointed.Moved) ;
+  CHECK (pointed.Far > 100000) ;
+  CHECK (keys.Steps > 10000) ;
+  CHECK_CONTEXT ("the pixel: %s", pointed.Pixel.First.c_str ()) ;
+  CHECK_EQ (pointed.Pixel.Count, 0) ;
+  for (int i = 0 ; i < 2 ; i++)
+  {
+    const Sweep& sweep = i == 0 ? pointed : keys ;
+    CHECK_CONTEXT ("the work area: %s", sweep.Work.First.c_str ()) ;
+    CHECK_EQ (sweep.Work.Count, 0) ;
+    CHECK_CONTEXT ("twice or left out: %s", sweep.Whole.First.c_str ()) ;
+    CHECK_EQ (sweep.Whole.Count, 0) ;
+    CHECK_CONTEXT ("the part: %s", sweep.Part.First.c_str ()) ;
+    CHECK_EQ (sweep.Part.Count, 0) ;
+    CHECK_CONTEXT ("in and out: %s", sweep.Back.First.c_str ()) ;
+    CHECK_EQ (sweep.Back.Count, 0) ;
   }
 }

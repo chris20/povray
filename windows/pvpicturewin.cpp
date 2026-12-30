@@ -69,8 +69,6 @@ extern bool             rendering ;
 extern bool             rendersleep ;
 extern HWND             main_window ;
 extern HMENU            hPopupMenus ;
-extern unsigned         screen_width ;
-extern unsigned         screen_height ;
 
 }
 
@@ -78,13 +76,13 @@ namespace pov_frontend
 {
 
 // The window of a picture file. It is the render window's display with another source: the pixels come from the file, at an
-// exposure and a zoom, and there is no session behind it. A render that starts makes a window of its own (IsRender ()).
+// exposure, and there is no session behind it. A render that starts makes a window of its own (IsRender ()).
 class WinPictureDisplay : public WinLegacyDisplay
 {
   public:
     WinPictureDisplay (std::unique_ptr<PictureStore>& Picture, const std::wstring& Name) :
       WinLegacyDisplay (Picture->Width, Picture->Height, NULL, true),
-      m_Picture (std::move (Picture)), m_Name (Name), m_Zoom (1.0), m_Exposure (0), m_Panning (false), m_PixelShown (false), m_Wheel (0)
+      m_Picture (std::move (Picture)), m_Name (Name), m_Exposure (0), m_Panning (false), m_PixelShown (false), m_Wheel (0)
     {
       m_Rendering = false ;
     }
@@ -95,23 +93,17 @@ class WinPictureDisplay : public WinLegacyDisplay
 
   protected:
     LRESULT WindowProc (UINT message, WPARAM wParam, LPARAM lParam) ;
-    unsigned ShownWidth (void) { return (ZoomedSize (GetWidth (), m_Zoom)) ; }
-    unsigned ShownHeight (void) { return (ZoomedSize (GetHeight (), m_Zoom)) ; }
+    double OpeningZoom (void) { return (ScreenZoom ()) ; }
+    void Title (void) ;
 
   private:
     void Draw (void) ;
-    void Title (void) ;
     void SetTitle (const std::wstring& Text) ;
-    void SetZoom (double Zoom, const POINT *At) ;
     void SetExposure (int HalfStops) ;
-    void ScrollTo (int x, int y) ;
-    double ScreenZoom (void) ;
-    double ZoomNow (void) ;
     void ContextMenu (POINT pt) ;
 
     std::unique_ptr<PictureStore> m_Picture ;
     std::wstring          m_Name ;
-    double                m_Zoom ;
     int                   m_Exposure ;                    // in half stops
     bool                  m_Panning ;                     // the picture is being dragged in the window
     POINT                 m_PanFrom ;
@@ -147,23 +139,9 @@ void WinPictureDisplay::Draw (void)
   UnderlayPictureReplaced () ;
 }
 
-// the zoom that shows the whole picture, with the room at the edges of the screen that CreateRenderWindow () leaves
-double WinPictureDisplay::ScreenZoom (void)
-{
-  MONITORINFO           info = { sizeof (info) } ;
-  RECT                  frame = { 0, 0, 0, 0 } ;
-
-  GetMonitorInfo (MonitorFromWindow (m_Handle != NULL ? m_Handle : main_window, MONITOR_DEFAULTTONEAREST), &info) ;
-  AdjustWindowRectEx (&frame, WS_OVERLAPPEDWINDOW, false, 0) ;
-  return (FitZoom (GetWidth (), GetHeight (),
-                   std::min ((int) (info.rcWork.right - info.rcWork.left), (int) screen_width) - 64 - (frame.right - frame.left),
-                   std::min ((int) (info.rcWork.bottom - info.rcWork.top), (int) screen_height) - 48 - (frame.bottom - frame.top))) ;
-}
-
 // the UI thread: makes the window and shows the picture in it, in place of the last render
 bool WinPictureDisplay::Open (const shared_ptr<Display>& Self)
 {
-  m_Zoom = ScreenZoom () ;
   m_Initialised = true ;
   RenderPlacementPending () ;                       // beside the main window, if the settings put a render's there
   if (!CreateRenderWindow ())
@@ -173,15 +151,6 @@ bool WinPictureDisplay::Open (const shared_ptr<Display>& Self)
   Title () ;
   Show () ;
   return (true) ;
-}
-
-double WinPictureDisplay::ZoomNow (void)
-{
-  RECT                  rect ;
-
-  if (m_Handle == NULL || !IsZoomed (m_Handle) || !GetClientRect (m_Handle, &rect) || rect.right <= 0 || rect.bottom <= 0)
-    return (m_Zoom) ;
-  return (std::min ((double) rect.right / GetWidth (), (double) rect.bottom / GetHeight ())) ;
 }
 
 void WinPictureDisplay::Title (void)
@@ -196,56 +165,6 @@ void WinPictureDisplay::SetTitle (const std::wstring& Text)
 {
   if (m_Handle != NULL)
     DefWindowProcW (m_Handle, WM_SETTEXT, 0, (LPARAM) Text.c_str ()) ;
-}
-
-// the window scrolled to this place of the shown picture, or as near to it as there is something to show
-void WinPictureDisplay::ScrollTo (int x, int y)
-{
-  RECT                  rect ;
-
-  GetClientRect (m_Handle, &rect) ;
-  renderwin_xoffset = std::max (0, std::min (x, (int) ShownWidth () - (int) rect.right)) ;
-  renderwin_yoffset = std::max (0, std::min (y, (int) ShownHeight () - (int) rect.bottom)) ;
-  SetScrollPos (m_Handle, SB_HORZ, renderwin_xoffset, true) ;
-  SetScrollPos (m_Handle, SB_VERT, renderwin_yoffset, true) ;
-  InvalidateRect (m_Handle, NULL, false) ;
-}
-
-// another zoom: the window as large as the picture then is, as long as the screen has room. What was at the point At of the
-// window stays there (NULL: what was in its middle is in its middle again). A maximized window goes back to its size first.
-void WinPictureDisplay::SetZoom (double Zoom, const POINT *At)
-{
-  MONITORINFO           info = { sizeof (info) } ;
-  RECT                  rect ;
-  RECT                  frame ;
-  const double          before = m_Zoom ;
-  const int             xoffset = renderwin_xoffset ;
-  const int             yoffset = renderwin_yoffset ;
-
-  if (IsZoomed (m_Handle))
-    ShowWindow (m_Handle, SW_RESTORE) ;
-  GetClientRect (m_Handle, &rect) ;
-  const POINT from = { At != NULL ? At->x : rect.right / 2, At != NULL ? At->y : rect.bottom / 2 } ;
-  m_Zoom = Zoom ;
-
-  SetRect (&frame, 0, 0, ShownWidth (), ShownHeight ()) ;
-  AdjustWindowRectEx (&frame, WS_OVERLAPPEDWINDOW, false, 0) ;
-  m_MaxWidth = frame.right - frame.left ;
-  m_MaxHeight = frame.bottom - frame.top ;
-  GetMonitorInfo (MonitorFromWindow (m_Handle, MONITOR_DEFAULTTONEAREST), &info) ;
-  int width = std::min ((int) m_MaxWidth, (int) (info.rcWork.right - info.rcWork.left)) ;
-  int height = std::min ((int) m_MaxHeight, (int) (info.rcWork.bottom - info.rcWork.top)) ;
-  GetWindowRect (m_Handle, &rect) ;
-  int left = std::max ((int) info.rcWork.left, std::min ((int) rect.left, (int) info.rcWork.right - width)) ;
-  int top = std::max ((int) info.rcWork.top, std::min ((int) rect.top, (int) info.rcWork.bottom - height)) ;
-  SetWindowPos (m_Handle, NULL, left, top, width, height, SWP_NOZORDER | SWP_NOACTIVATE) ;
-
-  // the scroll bars follow, also when the window has kept its size
-  GetClientRect (m_Handle, &rect) ;
-  SendMessage (m_Handle, WM_SIZE, SIZE_RESTORED, MAKELPARAM (rect.right, rect.bottom)) ;
-  ScrollTo (KeepPoint (xoffset, from.x, before, Zoom, At != NULL ? from.x : rect.right / 2),
-            KeepPoint (yoffset, from.y, before, Zoom, At != NULL ? from.y : rect.bottom / 2)) ;
-  Title () ;
 }
 
 void WinPictureDisplay::SetExposure (int HalfStops)
@@ -289,7 +208,7 @@ void WinPictureDisplay::Command (int id)
          break ;
 
     case CM_PICTUREFIT :
-         SetZoom (ScreenZoom (), NULL) ;
+         ShowWhole () ;
          break ;
   }
 }
@@ -357,8 +276,7 @@ LRESULT WinPictureDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lPara
     case WM_MOUSEMOVE :
          if (m_Panning)
          {
-           if (!IsZoomed (m_Handle))
-             ScrollTo (m_PanOffset.x - (pt.x - m_PanFrom.x), m_PanOffset.y - (pt.y - m_PanFrom.y)) ;
+           ScrollTo (m_PanOffset.x - (pt.x - m_PanFrom.x), m_PanOffset.y - (pt.y - m_PanFrom.y)) ;
            return (0) ;
          }
          if (GetCapture () == m_Handle)
@@ -405,6 +323,8 @@ LRESULT WinPictureDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lPara
     case WM_KEYDOWN :
          if (GetKeyState (VK_CONTROL) < 0)
          {
+           if (Dragging ())
+             return (0) ;
            if (wParam == VK_OEM_PLUS || wParam == VK_ADD)
              Command (CM_PICTUREZOOMIN) ;
            else if (wParam == VK_OEM_MINUS || wParam == VK_SUBTRACT)
@@ -439,7 +359,7 @@ LRESULT WinPictureDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lPara
     case WM_MOUSEWHEEL :
          {
            int turns = GET_WHEEL_DELTA_WPARAM (wParam) ;
-           if (turns == 0)
+           if (turns == 0 || Dragging ())
              return (0) ;
            if ((GET_KEYSTATE_WPARAM (wParam) & MK_CONTROL) != 0)
            {
@@ -449,11 +369,10 @@ LRESULT WinPictureDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lPara
                return (0) ;
              m_Wheel = 0 ;
              double zoom = NextZoom (ZoomNow (), turns > 0) ;
-             ScreenToClient (m_Handle, &pt) ;
              if (zoom != ZoomNow ())
-               SetZoom (zoom, IsZoomed (m_Handle) ? NULL : &pt) ;
+               SetZoom (zoom, &pt) ;
            }
-           else if (!IsZoomed (m_Handle))
+           else
            {
              GetClientRect (m_Handle, &rect) ;
              if ((GET_KEYSTATE_WPARAM (wParam) & MK_SHIFT) != 0)
@@ -467,14 +386,6 @@ LRESULT WinPictureDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lPara
     case WM_RBUTTONDOWN :
          ContextMenu (pt) ;
          return (0) ;
-
-    case WM_SIZE :
-         {
-           LRESULT result = WinLegacyDisplay::WindowProc (message, wParam, lParam) ;
-           if (wParam != SIZE_MINIMIZED && m_Picture != nullptr)
-             Title () ;                             // maximized, the zoom is another
-           return (result) ;
-         }
 
     case WM_TIMER :
          {

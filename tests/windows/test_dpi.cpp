@@ -178,3 +178,26 @@ TEST_GROUP (DpiRoundTrip)
     CHECK_EQ (notMonotonic, 0) ;
   }
 }
+
+// A window's frame is what Windows' measures for it add up to: on each side the border that can be pulled and the padding
+// around it, at the top the title bar as well. Without AdjustWindowRectExForDpi it is known for the system DPI only.
+TEST_GROUP (DpiFrame)
+{
+  const int PaddedBorder = 92 ;                     // SM_CXPADDEDBORDER, which the headers have from Windows Vista on
+  const bool every = GetProcAddress (GetModuleHandleA ("user32.dll"), "AdjustWindowRectExForDpi") != NULL ;
+
+  for (int dpi : RoundTripDpis)
+  {
+    RECT frame = { -1, -1, -1, -1 } ;
+    if (!every && dpi != DpiForSystem ())
+      continue ;
+    CHECK_CONTEXT ("at %d dpi", dpi) ;
+    WindowFrameForDpi (&frame, WS_OVERLAPPEDWINDOW, dpi) ;
+    const int border = SystemMetricForDpi (SM_CXSIZEFRAME, dpi) + SystemMetricForDpi (PaddedBorder, dpi) ;
+    CHECK (border > 0) ;
+    CHECK_EQ (frame.left, border) ;
+    CHECK_EQ (frame.right, border) ;
+    CHECK_EQ (frame.bottom, border) ;
+    CHECK_EQ (frame.top, border + SystemMetricForDpi (SM_CYCAPTION, dpi)) ;
+  }
+}

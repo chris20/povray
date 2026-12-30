@@ -208,7 +208,7 @@ PictureProblem CheckPicture (const PictureHeader& header, unsigned long long Fil
   return (ppNone) ;
 }
 
-// ---- exposure and zoom ------------------------------------------------------------------------------------------------
+// ---- exposure ---------------------------------------------------------------------------------------------------------
 
 double ExposureFactor (int HalfStops)
 {
@@ -234,49 +234,6 @@ int ExposureKey (unsigned Key, bool Shift)
          return (Shift ? -1 : 1) ;
   }
   return (0) ;
-}
-
-static const double     ZoomSteps [] =
-{
-  1.0 / 16, 1.0 / 12, 1.0 / 8, 1.0 / 6, 1.0 / 4, 1.0 / 3, 1.0 / 2, 2.0 / 3, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0
-} ;
-
-double NextZoom (double Zoom, bool In)
-{
-  const int             count = sizeof (ZoomSteps) / sizeof (ZoomSteps [0]) ;
-
-  // (a step counts as reached from a hair beside it)
-  if (In)
-  {
-    for (int i = 0 ; i < count ; i++)
-      if (ZoomSteps [i] > Zoom * 1.0001)
-        return (ZoomSteps [i]) ;
-  }
-  else
-  {
-    for (int i = count - 1 ; i >= 0 ; i--)
-      if (ZoomSteps [i] < Zoom * 0.9999)
-        return (ZoomSteps [i]) ;
-  }
-  return (Zoom) ;
-}
-
-double FitZoom (unsigned Width, unsigned Height, int AvailableWidth, int AvailableHeight)
-{
-  double                x = (double) std::max (AvailableWidth, 1) / std::max (Width, 1u) ;
-  double                y = (double) std::max (AvailableHeight, 1) / std::max (Height, 1u) ;
-
-  return (std::min (1.0, std::min (x, y))) ;
-}
-
-int ZoomedSize (unsigned Size, double Zoom)
-{
-  return (std::max (1, (int) floor (Size * Zoom + 0.5))) ;
-}
-
-int KeepPoint (int Offset, int OldPoint, double OldZoom, double NewZoom, int NewPoint)
-{
-  return (std::max (0, (int) floor ((Offset + OldPoint) * NewZoom / OldZoom - NewPoint + 0.5))) ;
 }
 
 // ---- the pixels -------------------------------------------------------------------------------------------------------

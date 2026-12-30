@@ -46,6 +46,7 @@ typedef HANDLE (WINAPI *GetThreadDpiAwarenessContextFn) (void) ;
 typedef int (WINAPI *GetAwarenessFromDpiAwarenessContextFn) (HANDLE) ;
 typedef BOOL (WINAPI *AreDpiAwarenessContextsEqualFn) (HANDLE, HANDLE) ;
 typedef int (WINAPI *GetSystemMetricsForDpiFn) (int, UINT) ;
+typedef BOOL (WINAPI *AdjustWindowRectExForDpiFn) (LPRECT, DWORD, BOOL, DWORD, UINT) ;
 
 static bool                                   Looked ;
 static GetDpiForWindowFn                      pGetDpiForWindow ;
@@ -55,6 +56,7 @@ static GetThreadDpiAwarenessContextFn         pGetThreadDpiAwarenessContext ;
 static GetAwarenessFromDpiAwarenessContextFn  pGetAwarenessFromDpiAwarenessContext ;
 static AreDpiAwarenessContextsEqualFn         pAreDpiAwarenessContextsEqual ;
 static GetSystemMetricsForDpiFn               pGetSystemMetricsForDpi ;
+static AdjustWindowRectExForDpiFn             pAdjustWindowRectExForDpi ;
 
 static void LookUp (void)
 {
@@ -71,6 +73,7 @@ static void LookUp (void)
   pGetAwarenessFromDpiAwarenessContext = (GetAwarenessFromDpiAwarenessContextFn) GetProcAddress (user32, "GetAwarenessFromDpiAwarenessContext") ;
   pAreDpiAwarenessContextsEqual = (AreDpiAwarenessContextsEqualFn) GetProcAddress (user32, "AreDpiAwarenessContextsEqual") ;
   pGetSystemMetricsForDpi = (GetSystemMetricsForDpiFn) GetProcAddress (user32, "GetSystemMetricsForDpi") ;
+  pAdjustWindowRectExForDpi = (AdjustWindowRectExForDpiFn) GetProcAddress (user32, "AdjustWindowRectExForDpi") ;
 }
 
 int DpiForSystem (void)
@@ -145,6 +148,18 @@ int SystemMetricForDpi (int Index, int Dpi)
     return (pGetSystemMetricsForDpi (Index, (UINT) Dpi)) ;
   int from = DpiForSystem () ;
   return (MulDiv (GetSystemMetrics (Index), Dpi > 0 ? Dpi : from, from)) ;
+}
+
+// The frame of a window without a menu. AdjustWindowRectEx gives it at the system DPI, which is how Windows draws it where the
+// other function is missing.
+void WindowFrameForDpi (RECT *Frame, DWORD Style, int Dpi)
+{
+  RECT        window = { 0, 0, 0, 0 } ;
+
+  LookUp () ;
+  if (pAdjustWindowRectExForDpi == NULL || Dpi <= 0 || !pAdjustWindowRectExForDpi (&window, Style, FALSE, 0, (UINT) Dpi))
+    AdjustWindowRectEx (&window, Style, FALSE, 0) ;
+  SetRect (Frame, -window.left, -window.top, window.right, window.bottom) ;
 }
 
 const char *DpiAwarenessText (void)

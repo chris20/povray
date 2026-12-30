@@ -3,7 +3,7 @@
 /// @file tests/windows/test_picture.cpp
 ///
 /// Tests of windows/pvpicture.cpp: the size a picture file claims, whether it is
-/// opened, exposure, zoom, and the pixels as they are kept and shown.
+/// opened, exposure, and the pixels as they are kept and shown.
 ///
 /// @copyright
 /// @parblock
@@ -284,45 +284,6 @@ TEST_GROUP (PictureKeys)
     CHECK_EQ (ExposureKey (key, false), 0) ;
     CHECK_EQ (ExposureKey (key, true), 0) ;
   }
-}
-
-TEST_GROUP (PictureZoom)
-{
-  CHECK_NEAR (NextZoom (1.0, true), 1.5, 1e-9) ;
-  CHECK_NEAR (NextZoom (1.0, false), 2.0 / 3, 1e-9) ;
-  CHECK_NEAR (NextZoom (0.43, true), 0.5, 1e-9) ;
-  CHECK_NEAR (NextZoom (0.43, false), 1.0 / 3, 1e-9) ;
-  CHECK_NEAR (NextZoom (16.0, true), 16.0, 1e-9) ;
-  CHECK_NEAR (NextZoom (1.0 / 16, false), 1.0 / 16, 1e-9) ;
-  CHECK_NEAR (NextZoom (0.01, false), 0.01, 1e-9) ;                         // a huge picture made to fit: not enlarged by "out"
-  CHECK_NEAR (NextZoom (0.01, true), 1.0 / 16, 1e-9) ;
-  // up and down again is where it began
-  double z = 1.0 / 16 ;
-  int steps = 0 ;
-  while (NextZoom (z, true) > z && steps < 100)
-  {
-    CHECK_NEAR (NextZoom (NextZoom (z, true), false), z, 1e-9) ;
-    z = NextZoom (z, true) ;
-    steps++ ;
-  }
-  CHECK_NEAR (z, 16.0, 1e-9) ;
-
-  CHECK_NEAR (FitZoom (4000, 2000, 1000, 1000), 0.25, 1e-9) ;
-  CHECK_NEAR (FitZoom (2000, 4000, 1000, 1000), 0.25, 1e-9) ;
-  CHECK_NEAR (FitZoom (640, 480, 1000, 1000), 1.0, 1e-9) ;
-  CHECK (FitZoom (640, 480, 0, -5) > 0.0) ;                                 // a window with no room
-
-  CHECK_EQ (ZoomedSize (1920, 0.5), 960) ;
-  CHECK_EQ (ZoomedSize (3, 2.0 / 3), 2) ;
-  CHECK_EQ (ZoomedSize (5, 1.0 / 16), 1) ;
-
-  // the point under the mouse stays under the mouse
-  CHECK_EQ (KeepPoint (100, 50, 1.0, 2.0, 50), 250) ;
-  CHECK_EQ (KeepPoint (250, 50, 2.0, 1.0, 50), 100) ;
-  CHECK_EQ (KeepPoint (0, 0, 1.0, 16.0, 0), 0) ;
-  CHECK_EQ (KeepPoint (0, 300, 1.0, 0.5, 300), 0) ;                         // never before the picture's edge
-  // the middle stays the middle, though the window has grown from 1563 to 2003 pixels: 1250.4 - 1001
-  CHECK_EQ (KeepPoint (0, 781, 0.625, 1.0, 1001), 249) ;
 }
 
 TEST_GROUP (PictureBytes)

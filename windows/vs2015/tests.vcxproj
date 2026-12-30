@@ -378,12 +378,14 @@
     <ClCompile Include="..\..\tests\source\tests_shellout.cpp" />
     <ClCompile Include="..\..\tests\source\windows_hooks.cpp" />
     <ClCompile Include="..\..\tests\windows\tests_continuefile.cpp" />
+    <ClCompile Include="..\..\tests\windows\tests_libfolders.cpp" />
     <ClCompile Include="..\..\tests\windows\tests_largefiles.cpp" />
     <ClCompile Include="..\..\tests\windows\tests_optionline.cpp" />
     <ClCompile Include="..\..\tests\windows\tests_permissions.cpp" />
     <ClCompile Include="..\..\tests\windows\tests_startupfiles.cpp" />
     <ClCompile Include="..\pvcontinue.cpp" />
     <ClCompile Include="..\pvcontinuefile.cpp" />
+    <ClCompile Include="..\pvlibfolders.cpp" />
     <ClCompile Include="..\pvoptline.cpp" />
     <ClCompile Include="..\..\tests\source\tests_streams.cpp" />
     <ClCompile Include="..\..\tests\source\tests_taskqueue.cpp" />
@@ -394,6 +396,7 @@
     <ClInclude Include="..\..\tests\source\tests.h" />
     <ClInclude Include="..\..\windows\pvstartupfiles.h" />
     <ClInclude Include="..\pvcontinue.h" />
+    <ClInclude Include="..\pvlibfolders.h" />
     <ClInclude Include="..\pvoptline.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

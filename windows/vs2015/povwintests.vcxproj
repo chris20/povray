@@ -318,6 +318,7 @@
     </ClCompile>
     <ClCompile Include="..\..\tests\windows\test_picture.cpp" />
     <ClCompile Include="..\..\tests\windows\test_renderview.cpp" />
+    <ClCompile Include="..\..\tests\windows\test_renderwin.cpp" />
     <ClCompile Include="..\..\tests\windows\test_editor.cpp">
       <UndefinePreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX</UndefinePreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;$(ScintillaRoot)lexilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>

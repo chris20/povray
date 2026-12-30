@@ -136,6 +136,9 @@
     <ClInclude Include="..\pvrenderview.h">
       <Filter>Headers</Filter>
     </ClInclude>
+    <ClInclude Include="..\pvrenderwin.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
     <ClInclude Include="..\pvabout.h">
       <Filter>Headers</Filter>
     </ClInclude>

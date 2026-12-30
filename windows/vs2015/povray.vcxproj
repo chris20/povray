@@ -572,6 +572,7 @@
     <ClInclude Include="..\pvoptline.h" />
     <ClInclude Include="..\pvpicsettings.h" />
     <ClInclude Include="..\pvrenderview.h" />
+    <ClInclude Include="..\pvrenderwin.h" />
     <ClInclude Include="..\pvabout.h" />
     <ClInclude Include="..\pvunderlay.h" />
     <ClInclude Include="..\pvunderlaygui.h" />

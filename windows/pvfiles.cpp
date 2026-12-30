@@ -129,6 +129,7 @@ INT_PTR CALLBACK PovLegalDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPA
          switch (LOWORD (wParam))
          {
            case IDOK :
+           case IDCANCEL :                  // Esc and the close button
 //              DeleteObject (hbr) ;
                 EndDialog (hDlg, true) ;
                 return (true) ;

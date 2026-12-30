@@ -665,7 +665,8 @@ TEST_GROUP (CommandTexts)
   // the entries of a list have its sentence, and no text: that is made where the list is filled
   for (auto pair : { std::make_pair ((int) CM_FIRSTINSERTMENUITEM, (int) CM_LISTINSERT), std::make_pair ((int) CM_LASTINSERTMENUITEM, (int) CM_LISTINSERT),
                      std::make_pair (CM_FIRSTWINDOW + 3, (int) CM_LISTTABS), std::make_pair ((int) CM_PLAYMACRO1, (int) CM_LISTMACROS),
-                     std::make_pair ((int) CM_PLAYMACRO10, (int) CM_LISTMACROS) })
+                     std::make_pair ((int) CM_PLAYMACRO10, (int) CM_LISTMACROS), std::make_pair ((int) CM_FIRSTSIZE, (int) CM_LISTSIZES),
+                     std::make_pair ((int) CM_LASTSIZE, (int) CM_LISTSIZES) })
   {
     CHECK_CONTEXT ("entry %d of list %d", pair.first, pair.second) ;
     CHECK (S (CommandHelp (pair.second)) != "") ;

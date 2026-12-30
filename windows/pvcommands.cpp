@@ -510,6 +510,7 @@ static int ListOfEntry (int Id)
     { CM_FIRSTINSERTMENUITEM, CM_LASTINSERTMENUITEM, CM_LISTINSERT },
     { CM_FIRSTWINDOW,         CM_LASTWINDOW,         CM_LISTTABS },
     { CM_PLAYMACRO1,          CM_PLAYMACRO10,        CM_LISTMACROS },
+    { CM_FIRSTSIZE,           CM_LASTSIZE,           CM_LISTSIZES },
   } ;
 
   for (const auto& list : lists)

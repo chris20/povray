@@ -64,8 +64,6 @@
 namespace povwin
 {
 
-extern int              renderwin_xoffset ;
-extern int              renderwin_yoffset ;
 extern bool             rendering ;
 extern bool             rendersleep ;
 extern HWND             main_window ;
@@ -226,8 +224,8 @@ LRESULT WinPictureDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lPara
            break ;
          m_Panning = true ;
          m_PanFrom = pt ;
-         m_PanOffset.x = renderwin_xoffset ;
-         m_PanOffset.y = renderwin_yoffset ;
+         m_PanOffset.x = m_Window.XOffset ;
+         m_PanOffset.y = m_Window.YOffset ;
          SetCapture (m_Handle) ;
          return (0) ;
 

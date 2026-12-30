@@ -38,6 +38,7 @@
 
 #include <windows.h>
 
+#include <string>
 #include <vector>
 
 #include "vfe.h"
@@ -72,6 +73,47 @@ namespace povwin
   // the main window moved or changed size (Final: the move has ended, or it was not the user's drag): an attached render
   // window keeps its place beside it
   void FollowMainWindow (HWND RenderWindow, bool Final) ;
+
+  // What belongs to one window, the render window or that of a picture file, and not to the render or the file whose picture is
+  // in it: where the window is, and how it shows the picture. Only the UI thread changes it, and has the whole window painted
+  // then: what a render's thread makes of it in between does no harm.
+  struct PictureWindow
+  {
+    PictureWindow (int& left, int& top) ;
+
+    int&                Left ;                      // where it is, or the next one is to be (not where a zoom has put it)
+    int&                Top ;
+    // Placed beside the main window, it is attached to it: it keeps its side (and gap and shift) when the main window moves,
+    // until the user moves it (the next placement attaches it again)
+    bool                Attached ;
+    bool                AttachedRight ;
+
+    // how it shows its picture when it is not maximized: with this zoom, and scrolled by these offsets
+    double              Zoom ;
+    int                 XOffset ;
+    int                 YOffset ;
+    RenderPart          Part ;                      // what the window is there to show (pvrenderview.h)
+    bool                Across ;                    // it has a scroll bar along the bottom
+    bool                Down ;                      // ... down the right side
+    ZoomPath            Zooms ;
+    RECT                ZoomedTo ;                  // where a zoom has put it: not the place that the next window is to have
+
+    SIZE                Size ;                      // its size when the program last looked: any other is the user's doing
+    POINT               Largest ;                   // how large the user can make it
+    bool                Placing ;                   // the program changes its size or its bars, and paints it when that is done
+    bool                SizeMove ;                  // the user is moving or sizing it
+    bool                Moved ;
+    bool                Sized ;
+    // A plain drag in the window moves it (with Drag Selects an Area, Shift with a drag does): the button went down here and
+    // the mouse has not gone far enough yet to make it a drag
+    bool                DragPending ;
+    POINT               DragFrom ;
+    int                 WheelTurns ;                // turns of the wheel that are not a step of the zoom yet
+    int                 WheelPixels ;               // ... that are not a pixel to scroll by yet
+
+    std::string         Caption ;                   // a render's title, without what it says of the zoom
+    UINT                HdrInterval ;               // how often its timer has it look at the monitors (WatchMonitors())
+  } ;
 }
 
 namespace pov_frontend
@@ -108,7 +150,8 @@ namespace pov_frontend
   class WinLegacyDisplay : public WinDisplay
   {
     public:
-      WinLegacyDisplay(unsigned int w, unsigned int h, vfeSession *session, bool visible);
+      // Own: what belongs to its window, or NULL for the render window, which stays from one render to the next
+      WinLegacyDisplay(unsigned int w, unsigned int h, vfeSession *session, bool visible, PictureWindow *Own = NULL);
       virtual ~WinLegacyDisplay();
 
       void Initialise();
@@ -208,6 +251,7 @@ namespace pov_frontend
       void PlaceWindow (HWND hWnd, const RenderPlace& Place) ;
       void SetBars (HWND hWnd) ;
       POINT LargestSize (HWND hWnd) ;
+      PictureWindow& m_Window ;
       unsigned char *m_BitmapSurface ;
       BitmapInfo m_Bitmap ;
       static BitmapInfo m_BitmapTemplate ;

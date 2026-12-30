@@ -197,8 +197,6 @@ unsigned                ErrorCol ;
 unsigned                render_priority = CM_RENDERPRIORITY_NORMAL ;
 unsigned                renderwin_8bits ;
 
-extern int              renderwin_xoffset ;
-extern int              renderwin_yoffset ;
 extern int              renderwin_left ;
 extern int              renderwin_top ;
 extern char             PovLegacyRenderWinClass [] ;

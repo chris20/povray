@@ -77,8 +77,6 @@ namespace povwin
 
 char                    PovLegacyRenderWinClass [] = CLASSNAMEPREFIX "LegacyRenderWinClass" ;
 
-int                     renderwin_xoffset ;
-int                     renderwin_yoffset ;
 int                     renderwin_left = CW_USEDEFAULT ;
 int                     renderwin_top = CW_USEDEFAULT ;
 bool                    MakeRenderwinActive ;
@@ -119,38 +117,24 @@ bool                    RenderwinDragSelects ;
 int                     RenderwinHdr = HdrAutomatic ;
 int                     RenderwinHdrLimit ;
 
-// A plain drag in the render window moves it (with Drag Selects an Area, Shift with a drag does): the button went down
-// here and the mouse has not gone far enough yet to make it a drag
-static bool             DragPending ;
-static POINT            DragFrom ;
 bool                    RenderwinPositionStored ;
 bool                    RenderwinPlacementAdvice ;
 
 static volatile LONG    PlacementPending ;          // a render has started and its window is not placed yet
 static bool             PlacedThisSession ;
-// Placed beside the main window, the render window is attached to it: it keeps its side (and gap and shift) when the
-// main window moves, until the user moves it (the next placement attaches it again)
-static bool             Attached ;
-static bool             AttachedRight ;
-static bool             UserSizeMove ;              // the user is moving or sizing the render window
-static bool             UserMoved ;
-static bool             UserSized ;
 
-// How the render window shows its picture when it is not maximized: with this zoom, and scrolled by renderwin_xoffset and
-// renderwin_yoffset. It is the window's: a render that takes the window over goes on with it. Only the UI thread changes it,
-// and has the whole window painted then: what a render's thread makes of it in between does no harm.
-static double           RenderwinZoom = 1 ;
-static RenderPart       RenderwinPart ;             // what the window is there to show (pvrenderview.h)
-static bool             RenderwinAcross ;           // it has a scroll bar along the bottom
-static bool             RenderwinDown ;             // ... down the right side
-static SIZE             RenderwinSize ;             // its size when the program last looked: any other is the user's doing
-static POINT            RenderwinLargest ;          // how large the user can make it
-static ZoomPath         Zooms ;
-static RECT             ZoomedTo ;                  // where a zoom has put it: not the place that the next window is to have
-static bool             Placing ;                   // the program changes its size or its bars, and paints it when that is done
-static std::string      RenderwinCaption ;          // a render's title, without what it says of the zoom
-static int              WheelTurns ;                // turns of the wheel that are not a step of the zoom yet
-static int              WheelPixels ;               // ... that are not a pixel to scroll by yet
+PictureWindow::PictureWindow (int& left, int& top) :
+  Left (left), Top (top), Attached (false), AttachedRight (false), Zoom (1), XOffset (0), YOffset (0), Part (WholePart (0, 0)), Across (false), Down (false),
+  Placing (false), SizeMove (false), Moved (false), Sized (false), DragPending (false), WheelTurns (0), WheelPixels (0), HdrInterval (0)
+{
+  SetRectEmpty (&ZoomedTo) ;
+  Size.cx = Size.cy = 0 ;
+  Largest.x = Largest.y = DragFrom.x = DragFrom.y = 0 ;
+}
+
+// The render window's: a render that takes the window over goes on with it, and a new one goes where the last one was. (Not in
+// the display, which a render's thread takes the place of while this thread may be using it.)
+static PictureWindow    TheRenderWindow (renderwin_left, renderwin_top) ;
 
 void RenderPlacementPending (void)
 {
@@ -263,12 +247,12 @@ static bool MeasureBeside (HWND hWnd, Beside *b)
   return (!b->Monitors.empty ()) ;
 }
 
-static void MoveRenderWindow (HWND hWnd, const Beside &b, int x, int y) ;
+static void MoveWindowTo (PictureWindow& w, HWND hWnd, const Beside &b, int x, int y) ;
 
-// The render window beside the main window, its drawn frame touching the main window's (or as far from it as the gap
+// The window beside the main window, its drawn frame touching the main window's (or as far from it as the gap
 // says), and attached to it. When the place cannot be found, or the window is larger than the work area, it stays where
 // it is.
-void PlaceRenderWindow (HWND hWnd)
+static void PlaceWindowBeside (PictureWindow& w, HWND hWnd)
 {
   Beside      b ;
   POINT       p ;
@@ -280,46 +264,56 @@ void PlaceRenderWindow (HWND hWnd)
   int x = p.x - b.Insets.left ;
   int y = p.y - b.Insets.top ;
   PlacedThisSession = true ;
-  Attached = true ;
-  AttachedRight = right ;
+  w.Attached = true ;
+  w.AttachedRight = right ;
   if (x == b.Outer.left && y == b.Outer.top)
     return ;
   if (RenderwinPlacement == rpBesideAtFirstRender && RenderwinPositionStored)
     RenderwinPlacementAdvice = true ;
-  MoveRenderWindow (hWnd, b, x, y) ;
+  MoveWindowTo (w, hWnd, b, x, y) ;
 }
 
-// An attached render window back beside the main window, on its side. While the main window is being moved it stays on
+void PlaceRenderWindow (HWND hWnd)
+{
+  PlaceWindowBeside (TheRenderWindow, hWnd) ;
+}
+
+// An attached window back beside the main window, on its side. While the main window is being moved it stays on
 // that side whatever the room (at the edge of the work area if need be); when the move has ended and it no longer fits
 // wholly on that side, it is placed by the normal rule. It is not moved while the user moves or sizes it, when it is
 // maximised, or while the main window is minimised or in the tray. A window that is hidden moves too, and one that is
 // closed is put beside the main window when it is made again (CreateRenderWindow).
-void FollowMainWindow (HWND hWnd, bool final)
+static void Follow (PictureWindow& w, HWND hWnd, bool final)
 {
   Beside      b ;
   POINT       p ;
   bool        right ;
 
-  if (!Attached || RenderwinPlacement == rpWhereLeft || RenderwinFollow == rfNever || (RenderwinFollow == rfAfterMoving && !final))
+  if (!w.Attached || RenderwinPlacement == rpWhereLeft || RenderwinFollow == rfNever || (RenderwinFollow == rfAfterMoving && !final))
     return ;
-  if (hWnd == NULL || UserSizeMove || IsZoomed (hWnd) || main_window_hidden || IsIconic (main_window))
+  if (hWnd == NULL || w.SizeMove || IsZoomed (hWnd) || main_window_hidden || IsIconic (main_window))
     return ;
   if (!MeasureBeside (hWnd, &b))
     return ;
-  int side = AttachedRight ? rsRight : rsLeft ;
-  if (final && !FitsBeside (b.Main, b.Width, AttachedRight, RenderwinGap, &b.Monitors [0], (int) b.Monitors.size ()))
+  int side = w.AttachedRight ? rsRight : rsLeft ;
+  if (final && !FitsBeside (b.Main, b.Width, w.AttachedRight, RenderwinGap, &b.Monitors [0], (int) b.Monitors.size ()))
     side = RenderwinSide ;
   if (!PlaceBeside (b.Main, b.Width, b.Height, side, RenderwinGap, RenderwinShift, &b.Monitors [0], (int) b.Monitors.size (), &p, &right))
     return ;
   if (final)
-    AttachedRight = right ;
+    w.AttachedRight = right ;
   int x = p.x - b.Insets.left ;
   int y = p.y - b.Insets.top ;
   if (x != b.Outer.left || y != b.Outer.top)
-    MoveRenderWindow (hWnd, b, x, y) ;
+    MoveWindowTo (w, hWnd, b, x, y) ;
 }
 
-static void MoveRenderWindow (HWND hWnd, const Beside &b, int x, int y)
+void FollowMainWindow (HWND hWnd, bool final)
+{
+  Follow (TheRenderWindow, hWnd, final) ;
+}
+
+static void MoveWindowTo (PictureWindow& w, HWND hWnd, const Beside &b, int x, int y)
 {
   const RECT &main = b.Main ;
   WINDOWPLACEMENT wp ;
@@ -338,8 +332,8 @@ static void MoveRenderWindow (HWND hWnd, const Beside &b, int x, int y)
   }
   else
     SetWindowPos (hWnd, NULL, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) ;
-  renderwin_left = x ;
-  renderwin_top = y ;
+  w.Left = x ;
+  w.Top = y ;
 }
 
 // a WINDOWPLACEMENT has its places in workspace coordinates: how far those are from the screen's, for a window here
@@ -357,9 +351,9 @@ static POINT WorkspaceOrigin (const RECT& Window)
 }
 
 // how the window shows its picture, or will again when it is no longer maximized
-static RenderPlace PlaceNow (HWND hWnd)
+static RenderPlace PlaceNow (const PictureWindow& w, HWND hWnd)
 {
-  RenderPlace           place = { RenderwinZoom, { 0, 0, 0, 0 }, renderwin_xoffset, renderwin_yoffset, RenderwinAcross, RenderwinDown, RenderwinPart } ;
+  RenderPlace           place = { w.Zoom, { 0, 0, 0, 0 }, w.XOffset, w.YOffset, w.Across, w.Down, w.Part } ;
   WINDOWPLACEMENT       wp = { sizeof (wp) } ;
 
   GetWindowRect (hWnd, &place.Window) ;
@@ -392,15 +386,15 @@ static RenderRoom RoomFor (HWND hWnd, const POINT *At)
 }
 
 // whether the window has another size than when this was last asked
-static bool SizeChanged (HWND hWnd)
+static bool SizeChanged (PictureWindow& w, HWND hWnd)
 {
-  const SIZE            before = RenderwinSize ;
+  const SIZE            before = w.Size ;
   RECT                  rect ;
 
   GetWindowRect (hWnd, &rect) ;
-  RenderwinSize.cx = rect.right - rect.left ;
-  RenderwinSize.cy = rect.bottom - rect.top ;
-  return (RenderwinSize.cx != before.cx || RenderwinSize.cy != before.cy) ;
+  w.Size.cx = rect.right - rect.left ;
+  w.Size.cy = rect.bottom - rect.top ;
+  return (w.Size.cx != before.cx || w.Size.cy != before.cy) ;
 }
 
 }
@@ -455,23 +449,22 @@ static void TookPicture (void)
 // the render window's timer for looking at the monitors again (HDR switched on or off, a new white level or peak):
 // twice a second while its monitor is in HDR mode, every five seconds otherwise (HdrWatchInterval())
 static const UINT_PTR   HdrTimer = 0x4844 ;
-static UINT             HdrTimerInterval ;
 
-// the render window's timer follows the interval the monitors were last found to ask for
-static void FollowWatchInterval (HWND hwnd)
+// the window's timer follows the interval the monitors were last found to ask for
+static void FollowWatchInterval (PictureWindow& w, HWND hwnd)
 {
-  if (HdrWatchInterval () != HdrTimerInterval)
+  if (HdrWatchInterval () != w.HdrInterval)
   {
-    HdrTimerInterval = HdrWatchInterval () ;
-    SetTimer (hwnd, HdrTimer, HdrTimerInterval, NULL) ;
+    w.HdrInterval = HdrWatchInterval () ;
+    SetTimer (hwnd, HdrTimer, w.HdrInterval, NULL) ;
   }
 }
 
 // the monitors looked at again for the render window: true when its picture should be painted again
-static bool WatchMonitors (HWND hwnd)
+static bool WatchMonitors (PictureWindow& w, HWND hwnd)
 {
   bool changed = HdrWatch (hwnd) ;
-  FollowWatchInterval (hwnd) ;
+  FollowWatchInterval (w, hwnd) ;
   return (changed) ;
 }
 
@@ -479,8 +472,8 @@ shared_ptr<Display> gDisplay;
 
 BitmapInfo WinLegacyDisplay::m_BitmapTemplate;
 
-WinLegacyDisplay::WinLegacyDisplay(unsigned int w, unsigned int h, vfeSession *session, bool visible) :
-  WinDisplay(w, h, session, visible)
+WinLegacyDisplay::WinLegacyDisplay(unsigned int w, unsigned int h, vfeSession *session, bool visible, PictureWindow *Own) :
+  WinDisplay(w, h, session, visible), m_Window (Own != NULL ? *Own : TheRenderWindow)
 {
   m_BitmapSurface = NULL;
   m_LastY = 0;
@@ -619,14 +612,14 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   // whether a monitor is in HDR mode now: Clear() below keeps a float picture if one is
   HdrWatch (NULL) ;
 
-  renderwin_xoffset = renderwin_yoffset = 0 ;
   renderwin_flags = 0 ;
-  RenderwinZoom = OpeningZoom() ;
-  RenderwinPart = WholePart (GetWidth(), GetHeight()) ;
-  RenderwinAcross = RenderwinDown = false ;
-  SetRectEmpty (&ZoomedTo) ;
-  Zooms.Forget () ;
-  RenderwinCaption = "POV-Ray" ;
+  m_Window.XOffset = m_Window.YOffset = 0 ;
+  m_Window.Zoom = OpeningZoom() ;
+  m_Window.Part = WholePart (GetWidth(), GetHeight()) ;
+  m_Window.Across = m_Window.Down = false ;
+  SetRectEmpty (&m_Window.ZoomedTo) ;
+  m_Window.Zooms.Forget () ;
+  m_Window.Caption = "POV-Ray" ;
   rect.left = 0 ;
   rect.top = 0 ;
   rect.right = ShownWidth() ;
@@ -642,22 +635,22 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
     width = screen_width - 64 ;
   if (height > screen_height - 48)
     height = screen_height - 48 ;
-  if (renderwin_left < screen_origin_x)
-    renderwin_left = screen_origin_x ;
-  if (renderwin_top < screen_origin_y)
-    renderwin_top = screen_origin_y ;
-  if (renderwin_left + width > virtual_screen_width + screen_origin_x)
-    renderwin_left = virtual_screen_width - width + screen_origin_x ;
-  if (renderwin_top + height > virtual_screen_height + screen_origin_y)
-    renderwin_top = virtual_screen_height - height + screen_origin_y ;
+  if (m_Window.Left < screen_origin_x)
+    m_Window.Left = screen_origin_x ;
+  if (m_Window.Top < screen_origin_y)
+    m_Window.Top = screen_origin_y ;
+  if (m_Window.Left + width > virtual_screen_width + screen_origin_x)
+    m_Window.Left = virtual_screen_width - width + screen_origin_x ;
+  if (m_Window.Top + height > virtual_screen_height + screen_origin_y)
+    m_Window.Top = virtual_screen_height - height + screen_origin_y ;
   // the rectangle of all monitors can hold space that no monitor shows: a window there goes onto the nearest monitor
   {
     std::vector<RenderMonitor> monitors = AllMonitors () ;
-    RECT where = { renderwin_left, renderwin_top, renderwin_left + width, renderwin_top + height } ;
+    RECT where = { m_Window.Left, m_Window.Top, m_Window.Left + width, m_Window.Top + height } ;
     if (!monitors.empty () && OntoAMonitor (&where, &monitors [0], (int) monitors.size ()))
     {
-      renderwin_left = where.left ;
-      renderwin_top = where.top ;
+      m_Window.Left = where.left ;
+      m_Window.Top = where.top ;
     }
   }
 
@@ -695,10 +688,10 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   // (WS_CLIPCHILDREN: the HDR presenter's window, when there is one, covers the client area)
   if ((m_Handle = CreateWindowEx (0,
                                   PovLegacyRenderWinClass,
-                                  RenderwinCaption.c_str (),
+                                  m_Window.Caption.c_str (),
                                   flags | renderwin_flags | WS_CLIPCHILDREN,
-                                  renderwin_left,
-                                  renderwin_top,
+                                  m_Window.Left,
+                                  m_Window.Top,
                                   width,
                                   height,
                                   RenderwinIsChild ? main_window : NULL,
@@ -716,17 +709,17 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   DragAcceptFiles (m_Handle, TRUE) ;
 
   // HDR follows the window's monitor: looked at now, and again from time to time (WatchMonitors ())
-  HdrTimerInterval = 0 ;
-  WatchMonitors (m_Handle) ;
+  m_Window.HdrInterval = 0 ;
+  WatchMonitors (m_Window, m_Handle) ;
 
   // beside the main window, before it is shown, if this render is one that puts it there; else, if it is attached,
   // beside the main window where that is now
   if (TakeRenderPlacement ())
-    PlaceRenderWindow (m_Handle) ;
+    PlaceWindowBeside (m_Window, m_Handle) ;
   else
-    FollowMainWindow (m_Handle, true) ;
+    Follow (m_Window, m_Handle, true) ;
 
-  SizeChanged (m_Handle) ;
+  SizeChanged (m_Window, m_Handle) ;
   SetBars (m_Handle) ;
 
   if (!main_window_hidden)
@@ -1033,7 +1026,7 @@ RenderView WinLegacyDisplay::View (void)
 
   if (IsZoomed (m_Handle) && GetClientRect (m_Handle, &rect))
     return (MaximizedView (GetWidth(), GetHeight(), rect.right, rect.bottom)) ;
-  return (ScrolledView (ShownWidth(), ShownHeight(), renderwin_xoffset, renderwin_yoffset)) ;
+  return (ScrolledView (ShownWidth(), ShownHeight(), m_Window.XOffset, m_Window.YOffset)) ;
 }
 
 // the picture where it is in the window, and black where the window has room beside it
@@ -1113,7 +1106,7 @@ void WinLegacyDisplay::DisplayChanged(void)
     HdrWatch (NULL) ;
     return ;
   }
-  if (WatchMonitors (hwnd))
+  if (WatchMonitors (TheRenderWindow, hwnd))
     PovInvalidateRect (hwnd, NULL, false) ;
 }
 
@@ -1199,7 +1192,7 @@ bool WinLegacyDisplay::PaintHdr(void)
   SetRect (&view.BandRect, m_RB1.x, m_RB1.y, m_RB2.x, m_RB2.y) ;
   bool painted = HdrPaint (m_Handle, floats, view) ;
   // painting looks at the monitors itself when the window turns out to be on another one
-  FollowWatchInterval (m_Handle) ;
+  FollowWatchInterval (m_Window, m_Handle) ;
   return (painted) ;
 }
 
@@ -1211,12 +1204,12 @@ bool WinLegacyDisplay::PaintHdr(void)
 
 int WinLegacyDisplay::ShownWidth (void)
 {
-  return (ZoomedSize (GetWidth (), RenderwinZoom)) ;
+  return (ZoomedSize (GetWidth (), m_Window.Zoom)) ;
 }
 
 int WinLegacyDisplay::ShownHeight (void)
 {
-  return (ZoomedSize (GetHeight (), RenderwinZoom)) ;
+  return (ZoomedSize (GetHeight (), m_Window.Zoom)) ;
 }
 
 // the zoom that shows the whole picture, with the room at the edges of the screen that CreateRenderWindow () leaves
@@ -1234,39 +1227,39 @@ double WinLegacyDisplay::ZoomNow (void)
   RECT                  rect ;
 
   if (m_Handle == NULL || !IsZoomed (m_Handle) || !GetClientRect (m_Handle, &rect) || rect.right <= 0 || rect.bottom <= 0)
-    return (RenderwinZoom) ;
+    return (m_Window.Zoom) ;
   return (MIN ((double) rect.right / GetWidth (), (double) rect.bottom / GetHeight ())) ;
 }
 
 bool WinLegacyDisplay::Dragging (void)
 {
-  return (UserSizeMove || GetCapture () == m_Handle) ;
+  return (m_Window.SizeMove || GetCapture () == m_Handle) ;
 }
 
 // The scroll bars that the window needs at its size, with the picture as far scrolled as there is something to show
 void WinLegacyDisplay::SetBars (HWND hWnd)
 {
   const RenderRoom      room = RoomFor (hWnd, NULL) ;
-  const bool            placing = Placing ;
+  const bool            placing = m_Window.Placing ;
   RECT                  rect ;
 
   GetWindowRect (hWnd, &rect) ;
   BarsNeeded (rect.right - rect.left - room.Frame.left - room.Frame.right, rect.bottom - rect.top - room.Frame.top - room.Frame.bottom,
-              ShownWidth (), ShownHeight (), room, &RenderwinAcross, &RenderwinDown) ;
+              ShownWidth (), ShownHeight (), room, &m_Window.Across, &m_Window.Down) ;
   // a bar that comes or goes gives the client area another size: WM_SIZE says so before the call returns
-  Placing = true ;
-  SetScrollRange (hWnd, SB_HORZ, 0, RenderwinAcross ? 1 : 0, false) ;
-  SetScrollRange (hWnd, SB_VERT, 0, RenderwinDown ? 1 : 0, false) ;
+  m_Window.Placing = true ;
+  SetScrollRange (hWnd, SB_HORZ, 0, m_Window.Across ? 1 : 0, false) ;
+  SetScrollRange (hWnd, SB_VERT, 0, m_Window.Down ? 1 : 0, false) ;
   GetClientRect (hWnd, &rect) ;
-  if (RenderwinAcross)
+  if (m_Window.Across)
     SetScrollRange (hWnd, SB_HORZ, 0, MAX (1, ShownWidth () - rect.right), false) ;
-  if (RenderwinDown)
+  if (m_Window.Down)
     SetScrollRange (hWnd, SB_VERT, 0, MAX (1, ShownHeight () - rect.bottom), false) ;
-  Placing = placing ;
-  renderwin_xoffset = MAX (0, MIN (renderwin_xoffset, ShownWidth () - rect.right)) ;
-  renderwin_yoffset = MAX (0, MIN (renderwin_yoffset, ShownHeight () - rect.bottom)) ;
-  SetScrollPos (hWnd, SB_HORZ, renderwin_xoffset, true) ;
-  SetScrollPos (hWnd, SB_VERT, renderwin_yoffset, true) ;
+  m_Window.Placing = placing ;
+  m_Window.XOffset = MAX (0, MIN (m_Window.XOffset, ShownWidth () - rect.right)) ;
+  m_Window.YOffset = MAX (0, MIN (m_Window.YOffset, ShownHeight () - rect.bottom)) ;
+  SetScrollPos (hWnd, SB_HORZ, m_Window.XOffset, true) ;
+  SetScrollPos (hWnd, SB_VERT, m_Window.YOffset, true) ;
 }
 
 // the window scrolled to this place of the shown picture, or as near to it as there is something to show
@@ -1277,15 +1270,15 @@ void WinLegacyDisplay::ScrollTo (int x, int y)
 
   if (hWnd == NULL || IsZoomed (hWnd) || !GetClientRect (hWnd, &rect))
     return ;
-  const int dx = MAX (0, MIN (x, ShownWidth () - rect.right)) - renderwin_xoffset ;
-  const int dy = MAX (0, MIN (y, ShownHeight () - rect.bottom)) - renderwin_yoffset ;
+  const int dx = MAX (0, MIN (x, ShownWidth () - rect.right)) - m_Window.XOffset ;
+  const int dy = MAX (0, MIN (y, ShownHeight () - rect.bottom)) - m_Window.YOffset ;
   if (dx == 0 && dy == 0)
     return ;
-  renderwin_xoffset += dx ;
-  renderwin_yoffset += dy ;
-  RenderwinPart = PartScrolled (RenderwinPart, GetWidth (), GetHeight (), RenderwinZoom, dx, dy) ;
-  SetScrollPos (hWnd, SB_HORZ, renderwin_xoffset, true) ;
-  SetScrollPos (hWnd, SB_VERT, renderwin_yoffset, true) ;
+  m_Window.XOffset += dx ;
+  m_Window.YOffset += dy ;
+  m_Window.Part = PartScrolled (m_Window.Part, GetWidth (), GetHeight (), m_Window.Zoom, dx, dy) ;
+  SetScrollPos (hWnd, SB_HORZ, m_Window.XOffset, true) ;
+  SetScrollPos (hWnd, SB_VERT, m_Window.YOffset, true) ;
   // A line's scroll: ScrollWindow moves the child windows too, and the HDR presenter's must stay over the client area (a
   // flip-model swap chain's window is not to be scrolled): the presenter draws the picture at its new place.
   if (abs (dx) + abs (dy) > 1 || HdrPresenting (hWnd))
@@ -1301,8 +1294,8 @@ POINT WinLegacyDisplay::LargestSize (HWND hWnd)
   const RenderRoom      room = RoomFor (hWnd, NULL) ;
   POINT                 size ;
 
-  size.x = ShownWidth () + room.Frame.left + room.Frame.right + (RenderwinDown ? room.BarWidth : 0) ;
-  size.y = ShownHeight () + room.Frame.top + room.Frame.bottom + (RenderwinAcross ? room.BarHeight : 0) ;
+  size.x = ShownWidth () + room.Frame.left + room.Frame.right + (m_Window.Down ? room.BarWidth : 0) ;
+  size.y = ShownHeight () + room.Frame.top + room.Frame.bottom + (m_Window.Across ? room.BarHeight : 0) ;
   return (size) ;
 }
 
@@ -1312,13 +1305,13 @@ void WinLegacyDisplay::PlaceWindow (HWND hWnd, const RenderPlace& Place)
   const RECT&           r = Place.Window ;
   WINDOWPLACEMENT       wp = { sizeof (wp) } ;
 
-  RenderwinZoom = Place.Zoom ;
-  RenderwinPart = Place.Part ;
-  RenderwinAcross = Place.Across ;
-  RenderwinDown = Place.Down ;
-  renderwin_xoffset = Place.XOffset ;
-  renderwin_yoffset = Place.YOffset ;
-  Placing = true ;
+  m_Window.Zoom = Place.Zoom ;
+  m_Window.Part = Place.Part ;
+  m_Window.Across = Place.Across ;
+  m_Window.Down = Place.Down ;
+  m_Window.XOffset = Place.XOffset ;
+  m_Window.YOffset = Place.YOffset ;
+  m_Window.Placing = true ;
   SetWindowLong (hWnd, GWL_STYLE, (GetWindowLong (hWnd, GWL_STYLE) & ~(WS_HSCROLL | WS_VSCROLL)) |
                                   (Place.Across ? WS_HSCROLL : 0) | (Place.Down ? WS_VSCROLL : 0)) ;
   if (IsZoomed (hWnd) && GetWindowPlacement (hWnd, &wp))
@@ -1333,9 +1326,9 @@ void WinLegacyDisplay::PlaceWindow (HWND hWnd, const RenderPlace& Place)
   }
   SetWindowPos (hWnd, NULL, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS | SWP_FRAMECHANGED) ;
   SetBars (hWnd) ;
-  Placing = false ;
-  GetWindowRect (hWnd, &ZoomedTo) ;
-  SizeChanged (hWnd) ;
+  m_Window.Placing = false ;
+  GetWindowRect (hWnd, &m_Window.ZoomedTo) ;
+  SizeChanged (m_Window, hWnd) ;
   // another pixel can be under the mouse, which has not moved in the window
   m_LastMouseX = m_LastMouseY = -1 ;
   InvalidateRect (hWnd, NULL, false) ;
@@ -1356,8 +1349,8 @@ void WinLegacyDisplay::SetZoom (double Zoom, const POINT *At)
     At = NULL ;
   GetClientRect (hWnd, &rect) ;
   MapWindowPoints (hWnd, NULL, reinterpret_cast<POINT *> (&rect), 2) ;
-  PlaceWindow (hWnd, Zooms.Next (GetWidth (), GetHeight (), PlaceNow (hWnd), IsZoomed (hWnd) != 0, rect, At, Zoom, RoomFor (hWnd, At))) ;
-  Zooms.Done (PlaceNow (hWnd)) ;
+  PlaceWindow (hWnd, m_Window.Zooms.Next (GetWidth (), GetHeight (), PlaceNow (m_Window, hWnd), IsZoomed (hWnd) != 0, rect, At, Zoom, RoomFor (hWnd, At))) ;
+  m_Window.Zooms.Done (PlaceNow (m_Window, hWnd)) ;
   Title () ;
 }
 
@@ -1376,7 +1369,7 @@ bool WinLegacyDisplay::CanZoom (int id)
          return (maximized || zoom != 1.0) ;
 
     case CM_PICTUREFIT :
-         return (maximized || RenderwinAcross || RenderwinDown || zoom != ScreenZoom ()) ;
+         return (maximized || m_Window.Across || m_Window.Down || zoom != ScreenZoom ()) ;
   }
   return (false) ;
 }
@@ -1425,8 +1418,8 @@ bool WinLegacyDisplay::ViewKey (unsigned Key)
   if (Key != VK_LEFT && Key != VK_RIGHT && Key != VK_UP && Key != VK_DOWN)
     return (false) ;
   if (!Dragging () && GetClientRect (m_Handle, &rect))
-    ScrollTo (renderwin_xoffset + (Key == VK_RIGHT ? rect.right / 8 : Key == VK_LEFT ? -rect.right / 8 : 0),
-              renderwin_yoffset + (Key == VK_DOWN ? rect.bottom / 8 : Key == VK_UP ? -rect.bottom / 8 : 0)) ;
+    ScrollTo (m_Window.XOffset + (Key == VK_RIGHT ? rect.right / 8 : Key == VK_LEFT ? -rect.right / 8 : 0),
+              m_Window.YOffset + (Key == VK_DOWN ? rect.bottom / 8 : Key == VK_UP ? -rect.bottom / 8 : 0)) ;
   return (true) ;
 }
 
@@ -1441,20 +1434,20 @@ void WinLegacyDisplay::Wheel (int Turns, unsigned Keys, POINT At)
   if ((Keys & MK_CONTROL) != 0)
   {
     double zoom = ZoomNow () ;
-    WheelTurns = (WheelTurns < 0) == (Turns < 0) ? WheelTurns + Turns : Turns ;
-    for (int i = abs (WheelTurns) / WHEEL_DELTA ; i > 0 ; i--)
+    m_Window.WheelTurns = (m_Window.WheelTurns < 0) == (Turns < 0) ? m_Window.WheelTurns + Turns : Turns ;
+    for (int i = abs (m_Window.WheelTurns) / WHEEL_DELTA ; i > 0 ; i--)
       zoom = NextZoom (zoom, Turns > 0) ;
-    WheelTurns %= WHEEL_DELTA ;
+    m_Window.WheelTurns %= WHEEL_DELTA ;
     if (zoom != ZoomNow ())
       SetZoom (zoom, &At) ;
     return ;
   }
   // a whole turn is an eighth of the window
   const bool sideways = (Keys & MK_SHIFT) != 0 ;
-  WheelPixels -= Turns * (sideways ? rect.right : rect.bottom) ;
-  const int pixels = WheelPixels / (8 * WHEEL_DELTA) ;
-  WheelPixels %= 8 * WHEEL_DELTA ;
-  ScrollTo (renderwin_xoffset + (sideways ? pixels : 0), renderwin_yoffset + (sideways ? 0 : pixels)) ;
+  m_Window.WheelPixels -= Turns * (sideways ? rect.right : rect.bottom) ;
+  const int pixels = m_Window.WheelPixels / (8 * WHEEL_DELTA) ;
+  m_Window.WheelPixels %= 8 * WHEEL_DELTA ;
+  ScrollTo (m_Window.XOffset + (sideways ? pixels : 0), m_Window.YOffset + (sideways ? 0 : pixels)) ;
 }
 
 // the right-click menu, at a point of the client area; what the zoom cannot do is gray
@@ -1475,10 +1468,10 @@ void WinLegacyDisplay::ShowWhole (void)
 
   if (hWnd == NULL || !IsWindowVisible (hWnd) || IsIconic (hWnd))
     return ;
-  const RenderPlace now = PlaceNow (hWnd) ;
+  const RenderPlace now = PlaceNow (m_Window, hWnd) ;
   const ZoomPoint middle = { false, { now.Window.left, now.Window.top }, GetWidth () / 2.0, GetHeight () / 2.0 } ;
   PlaceWindow (hWnd, PlaceZoomed (GetWidth (), GetHeight (), WholePart (GetWidth (), GetHeight ()), ScreenZoom (), middle, RoomFor (hWnd, NULL))) ;
-  Zooms.Forget () ;
+  m_Window.Zooms.Forget () ;
   Title () ;
 }
 
@@ -1984,7 +1977,7 @@ unsigned WinLegacyDisplay::PictureGenerationCount (void)
 
 void WinLegacyDisplay::SetCaption (LPCTSTR Caption)
 {
-  RenderwinCaption = Caption ;
+  m_Window.Caption = Caption ;
   Title () ;
 }
 
@@ -1992,7 +1985,7 @@ void WinLegacyDisplay::SetCaption (LPCTSTR Caption)
 void WinLegacyDisplay::Title (void)
 {
   if (m_Handle != NULL)
-    SetWindowText (m_Handle, ZoomTitle (RenderwinCaption, IsZoomed (m_Handle) ? 1.0 : RenderwinZoom).c_str ()) ;
+    SetWindowText (m_Handle, ZoomTitle (m_Window.Caption, IsZoomed (m_Handle) ? 1.0 : m_Window.Zoom).c_str ()) ;
 }
 
 void WinLegacyDisplay::SetRenderState(bool IsRendering)
@@ -2114,9 +2107,9 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          if (!m_SelectArea && RenderwinDragSelects == ((wParam & MK_SHIFT) != 0))
          {
            // a drag that moves the window, once the mouse has gone far enough; a click stays a click
-           DragPending = true ;
-           DragFrom.x = (short) LOWORD (lParam) ;
-           DragFrom.y = (short) HIWORD (lParam) ;
+           m_Window.DragPending = true ;
+           m_Window.DragFrom.x = (short) LOWORD (lParam) ;
+           m_Window.DragFrom.y = (short) HIWORD (lParam) ;
            SetCapture (m_Handle) ;
            return (0) ;
          }
@@ -2140,12 +2133,12 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
 
     case WM_LBUTTONUP :
     case WM_MOUSEMOVE :
-         if (DragPending)
+         if (m_Window.DragPending)
          {
            if (message == WM_LBUTTONUP)
            {
              // a click, not a drag: what a click did before (while rendering, it says no)
-             DragPending = false ;
+             m_Window.DragPending = false ;
              ReleaseCapture () ;
              if (m_Rendering)
              {
@@ -2155,12 +2148,12 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
              }
              return (0) ;
            }
-           if (abs ((short) LOWORD (lParam) - DragFrom.x) <= GetSystemMetrics (SM_CXDRAG) &&
-               abs ((short) HIWORD (lParam) - DragFrom.y) <= GetSystemMetrics (SM_CYDRAG))
+           if (abs ((short) LOWORD (lParam) - m_Window.DragFrom.x) <= GetSystemMetrics (SM_CXDRAG) &&
+               abs ((short) HIWORD (lParam) - m_Window.DragFrom.y) <= GetSystemMetrics (SM_CYDRAG))
              return (0) ;
            // Windows' own move, as on the title bar, until the button is released. The move loop runs messages, so
            // this display may be gone when it returns: nothing of it is used after.
-           DragPending = false ;
+           m_Window.DragPending = false ;
            ReleaseCapture () ;
            HWND hWnd = m_Handle ;
            RECT before ;
@@ -2339,7 +2332,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          // and a drag that had not yet begun to move the window is forgotten
          if ((HWND) lParam != m_Handle)
          {
-           DragPending = false ;
+           m_Window.DragPending = false ;
            if (m_RBand != 0)
            {
              m_RBand = 0 ;
@@ -2377,24 +2370,24 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          return (0) ;
 
     case WM_ENTERSIZEMOVE :
-         UserSizeMove = true ;
-         UserMoved = UserSized = false ;
-         RenderwinLargest = LargestSize (m_Handle) ;
+         m_Window.SizeMove = true ;
+         m_Window.Moved = m_Window.Sized = false ;
+         m_Window.Largest = LargestSize (m_Handle) ;
          break ;
 
     case WM_MOVING :
-         UserMoved = true ;
+         m_Window.Moved = true ;
          break ;
 
     case WM_SIZING :
-         UserSized = true ;
+         m_Window.Sized = true ;
          break ;
 
     case WM_EXITSIZEMOVE :
-         UserSizeMove = false ;
-         if (UserMoved && !UserSized)
-           Attached = false ;                       // the user put it somewhere else
-         if (UserSized && !maximized)
+         m_Window.SizeMove = false ;
+         if (m_Window.Moved && !m_Window.Sized)
+           m_Window.Attached = false ;              // the user put it somewhere else
+         if (m_Window.Sized && !maximized)
          {
            // pulled so large that a scroll bar has gone: the room beside it goes too
            const POINT largest = LargestSize (m_Handle) ;
@@ -2406,14 +2399,14 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          break ;
 
     case WM_GETMINMAXINFO :
-         if (maximized || Placing)
+         if (maximized || m_Window.Placing)
            break ;
          // (while the user sizes the window it stays as it was when that began: a limit that became smaller would push the
          // window away from an edge that is being pulled)
-         if (!UserSizeMove)
-           RenderwinLargest = LargestSize (m_Handle) ;
+         if (!m_Window.SizeMove)
+           m_Window.Largest = LargestSize (m_Handle) ;
          pInfo = (MINMAXINFO *) lParam ;
-         pInfo->ptMaxTrackSize = RenderwinLargest ;
+         pInfo->ptMaxTrackSize = m_Window.Largest ;
          break ;
 
     case WM_MOVE :
@@ -2422,17 +2415,17 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          // on another monitor: HDR as that one has it, at once
          if (HdrWindowMoved (m_Handle))
          {
-           FollowWatchInterval (m_Handle) ;
+           FollowWatchInterval (m_Window, m_Handle) ;
            PovInvalidateRect (m_Handle, NULL, false) ;
          }
-         if (!IsIconic (m_Handle) && !maximized && !Placing)
+         if (!IsIconic (m_Handle) && !maximized && !m_Window.Placing)
          {
            GetWindowRect (m_Handle, &rect) ;
-           if (IsRectEmpty (&ZoomedTo) || rect.left != ZoomedTo.left || rect.top != ZoomedTo.top)
+           if (IsRectEmpty (&m_Window.ZoomedTo) || rect.left != m_Window.ZoomedTo.left || rect.top != m_Window.ZoomedTo.top)
            {
-             renderwin_left = rect.left ;
-             renderwin_top = rect.top ;
-             SetRectEmpty (&ZoomedTo) ;
+             m_Window.Left = rect.left ;
+             m_Window.Top = rect.top ;
+             SetRectEmpty (&m_Window.ZoomedTo) ;
            }
          }
          return (0) ;
@@ -2447,24 +2440,24 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          if (wParam != SIZE_MAXIMIZED && wParam != SIZE_RESTORED)
            return (0) ;
          renderwin_flags = wParam == SIZE_MAXIMIZED ? WS_MAXIMIZE : 0 ;
-         if (Placing)
+         if (m_Window.Placing)
            return (0) ;
          if (wParam == SIZE_MAXIMIZED)
          {
-           Placing = true ;
+           m_Window.Placing = true ;
            SetScrollRange (m_Handle, SB_HORZ, 0, 0, true) ;
            SetScrollRange (m_Handle, SB_VERT, 0, 0, true) ;
-           Placing = false ;
+           m_Window.Placing = false ;
            SetClassLongPtr (m_Handle, GCLP_HCURSOR, (LONG_PTR) LoadCursor (NULL, m_Rendering ? IDC_ARROW : IDC_CROSS)) ;
          }
          else
          {
            SetBars (m_Handle) ;
-           if (SizeChanged (m_Handle))
+           if (SizeChanged (m_Window, m_Handle))
            {
              // the user has given it this size: what it shows is the part to show at another zoom too
              GetClientRect (m_Handle, &rect) ;
-             RenderwinPart = PartShown (GetWidth(), GetHeight(), RenderwinZoom, renderwin_xoffset, renderwin_yoffset, rect.right, rect.bottom) ;
+             m_Window.Part = PartShown (GetWidth(), GetHeight(), m_Window.Zoom, m_Window.XOffset, m_Window.YOffset, rect.right, rect.bottom) ;
            }
          }
          PovInvalidateRect (m_Handle, NULL, false) ;
@@ -2477,7 +2470,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          {
            const int  bar = message == WM_HSCROLL ? SB_HORZ : SB_VERT ;
            SCROLLINFO info = { sizeof (info), SIF_RANGE | SIF_TRACKPOS } ;
-           int        to = bar == SB_HORZ ? renderwin_xoffset : renderwin_yoffset ;
+           int        to = bar == SB_HORZ ? m_Window.XOffset : m_Window.YOffset ;
 
            GetClientRect (m_Handle, &rect) ;
            const int  page = bar == SB_HORZ ? rect.right : rect.bottom ;
@@ -2508,7 +2501,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
                     to = info.nTrackPos ;
                   break ;
            }
-           ScrollTo (bar == SB_HORZ ? to : renderwin_xoffset, bar == SB_HORZ ? renderwin_yoffset : to) ;
+           ScrollTo (bar == SB_HORZ ? to : m_Window.XOffset, bar == SB_HORZ ? m_Window.YOffset : to) ;
          }
          return (0) ;
 
@@ -2547,7 +2540,7 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          if (wParam != HdrTimer)
            break ;
          // HDR switched on or off, another monitor, a new white level or peak: the picture is painted again
-         if (WatchMonitors (m_Handle))
+         if (WatchMonitors (m_Window, m_Handle))
            PovInvalidateRect (m_Handle, NULL, false) ;
          return (0) ;
 

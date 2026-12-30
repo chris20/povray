@@ -35,14 +35,13 @@
 ///
 //******************************************************************************
 
-#include <windows.h>
-
 #include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
 
-#include "pvengine.h"
+#include "base/configbase.h"
+
 #include "pvcontinue.h"
 
 #include "base/fileinputoutput.h"
@@ -52,7 +51,7 @@
 #include "frontend/renderfrontend.h"
 
 // this must be the last file included
-#include "syspovdebug.h"
+#include "base/povdebug.h"
 
 namespace povwin
 {
@@ -122,6 +121,7 @@ ContinueFacts FindUnfinished (POVMS_Object& Options)
   const int             blockSize = plain ? std::min (std::max (Options.TryGetInt (kPOVAttrib_RenderBlockSize, 32), 4), std::max (width, height)) : 0 ;
   AnimationProcessing   frames (Options) ;
   ImageProcessing       names (1, 1) ;                  // for the names of the pictures
+  const Path            named (Options.TryGetUCS2String (kPOVAttrib_OutputFile, "")) ;
   Path                  picture ;
   std::vector<StateBlock> blocks ;
   ContinueFacts         facts ;
@@ -134,18 +134,25 @@ ContinueFacts FindUnfinished (POVMS_Object& Options)
   facts.Commands = HasCommands (Options) ;
   for (;;)
   {
+    bool                there ;
+
     if (toFile)
+    {
       picture = names.GetOutputFilename (Options, animation ? frames.GetNominalFrameNumber () : 0, animation ? frames.GetFrameNumberDigits () : 0) ;
+      there = GetFileLength (picture) > 0 ;
+    }
     else
     {
       // A render that writes no picture: the file with its blocks has the name that is given for the picture, or else that of the scene.
-      // It stands in the folder that comes with the picture's name, or else in the current one.
-      picture = Options.TryGetUCS2String (kPOVAttrib_OutputFile, "") ;
+      // It stands in the folder that comes with the picture's name, or else in the current one. The engine takes a picture that is named
+      // and there for finished also now (StartRender () in renderfrontend.h), under the same name for every frame.
+      picture = named ;
       if (picture.GetFile ().empty ())
         picture.SetFile (Path (Options.TryGetUCS2String (kPOVAttrib_InputFile, "object.pov")).GetFile ()) ;
+      there = !named.GetFile ().empty () && GetFileLength (named) > 0 ;
     }
     facts.Name = UCS2toASCIIString (picture.GetFile ()) ;
-    if (!toFile || GetFileLength (picture) <= 0)
+    if (!there)
       break ;
     facts.Finished++ ;
     if (facts.Finished >= facts.Pictures)

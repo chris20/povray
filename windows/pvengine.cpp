@@ -2121,6 +2121,31 @@ static void ask_for_picture_folder (const vfeSession& Session, const std::string
       SetupFrontend () ;
 }
 
+// A render had options of its own in the line (a start of the program with options, a demo): the user's are in it again.
+static void restore_own_options (void)
+{
+  if (!restore_command_line)
+    return ;
+  strcpy (command_line, old_command_line) ;
+  SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
+  restore_command_line = false ;
+}
+
+// A render that has not started: what kind it was is forgotten, and so are the options that were for it alone. render_stopped (), which
+// does this for one that has started, is not called then.
+static void forget_render (void)
+{
+  restore_own_options () ;
+  if (running_demo || running_benchmark)
+  {
+    _unlink (demo_file_name) ;
+    _unlink (demo_ini_name) ;
+  }
+  running_demo = running_benchmark = StartInsertRender = rendering_insert_menu = no_status_output = false ;
+}
+
+static bool             NothingToRender ;       // the last start was refused, as its picture or its animation is finished (+C)
+
 // TODO: we have a problem here - if the parse completes very quickly, it's
 // possible for the VFE code to process the change to rendering mode before
 // we exit start_rendering() [note that the VFE worker thread runs at a higher
@@ -2147,6 +2172,7 @@ bool start_rendering (bool ignore_source_file, bool go_on)
       message_printf ("The render backend has shut down due to an error: please re-start POV-Ray\n") ;
     else
       MessageBox (main_window, "The render backend has shut down due to an error: please re-start POV-Ray", "Error", MB_OK | MB_ICONSTOP) ;
+    forget_render () ;
     return false;
   }
 
@@ -2167,6 +2193,7 @@ bool start_rendering (bool ignore_source_file, bool go_on)
   ErrorOccurred = ErrorNotified = false ;
   ErrorMessage.clear() ;
   ErrorFilename.clear() ;
+  NothingToRender = false ;
   status_buffer [0] = '\0' ;
   povray_return_code = 0 ;
   rendersleep = false ;
@@ -2363,6 +2390,8 @@ bool start_rendering (bool ignore_source_file, bool go_on)
         EditShowMessages (true) ;
         say_status_message (StatusMessage, text.c_str ()) ;
         msgmodel_render_end (roCancelled, 0) ;
+        forget_render () ;
+        NothingToRender = left.Finished >= left.Pictures ;
         return (false) ;
       }
     }
@@ -2420,12 +2449,7 @@ bool start_rendering (bool ignore_source_file, bool go_on)
     ErrorOccurred = true ;
     PVEnableMenuItem (CM_RENDERSHOW, MF_ENABLED) ;
     update_menu_for_render (false) ;
-    if (restore_command_line)
-    {
-      strcpy (command_line, old_command_line) ;
-      SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (UINT_PTR) command_line) ;
-      restore_command_line = false ;
-    }
+    restore_own_options () ;
 
     // make sure any outstanding messages are processed
     ProcessSession();
@@ -2462,13 +2486,7 @@ bool start_rendering (bool ignore_source_file, bool go_on)
     msgmodel_render_end (roFailed, 0) ;
     EditShowMessages (true) ;
 
-    // what kind of render it was: render_stopped () takes that back, but it is not called for one that has not started
-    if (running_demo || running_benchmark)
-    {
-      _unlink (demo_file_name) ;
-      _unlink (demo_ini_name) ;
-    }
-    running_demo = running_benchmark = StartInsertRender = rendering_insert_menu = no_status_output = false ;
+    forget_render () ;
     if (demo_mode || benchmark_mode)            // started from the command line for this render alone
       PostQuitMessage (povray_return_code) ;
     return (false) ;
@@ -2701,6 +2719,28 @@ void UnderlaySetStatusText (const char *Text)
     say_status_message (StatusMessage, Text != NULL ? Text : "") ;
 }
 
+// What the user has chosen for the end of a render. With files in the queue the next one starts now, and this comes after the last: a
+// message would hold them up.
+static void act_on_completion (void)
+{
+  if (!UnattendedStart () && TheFileQueue.Ready (auto_render != 0))
+    return ;
+  switch (on_completion)
+  {
+    case CM_COMPLETION_EXIT :
+         // as when the user closes the window: the program asks about texts that are not saved
+         PostMessage (main_window, WM_CLOSE, 0, 0) ;
+         break ;
+
+    case CM_COMPLETION_MESSAGE :
+         // not in an unattended start: /DEMO and /BENCHMARK reach this after their render (/EXIT has ended in render_stopped), and the
+         // demonstration has its own closing message
+         if (!UnattendedStart ())
+           PovMessageBox ("Render completed", "Message from POV-Ray for Windows", MB_ICONINFORMATION) ;
+         break ;
+  }
+}
+
 void render_stopped (void)
 {
   char            *s ;
@@ -2745,12 +2785,8 @@ void render_stopped (void)
 
   // EndProfile () ;
 
-  if (restore_command_line && !rendering_insert_menu)
-  {
-    strcpy (command_line, old_command_line) ;
-    SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
-    restore_command_line = false ;
-  }
+  if (!rendering_insert_menu)
+    restore_own_options () ;
 
   if (rendering_insert_menu)
   {
@@ -2837,22 +2873,7 @@ void render_stopped (void)
     say_status_message (StatusMessage, "") ;
     EditShowMessages (false) ;
     CalculateClientWindows (false) ;
-    // with files in the queue the next one starts now, and this comes after the last: a message would hold them up
-    if (UnattendedStart () || !TheFileQueue.Ready (auto_render != 0))
-      switch (on_completion)
-      {
-        case CM_COMPLETION_EXIT :
-             // as when the user closes the window: the program asks about texts that are not saved
-             PostMessage (main_window, WM_CLOSE, 0, 0) ;
-             break ;
-
-        case CM_COMPLETION_MESSAGE :
-             // not in an unattended start: /DEMO and /BENCHMARK reach this after their render (/EXIT has ended above),
-             // and the demonstration has its own closing message
-             if (!UnattendedStart ())
-               PovMessageBox ("Render completed", "Message from POV-Ray for Windows", MB_ICONINFORMATION) ;
-             break ;
-      }
+    act_on_completion () ;
     if (!running_demo && !demo_mode && !benchmark_mode && !rendering_insert_menu && !running_benchmark && !was_insert_render)
     {
       string ofn = UCS2toASCIIString (Session.GetOutputFilename());
@@ -3112,7 +3133,11 @@ static void render_from_queue (void)
   splitpath (source_file_name, dir, NULL) ;
   SetCurrentDirectory (dir) ;
   if (!ExternalDragFunction (source_file_name, dfRenderFileQueue))
-    start_rendering (false) ;
+  {
+    // (no render ends if the picture of this file is finished already, and it can be the last one)
+    if (!start_rendering (false) && NothingToRender)
+      act_on_completion () ;
+  }
 }
 
 void WIN_Debug_Log (unsigned int from, const char *msg)
@@ -3992,8 +4017,10 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
                  if (!restore_command_line)
                    strcpy (old_command_line, command_line) ;
                  restore_command_line = true ;
-                 sprintf (command_line, "Include_Ini=\"%s\" Input_File_Name=\"%s\" ", demo_ini_name, demo_file_name) ;
-                 strcat (command_line, old_command_line) ;
+                 // the user's options are for the demo too, but it does not go on with a picture that an earlier one has left: -C
+                 const std::string own = std::string ("Include_Ini=\"") + demo_ini_name + "\" Input_File_Name=\"" + demo_file_name + "\" " ;
+                 const std::string line = own + old_command_line + " -C" ;
+                 strcpy (command_line, (line.size () < sizeof (command_line) ? line : own).c_str ()) ;
                  ignore_auto_ini = true ;
                  start_rendering (true) ;
                }
@@ -4527,12 +4554,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            if (!UnattendedStart ())
              setRunOnce () ;
            ChosenText (toolbar_combobox, SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)) ;
-           if (restore_command_line)
-           {
-             strcpy (command_line, old_command_line) ;
-             SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
-             restore_command_line = false ;
-           }
+           restore_own_options () ;
            write_INI_settings () ;
            EditSaveState () ;
          }
@@ -4879,12 +4901,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          ExternalEvent (EventDestroy, 0) ;
          // the state of the program at exit, always (the choices made in menus were saved when they were made)
          ChosenText (toolbar_combobox, SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)) ;
-         if (restore_command_line)
-         {
-           strcpy (command_line, old_command_line) ;
-           SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
-           restore_command_line = false ;
-         }
+         restore_own_options () ;
          write_INI_settings () ;
          EditSaveState () ;
          PostQuitMessage (0) ;

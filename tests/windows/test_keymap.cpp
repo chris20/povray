@@ -1342,7 +1342,7 @@ TEST_GROUP (KeymapKeySetDifferences)
   CHECK_EQ (back.substr (0, back.find ("\r\n")), std::string ("Save as ...: Ctrl+Shift+S, now Ctrl+Shift+A")) ;
   std::string npp = KeySetDifferences (ksClassic, ksNotepadPlusPlus) ;
   CHECK (HasLine (npp, "Find ...: Ctrl+F, Alt+F3, now Ctrl+F")) ;
-  CHECK (HasLine (npp, "Show white space: Ctrl+Alt+T, now no key")) ;
+  CHECK (HasLine (npp, "Show spaces and tabs: Ctrl+Alt+T, now no key")) ;
   CHECK (npp.find ("Zoom in") == std::string::npos) ;
   CHECK (npp.find ("Exit POV-Ray") == std::string::npos) ;
 }

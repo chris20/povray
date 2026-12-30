@@ -91,8 +91,8 @@ const EditCommand EditCommands [] =
   { "GoToMatchingBrace",        "Go to the matching brace",                    ccNavigate,  1, CM_MATCHBRACE,                        CM_MATCHBRACE,        0, "Ctrl+]" },
   { "SpacesToTabs",             "Spaces to tabs in the selected lines",        ccEdit,      1, CM_SPACESTOTABS,                      CM_SPACESTOTABS,      0, "Ctrl+Shift+T" },
   { "TabsToSpaces",             "Tabs to spaces in the selected lines",        ccEdit,      1, CM_TABSTOSPACES,                      CM_TABSTOSPACES,      0, "Ctrl+Shift+Space" },
-  { "ShowWhiteSpace",           "Show white space",                            ccView,      0, CM_SHOWWHITESPACE,                    CM_SHOWWHITESPACE,    0, "Ctrl+Alt+T" },
-  { "ToggleBookmark",           "Toggle bookmark",                             ccBookmarks, 1, CM_TOGGLEBOOKMARK,                    CM_TOGGLEBOOKMARK,    0, "Ctrl+F2" },
+  { "ShowWhiteSpace",           "Show spaces and tabs",                        ccView,      0, CM_SHOWWHITESPACE,                    CM_SHOWWHITESPACE,    0, "Ctrl+Alt+T" },
+  { "ToggleBookmark",           "Set or remove a bookmark",                    ccBookmarks, 1, CM_TOGGLEBOOKMARK,                    CM_TOGGLEBOOKMARK,    0, "Ctrl+F2" },
   { "NextBookmark",             "Next bookmark",                               ccBookmarks, 1, CM_NEXTBOOKMARK,                      CM_NEXTBOOKMARK,      0, "F2" },
   { "PreviousBookmark",         "Previous bookmark",                           ccBookmarks, 1, CM_PREVIOUSBOOKMARK,                  CM_PREVIOUSBOOKMARK,  0, "Shift+F2" },
   { "Options",                  "Editor preferences ...",                      ccView,      0, CM_PROPERTIES,                        CM_PROPERTIES,        0, "Alt+Enter" },
@@ -276,11 +276,11 @@ const EditCommand EditCommands [] =
   { "InvertCase",               "Invert case",                                 ccEdit,      1, CM_INVERTCASE,                        CM_INVERTCASE,        0, "" },
   { "ToggleLineComment",        "Comment or uncomment the lines",              ccEdit,      1, CM_COMMENTTOGGLE,                     CM_COMMENTTOGGLE,     0, "Ctrl+Q" },
   { "BlockComment",             "Block comment the selection",                 ccEdit,      1, CM_COMMENTBLOCK,                      CM_COMMENTBLOCK,      0, "Ctrl+Shift+Q" },
-  { "Uncomment",                "Uncomment",                                   ccEdit,      1, CM_UNCOMMENT,                         CM_UNCOMMENT,         0, "" },
+  { "Uncomment",                "Remove the comment",                          ccEdit,      1, CM_UNCOMMENT,                         CM_UNCOMMENT,         0, "" },
   { "SelectWord",               "Select the word",                             ccSelect,    1, CM_SELECTWORD,                        CM_SELECTWORD,        0, "" },
   { "SelectToBrace",            "Select to the matching brace",                ccSelect,    1, CM_SELECTTOBRACE,                     CM_SELECTTOBRACE,     0, "" },
   { "SelectBlock",              "Select the enclosing { } block",              ccSelect,    1, CM_SELECTBLOCK,                       CM_SELECTBLOCK,       0, "" },
-  { "MarkAll",                  "Mark every occurrence of the word",           ccSearch,    0, CM_MARKALL,                           CM_MARKALL,           0, "" },
+  { "MarkAll",                  "Mark all occurrences of the word",            ccSearch,    0, CM_MARKALL,                           CM_MARKALL,           0, "" },
   { "ClearMarks",               "Clear the marks",                             ccSearch,    0, CM_CLEARMARKS,                        CM_CLEARMARKS,        0, "" },
   { "ToggleFold",               "Fold or unfold the current block",            ccView,      0, CM_TOGGLEFOLD,                        CM_TOGGLEFOLD,        0, "" },
   { "FoldLevel1",               "Fold level 1 (the outermost blocks)",         ccView,      0, CM_FOLDLEVEL1,                        CM_FOLDLEVEL1,        0, "" },
@@ -315,7 +315,7 @@ const EditCommand EditCommands [] =
   { "PreviousTab",              "Previous tab",                                ccMainWindow, 0, 0,                                   CM_PREVWINDOW,        0, "" },
   // the whole render in place of the text while the key is held (pvunderlaygui.cpp sees the key go up: an accelerator
   // knows only that it went down). F9 was free in every key set.
-  { "PeekAtRender",             "Peek at the render (hold the key to look)",   ccMainWindow, 0, 0,                                   CM_RENDERPEEK,        0, "F9" },
+  { "PeekAtRender",             "Picture in place of the text (hold the key)", ccMainWindow, 0, 0,                                   CM_RENDERPEEK,        0, "F9" },
   // the other commands of the menus: no key in any set, but the user can give them one
   { "UnixLineEnds",             "Line ends of this file: Unix (LF), or not",   ccEdit,      0, CM_UNIXLINEENDS,               CM_UNIXLINEENDS,               0, "" },
   { "TabSize",                  "Tab size of this file ...",                   ccEdit,      0, CM_SETTABSIZE,                 CM_SETTABSIZE,                 0, "" },

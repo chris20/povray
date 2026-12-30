@@ -41,7 +41,7 @@ char povlegal_text [] =
   "                    GNU AFFERO GENERAL PUBLIC LICENSE\n"
   "                       Version 3, 19 November 2007\n"
   "\n"
-  " Copyright (C) 2007 Free Software Foundation, Inc. &lt;http://fsf.org/&gt;\n"
+  " Copyright (C) 2007 Free Software Foundation, Inc. <http://fsf.org/>\n"
   " Everyone is permitted to copy and distribute verbatim copies\n"
   " of this license document, but changing it is not allowed.\n"
   "\n"
@@ -669,8 +669,8 @@ char povlegal_text [] =
   "state the exclusion of warranty; and each file should have at least\n"
   "the \"copyright\" line and a pointer to where the full notice is found.\n"
   "\n"
-  "    &lt;one line to give the program's name and a brief idea of what it does.&gt;\n"
-  "    Copyright (C) &lt;year&gt;  &lt;name of author&gt;\n"
+  "    <one line to give the program's name and a brief idea of what it does.>\n"
+  "    Copyright (C) <year>  <name of author>\n"
   "\n"
   "    This program is free software: you can redistribute it and/or modify\n"
   "    it under the terms of the GNU Affero General Public License as published by\n"
@@ -683,7 +683,7 @@ char povlegal_text [] =
   "    GNU Affero General Public License for more details.\n"
   "\n"
   "    You should have received a copy of the GNU Affero General Public License\n"
-  "    along with this program.  If not, see &lt;http://www.gnu.org/licenses/&gt;.\n"
+  "    along with this program.  If not, see <http://www.gnu.org/licenses/>.\n"
   "\n"
   "Also add information on how to contact you by electronic and paper mail.\n"
   "\n"
@@ -698,7 +698,7 @@ char povlegal_text [] =
   "  You should also get your employer (if you work as a programmer) or school,\n"
   "if any, to sign a \"copyright disclaimer\" for the program, if necessary.\n"
   "For more information on this, and how to apply and follow the GNU AGPL, see\n"
-  "&lt;http://www.gnu.org/licenses/&gt;.\n"
+  "<http://www.gnu.org/licenses/>.\n"
 } ;
 
 }

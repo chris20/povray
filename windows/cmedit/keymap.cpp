@@ -56,10 +56,10 @@ extern HWND             hMainWindow ;
 static void BuildAccelerators (void) ;
 
 //------------------------------------------------------------------------------------------------------------------------
-// The command table. The first 87 default keys are the former static keymap (help 1.2.7.6.2 "Default Key Mappings",
-// CodeMax's default table and cmedit's own host keys), now written as text. The rows after them have no default key:
-// Scintilla's other recordable keyboard commands (Editor::NotifyMacroRecord, Editor.cxx:2997) and host commands that
-// only had a menu item. The table is also the macro whitelist: a macro step can only name a row of it.
+// The command table. The first 87 default keys are those of the editor before Scintilla (CodeMax) and of the program's own
+// commands. The rows after them have no default key: the other commands of Scintilla that a macro can record
+// (Editor::NotifyMacroRecord in Editor.cxx), and commands that had only a menu entry. The table is also the list of what a
+// macro may do: a step can only name a row of it.
 // 9 default keys were added (zoom on Ctrl + keypad plus / minus / divide, rectangular selection on
 // Alt+Shift+arrows / Home / End: Scintilla's own defaults). Zoom also has the keys of the main keyboard (Ctrl+=, Ctrl+-,
 // and Ctrl+0 or Ctrl+Num0 to reset), first so that the menu shows a key a laptop has. With the main window's commands
@@ -72,7 +72,7 @@ const char *EditCategoryNames [] =
 
 const EditCommand EditCommands [] =
 {
-  // host commands (CCodeMax's DefHotKeys, ccodemax.cpp:77-85)
+  // commands of the program's own code
   { "Save",                     "Save",                                        ccFile,      0, CM_SAVE,                              CM_SAVE,              0, "Ctrl+S" },
   { "SaveAs",                   "Save as ...",                                 ccFile,      0, CM_SAVEAS,                            CM_SAVEAS,            0, "Ctrl+Shift+A" },
   { "SaveAll",                  "Save all",                                    ccFile,      0, CM_SAVEALL,                           CM_SAVEALL,           0, "Ctrl+Shift+V" },
@@ -82,7 +82,7 @@ const EditCommand EditCommands [] =
   { "OpenFile",                 "Open file ...",                               ccFile,      0, CM_OPENFILE,                          CM_OPENFILE,          0, "Ctrl+O" },
   { "CloseFile",                "Close file",                                  ccFile,      0, CM_CLOSECURRENTFILE,                  CM_CLOSECURRENTFILE,  0, "Ctrl+W" },
   { "Print",                    "Print ...",                                   ccFile,      0, CM_PRINT,                             CM_PRINT,             0, "Ctrl+P" },
-  // CodeMax default keys that run host (cmedit) code
+  // CodeMax's default keys for commands that the program's own code does here
   { "Find",                     "Find ...",                                    ccSearch,    0, CM_FIND,                              CM_FIND,              0, "Ctrl+F, Alt+F3" },
   { "FindNext",                 "Find next",                                   ccSearch,    0, CM_FINDNEXT,                          CM_FINDNEXT,          0, "F3" },
   { "FindPrevious",             "Find previous",                               ccSearch,    0, CM_FINDPREVIOUS,                      ID_FINDPREV,          0, "Shift+F3" },
@@ -107,7 +107,7 @@ const EditCommand EditCommands [] =
   { "SentenceCut",              "Cut the paragraph",                           ccEdit,      1, 0,                                    ID_SENTENCECUT,       0, "Ctrl+Alt+K" },
   { "RecordMacro",              "Record a macro, or stop recording",           ccMacros,    0, CM_RECORDMACRO,                       ID_RECORDMACRO,       0, "Ctrl+Shift+R" },
   { "SetRepeatCount",           "Set the repeat count of the next macro",      ccMacros,    0, CM_SETREPEATCOUNT,                    ID_REPEATCOUNT,       0, "Ctrl+R" },
-  // CodeMax default keys that Scintilla runs (SCI_ASSIGNCMDKEY)
+  // CodeMax's default keys for commands that Scintilla does (SCI_ASSIGNCMDKEY)
   { "Undo",                     "Undo",                                        ccEdit,      0, CM_UNDO,                              0, SCI_UNDO,                 "Ctrl+Z, Alt+Backspace" },
   { "Redo",                     "Redo",                                        ccEdit,      0, CM_REDO,                              0, SCI_REDO,                 "Ctrl+Y" },
   { "Cut",                      "Cut",                                         ccEdit,      0, CM_CUT,                               0, SCI_CUT,                  "Ctrl+X, Shift+Delete, Ctrl+Alt+W" },

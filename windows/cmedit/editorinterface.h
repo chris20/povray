@@ -2,7 +2,7 @@
 ///
 /// @file windows/cmedit/editorinterface.h
 ///
-/// This file is part of the CodeMax editor support code.
+/// This file is part of the editor's code.
 ///
 /// @author Christopher J. Cason
 ///

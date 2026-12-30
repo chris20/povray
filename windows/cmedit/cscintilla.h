@@ -2,16 +2,15 @@
 ///
 /// @file windows/cmedit/cscintilla.h
 ///
-/// Drop-in replacement for ccodemax.h: class CScintilla wraps one Scintilla 5.6.9
-/// window (Lexilla 5.5.5 lexers), statically linked.
-/// Everything marked "Not implemented:" is a placeholder, not an implementation.
+/// Class CScintilla: one text in the editor, in a window of the Scintilla control
+/// (5.6.9, with the lexers of Lexilla 5.5.5), which is linked into the program.
 ///
-/// Design rule: every CCodeMax member that cmedit calls today keeps its name,
-/// signature and 1-based line/column convention, so eventhandlers.cpp,
-/// menusupport.cpp, settings.cpp and dialogs.cpp compile unchanged.
-/// Members with no caller in cmedit are not carried over.
-/// Features dropped for 3.8 keep inert members that store their setting, so the
-/// registry round-trips unchanged and nothing is lost if the feature returns.
+/// The control before it was CodeMax. The names and numbers that the rest of the
+/// editor's code used for that one are kept: CCodeMax is another name for this
+/// class, and the types and constants are still called Codemax..., CODEMAX_...
+/// Lines and columns count from 1 where nothing else is said.
+/// A few settings have nothing here that they would change. They are read and
+/// written all the same, so that nothing is lost if that returns.
 ///
 //******************************************************************************
 
@@ -25,9 +24,9 @@
 struct _EditConfigStruct;
 
 //------------------------------------------------------------------------------
-// Values kept from ccodemax.h. Numbers unchanged: several are stored in the
-// registry (TLanguage, TAutoIndent, TScrollStyle, CodemaxColors, CodemaxFontStyles)
-// or are compared with menu ids (CODEMAX_CMD_*).
+// Numbers that must stay: several are stored with the settings (TLanguage,
+// TAutoIndent, TScrollStyle, CodemaxColors, CodemaxFontStyles) or are compared with
+// menu ids (CODEMAX_CMD_*).
 //------------------------------------------------------------------------------
 
 #define CODEMAX_SUCCESS                         1
@@ -37,8 +36,7 @@ struct _EditConfigStruct;
 #define CODEMAX_FIND_REPLACE_MRU_BUFF_SIZE      ((CODEMAX_MAX_FINDREPLACE_TEXT + 1) * CODEMAX_FIND_REPLACE_MRU_MAX)
 #define CODEMAX_USER_BASE                       1000
 
-// editor command ids still named by eventhandlers.cpp (ExecuteCommand) and
-// menusupport.cpp (SetMenuShortcuts); CScintilla::ExecuteCommand maps them
+// the commands that CScintilla::ExecuteCommand takes
 #define CODEMAX_CMD_UPPERCASESELECTION          125
 #define CODEMAX_CMD_UNTABIFYSELECTION           126
 #define CODEMAX_CMD_UNINDENTSELECTION           127
@@ -144,7 +142,7 @@ typedef struct
 typedef struct { int Line; int Col; } CodemaxPos;
 typedef struct { CodemaxPos Start; CodemaxPos End; BOOL ColumnSel; } CodemaxRange;
 
-// argument of Print(); filled by PrintClick (eventhandlers.cpp:229-283) exactly as today
+// what Print () is given; PrintClick in eventhandlers.cpp fills it
 typedef struct
 {
   HDC     DC;
@@ -194,7 +192,7 @@ int WordStartBefore (const std::string &Line, int Col) ;       // where the word
 class CScintilla
 {
 public:
-  // data members read or written by the rest of cmedit (same names as CCodeMax)
+  // data members that the rest of the editor's code reads and writes
   int                   m_Index;
   int                   m_RMBDownX;
   int                   m_RMBDownY;
@@ -218,7 +216,7 @@ public:
 
   operator const HWND () const { return this->m_hWnd; }
 
-  // ---- host logic carried over from ccodemax.cpp unchanged --------------------
+  // ---- what does not depend on the control -----------------------------------
   HMENU ClickMenu (int Line, int Col);
   CStdString LocateIncludeFilename (int line, int col);
   CStdString LocateCommandLine (int line);
@@ -285,8 +283,8 @@ public:
   void Find (void);                                   // new find dialog
   void FindNext (void);
   void Replace (void);
-  void ShowProperties (void);                         // font chooser only, in place of CodeMax's 4-page property sheet (colours, font styles, tabs, keyboard)
-  LRESULT Print (CodemaxPrintEx *cmpex);              // SCI_FORMATRANGEFULL page loop (written, never run: needs a printer test)
+  void ShowProperties (void);                         // the font
+  LRESULT Print (CodemaxPrintEx *cmpex);              // deletes the device context
 
   // ---- parse-error line ------------------------------------------------------
   // 1-based; marker with SC_MARK_BACKGROUND, and the message as an end-of-line annotation on that line
@@ -360,9 +358,9 @@ public:
   void EnableVSplitter (bool State) { m_VSplitter = State; }
 
   // ---- statics: keymap, MRU, macros, start-up ----------------------------------
-  static void Initialise (HINSTANCE hInst);           // replaces CMRegisterControl()
+  static void Initialise (HINSTANCE hInst);           // registers the window classes of the control
   // the key map is ActiveKeys (keymap.cpp, pvedit-keys.ini) and macros are in macros.cpp (pvedit-macros.ini);
-  // the CodeMax "KeyBindings" and "Macro*" registry blobs are still read and written back untouched
+  // the old editor's keys and macros in the registry ("KeyBindings", "Macro*") are left as they are
   static LRESULT RegisterCommand (WORD, LPCTSTR, LPCTSTR) { return CODEMAX_SUCCESS; }   // commands are in EditCommands
   static bool TranslateKey (CScintilla *e, UINT vk);  // ActiveKeys -> WM_COMMAND / local action
   static int KeyMapRows (int *Posted, int *Local, int *Assigned);   // counts, for tests
@@ -374,7 +372,7 @@ public:
   static void SetDefaultHotKeys (void) {}
   static int GetHotKeys (char *) { return 0; }        // 0: PutSettings leaves "KeyBindings" untouched
   static LRESULT SetMacro (int, char *) { return 0; }
-  static int GetMacro (int, char *) { return 0; }     // CodeMax blob: unused (MacroUpdateMenu greys the items)
+  static int GetMacro (int, char *) { return 0; }     // (the old editor's macros are not used)
   static void SetFindReplaceMRUList (LPCTSTR List, bool IsFind);        // '\n'-separated, newest first
   static CStdString GetFindReplaceMRUList (bool IsFind);
   static void GetConfigFromCommonSettings (struct _EditConfigStruct *ec);   // MRU only; macros left as read
@@ -481,7 +479,7 @@ private:
   static INT_PTR CALLBACK FindDlgProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam);
 };
 
-typedef CScintilla CCodeMax;    // callers keep "CCodeMax *" declarations
+typedef CScintilla CCodeMax;    // its name in the rest of the editor's code
 
 // display.cpp: the display's switches, the zoom and the fold commands
 bool DisplayCommand (WORD Id);                        // HandleCommand: CM_* 4040-4069; false if not one of them

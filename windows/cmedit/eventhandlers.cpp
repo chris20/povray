@@ -2,7 +2,7 @@
 ///
 /// @file windows/cmedit/eventhandlers.cpp
 ///
-/// This file is part of the CodeMax editor support code.
+/// This file is part of the editor's code.
 ///
 /// @author Christopher J. Cason
 ///
@@ -366,9 +366,10 @@ static bool IsAbsolutePath (const CStdString &Name)
   return (Name [0] == '\\' || Name [0] == '/' || (Name.length () > 1 && isalpha ((unsigned char) Name [0]) && Name [1] == ':')) ;
 }
 
-// The file that a name in an #include leads to, as a render finds it: in the folder of the file it is in (Current), in the
-// folders of the library paths, or built into the program. "" if there is none. The standard files that a built-in file
-// includes are the built-in ones.
+// The file that a name in an #include leads to: in the folder of the file it is in (Current), in the folders of the library
+// paths in the settings folder's povray.ini, or built into the program. "" if there is none. (A render can have more library
+// paths: from the other INI files, and from its options.) The standard files that a built-in file includes are the built-in
+// ones.
 CStdString FindIncludeFile (LPCSTR Name, LPCSTR Current)
 {
   CStdString            folder ;                    // of the file it is in; a new or a built-in file has none

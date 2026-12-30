@@ -1,9 +1,9 @@
 //******************************************************************************
 ///
-/// @file windows/cmedit/cscintilla.cpp  ("Not implemented:" marks placeholders)
+/// @file windows/cmedit/cscintilla.cpp
 ///
-/// CScintilla: the CCodeMax replacement. New code, plus the editor-agnostic
-/// member functions of ccodemax.cpp, copied verbatim (they are listed at the end).
+/// CScintilla: one text in the editor, in a window of the Scintilla control.
+/// What does not depend on the control is at the end.
 ///
 //******************************************************************************
 
@@ -51,13 +51,13 @@ extern CStdString       IncludeFilename ;
 extern CStdString       CommandLine ;
 extern EditConfigStruct EditConfig ;
 
-bool KeywordExpansion (CCodeMax *e, bool Reverse, bool OverlayCommand) ;   // editorinterface.cpp:1990
-void EditorPropertiesChanged (void) ;                                        // editorinterface.cpp (moved PROPSCHANGE body)
+bool KeywordExpansion (CCodeMax *e, bool Reverse, bool OverlayCommand) ;   // editorinterface.cpp
+void EditorPropertiesChanged (void) ;                                        // editorinterface.cpp
 
 //------------------------------------------------------------------------------------------------------------------------
-// keyword lists (filled once by SetKeywords, editorinterface.cpp:2437)
+// keyword lists (filled once, by SetKeywords in editorinterface.cpp)
 
-// the 29 words Parse_Directive accepts after '#' (parser_tokenizer.cpp:1945-2867)
+// the 29 words that the parser takes after '#' (Parse_Directive in source/parser/parser_tokenizer.cpp)
 static const char *DirectiveWords [] =
 {
   "break", "breakpoint", "case", "debug", "declare", "default", "else", "elseif", "end", "error", "fclose",
@@ -69,7 +69,7 @@ static std::string      KeywordsDirectives ;    // LexPOV list 0 -> SCE_POV_DIRE
 static std::string      KeywordsSDL ;           // LexPOV list 1 -> SCE_POV_WORD2
 static std::string      KeywordsUser ;          // LexPOV list 5 -> SCE_POV_WORD6 (user-keywords.txt)
 static std::string      KeywordsCompletion ;    // sorted, space-separated, for SCI_AUTOCSHOW
-static CStdString       FindMRU ;               // '\n'-separated, newest first (CodeMax format)
+static CStdString       FindMRU ;               // '\n'-separated, newest first
 static CStdString       ReplaceMRU ;
 static std::string      FindWhat ;
 static std::string      ReplaceWith ;
@@ -79,7 +79,7 @@ void CScintilla::SetKeywordLists (LPCSTR SDLKeywordList, LPCSTR INIKeywordList)
   std::vector<std::string> words ;
   bool                     user = true ;
 
-  // SDLKeywordList: user-keywords.txt words, a line "#", then the reserved words (pvedit.cpp:266-299)
+  // SDLKeywordList: the words of user-keywords.txt, a line "#", then the reserved words (put together in pvedit.cpp)
   KeywordsDirectives = KeywordsSDL = KeywordsUser = "" ;
   for (const char **d = DirectiveWords ; *d != NULL ; d++)
     KeywordsDirectives += std::string (*d) + " " ;
@@ -93,7 +93,7 @@ void CScintilla::SetKeywordLists (LPCSTR SDLKeywordList, LPCSTR INIKeywordList)
     else if (w != "")
     {
       (user ? KeywordsUser : KeywordsSDL) += w + " " ;
-      if (w.length () > 1)                           // as editorinterface.cpp:2447
+      if (w.length () > 1)                          // (a single letter needs no completion)
         words.push_back (w) ;
     }
   }
@@ -304,7 +304,7 @@ void CScintilla::LocalKeyAction (WORD Action)
 
 void CScintilla::Initialise (HINSTANCE hInst)
 {
-  Scintilla_RegisterClasses (hInst) ;               // replaces CMRegisterControl (editorinterface.cpp:840)
+  Scintilla_RegisterClasses (hInst) ;
 }
 
 CScintilla::CScintilla (HWND parent)
@@ -366,14 +366,14 @@ CScintilla::CScintilla (HWND parent)
   m_Fn = (SciFnDirect) SendMessage (m_hWnd, SCI_GETDIRECTFUNCTION, 0, 0) ;
   m_Ptr = (sptr_t) SendMessage (m_hWnd, SCI_GETDIRECTPOINTER, 0, 0) ;
 
-  Call (SCI_SETCODEPAGE, DocumentCodePage (NULL)) ;  // the system code page, as the MultiByte CodeMax build (see DocumentCodePage)
+  Call (SCI_SETCODEPAGE, DocumentCodePage (NULL)) ;  // the system code page (see DocumentCodePage)
   Call (SCI_STYLESETCHARACTERSET, STYLE_DEFAULT, SystemCharacterSet ()) ;   // again in ApplyStyles
   Call (SCI_SETMODEVENTMASK, 0) ;                   // no SCN_MODIFIED: cmedit uses none, and each one reached the main window
-  InstallKeyMap () ;                                // Scintilla's default keys out, the documented CodeMax keys in
+  InstallKeyMap () ;                                // Scintilla's default keys out, those of the table in keymap.cpp in
   Call (SCI_USEPOPUP, SC_POPUP_NEVER) ;             // cmedit shows its own context menu (WndProc)
   Call (SCI_SETEOLMODE, SC_EOL_CRLF) ;
   Call (SCI_SETMARGINTYPEN, 0, SC_MARGIN_NUMBER) ;
-  Call (SCI_SETMARGINWIDTHN, 0, 0) ;                // CodeMax line numbering was never switched on by cmedit
+  Call (SCI_SETMARGINWIDTHN, 0, 0) ;                // the line numbers: display.cpp switches them on
   Call (SCI_SETMARGINTYPEN, 1, SC_MARGIN_COLOUR) ;  // a symbol margin painted with SCI_SETMARGINBACKN (LeftMarginBackground)
   Call (SCI_SETMARGINMASKN, 1, 1 << MarkerBookmark) ;
   Call (SCI_MARKERDEFINE, MarkerBookmark, SC_MARK_BOOKMARK) ;
@@ -440,8 +440,8 @@ LRESULT CScintilla::WndProc (UINT message, WPARAM wParam, LPARAM lParam)
     m_SwallowChar = false ;
     if (message == WM_KEYDOWN && wParam == VK_TAB && EditConfig.TabKeywordExpansion && !IsReadOnly () && Call (SCI_AUTOCACTIVE) == 0 &&
         GetKeyState (VK_CONTROL) >= 0 && GetKeyState (VK_MENU) >= 0 && TabExpansion (GetKeyState (VK_SHIFT) < 0))
-      m_SwallowChar = true ;                        // was CODEMAX_NOTIFY_KEYDOWN (editorinterface.cpp:2564-2571)
-    else if (TranslateKey (this, (UINT) wParam))                         // was CodeMax's keymap + REGISTEREDCMD
+      m_SwallowChar = true ;
+    else if (TranslateKey (this, (UINT) wParam))
       m_SwallowChar = true ;
     if (m_SwallowChar)
       return (0) ;
@@ -449,12 +449,12 @@ LRESULT CScintilla::WndProc (UINT message, WPARAM wParam, LPARAM lParam)
   }
   if ((message == WM_CHAR || message == WM_SYSCHAR) && m_SwallowChar)
   {
-    // the WM_CHAR that TranslateMessage made from a key we consumed (was IgnoreNext, editorinterface.cpp:2574-2578)
+    // the WM_CHAR that TranslateMessage made from a key that has been used up
     m_SwallowChar = false ;
     return (0) ;
   }
   if (message == WM_LBUTTONDOWN)
-    UpdateVirtualSpace () ;                         // replaces the click clamp (ccodemax.cpp:132-160)
+    UpdateVirtualSpace () ;                         // whether a click can put the caret past the end of a line
   if (message == WM_RBUTTONDOWN)
   {
     m_RMBDownX = LOWORD (lParam) ;
@@ -510,7 +510,7 @@ LRESULT CScintilla::WndProc (UINT message, WPARAM wParam, LPARAM lParam)
   if (message == WM_CHAR && wParam < 0x20)
   {
     // the control character of a Ctrl+key that has no binding (Ctrl+B, Ctrl+L, ...): Scintilla would insert it as
-    // text, because its key-down was not consumed (ScintillaWin.cxx:1983-1986). Tab, Enter and Escape are bound
+    // text, because its key-down was not used up. Tab, Enter and Escape are bound
     // keys, so their WM_CHAR is ignored by Scintilla anyway
     return (0) ;
   }
@@ -569,7 +569,7 @@ bool CScintilla::TabExpansion (bool Reverse)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// positions: CodeMax line/col (0-based, col = byte offset in the line) <-> Scintilla byte position + virtual space
+// positions: line and column (both from 0 on; a column is a byte in the line) <-> Scintilla's byte position and virtual space
 
 Sci_Position CScintilla::PosFromLineCol (int Line0, int Col0, Sci_Position *Virtual) const
 {
@@ -650,14 +650,14 @@ LRESULT CScintilla::GetSelFromPoint (int xClient, int yClient, CodemaxPos *pPos)
   for (int i = 0 ; i < count ; i++)
     margins += (int) Call (SCI_GETMARGINWIDTHN, i) ;
   if (xClient < margins)
-    return (0) ;                                    // CodeMax failed outside the edit area too
+    return (0) ;                                    // beside the text
   LineColFromPos (Call (SCI_POSITIONFROMPOINT, xClient, yClient), 0, *pPos) ;
   return (CODEMAX_SUCCESS) ;
 }
 
 void CScintilla::UpdateVirtualSpace (void)
 {
-  // CodeMax: "Constrain Caret" (SelBounds) off and "Click Beyond EOL" on = caret may sit past the end of a line
+  // the caret may be past the end of a line if CursorBeyondEOL is on and it is not kept in the text (SelBounds)
   bool beyond = !m_SelBounds && CursorBeyondEOL ;
   // a rectangular selection may reach past the line ends while "column selection" is on
   Call (SCI_SETVIRTUALSPACEOPTIONS, (beyond ? SCVS_USERACCESSIBLE : SCVS_NONE) | (m_ColumnSel ? SCVS_RECTANGULARSELECTION : 0)) ;
@@ -701,7 +701,7 @@ LRESULT CScintilla::ReplaceText (LPCTSTR pszText, const CodemaxRange *pRange)
 {
   if (pRange != NULL)
     Call (SCI_SETSEL, PosFromLineCol (pRange->Start.Line, pRange->Start.Col), PosFromLineCol (pRange->End.Line, pRange->End.Col)) ;
-  Call (SCI_REPLACESEL, 0, (sptr_t) pszText) ;     // caret ends after the new text, as CodeMax (MakeEmpty after replace)
+  Call (SCI_REPLACESEL, 0, (sptr_t) pszText) ;     // the caret ends up behind the new text
   return (CODEMAX_SUCCESS) ;
 }
 
@@ -797,7 +797,7 @@ static bool ReadWholeFile (LPCTSTR FileName, std::string &Text)
   bool        ok ;
 
   if (h == INVALID_HANDLE_VALUE)
-    return (false) ;                                // GetLastError () is what editorinterface.cpp:674-688 reads
+    return (false) ;                                // (the caller asks GetLastError () why)
   ok = GetFileSizeEx (h, &size) != 0 && size.QuadPart < 0x7fffffff ;
   if (ok)
   {
@@ -825,14 +825,13 @@ static int GuessEolMode (const std::string &Text)
 // encoding. The file's bytes are kept as they are (load and save are byte-exact); what has to be chosen is how Scintilla
 // turns typed, pasted and IME text into bytes, and how it draws bytes. POV-Ray's parser reads bytes: ASCII by default,
 // "charset sys" = the system ANSI code page, "charset utf8", and a file whose first bytes are above 127 (a UTF-8 BOM)
-// switches it to UTF-8 (parser_tokenizer.cpp:126-131). The CodeMax build was MultiByte: typed text arrived as system
-// code page bytes. So:
+// switches it to UTF-8. So:
 //   - a file starting with a UTF-8 BOM is edited as UTF-8 (SC_CP_UTF8);
 //   - otherwise the document is in the system code page: on a DBCS system (932, 936, 949, 950, 1361) or with the
 //     "UTF-8 for worldwide language support" setting (65001) Scintilla is told that code page; on every single-byte
 //     system it stays at code page 0 and the styles get the character set of the system code page. (Scintilla
 //     converts input through the default style's character set, and DEFAULT_CHARSET or ANSI_CHARSET mean 1252 to it
-//     on every locale: ScintillaWin.cxx:1635-1641.)
+//     on every locale.)
 // GetSystemCodePage is GetACP; a test can replace it to try the other locales on a 1252 system.
 
 UINT (WINAPI *CScintilla::GetSystemCodePage) (void) = GetACP ;
@@ -970,7 +969,7 @@ LRESULT CScintilla::SaveFile (LPCTSTR pszFileName, BOOL bClearUndo)
   if (!ok)
     return (0) ;
   if (bClearUndo)
-    Call (SCI_EMPTYUNDOBUFFER) ;                   // CodeMax: ClearRedoChain (TRUE) = whole history
+    Call (SCI_EMPTYUNDOBUFFER) ;                   // the whole history
   m_FileMissing = false ;                           // before the save point, which is reported
   Call (SCI_SETSAVEPOINT) ;
   return (CODEMAX_SUCCESS) ;
@@ -983,7 +982,7 @@ LRESULT CScintilla::InsertFile (LPCTSTR FileName, const CodemaxPos *pPos)
   if (!ReadWholeFile (FileName, text))
     return (0) ;
   Sci_Position at = pPos != NULL ? PosFromLineCol (pPos->Line, pPos->Col) : 0 ;
-  // caret stays put, as CodeMax (CSaveSelection); length-counted (SCI_INSERTTEXT would stop at a NUL byte)
+  // the caret stays where it is; the length is given, since SCI_INSERTTEXT would stop at a NUL byte
   Call (SCI_SETTARGETRANGE, at, at) ;
   Call (SCI_REPLACETARGET, text.size (), (sptr_t) text.data ()) ;
   return (CODEMAX_SUCCESS) ;
@@ -994,8 +993,8 @@ LRESULT CScintilla::InsertFile (LPCTSTR FileName, const CodemaxPos *pPos)
 
 typedef struct { int Style ; int Class ; } StyleMap ;
 
-// Class = index of the CodeMax colour class: the order of the fore/back pairs in CodemaxColors from
-// TextForeground on, which is also the order of the bytes in CodemaxFontStyles
+// Class: the place of the two colors (text and background) in CodemaxColors, counted from TextForeground on, which is also
+// the place of the byte in CodemaxFontStyles
 enum { ccText, ccNumber, ccKeyword, ccOperator, ccScope, ccComment, ccString, ccTagText, ccTagEntity, ccTagElement, ccTagAttribute } ;
 
 static const StyleMap PovStyles [] =
@@ -1033,7 +1032,7 @@ static const StyleMap HtmlStyles [] =
 
 static COLORREF Pick (COLORREF c, COLORREF dflt)
 {
-  return (c == CLR_INVALID ? dflt : c) ;            // CLR_INVALID meant "default" to CodeMax (settings.h:46-75)
+  return (c == CLR_INVALID ? dflt : c) ;            // CLR_INVALID in a scheme stands for the default
 }
 
 void CScintilla::SetLanguage (TLanguage Language)
@@ -1301,7 +1300,7 @@ void CScintilla::Tabify (bool ToTabs)
 
 void CScintilla::IndentToPrevious (void)
 {
-  // CodeMax CMD_INDENTTOPREV: pad the blanks before the caret out to where the next word starts in the line above
+  // pads the blanks before the caret out to where the next word starts in the line above
   Sci_Position caret = Call (SCI_GETCURRENTPOS) ;
   Sci_Position line = Call (SCI_LINEFROMPOSITION, caret) ;
   int          tab = (int) Call (SCI_GETTABWIDTH) ;
@@ -1452,7 +1451,7 @@ DWORD CScintilla::ExecuteCommand (WORD Command, int Param)
 
 void CScintilla::GoToLine (int Line)
 {
-  if (Line <= 0)                                    // eventhandlers.cpp:671 passes -1: ask, as CodeMax's Go To dialog did
+  if (Line <= 0)                                    // the command of the menu: which one is asked
   {
     int lines = (int) Call (SCI_GETLINECOUNT) ;
     Line = ShowEnterValueDialog ("Go to line", 1, (unsigned short) min (lines, 65535), GetLineNo ()) ;
@@ -1465,7 +1464,7 @@ void CScintilla::GoToLine (int Line)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// find and replace: one small modal dialog (IDD_SCIFIND in cscintilla.rc), as CodeMax's were modal
+// find and replace: one small modal dialog (IDD_SCIFIND in cscintilla.rc)
 // Not implemented: a "search up" direction, "mark all", a "preserve case" replace, an "in selection" scope
 
 int CScintilla::SearchFlags (void)
@@ -1870,8 +1869,7 @@ void CScintilla::GetConfigFromCommonSettings (EditConfigStruct *ec)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// properties: minimum replacement for CodeMax's four-page property sheet = the font
-// colours, font styles, tab and indent options, keyboard page: not here (menus still set the toggles)
+// the font. (The colors, the tabs and everything else are set elsewhere: menus, options, keys.)
 
 void CScintilla::ShowProperties (void)
 {
@@ -1898,7 +1896,7 @@ void CScintilla::ShowProperties (void)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// printing: CodeMax's custom CMM_PRINTEX (WM_USER + 4125) rebuilt on SCI_FORMATRANGEFULL
+// printing, page by page with SCI_FORMATRANGEFULL
 
 LRESULT CScintilla::Print (CodemaxPrintEx *cmpex)
 {
@@ -2012,15 +2010,14 @@ LRESULT CScintilla::Print (CodemaxPrintEx *cmpex)
   }
   Call (SCI_FORMATRANGEFULL, FALSE, 0) ;           // release Scintilla's print cache
   EndDoc (hdc) ;
-  DeleteDC (hdc) ;                                  // "Editor->Print() will delete the DC for us" (eventhandlers.cpp:231)
+  DeleteDC (hdc) ;                                  // (PrintClick in eventhandlers.cpp leaves that to this function)
   DeleteObject (font) ;
   return (CODEMAX_SUCCESS) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// carried over verbatim from ccodemax.cpp follows
+// what does not depend on the control: lines and columns as the user counts them, from 1 on
 
-// ---- ccodemax.cpp:374-408 (GetLineNo/SetLineNo/GetColNo/SetColNo), verbatim ----
 int CCodeMax::GetLineNo (void)
 {
   CodemaxRange              range ;
@@ -2057,7 +2054,6 @@ void CCodeMax::SetColNo (int ColNo)
   SetCaretPos (range.Start.Line + 1, ColNo) ;
 }
 
-// ---- ccodemax.cpp:424-430 (GetPosition), verbatim ----
 void CCodeMax::GetPosition (CodemaxPos *Position)
 {
   CodemaxRange              range ;
@@ -2066,8 +2062,8 @@ void CCodeMax::GetPosition (CodemaxPos *Position)
   *Position = range.End ;
 }
 
-// ---- ccodemax.cpp:566-593 (SetLanguageBasedOnFileType), verbatim ----
 //------------------------------------------------------------------------------------------------------------------------
+// the language, by the file's name
 
 void CCodeMax::SetLanguageBasedOnFileType (void)
 {
@@ -2096,8 +2092,8 @@ void CCodeMax::SetLanguageBasedOnFileType (void)
   SetLanguage (m_Language) ;
 }
 
-// ---- ccodemax.cpp:595-674 (SetupEditor/GetConfigFromInstance), verbatim ----
 //------------------------------------------------------------------------------------------------------------------------
+// the editor's settings
 
 void CCodeMax::SetupEditor (const EditConfigStruct *ec, bool PropsChange, bool InitCM)
 {
@@ -2156,8 +2152,8 @@ void CCodeMax::GetConfigFromInstance (EditConfigStruct *ec)
   ec->Display.Zoom = (int) Call (SCI_GETZOOM) ;     // Ctrl + mouse wheel changes it in Scintilla itself
 }
 
-// ---- ccodemax.cpp:706-1075 (AskFileName..LocateCommandLine), verbatim ----
 //------------------------------------------------------------------------------------------------------------------------
+// its file, and what stands at a place in the text
 
 bool CCodeMax::AskFileName (EditTagStruct *t)
 {

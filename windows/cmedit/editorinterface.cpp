@@ -2,7 +2,7 @@
 ///
 /// @file windows/cmedit/editorinterface.cpp
 ///
-/// This file is part of the CodeMax editor support code.
+/// This file is part of the editor's code.
 ///
 /// @author Christopher J. Cason
 ///
@@ -2939,7 +2939,7 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
                return (true) ;
 
           case SCN_MODIFYATTEMPTRO :
-               // something was typed or dropped into a text that cannot be changed
+               // something was typed into a text that cannot be changed
                EditSayReadOnly () ;
                return (true) ;
 

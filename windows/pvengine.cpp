@@ -5486,7 +5486,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   DWORD                 threadId = 0 ;
   DWORD                 threadParam = 0 ;
   HBITMAP               hBMP ;
-  struct stat           statbuf ;
   SYSTEM_INFO           sysinfo ;
   WINDOWPLACEMENT       placement ;
 
@@ -6274,28 +6273,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   }
 
   buffer_message (mDivider, "\n") ;
-
-  // the question about a missing COLORS.INC: asked at an ordinary start only (it holds an unattended one until answered)
-  if (!UnattendedStart () && GetHKCU("General", "CheckColorsInc", 1) == 1)
-  {
-    sprintf (str, "%sinclude\\colors.inc", DocumentsPath) ;
-    if (stat (str, &statbuf) != 0)
-    {
-      char temp[2048];
-      sprintf(temp,
-              "WARNING : Cannot find COLORS.INC in expected location:\n\n%s\n\n"
-              "This file is important for the normal operation of POV-Ray. It is included "
-              "with the POV-Ray for Windows distribution. If you did not install using the "
-              "correct installation procedure please attend to this before running POV-Ray "
-              "for Windows.\n\nIf, however, you have chosen to change the location of this file "
-              "or do not need it, you may ignore this warning as long as you have updated "
-              "POVRAY.INI to the new path, or do not use any standard scenes that require it.\n\n"
-              "Do you want to see this warning again ?",
-              str);
-      if (MessageBox (main_window, temp, "Warning - COLORS.INC is missing", MB_ICONEXCLAMATION | MB_YESNO) == IDNO)
-        PutHKCU ("General", "CheckColorsInc", 0U) ;
-    }
-  }
 
   if (demo_mode)
   {

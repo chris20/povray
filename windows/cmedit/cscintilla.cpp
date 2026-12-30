@@ -426,6 +426,12 @@ void CScintilla::UnderlayTextMoved (void)
   povwin::UnderlayPaneTextMoved (m_hWnd) ;
 }
 
+// what is asked of an editor whose window has gone: answered with 0, as a message to such a window is
+static sptr_t NoWindow (sptr_t, unsigned int, uptr_t, sptr_t)
+{
+  return (0) ;
+}
+
 CScintilla::~CScintilla ()
 {
   MacroEditorClosing (this) ;
@@ -502,6 +508,13 @@ LRESULT CScintilla::WndProc (UINT message, WPARAM wParam, LPARAM lParam)
     // text, because its key-down was not consumed (ScintillaWin.cxx:1983-1986). Tab, Enter and Escape are bound
     // keys, so their WM_CHAR is ignored by Scintilla anyway
     return (0) ;
+  }
+  if (message == WM_NCDESTROY)
+  {
+    // Scintilla ends with its window, and that can go without this object: with the main window, when the program is told
+    // to end while a message box is open
+    m_Fn = NoWindow ;
+    m_Ptr = 0 ;
   }
   return (CallWindowProcW (m_OldWndProc, m_hWnd, message, wParam, lParam)) ;
 }

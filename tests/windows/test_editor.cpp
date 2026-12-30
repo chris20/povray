@@ -114,6 +114,13 @@ public:
     }
   }
 
+  // the window goes with the one it is in, as at the end of the program: the editor is not told by its owner
+  void WindowGoes (void)
+  {
+    CHECK (DestroyWindow (Container)) ;
+    CHECK (!IsWindow (Edit->m_hWnd)) ;
+  }
+
   // the caret's line and column and the first line shown, all from 1
   std::string Place (void) const
   {
@@ -206,6 +213,35 @@ std::string Lines (const char *Word, int Count)
 }
 
 } // namespace
+
+// The program is told to end while a message box is open. The box's own message loop passes that on, the windows go, the box
+// with them, and what comes after the box still asks the editor: it answers then as an empty text would.
+
+TEST_GROUP (EditorWithoutItsWindow)
+{
+  HiddenEditor  window ;
+  CCodeMax      *e = window.Edit ;
+  CodemaxRange  range ;
+
+  window.Write (Lines ("line", 20)) ;
+  CHECK_EQ (e->OpenFile (e->m_Tag.LongName), CODEMAX_SUCCESS) ;
+  e->SetCaretPos (12, 3) ;
+  e->Send (SCI_REPLACESEL, 0, (sptr_t) "changed") ;
+  e->Send (SCI_SETOVERTYPE, 1) ;
+  CHECK (e->IsModified () && e->CanUndo () && e->IsOvertypeMode ()) ;
+  CHECK_EQ (window.Place (), std::string ("12,10 top 1")) ;
+
+  window.WindowGoes () ;
+  CHECK (!e->IsModified ()) ;
+  CHECK (!e->CanUndo ()) ;
+  CHECK (!e->IsOvertypeMode ()) ;
+  CHECK (!e->IsReadOnly ()) ;
+  range.End.Line = range.End.Col = 99 ;
+  e->GetSel (&range, false) ;                       // (the status line shows it)
+  CHECK_EQ (range.End.Line, 0) ;
+  CHECK_EQ (range.End.Col, 0) ;
+  CHECK_EQ (TextOf (e), std::string ()) ;
+}
 
 // ReloadStep (editorinterface.h) says what is done about a file when the program comes to the front: it compares the time
 // the file had when it was read or saved with the one it has on the disk. A time of zero is a file that cannot be opened.

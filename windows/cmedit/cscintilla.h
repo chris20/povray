@@ -150,8 +150,8 @@ typedef struct
   RECT    Margin;           // thousandths of an inch
 } CodemaxPrintEx;
 
-// a sheet of paper in the units of the device context, whose (0, 0) is the first point that the printer can reach
-typedef struct { int DpiX, DpiY; RECT Sheet; } PrintPaper;
+// a sheet of paper in the units of the device context, whose (0, 0) is the first point that the printer can reach. Reach: all of it that it can
+typedef struct { int DpiX, DpiY; RECT Sheet, Reach; } PrintPaper;
 
 // the [Display] section of pvedit.ini, held in EditConfigStruct and applied by SetDisplay.
 // The defaults (SetDefaultSettings) leave only the brace highlight and the error text on, so a first start looks
@@ -286,6 +286,8 @@ public:
   // draws the pages that are asked for; Begin and End start and finish one, as StartPage and EndPage do. How many were
   // printed, or -1 if one of the two failed.
   int PrintPages (const CodemaxPrintEx &What, const PrintPaper &Paper, int (WINAPI *Begin) (HDC), int (WINAPI *End) (HDC));
+  // whether a line of the text has room there: margins that were chosen for one sheet can be too wide for another
+  bool HasRoomToPrint (const CodemaxPrintEx &What, const PrintPaper &Paper);
 
   // ---- parse-error line ------------------------------------------------------
   // 1-based; marker with SC_MARK_BACKGROUND, and the message as an end-of-line annotation on that line

@@ -171,6 +171,9 @@ public:
     SetRect (&What.Margin, 1000, 1000, 1000, 1000) ;
     What.PointSize = 9 ;
     What.FileName = Edit->m_Tag.ShortName ;
+    Sheet       sheet ;                             // (it sets the size)
+    PrintPaper  paper = { Sheet::Inch, Sheet::Inch, { 0, 0, Sheet::Width, Sheet::Height }, { 0, 0, Sheet::Width, Sheet::Height } } ;
+    Paper = paper ;
   }
 
   ~Text ()
@@ -184,22 +187,34 @@ public:
   {
     const std::vector<sptr_t> before = Look (Edit) ;
     Sheet       sheet ;
-    PrintPaper  paper = { Sheet::Inch, Sheet::Inch, { 0, 0, Sheet::Width, Sheet::Height } } ;
 
     Sheet::Refuse = Refuse ;
     What.DC = sheet.DC ;
     What.Flags = Flags | (Last != 0 ? CODEMAX_PRINT_PAGERANGE : 0) ;
     What.FirstPage = First ;
     What.LastPage = Last ;
-    const int   pages = Edit->PrintPages (What, paper, Sheet::Begin, Sheet::End) ;
+    const int   pages = Edit->PrintPages (What, Paper, Sheet::Begin, Sheet::End) ;
     const DWORD error = GetLastError () ;
     CHECK (Look (Edit) == before) ;
     SetLastError (error) ;
     return (pages) ;
   }
 
+  bool HasRoom (DWORD Flags = 0)
+  {
+    const std::vector<sptr_t> before = Look (Edit) ;
+    Sheet       sheet ;
+
+    What.DC = sheet.DC ;
+    What.Flags = Flags ;
+    const bool  room = Edit->HasRoomToPrint (What, Paper) ;
+    CHECK (Look (Edit) == before) ;
+    return (room) ;
+  }
+
   CCodeMax        *Edit ;
   CodemaxPrintEx  What ;
+  PrintPaper      Paper ;
 
 private:
   HWND        Container ;
@@ -454,6 +469,52 @@ TEST_GROUP (PrintBorder)
 }
 
 // a printer that is switched off in the middle
+// the margins are chosen before the paper is
+
+TEST_GROUP (PrintRoom)
+{
+  Text                  text (Lines (1, 150)) ;
+
+  CHECK_CONTEXT ("5 inches at the top and at the bottom, on an upright sheet and on one that lies") ;
+  SetRect (&text.What.Margin, 1000, 5000, 1000, 5000) ;
+  CHECK (text.HasRoom ()) ;
+  SetRect (&text.Paper.Sheet, 0, 0, Sheet::Height, Sheet::Width) ;
+  text.Paper.Reach = text.Paper.Sheet ;
+  CHECK (!text.HasRoom ()) ;
+  CHECK_CONTEXT ("margins that meet at the sides") ;
+  SetRect (&text.What.Margin, 6000, 1000, 6000, 1000) ;
+  CHECK (!text.HasRoom ()) ;
+  CHECK_CONTEXT ("the head and the foot take the rest") ;
+  SetRect (&text.What.Margin, 1000, 3900, 1000, 3900) ;
+  CHECK (text.HasRoom ()) ;
+  CHECK (!text.HasRoom (CODEMAX_PRINT_FILENAME | CODEMAX_PRINT_PAGENUMS)) ;
+  CHECK_CONTEXT ("no text") ;
+  Text                  empty ("") ;
+  CHECK (empty.HasRoom ()) ;
+}
+
+TEST_GROUP (PrintReach)
+{
+  static const DWORD    flags [] = { 0, CODEMAX_PRINT_FILENAME | CODEMAX_PRINT_PAGENUMS | CODEMAX_PRINT_DATETIME, CODEMAX_PRINT_BORDERTHIN } ;
+  Text                  text (Lines (1, 150)) ;
+
+  SetRect (&text.What.Margin, 100, 100, 100, 100) ;
+  InflateRect (&text.Paper.Reach, -Sheet::Inch / 2, -Sheet::Inch / 2) ;     // half an inch at each side that the printer leaves white
+  for (DWORD flag : flags)
+  {
+    CHECK_CONTEXT ("flags %#x", flag) ;
+    CHECK (text.Print (flag) >= 2) ;
+    if (flag == 0)
+      CHECK_EQ (TextLines (), 150) ;
+    for (const Pixels &page : Sheet::Pages)
+    {
+      const RECT        ink = Ink (page) ;
+      CHECK (ink.left >= text.Paper.Reach.left && ink.top >= text.Paper.Reach.top) ;
+      CHECK (ink.right <= text.Paper.Reach.right && ink.bottom <= text.Paper.Reach.bottom) ;
+    }
+  }
+}
+
 TEST_GROUP (PrintRefused)
 {
   Text                  text (Lines (1, 150)) ;

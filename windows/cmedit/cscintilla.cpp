@@ -1999,38 +1999,91 @@ private:
   std::vector<Step> Before ;
 } ;
 
+// Where things go on the paper: all within the margins (Body), what is between the head and the foot (Box), and the text inside the border.
+struct PrintPlaces
+{
+  PrintPlaces (const CodemaxPrintEx &What, const PrintPaper &Paper)
+  {
+    RECT      margin = What.Margin ;
+
+    if (margin.left == 0 && margin.right == 0 && margin.top == 0 && margin.bottom == 0)
+      SetRect (&margin, 750, 750, 750, 750) ;       // 0.75 inch when no page setup was made
+    const RECT inner = { Paper.Sheet.left + MulDiv (margin.left, Paper.DpiX, 1000), Paper.Sheet.top + MulDiv (margin.top, Paper.DpiY, 1000),
+                         Paper.Sheet.right - MulDiv (margin.right, Paper.DpiX, 1000), Paper.Sheet.bottom - MulDiv (margin.bottom, Paper.DpiY, 1000) } ;
+    IntersectRect (&Body, &inner, &Paper.Reach) ;   // (what the printer cannot reach it leaves out, and says nothing; empty if they do not meet)
+    LineHeight = MulDiv (12, Paper.DpiY, 72) ;
+    Border = (What.Flags & CODEMAX_PRINT_BORDERTHICK) != 0 ? MulDiv (2, Paper.DpiX, 72) :
+             (What.Flags & CODEMAX_PRINT_BORDERTHIN) != 0 ? max (1, MulDiv (1, Paper.DpiX, 144)) : 0 ;
+    Box = Body ;
+    if ((What.Flags & (CODEMAX_PRINT_FILENAME | CODEMAX_PRINT_DATETIME)) != 0)
+      Box.top += LineHeight * 3 / 2 ;
+    if ((What.Flags & CODEMAX_PRINT_PAGENUMS) != 0)
+      Box.bottom -= LineHeight * 3 / 2 ;
+    Text = Box ;
+    if (Border != 0)
+      InflateRect (&Text, -Border - LineHeight / 2, -Border - LineHeight / 2) ;
+  }
+
+  // the text from First to Last there, as Scintilla is told of it
+  Sci_RangeToFormatFull Range (const CodemaxPrintEx &What, const PrintPaper &Paper, Sci_Position First, Sci_Position Last) const
+  {
+    Sci_RangeToFormatFull range ;
+
+    range.hdc = range.hdcTarget = What.DC ;
+    range.rc.left = Text.left ;
+    range.rc.top = Text.top ;
+    range.rc.right = Text.right ;
+    range.rc.bottom = Text.bottom ;
+    range.rcPage.left = Paper.Sheet.left ;
+    range.rcPage.top = Paper.Sheet.top ;
+    range.rcPage.right = Paper.Sheet.right ;
+    range.rcPage.bottom = Paper.Sheet.bottom ;
+    range.chrg.cpMin = First ;
+    range.chrg.cpMax = Last ;
+    return (range) ;
+  }
+
+  RECT        Body ;
+  RECT        Box ;
+  RECT        Text ;
+  int         LineHeight ;                          // of the head and the foot
+  int         Border ;
+} ;
+
+}
+
+bool CScintilla::HasRoomToPrint (const CodemaxPrintEx &What, const PrintPaper &Paper)
+{
+  const PrintPlaces at (What, Paper) ;
+  const Sci_Position length = Call (SCI_GETLENGTH) ;
+
+  if (length == 0)
+    return (true) ;
+  if (at.Text.left >= at.Text.right)
+    return (false) ;
+  PrintLook    look (*this, What, m_ErrorTextStyle + 1) ;
+  Sci_RangeToFormatFull range = at.Range (What, Paper, 0, length) ;
+  const Sci_Position next = Call (SCI_FORMATRANGEFULL, FALSE, (sptr_t) &range) ;
+  Call (SCI_FORMATRANGEFULL, FALSE, 0) ;
+  return (next > 0) ;
 }
 
 int CScintilla::PrintPages (const CodemaxPrintEx &What, const PrintPaper &Paper, int (WINAPI *Begin) (HDC), int (WINAPI *End) (HDC))
 {
   const HDC    hdc = What.DC ;
-  const int    dpiX = Paper.DpiX ;
-  const int    dpiY = Paper.DpiY ;
+  const PrintPlaces at (What, Paper) ;
+  const RECT   body = at.Body ;
+  const RECT   box = at.Box ;
+  const int    lineHeight = at.LineHeight ;
+  const int    border = at.Border ;
   char         str [64] ;
-  RECT         margin = What.Margin ;
   int          pages = 0 ;
   DWORD        error = 0 ;
   Sci_Position start = 0 ;
   Sci_Position end = Call (SCI_GETLENGTH) ;
   SYSTEMTIME   now ;
 
-  if (margin.left == 0 && margin.right == 0 && margin.top == 0 && margin.bottom == 0)
-    SetRect (&margin, 750, 750, 750, 750) ;         // 0.75 inch when no page setup was made
-  RECT body = { Paper.Sheet.left + MulDiv (margin.left, dpiX, 1000), Paper.Sheet.top + MulDiv (margin.top, dpiY, 1000),
-                Paper.Sheet.right - MulDiv (margin.right, dpiX, 1000), Paper.Sheet.bottom - MulDiv (margin.bottom, dpiY, 1000) } ;
-  int lineHeight = MulDiv (12, dpiY, 72) ;
-  HFONT font = CreateFont (-MulDiv (9, dpiY, 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, "Arial") ;
-  const int border = (What.Flags & CODEMAX_PRINT_BORDERTHICK) != 0 ? MulDiv (2, dpiX, 72) :
-                     (What.Flags & CODEMAX_PRINT_BORDERTHIN) != 0 ? max (1, MulDiv (1, dpiX, 144)) : 0 ;
-  RECT box = body ;                                 // between the head and the foot
-  if ((What.Flags & (CODEMAX_PRINT_FILENAME | CODEMAX_PRINT_DATETIME)) != 0)
-    box.top += lineHeight * 3 / 2 ;
-  if ((What.Flags & CODEMAX_PRINT_PAGENUMS) != 0)
-    box.bottom -= lineHeight * 3 / 2 ;
-  RECT text = box ;
-  if (border != 0)
-    InflateRect (&text, -border - lineHeight / 2, -border - lineHeight / 2) ;
-
+  HFONT font = CreateFont (-MulDiv (9, Paper.DpiY, 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, "Arial") ;
   if ((What.Flags & CODEMAX_PRINT_SELECTION) != 0)
   {
     start = Call (SCI_GETSELECTIONSTART) ;
@@ -2086,18 +2139,7 @@ int CScintilla::PrintPages (const CodemaxPrintEx &What, const PrintPaper &Paper,
       }
       SelectObject (hdc, old) ;
     }
-    Sci_RangeToFormatFull fr ;
-    fr.hdc = fr.hdcTarget = hdc ;
-    fr.rc.left = text.left ;
-    fr.rc.top = text.top ;
-    fr.rc.right = text.right ;
-    fr.rc.bottom = text.bottom ;
-    fr.rcPage.left = Paper.Sheet.left ;
-    fr.rcPage.top = Paper.Sheet.top ;
-    fr.rcPage.right = Paper.Sheet.right ;
-    fr.rcPage.bottom = Paper.Sheet.bottom ;
-    fr.chrg.cpMin = start ;
-    fr.chrg.cpMax = end ;
+    Sci_RangeToFormatFull fr = at.Range (What, Paper, start, end) ;
     Sci_Position next = Call (SCI_FORMATRANGEFULL, printing, (sptr_t) &fr) ;
     if (printing)
     {

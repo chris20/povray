@@ -213,14 +213,17 @@ int MetricToInchThousandths (int Hundredths)
   return (MulDiv (Hundredths, 1000, 2540)) ;
 }
 
-// The number of pages that were printed, or -1 and the reason in GetLastError (). Output is a file to print into, NULL for
-// the printer itself; with "FILE:" Windows asks for its name.
+// The number of pages that were printed, or -1 and the reason in GetLastError (), or PrintNoRoom. Output is a file to print into, NULL
+// for the printer itself; with "FILE:" Windows asks for its name.
+const int         PrintNoRoom = -2 ;                // for the text, between these margins on this paper
+
 int PrintText (CCodeMax *e, const CodemaxPrintEx &What, const char *Output)
 {
   const int       x = GetDeviceCaps (What.DC, PHYSICALOFFSETX) ;
   const int       y = GetDeviceCaps (What.DC, PHYSICALOFFSETY) ;
   PrintPaper      paper = { GetDeviceCaps (What.DC, LOGPIXELSX), GetDeviceCaps (What.DC, LOGPIXELSY),
-                            { -x, -y, GetDeviceCaps (What.DC, PHYSICALWIDTH) - x, GetDeviceCaps (What.DC, PHYSICALHEIGHT) - y } } ;
+                            { -x, -y, GetDeviceCaps (What.DC, PHYSICALWIDTH) - x, GetDeviceCaps (What.DC, PHYSICALHEIGHT) - y },
+                            { 0, 0, GetDeviceCaps (What.DC, HORZRES), GetDeviceCaps (What.DC, VERTRES) } } ;
   const HWND      window = e->m_hWnd ;
   DOCINFO         di ;
   int             pages = 0 ;
@@ -229,6 +232,8 @@ int PrintText (CCodeMax *e, const CodemaxPrintEx &What, const char *Output)
   di.cbSize = sizeof (di) ;
   di.lpszDocName = e->m_Tag.ShortName ;
   di.lpszOutput = Output ;
+  if (!e->HasRoomToPrint (What, paper))
+    return (PrintNoRoom) ;
   if (StartDoc (What.DC, &di) <= 0)
     return (-1) ;
   // (Windows may have asked for the name of a file, and the text can have been closed while it did)
@@ -334,6 +339,9 @@ void PrintClick (void)
     DeleteDC (pd.hDC) ;
     if (pages == 0)
       ShowMessage ("Nothing was printed: there is no text on these pages.", MB_ICONINFORMATION) ;
+    else if (pages == PrintNoRoom)
+      ShowMessage ("Nothing was printed: the margins leave no room for the text on this paper.\n\nYou can change them under File > Page Setup.",
+                   MB_ICONINFORMATION) ;
     else if (pages < 0 && error != ERROR_CANCELLED && error != ERROR_PRINT_CANCELLED)     // (no name given for the file)
       ShowErrorMessage (name, "This file could not be printed", error) ;
   }

@@ -45,6 +45,7 @@
 #include <vector>
 
 #include "pvengine.h"
+#include "pvfrontend.h"
 #include "pvdisplay.h"
 #include "pvpicture.h"
 #include "pvpicturewin.h"
@@ -316,6 +317,7 @@ LRESULT WinPictureDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lPara
 namespace povwin
 {
 
+using pov_frontend::GetSession ;
 using pov_frontend::WinPictureDisplay ;
 
 static std::wstring FromAnsi (const char *s)
@@ -442,9 +444,12 @@ bool ShowPictureFile (const wchar_t *Path, HWND Owner)
   const std::wstring    name (slash != NULL ? slash + 1 : Path) ;
   std::wstring          why ;
 
-  if (rendering)
+  // (a render that has been stopped can take a while to end, when a pixel takes long: it is not running any more then)
+  const bool            stopping = !rendering && !GetSession ().BackendFailed () && GetSession ().GetBackendState () > pov_frontend::kReady ;
+  if (rendering || stopping)
   {
-    PictureError (Owner, name, rendersleep ? L"A render is paused. Resume or stop it first." : L"A render is running. Stop it, or wait until it has ended.") ;
+    PictureError (Owner, name, stopping ? L"The last render is still being stopped. Try again when it has ended." :
+                               rendersleep ? L"A render is paused. Resume or stop it first." : L"A render is running. Stop it, or wait until it has ended.") ;
     return (false) ;
   }
   HCURSOR before = SetCursor (LoadCursor (NULL, IDC_WAIT)) ;

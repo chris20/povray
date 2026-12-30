@@ -74,6 +74,7 @@
 #define TOOLFILENAME              "PVTOOLS.INI"
 #define MAX_TOOLCMD               32
 #define MAX_TOOLCMDTEXT           128
+#define MAX_TOOLNAMETEXT          100
 #define MAX_TOOLHELPTEXT          128
 #define MIN_EDITOR_VERSION        100
 #define MAX_EDITOR_VERSION        199

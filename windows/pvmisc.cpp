@@ -1336,7 +1336,7 @@ void load_tool_menu (char *iniFilename)
     s = entry ;
     while (*s == ' ')
       s++ ;
-    if (strlen (s) > 31)
+    if (strlen (s) >= MAX_TOOLNAMETEXT)
     {
       message_printf ("Tool menu entry %s is too long\n", str) ;
       continue ;

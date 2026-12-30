@@ -652,6 +652,12 @@ char *PPS_String (unsigned pixels, unsigned renderseconds)
   return (str) ;
 }
 
+// with how many threads the benchmark runs: all of them, or one
+static unsigned benchmark_threads (void)
+{
+  return (benchmark_mode || benchmark_multithread ? ThreadCount : 1) ;
+}
+
 void PrintRenderTimes (int Finished, int NormalCompletion)
 {
   int         PixelsRendered = GetSession().GetPixelsRendered();
@@ -712,7 +718,7 @@ void PrintRenderTimes (int Finished, int NormalCompletion)
         }
         s += sprintf(s, ".\n") ;
         s += sprintf (s, "Render averaged %.02f PPS (%.02f PPS CPU time) over %u pixels using %u thread(s).\n",
-          (double) PixelsRendered * CLOCKS_PER_SEC / ClockTimeTotal, (double) PixelsRendered * 1000000 / CPUTimeTotal, PixelsRendered, ThreadCount) ;
+          (double) PixelsRendered * CLOCKS_PER_SEC / ClockTimeTotal, (double) PixelsRendered * 1000000 / CPUTimeTotal, PixelsRendered, benchmark_threads ()) ;
         copy_text_to_clipboard(str);
         if (benchmark_mode)
         {
@@ -2042,7 +2048,7 @@ bool start_rendering (bool ignore_source_file)
   hdr_render_starts () ;
 
   if (running_benchmark)
-    threadCount = benchmark_mode || benchmark_multithread ? ThreadCount : 1 ;
+    threadCount = benchmark_threads () ;
 
   ErrorOccurred = ErrorNotified = false ;
   ErrorMessage.clear() ;
@@ -3826,9 +3832,9 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_BENCHMARKONETHREAD :
          if (rendering)
            return (0) ;
+         n = Get_Benchmark_Version () ;
          if (!benchmark_mode)
          {
-           n = Get_Benchmark_Version () ;
            hh_aklink.pszKeywords = "Run Benchmark" ;
            sprintf (str, "This command will run the standard POV-Ray benchmark version %x.%02x.\n", n / 256, n % 256) ;
            strcat (str, "This will take some time, and there will be no display or file output.\n\n") ;
@@ -3854,7 +3860,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          if (Write_Benchmark_File (demo_file_name, demo_ini_name))
          {
            running_benchmark = running_demo = true ;
-           int threadCount = benchmark_mode || benchmark_multithread ? ThreadCount : 1 ;
+           int threadCount = benchmark_threads () ;
            message_printf ("Running standard POV-Ray benchmark version %x.%02x using %d thread%s\n", n / 256, n % 256, threadCount, threadCount > 1 ? "s" : "") ;
            buffer_message (mDivider, "\n") ;
            status_printf (0, "Running standard POV-Ray benchmark version %x.%02x\n", n / 256, n % 256) ;

@@ -1771,8 +1771,8 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
          break ;
 
     case WM_CHAR :
-         // if any character is pressed, pass focus to the main window
-         EditSetFocus () ;
+         // a character typed here goes nowhere: the keyboard stays with this window until the user takes it away, so that
+         // nothing gets into the text of a scene unseen
          return (0) ;
 
     case WM_CLOSE :
@@ -1800,6 +1800,19 @@ LRESULT WinLegacyDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam
 
     case WM_KEYDOWN :
     case WM_KEYUP :
+         if (wParam == VK_ESCAPE)
+         {
+           // Esc ends a drag (WM_CAPTURECHANGED gives up the area being selected), and only that; without one it gives the
+           // keyboard back to the editor
+           if (message == WM_KEYDOWN)
+           {
+             if (GetCapture () == m_Handle)
+               ReleaseCapture () ;
+             else
+               EditSetFocus () ;
+           }
+           return (0) ;
+         }
          // Shift changes what a drag would do: the cursor says so at once
          if (wParam == VK_SHIFT && GetCursorPos (&pt) && WindowFromPoint (pt) == m_Handle)
            SetCursor (LoadCursor (NULL, DragWouldSelect (message == WM_KEYDOWN) ? IDC_CROSS : IDC_ARROW)) ;

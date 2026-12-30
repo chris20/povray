@@ -267,6 +267,25 @@ TEST_GROUP (PictureExposure)
   CHECK_EQ (NextExposure (23, 5), 24) ;
 }
 
+TEST_GROUP (PictureKeys)
+{
+  CHECK_EQ (ExposureKey ('B', false), 1) ;
+  CHECK_EQ (ExposureKey ('B', true), 1) ;
+  CHECK_EQ (ExposureKey ('D', false), -1) ;
+  CHECK_EQ (ExposureKey ('D', true), -1) ;
+  CHECK_EQ (ExposureKey ('E', false), 1) ;
+  CHECK_EQ (ExposureKey ('E', true), -1) ;
+  // no other key has a meaning (the codes of the letters are those of the capitals: 'b' is a key of the number pad)
+  for (unsigned key = 0 ; key < 256 ; key++)
+  {
+    if (key == 'B' || key == 'D' || key == 'E')
+      continue ;
+    CHECK_CONTEXT ("key %u", key) ;
+    CHECK_EQ (ExposureKey (key, false), 0) ;
+    CHECK_EQ (ExposureKey (key, true), 0) ;
+  }
+}
+
 TEST_GROUP (PictureZoom)
 {
   CHECK_NEAR (NextZoom (1.0, true), 1.5, 1e-9) ;

@@ -72,6 +72,9 @@ PictureProblem CheckPicture (const PictureHeader& header, unsigned long long Fil
 const int               ExposureLimit = 24 ;
 double ExposureFactor (int HalfStops) ;
 int NextExposure (int HalfStops, int Steps) ;
+// the step that a key (a virtual key code) asks for in the window of a picture: 1 brighter (B, E), -1 darker (D, Shift+E),
+// 0 for any other key
+int ExposureKey (unsigned Key, bool Shift) ;
 
 // the next larger or smaller of the zoom steps (1/16 to 16 times); from a zoom between two of them, the nearer one that way
 double NextZoom (double Zoom, bool In) ;

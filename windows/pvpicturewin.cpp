@@ -338,8 +338,8 @@ void WinPictureDisplay::ContextMenu (POINT pt)
     return ;
   AppendMenu (menu, MF_STRING, CM_OPENPICTURE, "&Open Picture ...") ;
   AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
-  AppendMenu (menu, MF_STRING | (m_Exposure >= ExposureLimit ? MF_GRAYED : 0), CM_PICTUREBRIGHTER, "&Brighter\tE") ;
-  AppendMenu (menu, MF_STRING | (m_Exposure <= -ExposureLimit ? MF_GRAYED : 0), CM_PICTUREDARKER, "&Darker\tShift+E") ;
+  AppendMenu (menu, MF_STRING | (m_Exposure >= ExposureLimit ? MF_GRAYED : 0), CM_PICTUREBRIGHTER, "&Brighter\tB") ;
+  AppendMenu (menu, MF_STRING | (m_Exposure <= -ExposureLimit ? MF_GRAYED : 0), CM_PICTUREDARKER, "&Darker\tD") ;
   AppendMenu (menu, MF_STRING | (m_Exposure == 0 ? MF_GRAYED : 0), CM_PICTUREEXPOSURE0, "Brightness as in the &File") ;
   AppendMenu (menu, MF_SEPARATOR, 0, NULL) ;
   AppendMenu (menu, MF_STRING, CM_PICTUREZOOMIN, "Zoom &In\tCtrl++") ;
@@ -440,12 +440,13 @@ LRESULT WinPictureDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lPara
              break ;
            return (0) ;
          }
+         if (int steps = ExposureKey ((unsigned) wParam, GetKeyState (VK_SHIFT) < 0))
+         {
+           Command (steps > 0 ? CM_PICTUREBRIGHTER : CM_PICTUREDARKER) ;
+           return (0) ;
+         }
          switch (wParam)
          {
-           case 'E' :
-                Command (GetKeyState (VK_SHIFT) < 0 ? CM_PICTUREDARKER : CM_PICTUREBRIGHTER) ;
-                return (0) ;
-
            case VK_LEFT :
            case VK_RIGHT :
            case VK_UP :
@@ -458,12 +459,6 @@ LRESULT WinPictureDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lPara
            case VK_SHIFT :
                 return (0) ;
          }
-         break ;
-
-    case WM_CHAR :
-         // (any other character gives the focus to the editor, as in a render's window)
-         if (wParam == 'e' || wParam == 'E')
-           return (0) ;
          break ;
 
     case WM_MOUSEWHEEL :

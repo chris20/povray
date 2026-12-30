@@ -220,6 +220,22 @@ int NextExposure (int HalfStops, int Steps)
   return (std::max (-ExposureLimit, std::min (ExposureLimit, HalfStops + Steps))) ;
 }
 
+int ExposureKey (unsigned Key, bool Shift)
+{
+  switch (Key)
+  {
+    case 'B' :
+         return (1) ;
+
+    case 'D' :
+         return (-1) ;
+
+    case 'E' :
+         return (Shift ? -1 : 1) ;
+  }
+  return (0) ;
+}
+
 static const double     ZoomSteps [] =
 {
   1.0 / 16, 1.0 / 12, 1.0 / 8, 1.0 / 6, 1.0 / 4, 1.0 / 3, 1.0 / 2, 2.0 / 3, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0

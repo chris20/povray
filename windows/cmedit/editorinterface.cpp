@@ -1510,6 +1510,9 @@ TReloadStep ReloadStep (int Setting, const FILETIME &Known, const FILETIME &OnDi
   return (Modified || Setting == 1 ? rlAsk : rlReload) ;
 }
 
+static bool             ReloadLater ;               // the program came to the front while a question about a file was open
+
+// The program has come to the front: have other programs changed the files that are open here?
 void CheckReload (void)
 {
   bool                  ask = true ;
@@ -1518,7 +1521,10 @@ void CheckReload (void)
   TReloadStep           step ;
   static bool           active = false ;
 
-  if (active || AutoReload == 0)
+  // A question about a file has to have its answer first: the end of another one would say that none is open any more
+  // (SaveDialogActive), and what may not happen meanwhile could. The timer looks again.
+  ReloadLater = AutoReload != 0 && (active || CCodeMax::SaveDialogActive) ;
+  if (AutoReload == 0 || ReloadLater)
     return ;
   active = true ;
   for (int i = 0 ; i < EditorCount ; i++)
@@ -2750,6 +2756,8 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
     case WM_TIMER :
          EditNoticeTimer () ;                       // a kept notice, and lines for the message window
          RefreshInsertMenu () ;                     // if its folder has changed
+         if (ReloadLater && !CCodeMax::SaveDialogActive && (hMainWindow == NULL || IsWindowEnabled (hMainWindow)))
+           CheckReload () ;
          if (count++ % 4 != 3)
            break ;
          if (AutoSaveDelay != 0)

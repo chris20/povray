@@ -887,6 +887,39 @@ private:
 
 } // namespace
 
+// A question about a file is open, and the user comes back from another program that has changed a file. The question about
+// that has to wait: its own end would say that no question is open any more, and the first one would lose its protection.
+
+TEST_GROUP (EditorReloadWaits)
+{
+  HiddenTabs    tabs ;
+  TempTree      tree ;
+  CCodeMax      *e = CreateNewEditor (tree.File ("changed.pov", "ours\r\n").c_str (), false, false, false) ;
+  const int     reload = AutoReload ;
+  DWORD         result ;
+
+  CHECK (e != NULL) ;
+  if (e == NULL)
+    return ;
+  AutoReload = 2 ;                                  // the file is read without a question
+  tree.Theirs ("changed.pov", "theirs\r\n", 60) ;
+  CCodeMax::SaveDialogActive = true ;
+  CheckReload () ;
+  PassOnMessage (NULL, WM_TIMER, 0, 0, &result) ;
+  CHECK_EQ (TextOf (e), std::string ("ours\r\n")) ;
+  CCodeMax::SaveDialogActive = false ;
+  PassOnMessage (NULL, WM_TIMER, 0, 0, &result) ;
+  CHECK_EQ (TextOf (e), std::string ("theirs\r\n")) ;
+
+  CHECK_CONTEXT ("without a question it is looked at once, and the timer does not look by itself") ;
+  tree.Theirs ("changed.pov", "theirs again\r\n", 120) ;
+  PassOnMessage (NULL, WM_TIMER, 0, 0, &result) ;
+  CHECK_EQ (TextOf (e), std::string ("theirs\r\n")) ;
+  CheckReload () ;
+  CHECK_EQ (TextOf (e), std::string ("theirs again\r\n")) ;
+  AutoReload = reload ;
+}
+
 // Files are also saved when nobody asks for it: when another program comes to the front, and by the timer. A file that
 // another program has changed since it was read is left alone then: the question about it comes when the editor is in front
 // the next time.

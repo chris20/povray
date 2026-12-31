@@ -54,6 +54,7 @@
 #include "pvdialog.h"
 #include "pvbeside.h"
 #include "pvfilename.h"
+#include "pvnotices.h"
 #include "pvqueue.h"
 #include "renderpos.h"
 #include "base/builtinfiles.h"
@@ -65,9 +66,9 @@ namespace povwin
 {
 
 bool                    otaChecked ;
-const char              *otaTitle ;
-const char              *otaText ;
-const char              *otaHelpString ;
+std::string             otaTitle ;
+std::string             otaText ;
+std::string             otaHelpString ;             // (F1 asks for it again, see WM_HELP of the main window)
 
 
 extern int              listbox_ychar ;
@@ -487,16 +488,28 @@ bool FileQueueMessage (MSG *Message)
 
 INT_PTR CALLBACK PovFeatureAdviceDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
+  const UINT            FitMessage = WM_APP + 1 ;
+
   switch (message)
   {
     case WM_INITDIALOG :
-         hh_aklink.pszKeywords = otaHelpString ;
-         SetWindowText (hDlg, otaTitle) ;
-         SetDlgItemText (hDlg, IDC_ADVICETEXT, otaText) ;
+         hh_aklink.pszKeywords = otaHelpString.c_str () ;
+         SetWindowText (hDlg, otaTitle.c_str ()) ;
+         SetDlgItemText (hDlg, IDC_ADVICETEXT, otaText.c_str ()) ;
+         FitToText (hDlg, IDC_ADVICETEXT) ;
          CheckDlgButton (hDlg, IDC_DONTTELLMEAGAIN, otaChecked ? BST_CHECKED : BST_UNCHECKED) ;
          if (lParam == 0)
            lParam = (LPARAM) GetDesktopWindow () ;
          CenterWindowRelative ((HWND) lParam, hDlg, true, true) ;
+         return (true) ;
+
+    case WM_DPICHANGED :
+         // (once the dialog manager has done its own part: the lines may be broken elsewhere at another scale)
+         PostMessage (hDlg, FitMessage, 0, 0) ;
+         break ;
+
+    case FitMessage :
+         FitToText (hDlg, IDC_ADVICETEXT) ;
          return (true) ;
 
     case WM_CTLCOLORBTN:
@@ -510,18 +523,15 @@ INT_PTR CALLBACK PovFeatureAdviceDialogProc (HWND hDlg, UINT message, WPARAM wPa
     case WM_COMMAND :
          switch (LOWORD (wParam))
          {
+           // (Esc and the close box too: there is nothing here that could be canceled, and the tick is there for the user to see)
            case IDOK :
+           case IDCANCEL :
                 otaChecked = IsDlgButtonChecked (hDlg, IDC_DONTTELLMEAGAIN) == BST_CHECKED ;
                 EndDialog (hDlg, true) ;
                 return (true) ;
 
-           case IDCANCEL :
-                otaChecked = false ;
-                EndDialog (hDlg, false) ;
-                return (true) ;
-
            case IDC_CONTEXTHELP :
-                hh_aklink.pszKeywords = otaHelpString ;
+                hh_aklink.pszKeywords = otaHelpString.c_str () ;
                 HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
                 return (true) ;
          }
@@ -669,19 +679,29 @@ int HdrBrightPrompt (double headroom)
   return (hdrChosen) ;
 }
 
+// Shows the window with a text and "Don't tell me again", and says whether that was ticked when the user closed it.
+static bool told_enough (const std::string &title, const std::string &text, const std::string &help, bool checked)
+{
+  otaTitle = title ;
+  otaText = text ;
+  otaHelpString = help ;
+  otaChecked = checked ;
+  return (DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_FEATUREADVICE), main_window, (DLGPROC) PovFeatureAdviceDialogProc, (LPARAM) main_window) > 0 && otaChecked) ;
+}
+
 void FeatureNotify (const char *labelStr, const char *titleStr, const char *textStr, const char *helpStr, bool checked)
 {
-  bool        result = false ;
+  if (!GetDontShowAgain (labelStr) && told_enough (titleStr, textStr, helpStr, checked))
+    PutDontShowAgain (labelStr, true) ;
+}
 
-  if (GetDontShowAgain (labelStr))
+// Several notices in one window (pvnotices.h). It is ticked at first, so that it comes once and not after each render.
+void ShowNotices (const NoticeWindow &window)
+{
+  if (window.Keys.empty () || !told_enough (window.Title, window.Text, window.Help, true))
     return ;
-  otaTitle = titleStr ;
-  otaText = textStr ;
-  hh_aklink.pszKeywords = otaHelpString = helpStr ;
-  otaChecked = checked ;
-  if (DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_FEATUREADVICE), main_window, (DLGPROC) PovFeatureAdviceDialogProc, (LPARAM) main_window) > 0)
-    if (otaChecked)
-      PutDontShowAgain (labelStr, true) ;
+  for (const std::string &key : window.Keys)
+    PutDontShowAgain (key.c_str (), true) ;
 }
 
 }

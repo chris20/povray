@@ -157,6 +157,9 @@
     <ClInclude Include="..\pvprefslayout.h">
       <Filter>Headers</Filter>
     </ClInclude>
+    <ClInclude Include="..\pvnotices.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
     <ClInclude Include="..\pvdemo.h">
       <Filter>Headers</Filter>
     </ClInclude>
@@ -302,6 +305,9 @@
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvprefslayout.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvnotices.cpp">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvprefsvalues.cpp">

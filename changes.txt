@@ -684,6 +684,13 @@ New Features
     is seen, or a weaker one than the strength asks for. While `F9` is held
     down, the whole picture is shown in place of the text.
 
+  - POV-Ray for Windows: what the program tells you after a render the first
+    time (where the output file is, the picture behind the text, how to choose
+    the sounds) comes in one message instead of several, and it comes once,
+    unless you take its tick away. It waits while you type and, with files in
+    the queue, until the last one is rendered. After an error no such message
+    comes.
+
   - POV-Ray for Windows: OpenEXR, Radiance HDR and PNG pictures can be shown in
     a window of their own, with `Open Picture ...` in the `File` menu or by
     dropping the file on the main window. On a monitor in HDR mode they are

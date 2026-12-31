@@ -38,6 +38,8 @@
 #ifndef PVDIALOG_H_INCLUDED
 #define PVDIALOG_H_INCLUDED
 
+#include "pvnotices.h"
+
 namespace povwin
 {
 
@@ -51,6 +53,7 @@ INT_PTR CALLBACK PovStatusPanelDialogProc (HWND hDlg, UINT message, WPARAM wPara
 INT_PTR CALLBACK RenderAlternativeFileDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam);
 
 void FeatureNotify (const char *labelStr, const char *titleStr, const char *textStr, const char *helpStr, bool checked) ;
+void ShowNotices (const NoticeWindow &window) ;
 int HdrBrightPrompt (double headroom) ;
 
 }

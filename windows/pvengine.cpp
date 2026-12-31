@@ -104,6 +104,7 @@
 #include "pvstartupfiles.h"
 #include "pvcommands.h"
 #include "pvmenustate.h"
+#include "pvnotices.h"
 #include "pvcontinue.h"
 #include "pvprefsdata.h"
 #include "pvfind.h"
@@ -2493,16 +2494,7 @@ bool start_rendering (bool ignore_source_file, bool go_on)
     if (ErrorFilename.empty() == false)
       EditShowParseError (ErrorFilename.c_str(), ErrorMessage.c_str(), ErrorLine, ErrorCol) ;
     if (parse_error_sound_enabled)
-    {
       PlaySound (parse_error_sound, NULL, SND_NOWAIT | SND_ASYNC | SND_NODEFAULT) ;
-      // not in an unattended start: under /EXIT nobody would answer the message, and the program would not end
-      if (!running_demo && !UnattendedStart ())
-        FeatureNotify ("ParserErrorSound",
-                        "POV-Ray - Failed Render Sound",
-                        ("You can choose the sound that is played when a render fails with " + CommandPath (CM_RENDERSOUNDS) + ".\n\n"
-                        "Click Help for more information.").c_str (),
-                        "sounds", false) ;
-    }
     buffer_message (mDivider, "\n") ;
     msgmodel_render_end (roFailed, 0) ;
     EditShowMessages (true) ;
@@ -2562,17 +2554,19 @@ static void VideoCaptureNote (const std::string& text)
 
 ////////////////////////////////////////////////////////////////////////////////////////
 //
-// HDR in the render window (pvhdr.cpp): its two settings and its two messages
+// What is said after a render: in one window all the notices for which it was the first occasion (pvnotices.h), then, for a
+// bright picture shown in HDR (pvhdr.cpp), the offer to limit its highlights. And the two settings of HDR in the render window.
 //
 ////////////////////////////////////////////////////////////////////////////////////////
 
-// The two HDR messages: the first-use message (the first time a picture was shown in HDR) and the offer to limit
-// highlights (at the end of a render that showed them). Each waits while it is due: the first-use message till the
-// end of a render, and both, half a second at a time, while a message box would be in the way (hdr_may_ask ()).
-static bool             hdr_notice_due ;
+// What is due waits: for the end of a render, while the queue goes on by itself for the end of its last one, and, half a
+// second at a time, while a message box would be in the way (may_ask ()).
+static RenderEnd        render_end ;                // the last render's, as long as nothing has been said about it
+static bool             hdr_notice_due ;            // a picture was shown in HDR for the first time
 static bool             hdr_offer_due ;
 static double           hdr_offer_headroom ;
-static UINT_PTR         hdr_message_timer ;
+static UINT_PTR         notices_timer ;
+static DWORD            last_key_time ;             // when a key was last pressed in one of the program's windows
 
 // a setting changed (and saved): the render window shows its picture as it now says
 static void hdr_apply (void)
@@ -2586,19 +2580,21 @@ static void hdr_apply (void)
     PovInvalidateRect (hwnd, NULL, false) ;
 }
 
-static void hdr_messages (void) ;
+static void notices_due (void) ;
 
-static VOID CALLBACK hdr_messages_retry (HWND, UINT, UINT_PTR id, DWORD)
+static VOID CALLBACK notices_retry (HWND, UINT, UINT_PTR id, DWORD)
 {
   KillTimer (NULL, id) ;
-  hdr_message_timer = 0 ;
-  hdr_messages () ;
+  notices_timer = 0 ;
+  notices_due () ;
 }
 
 // Whether a message box may open now: not inside a menu (the menu bar's, a system menu or a popup menu), a move or
 // size loop, nor while the mouse is captured (a drag of the render window onto an HDR monitor shows the first picture
-// in HDR while the button is still held), nor while a modal box of the program's is up (the main window is disabled)
-static bool hdr_may_ask (void)
+// in HDR while the button is still held), nor while a modal box of the program's is up (the main window is disabled).
+// Nor while the user types: the next key would close the box, with its tick, before anybody has read it. Nor while the
+// main window is minimized or hidden: the user does something else then, and is told when it is back.
+static bool may_ask (void)
 {
   GUITHREADINFO         gui ;
 
@@ -2607,44 +2603,43 @@ static bool hdr_may_ask (void)
   if (GetGUIThreadInfo (GetCurrentThreadId (), &gui) &&
       (gui.flags & (GUI_INMENUMODE | GUI_INMOVESIZE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE)) != 0)
     return (false) ;
-  return (GetCapture () == NULL && IsWindowEnabled (main_window)) ;
+  if (GetTickCount () - last_key_time < 1000)
+    return (false) ;
+  return (GetCapture () == NULL && IsWindowEnabled (main_window) && IsWindowVisible (main_window) && !IsIconic (main_window)) ;
 }
 
-// The HDR messages that are due, if they may be shown now; else half a second later. Never during a render (its end
-// shows them) and never in an unattended start.
-static void hdr_messages (void)
+// Says what is due, if it may be said now; else half a second later. Never in an unattended start.
+static void notices_due (void)
 {
-  if (UnattendedStart () || running_demo || demo_mode || benchmark_mode)
+  if (UnattendedStart ())
   {
+    render_end = RenderEnd () ;
     hdr_notice_due = hdr_offer_due = false ;
     return ;
   }
-  if ((!hdr_notice_due && !hdr_offer_due) || rendering)
+  if (rendering || TheFileQueue.Ready (auto_render != 0))
     return ;
-  if (!hdr_may_ask ())
-  {
-    if (hdr_message_timer == 0)
-      hdr_message_timer = SetTimer (NULL, 0, 500, hdr_messages_retry) ;
-    return ;
-  }
-  if (hdr_notice_due)
-  {
-    // what it means and where to switch it off or limit it
-    hdr_notice_due = false ;
-    FeatureNotify ("HdrDisplay",
-                   "POV-Ray - HDR Display",
-                   ("This monitor is in HDR mode, so the render window shows pictures in high dynamic range: up to "
-                   "white they look as before, and highlights brighter than white are shown brighter.\n\n"
-                   "To switch this off, or to limit how bright highlights are shown, use " + CommandPath (CM_HDRDISPLAY) + ".").c_str (),
-                   "Render Window Menu",
-                   true) ;
-    hdr_messages () ;
-    return ;
-  }
+
+  render_end.Hdr = hdr_notice_due ;
+  render_end.Moved = RenderwinPlacementAdvice ;
+  const NoticeWindow notices = InOneWindow (NoticesAfter (render_end), GetDontShowAgain) ;
   // the offer to limit the highlights, unless they are limited by now (once, unless the user asks for it again)
-  hdr_offer_due = false ;
   if (RenderwinHdr != HdrAutomatic || RenderwinHdrLimit != 0 || GetDontShowAgain ("HdrBrightHighlights"))
+    hdr_offer_due = false ;
+  if ((!notices.Keys.empty () || hdr_offer_due) && !may_ask ())
+  {
+    if (notices_timer == 0)
+      notices_timer = SetTimer (NULL, 0, 500, notices_retry) ;
     return ;
+  }
+
+  // (forgotten before the window opens: more can become due while it is there)
+  render_end = RenderEnd () ;
+  hdr_notice_due = RenderwinPlacementAdvice = false ;
+  ShowNotices (notices) ;
+  if (!hdr_offer_due)
+    return ;
+  hdr_offer_due = false ;
   int limit = HdrBrightPrompt (hdr_offer_headroom) ;
   if (limit > 0)
   {
@@ -2654,17 +2649,17 @@ static void hdr_messages (void)
   }
 }
 
-// A render starts: an offer still waiting was about the picture before; what failed for that picture may work for
+// A render starts: what still waits to be said was about the picture before; what failed for that picture may work for
 // this one; and whether a monitor is in HDR mode (so whether the picture is kept as floats) is looked at now
 static void hdr_render_starts (void)
 {
+  render_end = RenderEnd () ;
   hdr_offer_due = false ;
   HdrRenderStarts () ;
   WinLegacyDisplay::DisplayChanged () ;
 }
 
-// The end of a render: the first-use message if it is due, then, if the render showed highlights above white in HDR
-// while nothing limits them, the offer to limit them
+// The end of a render: if it showed highlights above white in HDR while nothing limits them, the offer to limit them is due
 static void hdr_render_ended (void)
 {
   double                headroom ;
@@ -2683,7 +2678,6 @@ static void hdr_render_ended (void)
     hdr_offer_due = true ;
     hdr_offer_headroom = headroom ;
   }
-  hdr_messages () ;
 }
 
 // The render shown under the text of a pane (pvunderlaygui.h): the files the render session has read, copied under
@@ -2720,10 +2714,10 @@ void UnderlaySetStatusText (const char *Text)
 // What the user has chosen for a picture that is finished. With files in the queue that are rendered by themselves the next one starts now,
 // and this comes after the last: a message would hold them up. And the program does not end while files wait there for the user, who would
 // have to put them into the queue again.
-static void act_on_completion (void)
+static bool act_on_completion (void)
 {
   if (!UnattendedStart () && TheFileQueue.Ready (auto_render != 0))
-    return ;
+    return (false) ;
   switch (on_completion)
   {
     case CM_COMPLETION_EXIT :
@@ -2734,7 +2728,7 @@ static void act_on_completion (void)
          }
          // as when the user closes the window: the program asks about texts that are not saved
          PostMessage (main_window, WM_CLOSE, 0, 0) ;
-         break ;
+         return (true) ;
 
     case CM_COMPLETION_MESSAGE :
          // not in an unattended start: /DEMO and /BENCHMARK reach this after their render (/EXIT has ended in render_stopped), and the
@@ -2743,6 +2737,7 @@ static void act_on_completion (void)
            PovMessageBox ("Render completed", "Message from POV-Ray for Windows", MB_ICONINFORMATION) ;
          break ;
   }
+  return (false) ;
 }
 
 // what was to be done in a start by /EXIT, /DEMO or /BENCHMARK has failed: whoever started the program learns it from the exit code
@@ -2757,6 +2752,9 @@ void render_stopped (void)
   char            *s ;
   char            str [4096] ;
   vfeWinSession&  Session (GetSession());
+  RenderEnd       end = RenderEnd () ;                  // what there may be to say about it, once everything here is done
+  bool            nothing_to_say = running_benchmark ;
+  const bool      own_scene = !running_demo ;           // not one of the program's
 
   run_renderer = false ;
   rendering = false ;
@@ -2855,74 +2853,29 @@ void render_stopped (void)
     TaskBarModifyIcon (main_window, 0, "POV-Ray (Restore: DblClk ; Menu: Mouse2)") ;
   InvalidateRect (statuspanel, NULL, false) ;
 
-  // the first time the new default moved the render window from where the user had it: say so, once the render is over
-  if (RenderwinPlacementAdvice && !running_demo && !demo_mode && !benchmark_mode)
-  {
-    RenderwinPlacementAdvice = false ;
-    FeatureNotify ("RenderwinPlacement",
-                   "POV-Ray - Render Window",
-                   ("The render window now opens beside the main window, on the side with more room, at the first "
-                   "render after POV-Ray starts.\n\nTo choose the side, or to have it open where you last left it, "
-                   "use " + CommandPath (CM_PREFSRENDERWINDOW) + ".").c_str (),
-                   "Render Window Menu",
-                   true) ;
-  }
-
-  // the first time that the picture is behind the text, where it is unless the user says otherwise: say how to do that
-  if (!UnattendedStart () && !was_insert_render && UnderlayPictureSeen ())
-    FeatureNotify ("PictureBehindText",
-                   "POV-Ray - Picture Behind the Text",
-                   ("The picture of a render is shown behind the text, while it is rendered and afterwards.\n\n"
-                   "To make it weaker or stronger, to put it elsewhere, or to switch it off, use " + CommandPath (CM_UNDERLAYSETTINGS) + ".").c_str (),
-                   "Render Window Menu",
-                   true) ;
-
-  // HDR: the first time a picture was shown in it, and the first bright picture shown in it
-  hdr_render_ended () ;
-
   if (success == true && ErrorOccurred == false)
   {
     if (render_complete_sound_enabled)
     {
       PlaySound (render_complete_sound, NULL, SND_ASYNC | SND_NODEFAULT) ;
-      if (!running_demo && !demo_mode && !benchmark_mode)
-        FeatureNotify ("RenderCompleteSound",
-                      "POV-Ray - Render Complete Sound",
-                      ("You can choose the sound that is played when a render is complete with " + CommandPath (CM_RENDERSOUNDS) + ".\n\n"
-                      "It is also possible to tell POV-Ray for Windows to do other things when a render ends (such as "
-                      "display a message or exit): see " + CommandPath (CM_MENURENDEREND) + ".").c_str (),
-                      "sounds", false) ;
+      end.Sound = true ;
     }
     say_status_message (StatusMessage, "") ;
     EditShowMessages (false) ;
     CalculateClientWindows (false) ;
-    act_on_completion () ;
-    if (!running_demo && !demo_mode && !benchmark_mode && !rendering_insert_menu && !running_benchmark && !was_insert_render)
+    if (act_on_completion ())
+      nothing_to_say = true ;                           // the program ends
+    if (own_scene && !demo_mode && !benchmark_mode && !was_insert_render)
     {
       string ofn = UCS2toASCIIString (Session.GetOutputFilename());
+      end.Finished = true ;
       if (output_to_file && ofn.size () != 0)
       {
+        end.File = ofn ;
         sprintf (str, "Output -> '%s'", ofn.c_str ()) ;
         say_status_message (StatusMessage, str) ;
         //buffer_stream_message (mIDE, str) ;
-        sprintf (str, "Your output file has been written to the following location:\n\n"
-                      "  %s\n\n"
-                      "Press F1 to learn more about how to control where files are written.",
-                      ofn.c_str ()) ;
-        FeatureNotify ("OutputFileLocation", "POV-Ray - Output File Notification", str, "Output_File_Name", false) ;
         PutHKCU("LastRender", "OutputFile", ofn.c_str ()) ;
-      }
-      else
-      {
-        if (!running_benchmark)
-        {
-            FeatureNotify ("OutputFileOff",
-                           "POV-Ray - No Output File",
-                           "A render has completed but file output was turned off. No file "
-                           "was written.\n\nPress F1 for help on output file control.",
-                           "Output_To_File",
-                           false) ;
-        }
       }
     }
   }
@@ -2941,25 +2894,15 @@ void render_stopped (void)
       if (render_error_sound_enabled)
       {
         PlaySound (render_error_sound, NULL, SND_ASYNC | SND_NODEFAULT) ;
-        if (!running_demo && !demo_mode && !benchmark_mode)
-          FeatureNotify ("RenderErrorSound",
-                        "POV-Ray - Render Stopped Sound",
-                        ("You can choose the sound that is played when a render is stopped with " + CommandPath (CM_RENDERSOUNDS) + ".").c_str (),
-                        "sounds", false) ;
+        end.Sound = true ;
       }
     }
     else
     {
+      // there is the error to read; what else is due is said after the next render
+      nothing_to_say = true ;
       if (parse_error_sound_enabled)
-      {
         PlaySound (parse_error_sound, NULL, SND_NOWAIT | SND_ASYNC | SND_NODEFAULT) ;
-        if (!running_demo && !demo_mode && !benchmark_mode)
-          FeatureNotify ("ParserErrorSound",
-                        "POV-Ray - Failed Render Sound",
-                        ("You can choose the sound that is played when a render fails with " + CommandPath (CM_RENDERSOUNDS) + ".\n\n"
-                        "Click Help for more information.").c_str (),
-                        "sounds", false) ;
-      }
     }
 #ifdef RTR_SUPPORT
     // (the last thing here: a yes starts the next render; the queue waits for the answer, see WinMain)
@@ -2984,6 +2927,15 @@ void render_stopped (void)
           result.first->second = InputFileName;
       }
     }
+  }
+
+  // the last thing here: its window waits for the user
+  if (!nothing_to_say && !was_insert_render)
+  {
+    end.BehindText = UnderlayPictureSeen () ;
+    render_end = end ;
+    hdr_render_ended () ;
+    notices_due () ;
   }
 }
 
@@ -4481,9 +4433,9 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 
     case RENDER_HDR_MESSAGE :
          // the render window has shown a picture in HDR for the first time: said now, or at the end of the render,
-         // or when a message box may open (hdr_messages ())
+         // or when a message box may open (notices_due ())
          hdr_notice_due = true ;
-         hdr_messages () ;
+         notices_due () ;
          return (0) ;
 
     case RENDER_SHOW_MESSAGE :
@@ -5766,7 +5718,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
                           "opened in the editor by default. If you wish to render them instead "
                           "please pass the /RENDER switch, provide more than one parameter, or "
                           "use single quotes around the path.\n\n"
-                          "Click &Help for more information.",
+                          "Click Help for more information.",
                           "associations", false) ;
           add_edit_file(str);
           szCmdLine = "";
@@ -5842,7 +5794,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
                          "POV-Ray Is Running Already",
                          ("POV-Ray for Windows is running already, so its window comes to the front and no second one is started. "
                          "If you would rather have more than one, switch off \"Keep only one program running\" in " +
-                         CommandPath (CM_PREFSGENERAL) + ".\n\nClick &Help for more information.").c_str (),
+                         CommandPath (CM_PREFSGENERAL) + ".\n\nClick Help for more information.").c_str (),
                          "Keep Single Instance",
                          false) ;
       }
@@ -5858,7 +5810,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
                      "POV-Ray Is Running Already",
                      ("POV-Ray for Windows is running already, and a second one is started now. "
                      "If you would rather have only one, switch on \"Keep only one program running\" in " +
-                     CommandPath (CM_PREFSGENERAL) + ".\n\nClick &Help for more information.").c_str (),
+                     CommandPath (CM_PREFSGENERAL) + ".\n\nClick Help for more information.").c_str (),
                      "Keep Single Instance",
                      false) ;
     }
@@ -5941,7 +5893,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
                     "Quoted filenames which are the sole command-line parameter are now "
                     "opened in the editor by default. If you wish to render them instead "
                     "please pass the /RENDER switch (or provide more than one parameter).\n\n"
-                    "Click &Help for more information.",
+                    "Click Help for more information.",
                     "associations", false) ;
     add_edit_file(str);
     szCmdLine = "";
@@ -6438,6 +6390,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
             if (HtmlHelp (NULL, NULL, HH_PRETRANSLATEMESSAGE, (DWORD_PTR) &msg))
               continue ;
     #endif
+        if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN)
+          last_key_time = GetTickCount () ;
         RenderWindowInput (msg) ;
         // Picture in Place of the Text sees each key first: its key going up ends it, and while it shows the editor gets no keys
         int peek = UnderlayPeekFilter (&msg) ;

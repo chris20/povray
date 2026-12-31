@@ -5748,14 +5748,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
       if (IsIconic (hwnd))
         ShowWindow (hwnd, SW_RESTORE) ;
       SetForegroundWindow (hwnd) ;
-      FeatureNotify ("OneInstanceSet",
-                     "POV-Ray - 'Keep Single Instance' Feature",
-                     ("You have started POV-Ray for Windows while another copy is running, "
-                     "and the 'Keep Single Instance' option is turned on (see " + CommandPath (CM_PREFSGENERAL) + "). "
-                     "In this case the other copy is activated rather than starting a new "
-                     "instance of the program.\n\nClick &Help for information on this feature.").c_str (),
-                     "Keep Single Instance",
-                     false) ;
 
       // special case: there's a chance we're being called as a result of a windows file association
       // default, which allows users to associate POV-Ray with arbitrary files. in this case, no
@@ -5791,6 +5783,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
           PovMessageBox ("Only /EDIT and /RENDER may be passed to previous instance", "Commandline processing error") ;
           return (1) ;
         }
+        bool handed_over = EditFileCount > 0 || render_requested ;
         COPYDATASTRUCT cd ;
         cd.dwData = EDIT_FILE ;
         for (i = 0 ; i < EditFileCount ; i++)
@@ -5844,6 +5837,15 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
           SendMessage (hwnd, WM_COPYDATA, NULL, (LPARAM) &cd) ;
         }
         SetForegroundWindow (hwnd) ;
+        // (with a file, as from a double click in Explorer, what was wanted has happened, and there is nothing to explain)
+        if (!handed_over)
+          FeatureNotify ("OneInstanceSet",
+                         "POV-Ray Is Running Already",
+                         ("POV-Ray for Windows is running already, so its window comes to the front and no second one is started. "
+                         "If you would rather have more than one, switch off \"Keep only one program running\" in " +
+                         CommandPath (CM_PREFSGENERAL) + ".\n\nClick &Help for more information.").c_str (),
+                         "Keep Single Instance",
+                         false) ;
       }
       else
         return (1) ;
@@ -5854,12 +5856,10 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
       // one_instance isn't set. we should continue as per normal.
       // however see if we need to notify the user about this.
       FeatureNotify ("OneInstanceUnset",
-                     "POV-Ray - 'Keep Single Instance' Feature",
-                     ("You have started POV-Ray for Windows while another copy is running, "
-                     "and the 'Keep Single Instance' option is turned off (see " + CommandPath (CM_PREFSGENERAL) + "). "
-                     "In this case a new instance of the program is started rather than "
-                     "activating the existing instance of the program.\n\nClick &Help for more "
-                     "information on this feature.").c_str (),
+                     "POV-Ray Is Running Already",
+                     ("POV-Ray for Windows is running already, and a second one is started now. "
+                     "If you would rather have only one, switch on \"Keep only one program running\" in " +
+                     CommandPath (CM_PREFSGENERAL) + ".\n\nClick &Help for more information.").c_str (),
                      "Keep Single Instance",
                      false) ;
     }

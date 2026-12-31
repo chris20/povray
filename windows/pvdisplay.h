@@ -87,6 +87,7 @@ namespace povwin
   void PictureFileOpened (const std::shared_ptr<pov_frontend::Display>& Picture) ;
   void ClosePictureFile (void) ;                    // the render window comes back as it was, or stays away as it was
   void RenderWindowWithMain (bool Away) ;           // the main window is minimized or goes into the tray, or it is back
+  void RenderWindowsInFront (void) ;                // CM_RENDERABOVEMAIN: whether both stay in front of the main window
   void RenderWindowMenus (void) ;                   // what the menus offer: to show the one in front, or to close it
 
   // What belongs to one window, the render window or that of a picture file, and not to the render or the file whose picture is

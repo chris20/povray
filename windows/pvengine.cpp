@@ -3909,22 +3909,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_RENDERABOVEMAIN :
-         // TODO FIXME CJC
-#if 0
-         // simply re-parenting doesn't seem to have the desired effect. sigh.
-         WinDisplay *rw = GetRenderWindow();
-         if (rw != NULL)
-         {
-           oldHwnd = render_window ;
-           render_window = NULL ;
-           ShowWindow (oldHwnd, SW_HIDE) ;
-           SetForegroundWindow (main_window) ;
-           DestroyWindow (oldHwnd) ;
-           renderwin_manually_closed = false ;
-           create_render_window (true) ;
-           ShowWindow (render_window, SW_SHOW) ;
-         }
-#endif
+         RenderWindowsInFront () ;
          return (true) ;
 
     case CM_HELPABOUT :

@@ -2919,6 +2919,48 @@ void RenderWindowWithMain (bool Away)
   ApplyWindows (scBack) ;
 }
 
+static bool IsInFrontOfMain (HWND hWnd)
+{
+  for (HWND at = GetWindow (main_window, GW_HWNDPREV) ; at != NULL ; at = GetWindow (at, GW_HWNDPREV))
+    if (at == hWnd)
+      return (true) ;
+  return (false) ;
+}
+
+// Windows keeps a window in front of the one that owns it. The windows that are there change with the setting, not only the next one that is
+// made: a render of the same size takes over the window of the one before it. (They are hidden for the change, since a window that belongs to
+// another has no button on the taskbar, and the taskbar only notices that when a window is shown.)
+void RenderWindowsInFront (void)
+{
+  WinDisplay            *displays [] = { dynamic_cast<WinDisplay *> (gWindows.Picture ()), GetLastRender () } ;
+
+  for (WinDisplay *display : displays)
+  {
+    const HWND          hWnd = display != NULL ? display->GetHandle () : NULL ;
+
+    if (hWnd == NULL)
+      continue ;
+    const bool          visible = IsWindowVisible (hWnd) != 0 ;
+    const bool          active = GetActiveWindow () == hWnd ;
+    // (When the active window is hidden, Windows may activate one of another program, and only the user can take it back from there.)
+    if (active)
+      SetActiveWindow (main_window) ;
+    if (visible)
+      ShowWindow (hWnd, SW_HIDE) ;
+    SetWindowLongPtr (hWnd, GWLP_HWNDPARENT, (LONG_PTR) (RenderwinIsChild ? main_window : NULL)) ;
+    if (!visible)
+      continue ;
+    // (one that belongs to another would be a small bar above the taskbar while it is minimized)
+    ShowWindow (hWnd, active ? SW_SHOW : IsIconic (hWnd) && RenderwinIsChild ? SW_SHOWNOACTIVATE : SW_SHOWNA) ;
+    if (RenderwinIsChild && !IsInFrontOfMain (hWnd))
+    {
+      // directly in front of it, and not of what else is there: the setting may have been changed in the Preferences
+      const HWND        before = GetWindow (main_window, GW_HWNDPREV) ;
+      SetWindowPos (hWnd, before != NULL ? before : HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) ;
+    }
+  }
+}
+
 // The window of a picture file is there, with the picture in it: it comes in front, with the keyboard, whatever the settings say
 // about the window of a render. One that was open before it goes.
 void PictureFileOpened (const shared_ptr<Display>& Picture)

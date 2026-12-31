@@ -77,6 +77,7 @@ extern unsigned         render_priority ;
 extern unsigned         on_completion ;
 extern int              io_restrictions ;
 extern bool             AutoAppendPaths ;
+extern bool             RenderwinIsChild ;
 extern bool             render_complete_sound_enabled ;
 extern bool             parse_error_sound_enabled ;
 extern bool             render_error_sound_enabled ;
@@ -524,6 +525,10 @@ bool PrefEnabled (const PrefRow &Row)
     case pcThreads :
          return (!rendering) ;
 
+    // (Windows hides a window that is kept in front with the main window, whatever is set)
+    case pcHideIt :
+         return (!RenderwinIsChild) ;
+
     case pcHdrLimit :
          return (RenderwinHdr != HdrOff) ;
 
@@ -736,13 +741,19 @@ bool PrefCanRestore (int Page)
   return (false) ;
 }
 
+// Whether a setting is put back with the others of its page. Two of those that can be gray have a value all the same, which counts later: the
+// number of threads for the next render, and whether the render window goes with the main window once it is no longer kept in front.
+static bool IsPutBack (const PrefRow &Row)
+{
+  return (Row.High > Row.Low && (PrefEnabled (Row) || Row.Id == pcThreads || Row.Id == pcHideIt)) ;
+}
+
 void PrefRestore (int Page)
 {
-  // (Twice, since one setting can turn another off: the caret behind the end of a line. A render keeps the number of threads it has, so that can
-  // be put back at any time.)
+  // (twice, since one setting can turn another off: the caret behind the end of a line)
   for (int pass = 0 ; pass < 2 && Page != ppUnderlay ; pass++)
     for (int i = PrefFirstRow (Page) ; i < PrefFirstRow (Page + 1) ; i++)
-      if (PrefRows [i].High > PrefRows [i].Low && (PrefEnabled (PrefRows [i]) || PrefRows [i].Id == pcThreads))
+      if (IsPutBack (PrefRows [i]))
         PrefApply (PrefRows [i], PrefDefault (PrefRows [i])) ;
   switch (Page)
   {

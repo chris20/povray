@@ -200,7 +200,7 @@ static const char       IniHeader [] =
   "; [Font] Size: in points, decimals allowed (8.25). Weight: 400 normal, 700 bold.\r\n"
   "; [Colours] #RRGGBB, or empty for the Windows default color.\r\n"
   "; [Styles] normal, bold, italic, bold italic or underline.\r\n"
-  "; [Open Files], [Recent Files], [Older Files]: file,line,column,top line,language,tab size,indent style.\r\n"
+  "; [Open Files], [Recent Files], [Older Files]: file,line,column,top line,language,tab size,indent style,bookmarks (12:40).\r\n"
   "; [Display] 1 = on, 0 = off; most toggles are also in the View menu. Zoom: points added to the font size\r\n"
   ";   (-10 to 60; Ctrl+= and Ctrl+-, Ctrl+0 to reset, or the keypad's plus, minus and divide). Technology: 0 = GDI,\r\n"
   ";   1 = DirectWrite.\r\n"

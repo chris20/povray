@@ -638,7 +638,7 @@ static void ColorsAndFiles (HWND Owner, bool Save)
   else
     why = OptionsLoadColours (name, [&]
     {
-      return (PreferencesQuestion ("The colors that you have now are in no file, and those of the file take their place.\n\nReplace them?", title)) ;
+      return (PreferencesQuestion ("The colors of the file take the place of those that you have now. If you want to keep those, save them first.\n\nReplace them?", title)) ;
     }) ;
   if (!why.empty ())
     PreferencesAsk ([&] { return (MessageBox (Owner, why.c_str (), title, MB_OK | MB_ICONEXCLAMATION)) ; }) ;

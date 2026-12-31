@@ -295,11 +295,19 @@ TEST_GROUP (ColorFileSaved)
   CHECK_EQ (WriteColorFile (marked, colors, styles), std::string ()) ;
   CHECK (Same (Got (marked).Colors, colors)) ;
   // an empty one has nothing to lose
-  std::string           empty = folder.With ("empty.ini", "") ;
-  CHECK_EQ (WriteColorFile (empty, colors, styles), std::string ()) ;
-  CHECK (Same (Got (empty).Colors, colors)) ;
+  for (const char *nothing : { "", "\r\n \r\n" })
+  {
+    std::string         empty = folder.With ("empty.ini", nothing) ;
+    CHECK_EQ (WriteColorFile (empty, colors, styles), std::string ()) ;
+    CHECK (Same (Got (empty).Colors, colors)) ;
+  }
+  // a file that has the name of the one which is written first belongs to somebody
+  std::string           beside = folder.With ("beside.ini.new", "mine\n") ;
+  CHECK_EQ (WriteColorFile (folder.File ("beside.ini"), colors, styles), std::string ()) ;
+  CHECK_EQ (TextOfFile (beside), std::string ("mine\n")) ;
+  CHECK (Same (Got (folder.File ("beside.ini")).Colors, colors)) ;
 
-  // a file that holds something else stays as it is: the settings of the editor (which have colors too), those of a render, a scene
+  // a file that holds something else stays as it is: the settings of the editor (which have colors too), those of a render, a scene, notes
   const std::string     others [] =
   {
     "[Editor]\nTabSize=3\n[Colours]\nTextForeground=#102030\n",
@@ -307,6 +315,7 @@ TEST_GROUP (ColorFileSaved)
     "Width=320\nHeight=200\n",
     "Width=320\n[Colours]\nTextForeground=#102030\n",
     "#version 3.8;\nsphere { 0, 1 }\n",
+    "; Width=320\n; Height=200\n",
   } ;
   int                   n = 0 ;
   for (const std::string &text : others)

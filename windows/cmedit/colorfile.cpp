@@ -82,12 +82,14 @@ bool HasColors (const std::string &Name)
 }
 
 // Whether a file holds nothing but colors, so that nothing is lost with it: every line that says something belongs to one of the two sections.
+// Notes beside them do not count, but a file that has nothing else is somebody's.
 bool OnlyColors (const std::string &Name)
 {
   LONGLONG              size = SizeOf (Name) ;
   std::vector<char>     text ;
   std::string           line ;
   bool                  inside = false ;
+  bool                  notes = false ;
 
   if (size <= 0)
     return (size == 0) ;
@@ -110,11 +112,13 @@ bool OnlyColors (const std::string &Name)
     }
     if (!line.empty () && line [0] == '[')
       inside = _stricmp (line.c_str (), "[Colours]") == 0 || _stricmp (line.c_str (), "[Styles]") == 0 ;
-    if (!line.empty () && line [0] != ';' && !inside)
+    if (!line.empty () && line [0] == ';')
+      notes = true ;
+    else if (!line.empty () && !inside)
       return (false) ;
     line.clear () ;
   }
-  return (true) ;
+  return (inside || !notes) ;
 }
 
 }
@@ -136,7 +140,7 @@ std::string ReadColorFile (const std::string &Name, CodemaxColors *Colors, Codem
 std::string WriteColorFile (const std::string &Name, const CodemaxColors &Colors, const CodemaxFontStyles &Styles)
 {
   std::string text = "; Colors for the editor of POV-Ray for Windows. To use them: " + CommandPath (CM_PREFSCOLORS) + ", \"Load ...\".\r\n"
-                     "; A color is #RRGGBB, or nothing for the one of Windows. A style is normal, bold, italic, bolditalic or underline.\r\n" ;
+                     "; A color is #RRGGBB, or nothing for the one of Windows. A style is normal, bold, italic, bold italic or underline.\r\n" ;
   std::string beside = Name + ".new" ;
 
   if (SizeOf (Name) > 0 && !OnlyColors (Name))
@@ -149,6 +153,8 @@ std::string WriteColorFile (const std::string &Name, const CodemaxColors &Colors
     text += std::string (FontStyleName (i)) + "=" + (LPCSTR) FontStyleToText (((const BYTE *) &Styles) [i]) + "\r\n" ;
 
   // (beside it first: with a full disk the older file stays)
+  while (GetFileAttributes (beside.c_str ()) != INVALID_FILE_ATTRIBUTES)
+    beside += '~' ;
   FILE *f = fopen (beside.c_str (), "wb") ;
   bool done = f != NULL && fwrite (text.data (), 1, text.size (), f) == text.size () ;
   if (f != NULL)

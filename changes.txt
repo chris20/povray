@@ -681,8 +681,10 @@ New Features
     the messages, in both or not at all) and sets its size (`Fit`, `Fill` or
     `Actual Size`), its position (nine places), its strength and the rest;
     every change shows at once and is kept. One line in it says why no picture
-    is seen, or a weaker one than the strength asks for. While `F9` is held
-    down, the whole picture is shown in place of the text.
+    is seen, or a weaker one than the strength asks for. Where the picture
+    would make comments, numbers or strings hard to read, their colours are
+    made darker or lighter. While `F9` is held down, the whole picture is
+    shown in place of the text.
 
   - POV-Ray for Windows: what the program tells you after a render the first
     time (where the output file is, the picture behind the text, how to choose

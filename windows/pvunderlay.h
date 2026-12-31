@@ -413,7 +413,9 @@ struct UnderlaySettings
   int         Position ;                            // UnderlayPosition: UnderlayPosition, 0 to 8; default 5 (at the right)
   int         Line ;                                // UnderlayLine: how far the picture is held back on the current line
                                                     // and on selected lines, percent 0 to 100; default 75
-  int         MinContrast ;                         // UnderlayMinContrast: tenths, 10 to 210; default 30 (10: no limit)
+  int         MinContrast ;                         // UnderlayMinContrast: tenths, 10 to 210; default 30 (10: no limit). The
+                                                    // strength is limited for the plain text (UnderlayMaxStrength); other
+                                                    // colors are darkened or lightened over the picture by Scintilla
   int         HideRenderWindow ;                    // UnderlayHideRenderWindow: 0 or 1; default 0
   int         LineFade ;                            // UnderlayLineFade: the fade above and below those lines, in text
                                                     // rows (each SCI_TEXTHEIGHT pixels), 0 to 10; default 2 (0: a hard edge)

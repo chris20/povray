@@ -556,7 +556,12 @@ int Backdrop (sptr_t ptr, const Sci_Rectangle *rc, Sci_Position, unsigned char *
     Prepare (p->Kind, client.right, client.bottom, plan) ;
   UnderlayRect window = { rc->left, rc->top, rc->right, rc->bottom } ;
   // held back on the caret's line and the selections, as measured before this paint (UnderlayPanePaint)
-  return (UnderlayCopyRows (k.Image, window, pixels, &p->Rows, Settings.LineFade * p->RowHeight, Settings.Line) ? 1 : 0) ;
+  if (!UnderlayCopyRows (k.Image, window, pixels, &p->Rows, Settings.LineFade * p->RowHeight, Settings.Line))
+    return (0) ;
+  // The strength is limited for the contrast of the plain text (KindLimit). Colors that have less contrast from the start, such as
+  // those of comments and numbers, get theirs from Scintilla, which darkens or lightens them where the picture asks for it. (10, a
+  // contrast of 1, asks for nothing.)
+  return (Settings.MinContrast) ;
 }
 
 // The pixel rows of a window whose look changed when its rows held back went from before to after: each range that is

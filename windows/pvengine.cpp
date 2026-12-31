@@ -625,7 +625,8 @@ static unsigned benchmark_threads (void)
 
 void PrintRenderTimes (int Finished, int NormalCompletion)
 {
-  int         PixelsRendered = GetSession().GetPixelsRendered();
+  // (the session counts in an int, which comes out negative for a picture with more than 2,147,483,647 pixels)
+  const unsigned PixelsRendered = GetSession().GetPixelsRendered();
 
   if (rendersleep && Finished)
   {

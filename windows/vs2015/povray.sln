@@ -483,13 +483,11 @@ Global
 		{58C19D4D-CE1C-4E0F-9B0E-3E98B23E110C}.Release|x64.ActiveCfg = Release|x64
 		{58C19D4D-CE1C-4E0F-9B0E-3E98B23E110C}.Release|x64.Build.0 = Release|x64
 		{58C19D4D-CE1C-4E0F-9B0E-3E98B23E110C}.Release-AVX|Win32.ActiveCfg = Release|Win32
-		{58C19D4D-CE1C-4E0F-9B0E-3E98B23E110C}.Release-AVX|Win32.Build.0 = Release|Win32
 		{58C19D4D-CE1C-4E0F-9B0E-3E98B23E110C}.Release-AVX|x64.ActiveCfg = Release|x64
 		{58C19D4D-CE1C-4E0F-9B0E-3E98B23E110C}.Release-AVX|x64.Build.0 = Release|x64
 		{58C19D4D-CE1C-4E0F-9B0E-3E98B23E110C}.Release-SSE2|Win32.ActiveCfg = Release|Win32
 		{58C19D4D-CE1C-4E0F-9B0E-3E98B23E110C}.Release-SSE2|Win32.Build.0 = Release|Win32
 		{58C19D4D-CE1C-4E0F-9B0E-3E98B23E110C}.Release-SSE2|x64.ActiveCfg = Release|x64
-		{58C19D4D-CE1C-4E0F-9B0E-3E98B23E110C}.Release-SSE2|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

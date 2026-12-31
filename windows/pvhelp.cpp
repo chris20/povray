@@ -73,15 +73,22 @@ void OpenPage (const std::string &Page)
 {
   static std::string    last ;
   static DWORD          when ;
-  const DWORD           now = GetTickCount () ;
-  const bool            again = Page == last && now - when < HeldDown ;
+  static bool           opening ;
+  const bool            again = Page == last && GetTickCount () - when < HeldDown ;
+  bool                  opened = true ;
 
-  // (a key that is held down repeats itself until the browser comes to the front, and each time would open one more page)
-  last = Page ;
-  when = now ;
-  if (again)
+  // One press of F1 comes twice: as the key, and then as Windows' own request for help. A key that is held down repeats
+  // itself until the browser comes to the front. Each would open one more page. With a browser that is not running yet
+  // the call can take longer than a second, so the time counts from its end, and what comes meanwhile is dropped, too.
+  if (opening)
     return ;
-  if ((INT_PTR) ShellExecuteA (NULL, NULL, Page.c_str (), NULL, NULL, SW_SHOWNORMAL) <= 32)
+  opening = true ;
+  if (!again)
+    opened = (INT_PTR) ShellExecuteA (NULL, NULL, Page.c_str (), NULL, NULL, SW_SHOWNORMAL) > 32 ;
+  opening = false ;
+  last = Page ;
+  when = GetTickCount () ;
+  if (!opened)
     MessageBoxA (GetActiveWindow (), ("The help is on the web, but this page of it could not be opened in a browser:\n\n" + Page).c_str (),
                  "POV-Ray for Windows", MB_OK | MB_ICONEXCLAMATION) ;
 }

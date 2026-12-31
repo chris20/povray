@@ -50,6 +50,7 @@
 #include "base/configbase.h"
 #include "tests.h"
 
+#include "base/pov_err.h"
 #include "base/stringutilities.h"
 #include "povms/povmscpp.h"
 #include "povms/povmsid.h"
@@ -101,6 +102,14 @@ class CurrentFolder
         std::string                 m_Name;
         char                        m_Before[1024];
         std::vector<std::string>    m_Files;
+};
+
+/// Messages can be written to a file, and read from it, only once a context has been opened.
+struct OpenContext
+{
+    POVMSContext context = nullptr;
+    OpenContext()  { BOOST_REQUIRE_EQUAL(POVMS_OpenContext(&context), pov_base::kNoErr); }
+    ~OpenContext() { POVMS_CloseContext(context); }
 };
 
 /// What is in the file of an unfinished render. Its header has 512 bytes: 28 say what it is, 4 which form it has, 12 that the size of the
@@ -173,7 +182,7 @@ ContinueFacts Facts(const std::string& picture, bool toFile, int frames = 0, int
 
 } // end of anonymous namespace
 
-BOOST_AUTO_TEST_SUITE( ContinueFiles )
+BOOST_FIXTURE_TEST_SUITE( ContinueFiles, OpenContext )
 
 BOOST_AUTO_TEST_CASE( PictureThatIsWritten )
 {

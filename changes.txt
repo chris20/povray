@@ -124,6 +124,12 @@ Changed Behaviour
     the height of the picture is too large, the window has just the scroll bar
     for that.
 
+  - POV-Ray for Windows: all of the main window is seen when the program
+    starts, with the status line above the taskbar, at the first start too. It
+    is no larger than the screen when its place comes from a larger one. A
+    window that Windows has put at an edge of the screen is exactly there
+    again.
+
   - POV-Ray for Windows: dragging with the mouse in the render window moves
     the window. To select a part of the picture hold `Shift`. The page `Render
     Window` of the Preferences can bring back the way it was.

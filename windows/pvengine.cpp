@@ -6131,10 +6131,10 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     placement.rcNormalPosition.bottom = placement.rcNormalPosition.top + listbox_ychar * 75 ;
   }
 
+  // (the place can be from a larger screen, or from a monitor that is gone; that of a maximized window is for later)
+  SeenWhole (main_window, &placement.rcNormalPosition) ;
   placement.length = sizeof (WINDOWPLACEMENT) ;
   SetWindowPlacement (main_window, &placement) ;
-  if (show_state != SW_SHOWMAXIMIZED)
-    FitWindowInWindow (NULL, main_window) ;
 
   if ((timer_id = SetTimer (main_window, 1, 250, NULL)) != 0)
     DragAcceptFiles (main_window, true) ;

@@ -71,6 +71,7 @@ namespace povwin
   void RenderPlacementPending (void) ;              // a render starts: the window may go beside the main window
   bool TakeRenderPlacement (void) ;                 // whether to place it now (once per render)
   void PlaceRenderWindow (HWND RenderWindow) ;      // beside the main window, as the settings say (the UI thread)
+  void SeenWhole (HWND Window, RECT *Place) ;       // the place for a WINDOWPLACEMENT changed so that all of the window is seen
   // the main window moved or changed size (Final: the move has ended, or it was not the user's drag): an attached render
   // window, or that of a picture file, keeps its place beside it
   void FollowMainWindow (HWND RenderWindow, bool Final) ;

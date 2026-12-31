@@ -536,7 +536,8 @@ const LargestCase LargestCases [] =
 
 // ---------------------------------------------------------------------------------------------------------------
 // ShowEdges: a window of whose frame 7 pixels at the left, the right and the bottom are not drawn. Each edge of the rest that
-// no monitor shows any of comes into the work area; a window that is seen on two monitors stays.
+// no monitor shows any of comes into the work area, and what is larger than that becomes as large; a window that is seen on two
+// monitors stays.
 
 const OntoCase EdgesCases [] =
 {
@@ -551,12 +552,16 @@ const OntoCase EdgesCases [] =
   { "beyond the top",                         &One,      { 100, -200, 740, 280 },      "moved {100,0,740,480}" },
   { "beyond a corner",                        &One,      { 1700, 900, 2340, 1380 },    "moved {1287,567,1927,1047}" },
   { "as high as the work area",               &One,      { 100, 48, 900, 1095 },       "moved {100,0,900,1047}" },
-  // its top, with the title bar, is what is seen of one that is too high
-  { "higher than the work area",              &One,      { 100, 100, 900, 1300 },      "moved {100,0,900,1200}" },
+  { "higher than the work area",              &One,      { 100, 100, 900, 1300 },      "moved {100,0,900,1047}" },
+  { "as it was on a larger monitor",          &One,      { 300, 200, 3500, 2300 },     "moved {-7,0,1927,1047}" },
+  // drawn 1586 pixels wide
+  { "as it was on a monitor that is gone",    &One,      { 5000, 200, 6600, 1500 },    "moved {327,0,1927,1047}" },
   { "on two monitors",                        &SideBySide, { 1600, 100, 2240, 580 },   "stays {1600,100,2240,580}" },
   // the second has no taskbar: the bottom is seen there
   { "on two, the taskbar on one",             &SideBySide, { 1600, 600, 2240, 1060 },  "stays {1600,600,2240,1060}" },
   { "on two, beyond the bottom of both",      &SideBySide, { 1700, 700, 2340, 1180 },  "moved {1700,607,2340,1087}" },
+  { "wider than either of two, on both",      &SideBySide, { 200, 100, 3000, 580 },    "stays {200,100,3000,580}" },
+  { "the same, beyond the second",            &SideBySide, { 1000, 100, 4500, 580 },   "moved {1913,100,3847,580}" },
   { "one above the other",                    &Stacked,  { 100, -300, 740, 180 },      "stays {100,-300,740,180}" },
   // drawn from 27 on, the taskbar takes 64
   { "behind the taskbar at the left",         &Mixed,    { 20, 100, 820, 700 },        "moved {57,100,857,700}" },

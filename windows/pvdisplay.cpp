@@ -376,6 +376,26 @@ static POINT WorkspaceOrigin (const RECT& Window)
   return (origin) ;
 }
 
+// Where a window is when it is neither maximized nor minimized, as in a WINDOWPLACEMENT, changed so that all of it is seen: none of it
+// behind the taskbar or where there is no monitor (any more), and no larger than there is room for. The window need not be shown
+// yet, but it must be neither of the two now: that is when Windows says how much of its frame is drawn.
+void SeenWhole (HWND hWnd, RECT *Place)
+{
+  std::vector<RenderMonitor> monitors = AllMonitors () ;
+  RECT                  hidden = { 0, 0, 0, 0 } ;
+  RECT                  outer ;
+
+  if (monitors.empty ())
+    return ;
+  if (!IsZoomed (hWnd) && !IsIconic (hWnd) && GetWindowRect (hWnd, &outer))
+    hidden = HiddenFrame (hWnd, outer) ;
+  const POINT origin = WorkspaceOrigin (*Place) ;
+  OffsetRect (Place, origin.x, origin.y) ;
+  ShowEdges (Place, hidden, &monitors [0], (int) monitors.size ()) ;
+  const POINT after = WorkspaceOrigin (*Place) ;
+  OffsetRect (Place, -after.x, -after.y) ;
+}
+
 // how the window shows its picture, or will again when it is no longer maximized
 static RenderPlace PlaceNow (const PictureWindow& w, HWND hWnd)
 {
@@ -704,6 +724,8 @@ void WinLegacyDisplay::OpeningPlace (int Dpi, bool Beside, int *Width, int *Heig
       ShowEdges (&where, hidden, &monitors [0], (int) monitors.size ()) ;
     m_Window.Left = where.left ;
     m_Window.Top = where.top ;
+    *Width = where.right - where.left ;
+    *Height = where.bottom - where.top ;
   }
 }
 

@@ -188,6 +188,18 @@ inline SIZE LargestNewWindow (const RenderMonitor &monitor, const RECT &hidden)
   return (largest) ;
 }
 
+// from First to Last moved to where it is between From and To, and made as long as that if it is longer
+inline void IntoRange (LONG *first, LONG *last, LONG from, LONG to)
+{
+  const LONG  length = (*last - *first < to - from ? *last - *first : to - from) ;
+
+  if (*first > to - length)
+    *first = to - length ;
+  if (*first < from)
+    *first = from ;
+  *last = *first + length ;
+}
+
 // whether a monitor shows any of this outside its taskbar and docked bars
 inline bool SeenOnAny (int left, int top, int right, int bottom, const RenderMonitor *monitors, int count)
 {
@@ -201,33 +213,22 @@ inline bool SeenOnAny (int left, int top, int right, int bottom, const RenderMon
 
 // A window rectangle Where, of whose frame Hidden is not drawn on each side, moved so that every edge of what is drawn is seen. One
 // that is not, behind the taskbar or where there is no monitor, brings the window into the work area of its monitor in that
-// direction; of a window that is too large for it the top and the left are seen. An edge that is seen in part, as with a window
-// on two monitors, moves nothing. Returns whether it moved.
+// direction, and makes it as large as that if it is larger. An edge that is seen in part, as with a window on two monitors,
+// changes nothing. Returns whether the rectangle changed.
 inline bool ShowEdges (RECT *where, const RECT &hidden, const RenderMonitor *monitors, int count)
 {
   if (where == NULL || count <= 0)
     return (false) ;
   const RECT  r = { where->left + hidden.left, where->top + hidden.top, where->right - hidden.right, where->bottom - hidden.bottom } ;
   const RECT  &work = monitors [MonitorOf (r, monitors, count)].Work ;
-  int         x = r.left ;
-  int         y = r.top ;
+  RECT        seen = r ;
 
   if (!SeenOnAny (r.left, r.top, r.left + 1, r.bottom, monitors, count) || !SeenOnAny (r.right - 1, r.top, r.right, r.bottom, monitors, count))
-  {
-    if (x > work.right - (r.right - r.left))
-      x = work.right - (r.right - r.left) ;
-    if (x < work.left)
-      x = work.left ;
-  }
+    IntoRange (&seen.left, &seen.right, work.left, work.right) ;
   if (!SeenOnAny (r.left, r.top, r.right, r.top + 1, monitors, count) || !SeenOnAny (r.left, r.bottom - 1, r.right, r.bottom, monitors, count))
-  {
-    if (y > work.bottom - (r.bottom - r.top))
-      y = work.bottom - (r.bottom - r.top) ;
-    if (y < work.top)
-      y = work.top ;
-  }
-  OffsetRect (where, x - r.left, y - r.top) ;
-  return (x != r.left || y != r.top) ;
+    IntoRange (&seen.top, &seen.bottom, work.top, work.bottom) ;
+  SetRect (where, seen.left - hidden.left, seen.top - hidden.top, seen.right + hidden.right, seen.bottom + hidden.bottom) ;
+  return (!EqualRect (&seen, &r)) ;
 }
 
 // A window rectangle Where that no monitor shows any of (the bounding rectangle of all monitors can hold space that none

@@ -488,6 +488,14 @@ namespace vfePlatform
     return result;
   }
 
+  void vfeWinSession::SetPaths (const IOPathVector& readPaths, const IOPathVector& writePaths, const IOPathVector& excludedPaths)
+  {
+    boost::mutex::scoped_lock lock(m_PathsMutex);
+    m_ReadPaths = readPaths;
+    m_WritePaths = writePaths;
+    m_ExcludedPaths = excludedPaths;
+  }
+
   /////////////////////////////////////////////////////////////////////////
   // returns true if opening the given file in the specified mode is to
   // be permitted. it is allowed to ask the user, so this method could
@@ -502,13 +510,22 @@ namespace vfePlatform
     char longbuf[_MAX_PATH];
     char *s;
     bool returnOK = false;
+    IOPathVector readPaths, writePaths, excludedPaths;
+
+    {
+      // the lists can be replaced at any moment; what is decided here is decided by one set of them
+      boost::mutex::scoped_lock lock(m_PathsMutex);
+      readPaths = GetReadPaths();
+      writePaths = GetWritePaths();
+      excludedPaths = GetExcludedPaths();
+    }
 
     // if no paths are set we assume that the IO restrictions feature isn't being used
-    if (GetExcludedPaths().empty() && GetReadPaths().empty() && GetWritePaths().empty())
+    if (excludedPaths.empty() && readPaths.empty() && writePaths.empty())
       returnOK = true;
 
     // if it's a read and there are no read paths set, we assume all reads are allowed
-    if (isWrite == false && GetReadPaths().empty() == true)
+    if (isWrite == false && readPaths.empty() == true)
       returnOK = true;
 
     int n = GetFullPathName (UCS2toASCIIString(file()).c_str(), sizeof (buf), buf, &s);
@@ -564,7 +581,7 @@ namespace vfePlatform
     if (isWrite)
     {
       // we do special-case hard-coded exclusion test(s) here
-      for (IOPathVector::const_iterator it = GetExcludedPaths().begin(); it != GetExcludedPaths().end(); it++)
+      for (IOPathVector::const_iterator it = excludedPaths.begin(); it != excludedPaths.end(); it++)
       {
         if (TestPath(it->GetPath(), fullPath, it->IsRecursive()))
         {
@@ -576,7 +593,7 @@ namespace vfePlatform
     else
     {
       // it's a read
-      for (IOPathVector::const_iterator it = GetReadPaths().begin(); it != GetReadPaths().end(); it++)
+      for (IOPathVector::const_iterator it = readPaths.begin(); it != readPaths.end(); it++)
         if (TestPath(it->GetPath(), fullPath, it->IsRecursive()))
           return (true) ;
 
@@ -584,7 +601,7 @@ namespace vfePlatform
       // so we check the write specs below instead of giving an error here.
     }
 
-    for (IOPathVector::const_iterator it = GetWritePaths().begin(); it != GetWritePaths().end(); it++)
+    for (IOPathVector::const_iterator it = writePaths.begin(); it != writePaths.end(); it++)
       if (TestPath(it->GetPath(), fullPath, it->IsRecursive()))
         return (true) ;
 

@@ -111,6 +111,15 @@ namespace vfePlatform
       virtual void NotifyCriticalError(const char *message, const char *file, int line);
       virtual int RequestNewOutputPath(int CallCount, const string& Reason, const UCS2String& OldPath, UCS2String& NewPath);
       virtual bool TestAccessAllowed(const Path& file, bool isWrite) const;
+
+      ///////////////////////////////////////////////////////////////////////
+      // puts three new lists in the place of those that TestAccessAllowed goes
+      // by, all at once. a render asks TestAccessAllowed from threads of its
+      // own while the user can change the permissions, and lists that are empty
+      // for a moment (as with ClearPaths and a call for each folder after it)
+      // would allow everything.
+      void SetPaths(const IOPathVector& readPaths, const IOPathVector& writePaths, const IOPathVector& excludedPaths);
+
       virtual bool ListDirectory(const UCS2String& dir, vector<UCS2String>& names) const;
       virtual bool ImageOutputToStdoutSupported(void) const { return m_OptimizeForConsoleOutput; }
       virtual ShelloutProcessing *CreateShelloutProcessing(POVMS_Object& opts, const string& scene, unsigned int width, unsigned int height) { return new WinShelloutProcessing(opts, scene, width, height, this); }
@@ -171,6 +180,8 @@ namespace vfePlatform
       mutable FilenameSet m_WriteFiles;
       // guards m_ReadFiles and m_WriteFiles
       mutable boost::mutex m_FilesMutex;
+      // guards the lists of permitted and excluded paths (SetPaths)
+      mutable boost::mutex m_PathsMutex;
   } ;
 
   ///////////////////////////////////////////////////////////////////////

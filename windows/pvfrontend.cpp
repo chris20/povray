@@ -181,31 +181,34 @@ void SetupFrontend (void)
   // 0: no restrictions
   // 1: restrict write
   // 2: restrict read/write
-  gSession->ClearPaths();
+  // (a render that runs goes by the new lists from here on)
+  IOPathVector readPaths, writePaths, excludedPaths;
+
   if (io_restrictions != 0)
   {
     for (const PermittedFolder& entry : WriteFolders)
-      gSession->AddWritePath (FolderAsCompared (entry.Folder), entry.WithFolders);
+      writePaths.push_back (IOPath (FolderAsCompared (entry.Folder), entry.WithFolders));
     if (io_restrictions > 1)
     {
-      gSession->AddReadPath(FolderAsCompared (DocumentsPath), true);
+      readPaths.push_back (IOPath (FolderAsCompared (DocumentsPath), true));
       // the settings folder itself, wherever it is: a render reads its INI files there (povray.ini, quickres.ini), and
       // the restrictions hold for these as well
-      gSession->AddReadPath(FolderAsCompared (SettingsPath), false);
-      gSession->AddReadPath(FolderAsCompared (string(FontPath) + "\\"), false);
+      readPaths.push_back (IOPath (FolderAsCompared (SettingsPath), false));
+      readPaths.push_back (IOPath (FolderAsCompared (string(FontPath) + "\\"), false));
       for (const PermittedFolder& entry : ReadFolders)
-        gSession->AddReadPath (FolderAsCompared (entry.Folder), entry.WithFolders);
+        readPaths.push_back (IOPath (FolderAsCompared (entry.Folder), entry.WithFolders));
     }
 
     // allow write to the insert menu directory
     string str(DocumentsPath);
     str += "Insert Menu\\";
-    gSession->AddWritePath (FolderAsCompared (str), true);
+    writePaths.push_back (IOPath (FolderAsCompared (str), true));
 
     // now add excluded write paths (e.g. the path containing the restrictions INI file)
     for (const std::string& folder : FoldersClosedToScenes ())
-      gSession->AddExcludedPath(FolderAsCompared (folder), true);
+      excludedPaths.push_back (IOPath (FolderAsCompared (folder), true));
   }
+  gSession->SetPaths (readPaths, writePaths, excludedPaths);
 }
 
 //////////////////////////////////////////////////////////////////////////////

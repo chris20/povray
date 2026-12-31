@@ -1251,6 +1251,63 @@ TEST_GROUP (EditorFileRemoved)
   CreateBackups = backups ;
 }
 
+// Another program is just writing a file that is open here, so it cannot be read. It has not been removed for that: it is looked at again until it can be
+// read. And Save All does not write a text without changes over a file that is there.
+
+TEST_GROUP (EditorFileBeingWritten)
+{
+  const std::string text = Lines ("line", 3) ;
+  const int     reload = AutoReload ;
+  const bool    backups = CreateBackups ;
+
+  for (DWORD share : { (DWORD) (FILE_SHARE_READ | FILE_SHARE_WRITE), (DWORD) 0 })
+  {
+    HiddenTabs  tabs ;
+    TempTree    tree ;
+    DWORD       wrote ;
+    DWORD       answer ;
+    CHECK_CONTEXT ("share mode %lu", (unsigned long) share) ;
+    tree.Theirs ("mesh.inc", text, -100) ;
+    CCodeMax *e = CreateNewEditor (tree.Name ("mesh.inc").c_str (), false, false, false) ;
+    CHECK (e != NULL) ;
+    if (e == NULL)
+      continue ;
+    Editor = e ;
+    AutoReload = 2 ;
+    CreateBackups = false ;
+
+    HANDLE h = CreateFile (tree.Name ("mesh.inc").c_str (), GENERIC_WRITE, share, NULL, CREATE_ALWAYS, 0, NULL) ;
+    CHECK (h != INVALID_HANDLE_VALUE && WriteFile (h, "first\r\n", 7, &wrote, NULL)) ;
+    CheckReload () ;
+    CHECK_EQ (tabs.Status (), std::string ("")) ;
+    CHECK (!e->HasUnsavedText ()) ;
+    CHECK_EQ (TextOf (e), text) ;
+    CHECK (WriteFile (h, "last\r\n", 6, &wrote, NULL)) ;
+    for (int tick = 0 ; tick < 4 ; tick++)          // (a second)
+      PassOnMessage (NULL, WM_TIMER, 0, 0, &answer) ;
+    CHECK_EQ (TextOf (e), text) ;
+    CloseHandle (h) ;
+    for (int tick = 0 ; tick < 4 ; tick++)
+      PassOnMessage (NULL, WM_TIMER, 0, 0, &answer) ;
+    CHECK_EQ (TextOf (e), std::string ("first\r\nlast\r\n")) ;
+    CHECK (!e->HasUnsavedText ()) ;
+
+    CHECK_CONTEXT ("removed, and another program has written it again: Save All does not write over it") ;
+    CHECK (DeleteFile (tree.Name ("mesh.inc").c_str ())) ;
+    CheckReload () ;
+    CHECK (e->HasUnsavedText ()) ;
+    tree.Theirs ("mesh.inc", "theirs\r\n", 60) ;
+    SaveAllFiles (true) ;
+    CHECK_EQ (tree.Read ("mesh.inc"), std::string ("theirs\r\n")) ;
+
+    EditNoticeKeyPressed () ;
+    Editor = NULL ;
+    RecentFiles.Clear () ;
+  }
+  AutoReload = reload ;
+  CreateBackups = backups ;
+}
+
 // The file that a name in an #include leads to, as a render finds it: beside the file it is in, then in the folders that the
 // settings folder's povray.ini names and in those of a povray.ini beside the file, then in the documents' include folder, and
 // last among the built-in files. What the two files name is said by a function of the program (windows/pvlibfolders.cpp, which

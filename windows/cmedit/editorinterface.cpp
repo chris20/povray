@@ -1524,6 +1524,24 @@ TReloadStep ReloadStep (int Setting, const FILETIME &Known, const FILETIME &OnDi
 
 static bool             ReloadLater ;               // the program came to the front while a question about a file was open
 
+// Whether another program is just writing the file of a text: it is there, but it cannot be read. If it can, Time is its time.
+static bool IsBeingWritten (const CCodeMax *e, FILETIME &Time)
+{
+  GetFileTimeFromDisk (e->m_Tag.LongName, Time) ;
+  return (Time.dwLowDateTime == 0 && Time.dwHighDateTime == 0 && !IsBuiltinName (e->m_Tag.LongName) && FileExists (e->m_Tag.LongName)) ;
+}
+
+// whether one of the files that another program was writing can be read now
+static bool IsWrittenNow (void)
+{
+  FILETIME              time ;
+
+  for (int i = 0 ; i < EditorCount ; i++)
+    if (Editors [i]->m_BeingWritten && !IsBeingWritten (Editors [i], time))
+      return (true) ;
+  return (false) ;
+}
+
 // The program has come to the front: have other programs changed the files that are open here?
 void CheckReload (void)
 {
@@ -1542,7 +1560,9 @@ void CheckReload (void)
   for (int i = 0 ; i < EditorCount ; i++)
   {
     e = Editors [i] ;
-    GetFileTimeFromDisk (e->m_Tag.LongName, time) ;
+    e->m_BeingWritten = IsBeingWritten (e, time) ;
+    if (e->m_BeingWritten)
+      continue ;
     step = ReloadStep (AutoReload, e->m_Tag.TimeSaved, time, e->IsModified ()) ;
     if (step == rlAsk)
     {
@@ -2099,8 +2119,8 @@ static bool ChangedElsewhere (const CCodeMax *e, FILETIME *Time)
 // Saves the files that have changed; true if there were any. Asked: by the user, who is then asked for the names that are
 // missing. Otherwise, when another program comes to the front or by the timer, files without a name are left alone, and so
 // are those that another program has changed as well: CheckReload asks about them. A file that was removed, and whose text has
-// no changes, comes back only if the user asks. A file that cannot be written gets a box only if the user asks; otherwise that is
-// said without one, once until it can be written again.
+// no changes, comes back only if the user asks, and only if there is no other one of its name by now. A file that cannot be written gets
+// a box only if the user asks; otherwise that is said without one, once until it can be written again.
 bool SaveAllFiles (bool Asked)
 {
   bool                  callUR = true ;
@@ -2122,7 +2142,7 @@ bool SaveAllFiles (bool Asked)
     if (e->m_Tag.LongName [0] == '\0')
       if (!Asked)
         continue ;
-    if (Asked ? e->HasUnsavedText () : e->IsModified ())
+    if (e->IsModified () || (Asked && e->m_FileMissing && !FileExists (e->m_Tag.LongName)))
     {
       if (!Asked && ChangedElsewhere (e, &time))
       {
@@ -2720,15 +2740,17 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
   NMHDR                 *nmh ;
   TSaveType             result;
   static int            count ;
+  bool                  second ;
 
   switch (message)
   {
     case WM_TIMER :
          EditNoticeTimer () ;                       // a kept notice, and lines for the message window
          RefreshInsertMenu () ;                     // if its folder has changed
-         if (ReloadLater && !CCodeMax::SaveDialogActive && (hMainWindow == NULL || IsWindowEnabled (hMainWindow)))
+         second = count++ % 4 == 3 ;
+         if ((ReloadLater || (second && IsWrittenNow ())) && !CCodeMax::SaveDialogActive && (hMainWindow == NULL || IsWindowEnabled (hMainWindow)))
            CheckReload () ;
-         if (count++ % 4 != 3)
+         if (!second)
            break ;
          if (AutoSaveDelay != 0)
          {
@@ -2830,11 +2852,14 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
              }
              CheckReload () ;
            }
-           else if (AutoReload)
+           else
            {
-             if (SaveAllFiles (false))
-               if (WarnSaveModified)
-                  HadSaveModified = true;
+             for (int i = 0 ; i < EditorCount ; i++)
+               Editors [i]->m_BeingWritten = false ;        // (looked at when the program comes back to the front)
+             if (AutoReload)
+               if (SaveAllFiles (false))
+                 if (WarnSaveModified)
+                    HadSaveModified = true;
            }
          }
          break ;

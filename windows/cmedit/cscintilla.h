@@ -203,6 +203,7 @@ public:
   bool                  m_Opened;
   bool                  m_BackedUp;
   bool                  m_FileMissing;                // the file could not be read again, and that has been said
+  bool                  m_BeingWritten = false;       // another program was just writing the file, so the timer looks at it again
   FILETIME              m_TimeNotSaved;               // of the file as another program had changed it when SaveAllFiles left it alone
   bool                  m_SaysNotSaved = false;       // SaveAllFiles could not write the file, and has said so
   bool                  m_LButtonDown;

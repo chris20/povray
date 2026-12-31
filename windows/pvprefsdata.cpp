@@ -349,8 +349,8 @@ const PrefRow           PrefRows [] =
   { 0,                  ppRenderWindow, pkGroup, "Picture" },
   { pcKeepPicture,      ppRenderWindow, pkCheck, "K&eep the last picture during an animation", NULL, pfToggle, "RenderWindow/PreserveBitmap",
     0, 1, NULL, { CM_PRESERVERENDERBITMAP }, "" },
-  { pc8Bits,            ppRenderWindow, pkCheck, "Show only 8 bits per &color", NULL, pfToggle, "RenderWindow/Use8BitMode", 0, 1, NULL,
-    { CM_FORCE8BITS }, "" },
+  { pc8Bits,            ppRenderWindow, pkCheck, "Show it as on a screen with 256 &colors", NULL, pfToggle, "RenderWindow/Use8BitMode", 0, 1, NULL,
+    { CM_FORCE8BITS }, "8 bits per color dither palette", "The picture is dithered then. A change counts from the next render." },
 
   { 0,                  ppUnderlay, pkGroup, "Picture" },
   { pcBehind,           ppUnderlay, pkCombo, "S&how behind", "Show the picture behind", pfPicture, "RenderWindow/Underlay", 0, 3,
@@ -426,7 +426,7 @@ const PrefRow           PrefRows [] =
 
   { 0,                  ppTools, pkGroup, "Extensions" },
   { pcExtensions,       ppTools, pkCheck, "&Use extensions", NULL, pfToggle, "GUIExtensions/UseExtensions", 0, 1, NULL, { CM_USEEXTENSIONS }, "",
-    "A change counts from the next start of POV-Ray." },
+    "Extensions are loaded when POV-Ray starts. If this was off then, it counts from the next start." },
   { pcExtensionList,    ppTools, pkPart, "Extensions that are loaded", NULL, pfNone, NULL, 0, 0, NULL, { 0 }, "plug-in plugin add-on dll" },
   { 0,                  ppTools, pkGroup, "Tools" },
   { pcToolList,         ppTools, pkButton, "Edit the List of &Tools ...", NULL, pfNone, NULL, 0, 0, NULL, { 0 }, "pvtools.ini external program add",

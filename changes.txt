@@ -2187,13 +2187,13 @@ Miscellaneous:
 
   - POV-Ray for Windows: with "Auto-Reload" set to "Always", a file that
     another program had changed was loaded again each time POV-Ray came to the
-    front, and what had been typed since was lost. It is loaded once now,
-    stays at the line where it was and keeps its bookmarks, and a text with
-    changes that are not saved is never replaced without a question. The other
-    way round, the saving that the program does by itself no longer writes
-    over what another program has put into the file meanwhile. A text whose
-    file has been removed counts as not saved, so that closing it is asked
-    about.
+    front, and what had been typed since was lost. It is loaded once now, and
+    the caret and the bookmarks stay at their text, also if lines were added
+    or removed above it. A text with changes that are not saved is never
+    replaced without a question. The other way round, the saving that the
+    program does by itself no longer writes over what another program has put
+    into the file meanwhile. A text whose file has been removed counts as not
+    saved, so that closing it is asked about.
 
   - POV-Ray for Windows: the editor remembers the bookmarks of a file, as it
     does the place where the file was left: for the next start, and for the

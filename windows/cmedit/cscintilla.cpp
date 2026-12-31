@@ -26,6 +26,7 @@
 #include "msgpane.h"
 #include "msgsettings.h"
 #include "savefile.h"
+#include "changedlines.h"
 
 #include <string>
 #include <vector>
@@ -925,25 +926,46 @@ LRESULT CScintilla::OpenFile (LPCTSTR File)
 
 // The file's text again, after another program has changed it; false if it cannot be read, and the text stays. The file's
 // time is taken first, so that a change made while it is read is noticed later. The caret, the first line shown and the
-// bookmarks stay where they are in the text, as far as it reaches.
+// bookmarks stay at their text, also if there are more or fewer lines in front of it now. (In a very long text, which would take
+// long to compare, they stay on the lines with the same numbers.)
 bool CScintilla::ReloadFile (void)
 {
-  std::string bookmarks = Bookmarks () ;
-  int         line = GetLineNo () ;
-  int         col = GetColNo () ;
-  int         top = GetTopLine () ;
-  FILETIME    time ;
+  const Sci_Position    longest = 32 << 20 ;
+  auto                  text = [this] ()
+  {
+    return (std::string ((const char *) Call (SCI_GETCHARACTERPOINTER), (size_t) Call (SCI_GETLENGTH))) ;
+  } ;
+  const bool            compare = Call (SCI_GETLENGTH) <= longest ;
+  const std::string     before = compare ? text () : "" ;
+  std::vector<int>      bookmarks ;
+  std::vector<TLineNow> lines ;
+  std::string           marks ;
+  int                   line = GetLineNo () ;
+  int                   col = GetColNo () ;
+  int                   top = GetTopLine () ;
+  const int             below = line - top ;        // how far the caret is below the first line that is shown
+  const bool            shown = below >= 0 && below < Call (SCI_LINESONSCREEN) ;
+  FILETIME              time ;
+  // where a line is now, counted from 1
+  auto                  now = [&lines] (int Line) { return (Line <= (int) lines.size () ? lines [Line - 1].Line + 1 : Line) ; } ;
 
+  for (sptr_t l = -1 ; (l = Call (SCI_MARKERNEXT, l + 1, 1 << MarkerBookmark)) >= 0 ; )
+    bookmarks.push_back ((int) l + 1) ;
   GetFileTimeFromDisk (m_Tag.LongName, time) ;
   if (OpenFile (m_Tag.LongName) != CODEMAX_SUCCESS)
     return (false) ;
   m_Tag.TimeSaved = time ;
-  SetBookmarks (bookmarks.c_str ()) ;
-  line = min (line, (int) Call (SCI_GETLINECOUNT)) ;
+  if (compare && Call (SCI_GETLENGTH) <= longest)
+    lines = LinesNow (before, text ()) ;
+  for (int l : bookmarks)
+    if (l > (int) lines.size () || !lines [l - 1].Gone)
+      marks += std::to_string (now (l)) + ":" ;
+  SetBookmarks (marks.c_str ()) ;
+  line = min (now (line), (int) Call (SCI_GETLINECOUNT)) ;
   if ((Call (SCI_GETVIRTUALSPACEOPTIONS) & SCVS_USERACCESSIBLE) == 0)
     col = min (col, GetLineLength (line) + 1) ;
   SetCaretPos (line, col) ;
-  SetTopLine (top) ;
+  SetTopLine (shown ? max (line - below, 1) : now (top)) ;
   UnderlayTextChanged () ;
   return (true) ;
 }

@@ -195,6 +195,7 @@
       <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;$(ScintillaRoot)lexilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
+    <ClCompile Include="..\cmedit\changedlines.cpp" />
     <ClCompile Include="..\cmedit\savefile.cpp">
       <UndefinePreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX</UndefinePreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;$(ScintillaRoot)lexilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
@@ -311,6 +312,7 @@
       <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;$(ScintillaRoot)lexilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
+    <ClCompile Include="..\..\tests\windows\test_changedlines.cpp" />
     <ClCompile Include="..\..\tests\windows\test_savefile.cpp">
       <UndefinePreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX</UndefinePreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;$(ScintillaRoot)lexilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>

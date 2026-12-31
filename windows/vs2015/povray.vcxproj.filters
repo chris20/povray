@@ -293,6 +293,9 @@
     <ClInclude Include="..\cmedit\colorfile.h">
       <Filter>Headers\Editor</Filter>
     </ClInclude>
+    <ClInclude Include="..\cmedit\changedlines.h">
+      <Filter>Headers\Editor</Filter>
+    </ClInclude>
     <ClInclude Include="..\cmedit\savefile.h">
       <Filter>Headers\Editor</Filter>
     </ClInclude>
@@ -507,6 +510,9 @@
       <Filter>Source\Editor</Filter>
     </ClCompile>
     <ClCompile Include="..\cmedit\colorfile.cpp">
+      <Filter>Source\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\changedlines.cpp">
       <Filter>Source\Editor</Filter>
     </ClCompile>
     <ClCompile Include="..\cmedit\savefile.cpp">

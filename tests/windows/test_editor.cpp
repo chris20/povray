@@ -407,6 +407,39 @@ TEST_GROUP (EditorReloadPlace)
   CHECK (e->ReloadFile ()) ;
   CHECK_EQ (window.Place (), std::string ("1,7 top 1")) ;
 
+  // another program has changed the text around it: the place stays at its text, not at the number of its line
+  CHECK_CONTEXT ("new lines in front of it") ;
+  window.Write (Lines ("line", 200)) ;
+  CHECK (e->ReloadFile ()) ;
+  e->SetCaretPos (120, 5) ;
+  e->SetTopLine (110) ;
+  window.Write (Lines ("new", 7) + Lines ("line", 200)) ;
+  CHECK (e->ReloadFile ()) ;
+  CHECK_EQ (window.Place (), std::string ("127,5 top 117")) ;
+
+  CHECK_CONTEXT ("new lines between the first line that is shown and the caret: that stays where it is in the window") ;
+  {
+    std::string text = Lines ("line", 200) ;
+
+    window.Write (text) ;
+    CHECK (e->ReloadFile ()) ;
+    e->SetCaretPos (120, 5) ;
+    e->SetTopLine (110) ;
+    text.insert (text.find ("line 115\r\n"), Lines ("new", 40)) ;
+    window.Write (text) ;
+    CHECK (e->ReloadFile ()) ;
+    CHECK_EQ (window.Place (), std::string ("160,5 top 150")) ;
+  }
+
+  CHECK_CONTEXT ("the caret is not in the part that is shown: that stays at its text as well") ;
+  window.Write (Lines ("line", 200)) ;
+  CHECK (e->ReloadFile ()) ;
+  e->SetCaretPos (120, 5) ;
+  e->SetTopLine (20) ;
+  window.Write (Lines ("new", 7) + Lines ("line", 200)) ;
+  CHECK (e->ReloadFile ()) ;
+  CHECK_EQ (window.Place (), std::string ("127,5 top 27")) ;
+
   CHECK_CONTEXT ("the file is gone: the text and the place stay") ;
   window.Write (Lines ("line", 200)) ;
   CHECK (e->ReloadFile ()) ;
@@ -418,7 +451,7 @@ TEST_GROUP (EditorReloadPlace)
   CHECK_EQ (window.Place (), std::string ("120,5 top 110")) ;
 }
 
-// The bookmarks stay too, on the lines with the same numbers.
+// The bookmarks stay too, at their text; one whose line is gone goes with it.
 
 TEST_GROUP (EditorReloadBookmarks)
 {
@@ -453,10 +486,31 @@ TEST_GROUP (EditorReloadBookmarks)
   CHECK (e->ReloadFile ()) ;
   CHECK_EQ (bookmarks (), std::string ("1 5 100")) ;
 
+  CHECK_CONTEXT ("new lines in front of them, and one between them") ;
+  {
+    std::string text = Lines ("new", 7) + Lines ("line", 120) ;
+
+    text.insert (text.find ("line 50\r\n"), "another\r\n") ;
+    window.Write (text) ;
+    CHECK (e->ReloadFile ()) ;
+    CHECK_EQ (bookmarks (), std::string ("8 12 108")) ;
+  }
+
+  CHECK_CONTEXT ("one of their lines is gone, and one has another text") ;
+  {
+    std::string text = Lines ("line", 120) ;
+
+    text.erase (text.find ("line 5\r\n"), 8) ;
+    text.replace (text.find ("line 100\r\n"), 8, "changed") ;
+    window.Write (text) ;
+    CHECK (e->ReloadFile ()) ;
+    CHECK_EQ (bookmarks (), std::string ("1 99")) ;
+  }
+
   CHECK_CONTEXT ("the file is gone: all stay") ;
   remove (e->m_Tag.LongName) ;
   CHECK (!e->ReloadFile ()) ;
-  CHECK_EQ (bookmarks (), std::string ("1 5 100")) ;
+  CHECK_EQ (bookmarks (), std::string ("1 99")) ;
 }
 
 // KeywordAt (cscintilla.h) is the word that help is asked for: the one at the column or ending just before it, else the

@@ -764,12 +764,14 @@ New Features
     window, shows the queue while it is rendered, and takes files that are
     dropped on it. `Start the Queue` starts a queue that waits.
 
-  - POV-Ray for Windows: the window `Picture Settings` (`Alt+C`) has fields for
-    the size of the picture, smooth edges, the file's type, folder and name, a
-    part of the picture, and an animation. They show what the INI files and
-    the line of options say together. The line of options stands below them
-    and is still what counts: a change in a field writes the option into the
-    line, and what is typed into the line shows in the fields.
+  - POV-Ray for Windows: the window `Picture Settings` in the `Render` menu has
+    fields for the size of the picture, smooth edges, the file's type, folder
+    and name, a part of the picture, and an animation. They show what the INI
+    files and the line of options say together. The line of options stands
+    below them and is still what counts: a change in a field writes the option
+    into the line, and what is typed into the line shows in the fields. `Alt+C`
+    leads to the line on the toolbar, as before, and to the one in this window
+    if the toolbar is hidden.
 
   - POV-Ray for Windows: `Render` on a tab without a scene says what you can
     do. With an INI file that names no scene it said that the render options

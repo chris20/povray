@@ -305,7 +305,7 @@ const EditCommand EditCommands [] =
   { "StopRendering",            "Stop rendering",                              ccMainWindow, 0, 0,                                   CM_STOPRENDER,        0, "Shift+F5" },
   { "SelectFileAndRender",      "Select a file and render ...",                ccMainWindow, 0, 0,                                   CM_SOURCEFILE,        0, "Alt+S" },
   { "FileQueue",                "File queue ...",                              ccMainWindow, 0, 0,                                   CM_FILEQUEUE,         0, "Alt+Q" },
-  { "CommandLine",              "Go to the toolbar's command line",            ccMainWindow, 0, 0,                                   CM_TOOLBARCMDLINE,    0, "Alt+C" },
+  { "CommandLine",              "Go to the line of options",                   ccMainWindow, 0, 0,                                   CM_TOOLBARCMDLINE,    0, "Alt+C" },
   { "SystemTray",               "Minimize to the system tray (or restore)",    ccMainWindow, 0, 0,                                   CM_SHOWMAINWINDOW,    0, "Alt+Y" },
   { "About",                    "About POV-Ray ...",                           ccMainWindow, 0, 0,                                   CM_HELPABOUT,         0, "Alt+B" },
   { "Help",                     "Help on the word at the caret",               ccMainWindow, 0, CM_CONTEXTHELP,                       CM_HELPLOOKUP,        0, "F1" },

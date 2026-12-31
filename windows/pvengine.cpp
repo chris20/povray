@@ -3855,7 +3855,10 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_TOOLBARCMDLINE :
-         if (!rendering)
+         // (the line of options is in the window Picture Settings too, which starts there)
+         if (!use_toolbar)
+           picture_settings (psLast) ;
+         else if (!rendering)
          {
            SetFocus (toolbar_cmdline) ;
            SendMessage (toolbar_cmdline, EM_SETSEL, 0, -1) ;
@@ -4220,8 +4223,8 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          command_line [sizeof (command_line) - 1] = '\0' ;
          strncpy (command_line, (LPCSTR) lParam, sizeof (command_line) - 1) ;
          SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
-         SendMessage (toolbar_cmdline, EM_SETSEL, 0, strlen (command_line)) ;
-         SetFocus (toolbar_cmdline) ;
+         // (posted, as it can open a window, and the editor waits until this message is done)
+         PostMessage (main_window, WM_COMMAND, CM_TOOLBARCMDLINE, 0) ;
          return (true) ;
 
     case WM_HELP :

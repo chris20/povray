@@ -4044,7 +4044,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_GOPOVRAYORG :
-         ShellExecute (NULL, NULL, "http://www.povray.org/", NULL, NULL, SW_SHOWNORMAL) ;
+         ShellExecute (NULL, NULL, "https://www.povray.org/", NULL, NULL, SW_SHOWNORMAL) ;
          return (true) ;
 
     case CM_HELPBUGS :

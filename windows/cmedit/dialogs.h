@@ -57,7 +57,7 @@
 int ShowFileChangedDialog (const CCodeMax *e, bool HasSaveAll) ;     // what happens to a text that would be lost
 int ShowReloadDialog (const char *FileName, bool Modified) ;
 int ShowSaveBeforeRenderDialog (char *FileName) ;
-int ShowEnterValueDialog (char *caption, unsigned short min, unsigned short max, unsigned int initial) ;
+int ShowEnterValueDialog (LPCSTR Caption, LPCSTR Label, int Min, int Max, int Initial, bool Nearest = false) ;
 UINT_PTR CALLBACK PageSetupHook (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
 UINT_PTR CALLBACK PrintHook (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
 

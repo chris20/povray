@@ -383,8 +383,8 @@ void SetTabSizeClick (WPARAM wParam, LPARAM lParam)
 
   if (e != NULL)
   {
-    int result = ShowEnterValueDialog ("Enter New Tab Size", 1, 16, e->GetTabSize ()) ;
-    if (result >= 1 && result <= 16)
+    int result = ShowEnterValueDialog ("Tab Size of This File", "Columns", 1, 64, e->GetTabSize ()) ;
+    if (result >= 1)
       e->SetTabSize (result) ;
   }
 }

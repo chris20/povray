@@ -73,10 +73,12 @@ extern EditConfigStruct EditConfig ;
 
 typedef struct
 {
-  unsigned short        max ;
-  unsigned short        min ;
-  unsigned int          initial ;
   LPCSTR                caption ;
+  LPCSTR                label ;                     // what the number stands for; the range is added to it
+  int                   min ;
+  int                   max ;
+  int                   initial ;
+  bool                  nearest ;                   // a number outside of the range is taken for the nearest one in it
 } EnterValueParams ;
 
 SIZE *GetTextExtent (HWND hWnd, LPCSTR text)
@@ -404,35 +406,44 @@ int ShowSaveBeforeRenderDialog (char *FileName)
                                 (LPARAM) FileName)) ;
 }
 
+static std::string RangeText (const EnterValueParams *p)
+{
+  return (std::to_string (p->min) + " to " + std::to_string (p->max)) ;
+}
+
 INT_PTR CALLBACK EnterValueDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
-  int                   retval ;
-  int                   rc ;
-  HWND                  hSpin ;
-  EnterValueParams      *p ;
+  int                   value ;
+  BOOL                  good ;
+  const EnterValueParams *p = (const EnterValueParams *) GetWindowLongPtr (hDlg, DWLP_USER) ;
 
   switch (message)
   {
     case WM_INITDIALOG :
-         p = (EnterValueParams *) lParam ;
-         hSpin = GetDlgItem (hDlg, IDC_SPIN) ;
-         SendMessage (hSpin, UDM_SETRANGE, 0, (LPARAM) MAKELONG (p->max, p->min)) ;
-         SendMessage (hSpin, UDM_SETPOS, 0, (LPARAM) p->initial) ;
+         p = (const EnterValueParams *) lParam ;
+         SetWindowLongPtr (hDlg, DWLP_USER, lParam) ;
          SetWindowText (hDlg, p->caption) ;
-         return (false) ;
+         SetDlgItemText (hDlg, IDC_MESSAGE, (std::string (p->label) + " (" + RangeText (p) + "):").c_str ()) ;
+         // (the messages without a 32 take 16 bits, and a file can have more lines than those count)
+         SendDlgItemMessage (hDlg, IDC_SPIN, UDM_SETRANGE32, p->min, p->max) ;
+         SendDlgItemMessage (hDlg, IDC_SPIN, UDM_SETPOS32, 0, p->initial) ;
+         SendDlgItemMessage (hDlg, IDC_EDIT, EM_LIMITTEXT, 9, 0) ;
+         return (true) ;
 
     case WM_COMMAND :
          switch (LOWORD (wParam))
          {
            case IDOK :
-                retval = GetDlgItemInt (hDlg, IDC_EDIT, &rc, FALSE) ;
-                if (!rc)
-                {
-                  MessageBox (hDlg, "Invalid input value", "Invalid value", MB_OK | MB_ICONEXCLAMATION) ;
-                  SetFocus (GetDlgItem (hDlg, IDC_EDIT)) ;
-                }
+                value = (int) GetDlgItemInt (hDlg, IDC_EDIT, &good, FALSE) ;
+                if (good && p->nearest)
+                  value = max (p->min, min (value, p->max)) ;
+                if (good && value >= p->min && value <= p->max)
+                  EndDialog (hDlg, value) ;
                 else
-                  EndDialog (hDlg, retval) ;
+                {
+                  MessageBox (hDlg, ("Please type a number from " + RangeText (p) + ".").c_str (), p->caption, MB_OK | MB_ICONEXCLAMATION) ;
+                  SendMessage (hDlg, WM_NEXTDLGCTL, (WPARAM) GetDlgItem (hDlg, IDC_EDIT), TRUE) ;
+                }
                 return (true) ;
 
            case IDCANCEL :
@@ -445,15 +456,11 @@ INT_PTR CALLBACK EnterValueDialogProc (HWND hDlg, UINT message, WPARAM wParam, L
 }
 
 // the number that was entered, -1 for none
-int ShowEnterValueDialog (char *caption, unsigned short min, unsigned short max, unsigned int initial)
+int ShowEnterValueDialog (LPCSTR Caption, LPCSTR Label, int Min, int Max, int Initial, bool Nearest)
 {
   int                   result ;
-  EnterValueParams      params ;
+  EnterValueParams      params = { Caption, Label, Min, Max, Initial, Nearest } ;
 
-  params.max = max ;
-  params.min = min ;
-  params.initial = initial ;
-  params.caption = caption ;
   result = (int) DialogBoxParam (hInstance,
                                  MAKEINTRESOURCE (IDD_ENTERVALUE),
                                  hMainWindow,

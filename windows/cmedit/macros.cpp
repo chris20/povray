@@ -383,7 +383,7 @@ void MacroSetRepeatCount (void)
 {
   char        str [96] ;
 
-  int n = ShowEnterValueDialog ((char *) "Repeat count", 1, 9999, MacroRepeatCount) ;
+  int n = ShowEnterValueDialog ("Repeat Count", "Times", 1, 9999, MacroRepeatCount) ;
   if (n < 1)
     return ;
   MacroRepeatCount = n ;

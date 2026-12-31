@@ -1529,10 +1529,7 @@ DWORD CScintilla::ExecuteCommand (WORD Command, int Param)
 void CScintilla::GoToLine (int Line)
 {
   if (Line <= 0)                                    // the command of the menu: which one is asked
-  {
-    int lines = (int) Call (SCI_GETLINECOUNT) ;
-    Line = ShowEnterValueDialog ("Go to line", 1, (unsigned short) min (lines, 65535), GetLineNo ()) ;
-  }
+    Line = ShowEnterValueDialog ("Go to Line", "Line", 1, (int) Call (SCI_GETLINECOUNT), GetLineNo (), true) ;
   if (Line >= 1)
     GoToPlace (Line, 1) ;
 }

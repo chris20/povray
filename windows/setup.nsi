@@ -122,7 +122,7 @@
 !define MYCOPYRIGHT  "Copyright(c) 2050-2051 Acme Space Blasters. Inc."
 !define MYEXEPREFIX  "lasray"
 !define MYSCENEEXT   "pov"
-!define MYHELPFILE   "povray.chm"
+!define MYHELPURL    "https://wiki.povray.org/content/Documentation:Contents"
 ###################################################################################################
 
 RequestExecutionLevel highest
@@ -239,7 +239,7 @@ Section -post SEC0002
     SetOutPath "$SMPROGRAMS\$StartMenuGroup"
     CreateShortcut "$SMPROGRAMS\$StartMenuGroup\${MYPRODUCT}.lnk" "$BinDir\bin\$TargetEXE"
     CreateShortcut "$SMPROGRAMS\$StartMenuGroup\License.lnk" "$BinDir\agpl-3.0.txt"
-    CreateShortcut "$SMPROGRAMS\$StartMenuGroup\Documentation.lnk" "$BinDir\help\${MYHELPFILE}"
+    WriteINIStr "$SMPROGRAMS\$StartMenuGroup\Documentation.url" "InternetShortcut" "URL" "${MYHELPURL}"
     CreateShortcut "$SMPROGRAMS\$StartMenuGroup\Release Notes.lnk" "$DocDir\changes.txt"
     CreateShortcut "$SMPROGRAMS\$StartMenuGroup\Sample Scenes.lnk" "$DocDir\Scenes"
     CreateShortcut "$SMPROGRAMS\$StartMenuGroup\Scene Previews.lnk" "$DocDir\Scenes\index.htm"
@@ -473,6 +473,7 @@ Section -un.post UNSEC0002
     Delete "$SMPROGRAMS\$StartMenuGroup\${MYPRODUCT}.lnk"
     Delete "$SMPROGRAMS\$StartMenuGroup\License.lnk"
     Delete "$SMPROGRAMS\$StartMenuGroup\Documentation.lnk"
+    Delete "$SMPROGRAMS\$StartMenuGroup\Documentation.url"
     Delete "$SMPROGRAMS\$StartMenuGroup\Release Notes.lnk"
     Delete "$SMPROGRAMS\$StartMenuGroup\Change List.lnk"
     Delete "$SMPROGRAMS\$StartMenuGroup\Sample Scenes.lnk"

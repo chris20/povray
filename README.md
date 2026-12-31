@@ -111,10 +111,10 @@ integrate POV-Ray are welcome to contact us for support in doing so.
 Documentation
 --------------------------------------
 
-When built and installed via the means provided in the source tree, all versions
-of POV-Ray come with documentation. For the Unix build, this is in the form of a
-manpage giving basic usage, and full HTML-based documentation. For the Windows
-version, there is a HtmlHelp (.CHM) file provided.
+When built and installed via the means provided in the source tree, the Unix version
+of POV-Ray comes with documentation, in the form of a manpage giving basic usage, and
+full HTML-based documentation. The help of the Windows version is on the wiki: the
+program opens its pages in your browser.
 
 The official location for the online documentation is http://www.povray.org/documentation/.
 Further information, as well as online documentation for the current development

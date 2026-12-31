@@ -64,7 +64,7 @@ PermittedList::Section WithoutGaps (PermittedList::Section section)
 
 }
 
-std::string PermittedMeaning (const std::string& Text, const std::vector<PermittedWord>& Words)
+std::string PermittedMeaning (const std::string& Text, const std::vector<PermittedWord>& Words, const std::string& Start)
 {
   std::string           folder = PermittedFolderOf (Text).Folder ;
   char                  full [_MAX_PATH] ;
@@ -82,6 +82,14 @@ std::string PermittedMeaning (const std::string& Text, const std::vector<Permitt
     return (std::string ()) ;
   if (!IsSeparator (folder.back ()))
     folder += '\\' ;
+  const bool            drive = folder [1] == ':' ;
+  const bool            root = IsSeparator (folder [drive ? 2 : 0]) ;
+  if (!root)
+    folder = drive || Start.empty () ? std::string () : Start + folder ;                      // (from where "C:pics" is meant, only Windows knows)
+  else if (!drive && !IsSeparator (folder [1]))
+    folder = Start.size () > 2 && Start [1] == ':' ? Start.substr (0, 2) + folder : "" ;      // "\pics": on the drive of that folder
+  if (folder.empty ())
+    return (std::string ()) ;
   const DWORD           length = GetFullPathName (folder.c_str (), sizeof (full), full, NULL) ;
   return (length > 0 && length < sizeof (full) ? full : "") ;
 }
@@ -100,7 +108,7 @@ bool HoldsOneOf (const std::string& Folder, const std::vector<std::string>& Othe
   return (std::any_of (Others.begin (), Others.end (), [&Folder] (const std::string& other) { return (InsideFolder (other, Folder)) ; })) ;
 }
 
-PermittedList::PermittedList (const Section& Write, const Section& Read, const std::vector<PermittedWord>& Words)
+PermittedList::PermittedList (const Section& Write, const Section& Read, const std::vector<PermittedWord>& Words, const std::string& Start)
 {
   m_Before [1] = Write ;
   m_Before [0] = Read ;
@@ -109,7 +117,7 @@ PermittedList::PermittedList (const Section& Write, const Section& Read, const s
     m_Before [write].resize (std::min (m_Before [write].size (), (size_t) PermittedMost)) ;
     for (const std::string& text : m_Before [write])
       if (!text.empty ())
-        m_Entries.push_back ({ write != 0, text, PermittedMeaning (text, Words), PermittedFolderOf (text).WithFolders }) ;
+        m_Entries.push_back ({ write != 0, text, PermittedMeaning (text, Words, Start), PermittedFolderOf (text).WithFolders }) ;
   }
 }
 

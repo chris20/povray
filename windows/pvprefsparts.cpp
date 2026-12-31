@@ -74,6 +74,8 @@ extern bool             AutoAppendPaths ;
 extern int              io_restrictions ;
 extern std::vector<PermittedFolder> WriteFolders ;      // as the session has them (pvmisc.cpp)
 extern std::vector<PermittedFolder> ReadFolders ;
+extern std::vector<PermittedWord> PermittedWords (void) ;
+extern const std::string& FolderOfStart (void) ;
 
 namespace
 {
@@ -550,8 +552,7 @@ PermittedList::Section ReadPermittedSection (const char *section)
 
 PermittedList ReadPermitted (void)
 {
-  return (PermittedList (ReadPermittedSection (PermittedSections [1]), ReadPermittedSection (PermittedSections [0]),
-                         { { "%INSTALLDIR%", BinariesPath }, { "%PROFILEDIR%", DocumentsPath }, { "%FONTDIR%", FontPath } })) ;
+  return (PermittedList (ReadPermittedSection (PermittedSections [1]), ReadPermittedSection (PermittedSections [0]), PermittedWords (), FolderOfStart ())) ;
 }
 
 // whether the session goes by this entry
@@ -625,7 +626,7 @@ void ShowPermitted (HWND part, int choice)
       known != (size_t) std::count_if (entries.begin (), entries.end (), [] (const PermittedEntry& entry) { return (!entry.Folder.empty ()) ; }))
   {
     // somebody else has changed the file: what is shown here has to be what holds
-    read_dir_restrictions () ;
+    read_permitted_folders () ;
     pov_frontend::SetupFrontend () ;
   }
   Permitted->Danger.clear () ;
@@ -675,7 +676,7 @@ void ChangePermitted (HWND part, const std::function<int (PermittedList&)>& chan
   }
   for (const PermittedStep& step : now.Steps ())
     written = written && PutHKCU (PermittedSections [step.Write], std::to_string (step.Number).c_str (), step.Text.empty () ? (const char *) NULL : step.Text.c_str ()) ;
-  read_dir_restrictions () ;
+  read_permitted_folders () ;
   pov_frontend::SetupFrontend () ;
   if (written)
     status_printf (StatusMessage, "%s", done.c_str ()) ;
@@ -723,7 +724,7 @@ void PermittedCommand (HWND part, int id)
     return ;
   else if (id == IDC_PART_REMOVE)
     ChangePermitted (part, [choice] (PermittedList& list) { list.Remove (choice) ; return (choice) ; },
-                     "Folder not permitted any more: " + Permitted->List.Entries () [choice].Folder) ;
+                     "Taken off the list: " + Permitted->List.Entries () [choice].Folder) ;
   else
   {
     const bool write = IsDlgButtonChecked (part, IDC_PART_WRITE) == BST_CHECKED ;

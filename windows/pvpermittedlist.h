@@ -82,7 +82,7 @@ class PermittedList
     typedef std::vector<std::string> Section ;
 
     PermittedList (void) {}
-    PermittedList (const Section& Write, const Section& Read, const std::vector<PermittedWord>& Words) ;
+    PermittedList (const Section& Write, const Section& Read, const std::vector<PermittedWord>& Words, const std::string& Start = std::string ()) ;
 
     // First those that scenes may write into, then the others, both in the order of their numbers.
     const std::vector<PermittedEntry>& Entries (void) const { return (m_Entries) ; }
@@ -110,8 +110,9 @@ class PermittedList
     std::vector<PermittedEntry> m_Entries ;
 } ;
 
-// The folder that an entry means, as the program reads it. Empty: there is none, or its name is too long.
-std::string PermittedMeaning (const std::string& Text, const std::vector<PermittedWord>& Words) ;
+// The folder that an entry means. One that does not say its whole way is meant from the folder Start. Empty: there is none, or its name is
+// too long.
+std::string PermittedMeaning (const std::string& Text, const std::vector<PermittedWord>& Words, const std::string& Start = std::string ()) ;
 
 // A text as it has to stand in the file, so that it is read as it is: blanks and quotation marks at its ends need a pair of these around it.
 std::string PermittedIniText (const std::string& Text) ;

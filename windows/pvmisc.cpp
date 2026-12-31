@@ -61,6 +61,7 @@
 #include "resource.h"
 #include "renderpos.h"
 #include "pvpermitted.h"
+#include "pvpermittedlist.h"
 #include "pvqueue.h"
 #include "pvsections.h"
 #include "pvtoolcmd.h"
@@ -351,20 +352,36 @@ bool dirExists (const char *filename)
   return stat(filename, &statBuf) == 0 && (statBuf.st_mode & _S_IFDIR) != 0;
 }
 
-static std::vector<PermittedFolder> read_permitted_folders (const char *Section)
+// What an entry of the lists with permitted folders can begin with, in place of a folder
+std::vector<PermittedWord> PermittedWords (void)
 {
-  static const struct { const char *Word ; const char *Folder ; } places [] =
-  {
-    { "%INSTALLDIR%",   BinariesPath },
-    { "%PROFILEDIR%",   DocumentsPath },
-    { "%FONTDIR%",      FontPath }
-  } ;
+  std::vector<PermittedWord> words = { { "%INSTALLDIR%", BinariesPath }, { "%PROFILEDIR%", DocumentsPath }, { "%FONTDIR%", FontPath } } ;
+  return (words) ;
+}
+
+static std::string current_folder (void)
+{
+  char        str [_MAX_PATH] ;
+  const DWORD length = GetCurrentDirectory (sizeof (str), str) ;
+
+  if (length == 0 || length >= sizeof (str))
+    return (std::string ()) ;
+  return (std::string (str) + (str [length - 1] == '\\' ? "" : "\\")) ;
+}
+
+// The folder in which the program was started: from there an entry is meant that does not say its whole way. (The settings are read before the
+// first render, which goes into the folder of its scene.)
+const std::string& FolderOfStart (void)
+{
+  static const std::string folder = current_folder () ;
+  return (folder) ;
+}
+
+static std::vector<PermittedFolder> read_permitted_section (const char *Section)
+{
   std::vector<PermittedFolder> folders ;
   char        EntryName [16] ;
   char        text [_MAX_PATH + 64] ;           // (a name, and the mark behind it: without its end an entry would permit more)
-  char        str1 [_MAX_PATH] ;
-  char        str2 [_MAX_PATH] ;
-  char        *s ;
 
   // we can afford to be generous with respect to errors here - if an entry
   // doesn't make it into the list, it won't reduce security, since the system
@@ -373,32 +390,24 @@ static std::vector<PermittedFolder> read_permitted_folders (const char *Section)
   {
     sprintf (EntryName, "%d", i) ;
     GetHKCU(Section, EntryName, "", text, sizeof (text)) ;
-    const PermittedFolder entry = PermittedFolderOf (text) ;
-    std::string folder = entry.Folder ;
-    for (size_t n = 0 ; n < sizeof (places) / sizeof (places [0]) ; n++)
-      if (_strnicmp (folder.c_str (), places [n].Word, strlen (places [n].Word)) == 0)
-      {
-        strcpy (str1, places [n].Folder) ;
-        trimTrailingPathSeparator (str1) ;
-        folder = str1 + folder.substr (strlen (places [n].Word)) ;
-        break ;
-      }
-    if (folder.empty () || folder.size () >= sizeof (str1) - 1)
-      continue ;
-    strcpy (str1, folder.c_str ()) ;
-    appendPathSeparator (str1) ;
-    const DWORD length = GetFullPathName (str1, sizeof (str2), str2, &s) ;
-    if (length > 0 && length < sizeof (str2))
-      folders.push_back (PermittedFolder (str2, entry.WithFolders)) ;
+    const std::string folder = PermittedMeaning (text, PermittedWords (), FolderOfStart ()) ;
+    if (!folder.empty ())
+      folders.push_back (PermittedFolder (folder, PermittedFolderOf (text).WithFolders)) ;
   }
   return (folders) ;
 }
 
+void read_permitted_folders (void)
+{
+  ReadFolders = read_permitted_section ("Permitted Input Paths") ;
+  WriteFolders = read_permitted_section ("Permitted Output Paths") ;
+}
+
 void read_dir_restrictions (void)
 {
-  io_restrictions = GetHKCU("Scripting", "IO Restrictions", 1) ;
-  ReadFolders = read_permitted_folders ("Permitted Input Paths") ;
-  WriteFolders = read_permitted_folders ("Permitted Output Paths") ;
+  // (a number that no level has counts as the strictest)
+  io_restrictions = GetHKCU("Scripting", "IO Restrictions", 1) <= 2 ? GetHKCU("Scripting", "IO Restrictions", 1) : 2 ;
+  read_permitted_folders () ;
 }
 
 // Whether the program may offer to permit this folder (pvpermitted.h), whichever way it is named.
@@ -430,7 +439,7 @@ bool permit_output_folder (const char *Folder)
     if (str [0] == '\0')
     {
       PutHKCU("Permitted Output Paths", EntryName, entry) ;
-      read_dir_restrictions () ;
+      read_permitted_folders () ;
       return (true) ;
     }
   }

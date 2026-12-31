@@ -185,16 +185,54 @@ TEST_GROUP (PermittedMeanings)
     CHECK_CONTEXT ("%s", c.Text) ;
     CHECK_EQ (PermittedMeaning (c.Text, Words), std::string (c.Folder)) ;
   }
-  // a word counts at the beginning only, and one that nobody knows is a name like another
+  // a word counts at the beginning only
   CHECK_CONTEXT ("another word") ;
   CHECK_EQ (PermittedMeaning ("C:\\%FONTDIR%\\a", Words), std::string ("C:\\%FONTDIR%\\a\\")) ;
-  CHECK (PermittedMeaning ("%WINDIR%\\a", Words).find ("%WINDIR%\\a\\") != std::string::npos) ;
   // what is too long for a name is none
   CHECK_CONTEXT ("long names") ;
   CHECK_EQ (PermittedMeaning ("C:\\" + longest.substr (4), Words), "C:\\" + longest.substr (4) + "\\") ;
   CHECK_EQ (PermittedMeaning ("C:\\" + longest + "xxx", Words), std::string ()) ;
   CHECK_EQ (PermittedMeaning ("C:\\" + longest + "xxx|this folder only", Words), std::string ()) ;
   CHECK_EQ (PermittedMeaning ("%FONTDIR%\\" + longest, Words), std::string ()) ;
+}
+
+// What does not say its whole way is meant from the folder in which the program was started, and never from the current one: that is the
+// folder of the last scene.
+
+TEST_GROUP (PermittedMeaningsFromStart)
+{
+  static const struct { const char *Text ; const char *Start ; const char *Folder ; } cases [] =
+  {
+    { "pics",                                           "C:\\begun\\here\\",      "C:\\begun\\here\\pics\\" },
+    { "pics/in here/|this folder only",                 "C:\\begun\\here\\",      "C:\\begun\\here\\pics\\in here\\" },
+    { "..\\pics",                                       "C:\\begun\\here\\",      "C:\\begun\\pics\\" },
+    { ".",                                              "C:\\begun\\here\\",      "C:\\begun\\here\\" },
+    { "a",                                              "C:\\",                   "C:\\a\\" },
+    { "%WINDIR%\\a",                                    "C:\\begun\\",            "C:\\begun\\%WINDIR%\\a\\" },
+    { "pics",                                           "\\\\server\\share\\",    "\\\\server\\share\\pics\\" },
+    { "\\pics",                                         "D:\\begun\\here\\",      "D:\\pics\\" },
+    { "/pics",                                          "D:\\begun\\here\\",      "D:\\pics\\" },
+    { "\\",                                             "D:\\begun\\here\\",      "D:\\" },
+    { "D:",                                             "C:\\begun\\here\\",      "D:\\" },
+    { "D:\\pics",                                       "C:\\begun\\here\\",      "D:\\pics\\" },
+    { "%FONTDIR%",                                      "C:\\begun\\here\\",      "C:\\Windows\\Fonts\\" },
+    // what is meant from a folder that only Windows knows, or nobody, is none
+    { "C:pics",                                         "C:\\begun\\here\\",      "" },
+    { "D:pics",                                         "C:\\begun\\here\\",      "" },
+    { "\\pics",                                         "\\\\server\\share\\",    "" },
+    { "\\pics",                                         "",                       "" },
+    { "pics",                                           "",                       "" },
+  } ;
+
+  for (const auto& c : cases)
+  {
+    CHECK_CONTEXT ("%s, from '%s'", c.Text, c.Start) ;
+    CHECK_EQ (PermittedMeaning (c.Text, Words, c.Start), std::string (c.Folder)) ;
+  }
+  CHECK_CONTEXT ("in the list") ;
+  const PermittedList   list ({ "pics" }, { "C:pics", "C:\\a" }, Words, "C:\\begun\\") ;
+  CHECK (list.Entries ().size () == 3 && list.Entries () [0].Folder == "C:\\begun\\pics\\" && list.Entries () [1].Folder.empty () &&
+         list.Entries () [2].Folder == "C:\\a\\") ;
 }
 
 TEST_GROUP (PermittedListEntries)

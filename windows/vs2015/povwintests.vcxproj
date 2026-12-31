@@ -269,6 +269,7 @@
     <ClCompile Include="..\pvsearch.cpp" />
     <ClCompile Include="..\pvprefslayout.cpp" />
     <ClCompile Include="..\pvnotices.cpp" />
+    <ClCompile Include="..\pvshutdown.cpp" />
   </ItemGroup>
   <!-- The tests: main.cpp, the host stubs, then one entry per test file, each added at the end of this group. A test
        file that includes cmedit headers carries the cmedit block above, so that it sees those headers as the cmedit
@@ -349,6 +350,7 @@
     <ClCompile Include="..\..\tests\windows\test_prefslayout.cpp" />
     <ClCompile Include="..\..\tests\windows\test_search.cpp" />
     <ClCompile Include="..\..\tests\windows\test_notices.cpp" />
+    <ClCompile Include="..\..\tests\windows\test_shutdown.cpp" />
     <ClCompile Include="..\..\tests\windows\test_permittedlist.cpp" />
     <ClCompile Include="..\..\tests\windows\test_prefsdata.cpp">
       <UndefinePreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX</UndefinePreprocessorDefinitions>

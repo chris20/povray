@@ -1347,6 +1347,41 @@ TEST_GROUP (EditorSaveBuiltinAs)
   SetBuiltinFiles (NULL) ;
 }
 
+// What the program would ask about before it ends: for the reason that Windows shows while it waits for the answer.
+
+TEST_GROUP (EditorUnsavedFiles)
+{
+  HiddenTabs    tabs ;
+  TempTree      tree ;
+  std::vector<std::string> names (1, "as it was") ;
+  const int     reload = AutoReload ;
+
+  CHECK (!UnsavedFiles (&names)) ;
+  CHECK (names.empty ()) ;
+  CCodeMax *plain = CreateNewEditor (tree.File ("plain.pov").c_str (), false, false, false) ;
+  CCodeMax *changed = CreateNewEditor (tree.File ("changed.pov").c_str (), false, false, false) ;
+  CCodeMax *gone = CreateNewEditor (tree.File ("gone.pov").c_str (), false, false, false) ;
+  CHECK (plain != NULL && changed != NULL && gone != NULL) ;
+  if (plain == NULL || changed == NULL || gone == NULL)
+    return ;
+  Editor = plain ;
+  AutoReload = 1 ;
+  CHECK (!UnsavedFiles (&names)) ;
+  CHECK (names.empty ()) ;
+  changed->Send (SCI_INSERTTEXT, 0, (sptr_t) "mine ") ;
+  CHECK (DeleteFile (tree.Name ("gone.pov").c_str ())) ;
+  CheckReload () ;
+  CHECK (!UnsavedFiles (&names)) ;
+  CHECK (names == std::vector<std::string> ({ "changed.pov", "gone.pov" })) ;
+  CCodeMax::SaveDialogActive = true ;
+  CHECK (UnsavedFiles (&names)) ;
+  CCodeMax::SaveDialogActive = false ;
+  tree.File ("gone.pov") ;                          // (for the end of the test)
+  EditNoticeKeyPressed () ;
+  Editor = NULL ;
+  AutoReload = reload ;
+}
+
 // What a file has is moved aside, as .bak in place of an older one, before another text takes its name. If that text cannot be
 // written it comes back.
 

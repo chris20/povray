@@ -119,6 +119,7 @@ DWORD EditGetFlags (void) ;
 char *EditGetFilename (bool IncludeModifiedIndicator) ;
 void EditNextTab (bool Forward) ;
 bool EditCanClose (bool AllFiles) ;
+bool EditUnsavedFiles (std::vector<std::string> *Names) ;    // what it asks about; true: a window for the name of a file is open, so it says no
 bool EditSaveModified (char *FileName) ;
 bool EditShowMessages (bool on) ;
 void EditSetVisible (bool visible) ;

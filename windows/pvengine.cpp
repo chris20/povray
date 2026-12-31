@@ -105,6 +105,7 @@
 #include "pvcommands.h"
 #include "pvmenustate.h"
 #include "pvnotices.h"
+#include "pvshutdown.h"
 #include "pvcontinue.h"
 #include "pvprefsdata.h"
 #include "pvfind.h"
@@ -4109,6 +4110,33 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
    return (false) ;
 }
 
+// Windows shuts down, or the user signs out: whether the program may be ended. What it asks about is its reason for Windows as well, whose
+// screen may cover the question. After a "no" the reason stays, since that screen comes then too; WM_ENDSESSION or the next time takes it back.
+static bool may_end_session (void)
+{
+  const bool                was_rendering = rendering ;
+  std::vector<std::string>  unsaved ;
+
+  if (was_rendering)
+  {
+    SetShutdownReason (main_window, WhyNotYet (true, false, unsaved)) ;
+    if (MessageBox (main_window, "POV-Ray is currently rendering - do you want to stop ?", "Stop rendering ?", MB_ICONQUESTION | MB_YESNO) != IDYES)
+      return (false) ;
+  }
+  const bool                saving = EditUnsavedFiles (&unsaved) ;
+  SetShutdownReason (main_window, WhyNotYet (false, saving, unsaved)) ;
+  if (!EditCanClose (true))
+    return (false) ;
+  SetShutdownReason (main_window, "") ;
+  if (was_rendering)
+  {
+    if (!quit)
+      quit = time (NULL) ;
+    cancel_render () ;
+  }
+  return (true) ;
+}
+
 LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
   int                   i ;
@@ -4485,20 +4513,10 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          break ;
 
     case WM_QUERYENDSESSION :
-         if (rendering)
-         {
-           if (MessageBox (main_window, "POV-Ray is currently rendering - do you want to stop ?", "Stop rendering ?", MB_ICONQUESTION | MB_YESNO) != IDYES)
-             return (false) ;
-           if (!EditCanClose (true))
-             return (false) ;
-           if (!quit)
-             quit = time (NULL) ;
-           cancel_render () ;
-           return (true) ;
-         }
-         return (EditCanClose (true)) ;
+         return (may_end_session ()) ;
 
     case WM_ENDSESSION :
+         SetShutdownReason (main_window, "") ;
          if (wParam != 0)
          {
            // an unattended start is not started again at the next logon

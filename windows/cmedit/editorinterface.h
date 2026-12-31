@@ -79,6 +79,9 @@ extern "C" void NextTab (bool Forward) ;
 extern "C" bool CanClose (bool AllFiles) ;
 extern "C" bool SaveModified (char *FileName) ;
 extern "C" bool ShowMessages (bool on) ;
+// what CanClose asks about: the names of the files whose text is not saved. True: it does not ask, but says no, because a window for the
+// name of a file is open
+extern "C" bool UnsavedFiles (std::vector<std::string> *Names) ;
 extern "C" void SetNotifyBase (HWND WindowHandle, int MessageBase) ;
 extern "C" void UpdateMenus (HMENU MenuHandle) ;
 extern "C" void GetContextHelp (void) ;

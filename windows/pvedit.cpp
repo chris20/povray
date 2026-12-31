@@ -93,6 +93,7 @@ extern "C"
   char *GetFilename (void) ;
   void NextTab (bool Forward) ;
   bool CanClose (bool AllFiles) ;
+  bool UnsavedFiles (std::vector<std::string> *Names) ;
   bool SaveModified (char *FileName) ;
   bool ShowMessages (bool on) ;
   void SetNotifyBase (HWND WindowHandle, int MessageBase) ;
@@ -396,6 +397,11 @@ void EditNextTab (bool Forward)
 bool EditCanClose (bool AllFiles)
 {
   return (CanClose (AllFiles)) ;
+}
+
+bool EditUnsavedFiles (std::vector<std::string> *Names)
+{
+  return (UnsavedFiles (Names)) ;
 }
 
 bool EditSaveModified (char *FileName)

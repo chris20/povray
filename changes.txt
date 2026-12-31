@@ -772,6 +772,10 @@ New Features
     folders of Windows and of programs, for the user's own folder, and for
     network names (`\\server\folder`); these can be allowed in the settings.
 
+  - POV-Ray for Windows: when Windows is shut down while a render runs or a
+    text is not saved, the screen on which Windows waits says so. POV-Ray's
+    own question is on the desktop behind it: `Cancel` leads back there.
+
   - POV-Ray for Windows: the program and the installer are sharp on a screen
     with a scale of more than 100%, and the program follows when it is moved
     to a monitor with another scale.

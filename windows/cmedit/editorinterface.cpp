@@ -2125,6 +2125,15 @@ bool SaveAllFiles (bool Asked)
   return (triedSave) ;
 }
 
+bool UnsavedFiles (std::vector<std::string> *Names)
+{
+  Names->clear () ;
+  for (int i = 0 ; i < EditorCount ; i++)
+    if (Editors [i]->HasUnsavedText ())
+      Names->push_back (Editors [i]->m_Tag.ShortName) ;
+  return (CCodeMax::SaveDialogActive) ;
+}
+
 bool CanClose (bool AllFiles)
 {
   bool                  saveAll = false ;

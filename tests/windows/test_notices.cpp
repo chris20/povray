@@ -217,6 +217,43 @@ TEST_GROUP (NoticesOfTheRenderWindow)
   CHECK_EQ (w.Help, std::string ("Output_File_Name;Render Window Menu;sounds")) ;
 }
 
+// There is nothing to render: what the user can do about it.
+
+TEST_GROUP (NoticesNoSceneInTheTab)
+{
+  const std::string     text = NoSceneInTab (true) ;
+
+  CHECK (Has (text, "tab")) ;
+  CHECK (Has (text, CommandPath (CM_SAMPLESCENE))) ;                // somebody new has no scene of their own yet
+  CHECK (!Has (CommandPath (CM_SAMPLESCENE), "...")) ;
+  CHECK (Has (NoSceneInTab (false), "tab")) ;
+  CHECK (!Has (NoSceneInTab (false), CommandPath (CM_SAMPLESCENE))) ;
+  CHECK (Has (NoFileInTab (), "Save it")) ;
+  // they are shown on the status line and in the message pane too
+  for (const std::string &s : { text, NoSceneInTab (false), NoFileInTab (), NoSceneInFile ("C:\\povray.ini") })
+    CHECK (!Has (s, "\n")) ;
+}
+
+TEST_GROUP (NoticesNoSceneInTheFile)
+{
+  static const struct { const char *File, *Name ; } cases [] =
+  {
+    { "C:\\Users\\Me\\.povray\\3.8\\povray.ini", "povray.ini" },
+    { "C:/Scenes/100% %s.ini",                       "100% %s.ini" },
+    { "sizes.ini",                                   "sizes.ini" },
+  } ;
+
+  for (const auto &c : cases)
+  {
+    const std::string   text = NoSceneInFile (c.File) ;
+
+    CHECK_CONTEXT ("%s", text.c_str ()) ;
+    CHECK_EQ (text.find (std::string (c.Name) + " "), (size_t) 0) ;  // its name first, as its tab has it
+    CHECK (Has (text, "Input_File_Name")) ;                         // what such a file needs
+    CHECK (Has (text, "tab")) ;                                     // or did they want to render what another tab has?
+  }
+}
+
 TEST_GROUP (NoticesKeepTheName)
 {
   RenderEnd             end = FirstRender () ;

@@ -771,6 +771,11 @@ New Features
     and is still what counts: a change in a field writes the option into the
     line, and what is typed into the line shows in the fields.
 
+  - POV-Ray for Windows: `Render` on a tab without a scene says what you can
+    do. With an INI file that names no scene it said that the render options
+    could not be set, and with a new text that had never been saved that the
+    input file could not be opened.
+
   - POV-Ray for Windows: if the picture of a render is to go into a folder
     where scenes may not write, the program asks before the render whether the
     folder is to be allowed, instead of failing at the end of the parsing. A

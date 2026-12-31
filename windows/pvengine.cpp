@@ -2152,6 +2152,7 @@ bool start_rendering (bool ignore_source_file, bool go_on)
   char                  str [sizeof (command_line)] ;
   char                  path [_MAX_PATH] ;
   char                  file [_MAX_PATH] ;
+  std::string           no_scene ;              // what the user is told if that is why nothing is rendered
   vfeSession&           Session (GetSession());
 
   if (Session.BackendFailed())
@@ -2344,7 +2345,11 @@ bool start_rendering (bool ignore_source_file, bool go_on)
 
     int result = Session.SetOptions (opts) ;
     if (result == vfeNoInputFile)
-      throw POV_EXCEPTION_STRING("No source file specified, either directly or via an INI file.");
+    {
+      if (!ignore_source_file)
+        no_scene = get_file_type (source_file_name) == fileINI ? NoSceneInFile (source_file_name) : NoSceneInTab (!SampleScenes (DocumentsPath).empty ()) ;
+      throw POV_EXCEPTION_STRING (no_scene.empty () ? "No source file specified, either directly or via an INI file." : no_scene.c_str ()) ;
+    }
     else if (result != vfeNoError)
       throw POV_EXCEPTION_STRING (Session.GetErrorString());
 
@@ -2448,7 +2453,7 @@ bool start_rendering (bool ignore_source_file, bool go_on)
 
     if (ErrorNotified == false)
     {
-      sprintf (str, "Failed to start render: %s", e.what()) ;
+      sprintf (str, "%s%s", no_scene.empty () ? "Failed to start render: " : "", e.what()) ;
       say_status_message (StatusMessage, str) ;
       message_printf ("%s\n", str) ;
     }
@@ -2456,7 +2461,10 @@ bool start_rendering (bool ignore_source_file, bool go_on)
     if (!UnattendedStart () && errorCode != kCannotOpenFileErr && errorCode != kParseErr && errorCode != kOutOfMemoryErr)
     {
       sprintf (str, "Failed to set render options (%s).\nSee message pane for more details.", e.what()) ;
-      MessageBox (main_window, str, "Error", MB_OK | MB_ICONSTOP) ;
+      if (no_scene.empty ())
+        MessageBox (main_window, str, "Error", MB_OK | MB_ICONSTOP) ;
+      else
+        PovMessageBox (no_scene.c_str (), "Cannot render", MB_ICONINFORMATION) ;
     }
 
     if (ErrorFilename.empty() == false)
@@ -3730,9 +3738,13 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
              return (true) ;
            if ((EditGetFlags () & EDIT_MSG_SELECTED) == 0)
            {
-             if ((s = EditGetFilename(false)) == NULL || IsBuiltinFilePath (ASCIItoUCS2String (s)))
+             s = EditGetFilename (false) ;
+             if (s == NULL || (EditGetFlags () & EDIT_HAS_NAME) == 0 || IsBuiltinFilePath (ASCIItoUCS2String (s)))
              {
-               PovMessageBox ("No file to render in current editor tab!", "Cannot render") ;
+               // (a new text for which the question whether to save it was answered with No)
+               const bool text = (EditGetFlags () & (EDIT_HAS_NAME | EDIT_CURRENT_MODIFIED)) == EDIT_CURRENT_MODIFIED ;
+
+               PovMessageBox ((text ? NoFileInTab () : NoSceneInTab (!SampleScenes (DocumentsPath).empty ())).c_str (), "Cannot render", MB_ICONINFORMATION) ;
                return (true) ;
              }
              n = get_file_type (s) ;

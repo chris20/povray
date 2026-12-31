@@ -122,6 +122,23 @@ NoticeWindow InOneWindow (const std::vector<Notice> &Notices, bool (*TickedAway)
   return (window) ;
 }
 
+std::string NoSceneInTab (bool Samples)
+{
+  return ("There is no scene in this tab. Choose the tab of a scene, or open one first" +
+          (Samples ? ": " + CommandPath (CM_SAMPLESCENE) + " has many that came with POV-Ray." : std::string ("."))) ;
+}
+
+std::string NoFileInTab (void)
+{
+  return ("The text in this tab has no file yet, and only a file can be rendered. Save it first.") ;
+}
+
+std::string NoSceneInFile (const std::string &IniFile)
+{
+  return (IniFile.substr (IniFile.find_last_of ("\\/") + 1) + " doesn't name a scene, so there is nothing to render. An INI file names its scene in "
+          "a line such as Input_File_Name=scene.pov. To render a scene that is open in the editor, choose its tab first.") ;
+}
+
 void FitToText (HWND Window, int Control)
 {
   const HWND            text = GetDlgItem (Window, Control) ;

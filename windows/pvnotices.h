@@ -83,6 +83,12 @@ struct NoticeWindow
 // one window for those notices that the user has not ticked away
 NoticeWindow InOneWindow (const std::vector<Notice> &Notices, bool (*TickedAway) (const char *Key)) ;
 
+// Why there is nothing to render, and what the user can do. The tab in front has a text of the program itself, such as the list of changes,
+// or nothing; it has a text that was never saved; or an INI file was to be rendered, and it names no scene. Samples: there are some.
+std::string NoSceneInTab (bool Samples) ;
+std::string NoFileInTab (void) ;
+std::string NoSceneInFile (const std::string &IniFile) ;
+
 // Makes a window as high as the text in one of its controls needs, at the width that the control has; what stands below the text moves
 // along. The control is a static with SS_EDITCONTROL (a long name without spaces is broken, not cut off) and SS_NOPREFIX.
 void FitToText (HWND Window, int Control) ;

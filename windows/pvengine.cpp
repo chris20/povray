@@ -2498,8 +2498,8 @@ bool start_rendering (bool ignore_source_file, bool go_on)
       // not in an unattended start: under /EXIT nobody would answer the message, and the program would not end
       if (!running_demo && !UnattendedStart ())
         FeatureNotify ("ParserErrorSound",
-                        "POV-Ray - Parse Error Sound",
-                        ("You can choose the sound that is played upon parse errors with " + CommandPath (CM_RENDERSOUNDS) + ".\n\n"
+                        "POV-Ray - Failed Render Sound",
+                        ("You can choose the sound that is played when a render fails with " + CommandPath (CM_RENDERSOUNDS) + ".\n\n"
                         "Click Help for more information.").c_str (),
                         "sounds", false) ;
     }
@@ -2940,8 +2940,8 @@ void render_stopped (void)
         PlaySound (parse_error_sound, NULL, SND_NOWAIT | SND_ASYNC | SND_NODEFAULT) ;
         if (!running_demo && !demo_mode && !benchmark_mode)
           FeatureNotify ("ParserErrorSound",
-                        "POV-Ray - Parse Error Sound",
-                        ("You can choose the sound that is played upon parse errors with " + CommandPath (CM_RENDERSOUNDS) + ".\n\n"
+                        "POV-Ray - Failed Render Sound",
+                        ("You can choose the sound that is played when a render fails with " + CommandPath (CM_RENDERSOUNDS) + ".\n\n"
                         "Click Help for more information.").c_str (),
                         "sounds", false) ;
       }
@@ -4651,8 +4651,8 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
              say_status_message (StatusMessage, "Render backend Failed - please re-start POV-Ray");
              delay_next_status = 2500;
              buffer_message (mFatal, "Render backend Failed - please re-start POV-Ray\n") ;
-             if (render_complete_sound_enabled)
-               PlaySound (render_error_sound, NULL, SND_ASYNC | SND_NODEFAULT) ;
+             if (parse_error_sound_enabled)
+               PlaySound (parse_error_sound, NULL, SND_ASYNC | SND_NODEFAULT) ;
              if (UnattendedStart ())
                end_unattended_start () ;
            }

@@ -691,6 +691,17 @@ void read_INI_settings (void)
 #endif
 }
 
+// The name of a sound file. If the one in the settings was not there at the start, perhaps because its drive was not, the program's own sound has
+// been used, and the name in the settings stays. (One that is chosen in the Preferences is stored there at once.)
+static void put_sound_file (const char *Key, const char *Name)
+{
+  char                  stored [_MAX_PATH] ;
+
+  GetHKCU ("Sounds", Key, "", stored, sizeof (stored)) ;
+  if (stored [0] == '\0' || fileExists (stored))
+    PutHKCU ("Sounds", Key, Name) ;
+}
+
 void write_INI_settings (bool noreset)
 {
   char                  *s ;
@@ -773,9 +784,9 @@ void write_INI_settings (bool noreset)
   }
   else
     PutHKCU("General", "SecondaryINIFile", SecondaryRenderIniFileName) ;
-  PutHKCU("Sounds", "RenderCompleteSound", render_complete_sound) ;
-  PutHKCU("Sounds", "ParseErrorSound", parse_error_sound) ;
-  PutHKCU("Sounds", "RenderErrorSound", render_error_sound) ;
+  put_sound_file ("RenderCompleteSound", render_complete_sound) ;
+  put_sound_file ("ParseErrorSound", parse_error_sound) ;
+  put_sound_file ("RenderErrorSound", render_error_sound) ;
   write_toggles () ;
 
 #ifdef RTR_SUPPORT

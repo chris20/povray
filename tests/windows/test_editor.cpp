@@ -2024,6 +2024,20 @@ TEST_GROUP (EditorSavesUnaskedInUse)
   CHECK (!SaveAllFiles (false)) ;
   CHECK_EQ (boxes.Count (), 0) ;
   CHECK (!tabs.Status ().empty ()) ;
+
+  CHECK_CONTEXT ("saved under another name, and that file is in use as well: that is said too") ;
+  EditTagStruct other ;
+  MakeFileNames (&other, tree.File ("other.pov", "0").c_str ()) ;
+  SaveFileAs (held, other) ;
+  CHECK_EQ (tree.Read ("other.pov"), std::string ("2")) ;
+  HANDLE second = CreateFile (tree.Name ("other.pov").c_str (), GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL) ;
+  CHECK (second != INVALID_HANDLE_VALUE) ;
+  held->Send (SCI_SETTEXT, 0, (sptr_t) "3") ;
+  SendMessage (hStatusWindow, SB_SETTEXT, 0, (LPARAM) "") ;
+  CHECK (!SaveAllFiles (false)) ;
+  CHECK_EQ (boxes.Count (), 0) ;
+  CHECK_EQ (tabs.Status (), std::string ("File 'other.pov' was not saved: it cannot be written now. The editor keeps your text.")) ;
+  CloseHandle (second) ;
   CloseHandle (h) ;
 
   EditNoticeKeyPressed () ;

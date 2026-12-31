@@ -154,6 +154,7 @@ void SaveFileAs (CCodeMax *e, const EditTagStruct &tag)
     return ;
   }
   e->m_BackedUp = kept ;
+  e->m_SaysNotSaved = false ;
   e->m_Tag = tag ;
   e->UnderlayFileNamed () ;
   e->UpdateFileTime () ;

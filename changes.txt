@@ -2238,6 +2238,10 @@ Miscellaneous:
     that begins with 15 or more hyphens, is shown. Until now the messages had
     a rule in its place.
 
+  - POV-Ray for Windows: the time and the speed of a render were wrong once
+    the program had been running for 25 days. The tooltip of the speed on the
+    status line said "per second", also where it is per minute or per hour.
+
   - POV-Ray for Windows: a part of the picture that was marked in the render
     window is rendered up to the edge of its frame. The last column and the
     last row used to be missing.

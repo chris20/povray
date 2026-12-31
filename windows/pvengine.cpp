@@ -107,6 +107,7 @@
 #include "pvnotices.h"
 #include "pvshutdown.h"
 #include "pvtaskbar.h"
+#include "pvrendertime.h"
 #include "pvcontinue.h"
 #include "pvprefsdata.h"
 #include "pvfind.h"
@@ -348,12 +349,8 @@ __int64                 UserTimeEnd ;
 __int64                 KernelTimeTotal ;
 __int64                 UserTimeTotal ;
 __int64                 CPUTimeTotal ;
-clock_t                 ClockTimeStart ;
-clock_t                 ClockTimeEnd ;
-clock_t                 ClockTimeTotal ;
-clock_t                 SleepTimeStart ;
-clock_t                 SleepTimeEnd ;
-clock_t                 SleepTimeTotal ;
+static RenderTime       TheRenderTime ;
+static long long        TimeTaken ;                 // by the render, in milliseconds, as it was shown last
 unsigned                class_registered = 0 ;
 unsigned                currentX = 0 ;
 unsigned                currentY = 0 ;
@@ -621,28 +618,6 @@ __int64 GetCPUTime (bool Kernel = true, bool User = true)
   }
 }
 
-char *PPS_String (unsigned pixels, unsigned renderseconds)
-{
-  static char str [128] ;
-
-  if (rendersleep)
-    return ("PAUSED") ;
-
-  if (renderseconds == 0)
-    return ("??? PPS") ;
-
-  if (pixels / renderseconds < 5)
-  {
-    if (pixels * 60 / renderseconds < 5)
-      sprintf (str, "%u PPH", pixels * 3600 / renderseconds) ;
-    else
-      sprintf (str, "%u PPM", pixels * 60 / renderseconds) ;
-  }
-  else
-    sprintf (str, "%u PPS", pixels / renderseconds) ;
-  return (str) ;
-}
-
 // with how many threads the benchmark runs: all of them, or one
 static unsigned benchmark_threads (void)
 {
@@ -652,46 +627,38 @@ static unsigned benchmark_threads (void)
 void PrintRenderTimes (int Finished, int NormalCompletion)
 {
   int         PixelsRendered = GetSession().GetPixelsRendered();
-  unsigned    STT = SleepTimeTotal ;
 
-  if (rendersleep)
+  if (rendersleep && Finished)
   {
-    SleepTimeEnd = clock () ;
-    if (Finished)
-    {
-      SleepTimeTotal += SleepTimeEnd - SleepTimeStart ;
-      STT = SleepTimeTotal ;
-      rendersleep = false ;
-    }
-    else
-      STT += SleepTimeEnd - SleepTimeStart ;
+    TheRenderTime.Resume () ;
+    rendersleep = false ;
   }
   KernelTimeEnd = GetCPUTime (true, false) ;
   UserTimeEnd = GetCPUTime (false, true) ;
   KernelTimeTotal = KernelTimeEnd - KernelTimeStart ;
   UserTimeTotal = UserTimeEnd - UserTimeStart ;
   CPUTimeTotal = UserTimeTotal + KernelTimeTotal ;
-  ClockTimeEnd = clock () ;
-  ClockTimeTotal = ClockTimeEnd - ClockTimeStart - STT ;
-  if (ClockTimeTotal >= CLOCKS_PER_SEC)
-    status_printf (StatusPPS, PPS_String (PixelsRendered, ClockTimeTotal / CLOCKS_PER_SEC)) ;
-  say_status_message (StatusRendertime, get_elapsed_time (ClockTimeTotal / CLOCKS_PER_SEC)) ;
+  TimeTaken = TheRenderTime.Taken () ;
+  const double elapsed = max (TimeTaken, 1LL) / 1000.0 ;
+  const double cputotal = CPUTimeTotal / 1000000.0 ;
+  if (TimeTaken >= 1000)
+    say_status_message (StatusPPS, rendersleep ? "PAUSED" : SpeedText (PixelsRendered, TimeTaken / 1000).c_str ()) ;
+  say_status_message (StatusRendertime, ElapsedText (TimeTaken / 1000).c_str ()) ;
   if (IsWNT != 0 && Finished != 0)
   {
     message_printf ("CPU time used: kernel %.02f seconds, user %.02f seconds, total %.02f seconds.\n",
                      KernelTimeTotal / 1000000.0, UserTimeTotal / 1000000.0, CPUTimeTotal / 1000000.0) ;
-    message_printf ("Elapsed time %.02f seconds", (double) ClockTimeTotal / CLOCKS_PER_SEC) ;
+    message_printf ("Elapsed time %.02f seconds", TimeTaken / 1000.0) ;
     if (NumberOfCPUs > 1 && ThreadCount > 1)
     {
-      POV_ULONG cputotal = CPUTimeTotal * CLOCKS_PER_SEC / 1000000 ;
-      if (cputotal > ClockTimeTotal * 10 / 9)
-        message_printf (", CPU vs elapsed time ratio %.02f", (double) cputotal / ClockTimeTotal) ;
+      if (cputotal > elapsed * 10 / 9)
+        message_printf (", CPU vs elapsed time ratio %.02f", cputotal / elapsed) ;
     }
     message_printf (".\n") ;
     if (PixelsRendered > 0 && CPUTimeTotal > 0 && NormalCompletion)
     {
       message_printf ("Render averaged %.02f PPS (%.02f PPS CPU time) over %u pixels.\n",
-        (double) PixelsRendered * CLOCKS_PER_SEC / ClockTimeTotal, (double) PixelsRendered * 1000000 / CPUTimeTotal, PixelsRendered) ;
+        PixelsRendered / elapsed, PixelsRendered / cputotal, PixelsRendered) ;
       message_printf ("----------------------------------------------------------------------------\n") ;
 #ifndef _DEBUG
       char str [2048] ;
@@ -700,16 +667,15 @@ void PrintRenderTimes (int Finished, int NormalCompletion)
         char *s = str;
         s += sprintf(str, "CPU time used: kernel %.02f seconds, user %.02f seconds, total %.02f seconds.\n",
           KernelTimeTotal / 1000000.0, UserTimeTotal / 1000000.0, CPUTimeTotal / 1000000.0) ;
-        s += sprintf(s, "Elapsed time %.02f seconds", (double) ClockTimeTotal / CLOCKS_PER_SEC) ;
+        s += sprintf(s, "Elapsed time %.02f seconds", TimeTaken / 1000.0) ;
         if (NumberOfCPUs > 1 && ThreadCount > 1)
         {
-          POV_ULONG cputotal = CPUTimeTotal * CLOCKS_PER_SEC / 1000000 ;
-          if (cputotal > ClockTimeTotal * 10 / 9)
-            s += sprintf(s, ", CPU vs elapsed time ratio %.02f", (double) cputotal / ClockTimeTotal) ;
+          if (cputotal > elapsed * 10 / 9)
+            s += sprintf(s, ", CPU vs elapsed time ratio %.02f", cputotal / elapsed) ;
         }
         s += sprintf(s, ".\n") ;
         s += sprintf (s, "Render averaged %.02f PPS (%.02f PPS CPU time) over %u pixels using %u thread(s).\n",
-          (double) PixelsRendered * CLOCKS_PER_SEC / ClockTimeTotal, (double) PixelsRendered * 1000000 / CPUTimeTotal, PixelsRendered, benchmark_threads ()) ;
+          PixelsRendered / elapsed, PixelsRendered / cputotal, PixelsRendered, benchmark_threads ()) ;
         copy_text_to_clipboard(str);
         if (benchmark_mode)
         {
@@ -1953,8 +1919,7 @@ void ShowIsPaused(void)
 {
   if (GetSession().BackendFailed() == false && rendersleep == false)
   {
-    SleepTimeStart = clock () ;
-    status_printf (StatusPPS, PPS_String (GetSession().GetPixelsRendered(), ClockTimeTotal / CLOCKS_PER_SEC)) ;
+    TheRenderTime.Pause () ;
     say_status_message (StatusPPS, "PAUSED") ;
     rendersleep = true ;
     SendMessage (toolbar_window, TB_CHECKBUTTON, (WPARAM) CM_RENDERSLEEP, MAKELONG (1, 0)) ;
@@ -2221,7 +2186,6 @@ bool start_rendering (bool ignore_source_file, bool go_on)
   status_buffer [0] = '\0' ;
   povray_return_code = 0 ;
   rendersleep = false ;
-  SleepTimeTotal = 0 ;
   render_anim_count = 0 ;
   rendering_animation = false ;
   stop_rendering = false ;
@@ -2231,9 +2195,9 @@ bool start_rendering (bool ignore_source_file, bool go_on)
   KernelTimeStart = GetCPUTime (true, false) ;
   UserTimeStart = GetCPUTime (false, true) ;
   CPUTimeTotal = KernelTimeTotal = UserTimeTotal = 0 ;
-  ClockTimeStart = clock () ;
+  TheRenderTime.Start () ;
+  TimeTaken = 0 ;
   SecondCountStart = time (NULL) ;
-  SleepTimeTotal = ClockTimeTotal = 0 ;
   status_printf (StatusPPS, "") ;
   say_status_message (StatusRendertime, "") ;
   output_to_file = false ;
@@ -2542,7 +2506,7 @@ bool start_rendering (bool ignore_source_file, bool go_on)
 static void end_render_block (bool success)
 {
   if (success && !ErrorOccurred)
-    msgmodel_render_end (roCompleted, (double) ClockTimeTotal / CLOCKS_PER_SEC) ;
+    msgmodel_render_end (roCompleted, TimeTaken / 1000.0) ;
   else
     msgmodel_render_end (stop_rendering ? roCancelled : roFailed, 0) ;
 }
@@ -3589,8 +3553,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            {
              SetCaption ("POV-Ray for Windows") ;
              FlashWindow (main_window, 0) ;
-             SleepTimeEnd = clock () ;
-             SleepTimeTotal += SleepTimeEnd - SleepTimeStart ;
+             TheRenderTime.Resume () ;
              say_status_message (StatusPPS, "") ;
              rendersleep = false ;
              SendMessage (toolbar_window, TB_CHECKBUTTON, (WPARAM) CM_RENDERSLEEP, 0) ;
@@ -3791,8 +3754,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            {
              if (rendersleep)
              {
-               SleepTimeEnd = clock () ;
-               SleepTimeTotal += SleepTimeEnd - SleepTimeStart ;
+               TheRenderTime.Resume () ;
                rendersleep = false ;
              }
              stop_rendering = true ;

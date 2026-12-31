@@ -569,6 +569,7 @@
     <ClInclude Include="..\pvnotices.h" />
     <ClInclude Include="..\pvshutdown.h" />
     <ClInclude Include="..\pvtaskbar.h" />
+    <ClInclude Include="..\pvrendertime.h" />
     <ClInclude Include="..\pvdemo.h" />
     <ClInclude Include="..\pvdialog.h" />
     <ClInclude Include="..\pvdisplay.h" />
@@ -672,6 +673,10 @@
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\pvtaskbar.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="..\pvrendertime.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>

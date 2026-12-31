@@ -1488,19 +1488,6 @@ std::string parse_tool_command (const char *command)
   return (ToolCommandLine (ExternalStr [0] != '\0' ? ExternalStr : command, tool_command_value)) ;
 }
 
-char *get_elapsed_time (int seconds)
-{
-  static char str [19] ;
-
-  str [0] = '\0' ;
-  sprintf (str, "%ud %02uh %02um %02us",
-           seconds / 86400,
-           seconds % 86400 / 3600,
-           seconds % 3600 / 60,
-           seconds % 60) ;
-  return (str) ;
-}
-
 char *clean (char *s)
 {
   static char           str [_MAX_PATH] ;

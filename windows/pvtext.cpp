@@ -55,6 +55,7 @@
 #include "cmedit\msgpane.h"
 #include "pvmsgmodel.h"
 #include "pvmsgparts.h"
+#include "pvrendertime.h"
 
 // this must be the last file included
 #include "syspovdebug.h"
@@ -1806,7 +1807,6 @@ bool HandleStatusTooltip(NMHDR *nmh)
   int                   off;
   int                   len;
   char                  *str;
-  char                  *s;
   RECT                  rect ;
   POINT                 pos;
   NMTTDISPINFO          *di;
@@ -1870,10 +1870,7 @@ bool HandleStatusTooltip(NMHDR *nmh)
                      break ;
 
                 case StatusPPS :
-                     if ((s = strchr(str, ' ')) == NULL)
-                       break;
-                     *s = '\0';
-                     snprintf(sbToolText, sizeof (sbToolText), "%s Pixels per Second", str);
+                     snprintf(sbToolText, sizeof (sbToolText), "%s", SpeedInWords(str).c_str());
                      break ;
 
                 case StatusRendertime :

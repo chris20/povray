@@ -340,7 +340,6 @@ void set_toggles (void) ;
 bool toggle_state (unsigned id, bool *now, bool *first) ;
 void load_tool_menu (char *iniFilename) ;
 std::string parse_tool_command (const char *command) ;
-char *get_elapsed_time (int seconds) ;
 void initialise_statusbar (bool isMaxiMiniMode) ;
 void calculate_statusbar (void) ;
 void paint_statusbar (int nSection) ;

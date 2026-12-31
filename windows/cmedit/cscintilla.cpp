@@ -2409,6 +2409,7 @@ TSaveType CCodeMax::SaveEditorFile (void)
         MessageBox (hMainWindow, "Cannot overwrite read-only file", tag.ShortName, MB_ICONEXCLAMATION | MB_OK) ;
         return (stError) ;
       }
+      SettingsFileBackup (tag.LongName) ;           // a settings file: the day's backup, before it has another name
       sprintf (str, "%s.bak", tag.LongName) ;
       if (FileExists (str) && !DeleteFile (str))
       {

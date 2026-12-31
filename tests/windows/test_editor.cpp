@@ -1347,6 +1347,60 @@ TEST_GROUP (EditorSaveBuiltinAs)
   SetBuiltinFiles (NULL) ;
 }
 
+// A settings file is edited in the editor. Before its first change on a day a copy of it goes into the folder "backups", with the
+// date in its name; so also when saving gives the file as it was the name .bak.
+
+TEST_GROUP (EditorSavesSettingsFile)
+{
+  static const struct
+  {
+    const char  *Name ;
+    const char  *Copies ;
+    bool        Backups ;
+  } cases [] =
+  {
+    { "povray.ini",   "povray-*.ini",   false },
+    { "quickres.ini", "quickres-*.ini", true },
+  } ;
+  const bool        backups = CreateBackups ;
+  const CStdString  folder = EditSettingsFolder ;
+
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    TempTree        tree ;
+    HiddenTabs      tabs ;
+    WIN32_FIND_DATA found ;
+    CHECK_CONTEXT ("%s, %s .bak", cases [i].Name, cases [i].Backups ? "with" : "without") ;
+    CCodeMax *e = CreateNewEditor (tree.File (cases [i].Name, "Quality=9\r\n").c_str (), false, false, false) ;
+    CHECK (e != NULL) ;
+    if (e == NULL)
+      continue ;
+    CreateBackups = cases [i].Backups ;
+    EditSettingsFolder = tree.Name ("").c_str () ;
+    Editor = e ;
+    e->Send (SCI_SETTEXT, 0, (sptr_t) "Quality=1\r\n") ;
+    CHECK (SaveFile (NULL)) ;
+    Editor = NULL ;
+    CHECK_EQ (tree.Read (cases [i].Name), std::string ("Quality=1\r\n")) ;
+    if (cases [i].Backups)
+    {
+      tree.Wrote (std::string (cases [i].Name) + ".bak") ;
+      CHECK_EQ (tree.Read (std::string (cases [i].Name) + ".bak"), std::string ("Quality=9\r\n")) ;
+    }
+    HANDLE h = FindFirstFile (tree.Name (std::string ("backups\\") + cases [i].Copies).c_str (), &found) ;
+    CHECK (h != INVALID_HANDLE_VALUE) ;
+    if (h != INVALID_HANDLE_VALUE)
+    {
+      FindClose (h) ;
+      tree.Wrote ("backups") ;
+      tree.Wrote (std::string ("backups\\") + found.cFileName) ;
+      CHECK_EQ (tree.Read (std::string ("backups\\") + found.cFileName), std::string ("Quality=9\r\n")) ;
+    }
+  }
+  CreateBackups = backups ;
+  EditSettingsFolder = folder ;
+}
+
 // The message pane under the text. A render opens it, and closes it again when it went well; but a pane that the user has opened
 // stays, and after an error every one does: that is when the messages are read.
 

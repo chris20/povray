@@ -272,6 +272,9 @@
     <ClInclude Include="..\cmedit\editcmds.h">
       <Filter>Headers\Editor</Filter>
     </ClInclude>
+    <ClInclude Include="..\cmedit\colorfile.h">
+      <Filter>Headers\Editor</Filter>
+    </ClInclude>
     <ClInclude Include="..\cmedit\options.h">
       <Filter>Headers\Editor</Filter>
     </ClInclude>
@@ -462,6 +465,9 @@
       <Filter>Source\Editor</Filter>
     </ClCompile>
     <ClCompile Include="..\cmedit\editcmds.cpp">
+      <Filter>Source\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\colorfile.cpp">
       <Filter>Source\Editor</Filter>
     </ClCompile>
     <ClCompile Include="..\cmedit\options.cpp">

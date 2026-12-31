@@ -51,12 +51,14 @@
 #include "eventhandlers.h"
 #include "keymap.h"
 #include "options.h"
+#include "colorfile.h"
 #include "..\pvcommands.h"
 #include "..\pvedit.h"
 #include "..\pvprefs.h"
 #include "..\pvdpi.h"
 #include "..\pvfolder.h"
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -507,6 +509,49 @@ void OptionsSetScheme (bool WhiteOnBlack)
     Editors [i]->SetColors (&EditConfig.Colours) ;
   OptionsWriteNow () ;
   MessageLookChanged () ;
+}
+
+static std::string      ColoursInFile ;             // the colors and styles that were read from a file last, or written into one
+
+static std::string ColoursAndStyles (const CodemaxColors &Colours, const CodemaxFontStyles &Styles)
+{
+  return (std::string ((const char *) &Colours, sizeof (Colours)) + std::string ((const char *) &Styles, sizeof (Styles))) ;
+}
+
+std::string OptionsLoadColours (const std::string &File, const std::function<bool (void)> &Replace)
+{
+  CodemaxColors         colours ;
+  CodemaxFontStyles     styles ;
+  std::string           why = povwin::ReadColorFile (File, &colours, &styles) ;
+
+  if (!why.empty ())
+    return (why) ;
+  SyncFromEditor () ;
+  std::string           now = ColoursAndStyles (EditConfig.Colours, EditConfig.FontStyles) ;
+  if (now != ColoursInFile && now != ColoursAndStyles (colours, styles) && now != ColoursAndStyles (DefaultColours, DefaultFontStyles) &&
+      now != ColoursAndStyles (CJCColours, DefaultFontStyles) && !Replace ())
+    return ("") ;
+  EditConfig.Colours = colours ;
+  EditConfig.FontStyles = styles ;
+  for (int i = 0 ; i < EditorCount ; i++)
+  {
+    Editors [i]->SetColors (&EditConfig.Colours) ;
+    Editors [i]->SetFontStyles (&EditConfig.FontStyles) ;
+  }
+  OptionsWriteNow () ;
+  MessageLookChanged () ;
+  ColoursInFile = ColoursAndStyles (colours, styles) ;
+  return ("") ;
+}
+
+std::string OptionsSaveColours (const std::string &File)
+{
+  SyncFromEditor () ;
+  std::string why = povwin::WriteColorFile (File, EditConfig.Colours, EditConfig.FontStyles) ;
+
+  if (why.empty ())
+    ColoursInFile = ColoursAndStyles (EditConfig.Colours, EditConfig.FontStyles) ;
+  return (why) ;
 }
 
 // colours 4..27 come in foreground / background pairs, one pair per style item (cscintilla.cpp, ApplyStyles)

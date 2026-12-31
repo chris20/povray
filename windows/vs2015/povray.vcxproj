@@ -590,6 +590,7 @@
     <ClInclude Include="..\pvask.h" />
     <ClInclude Include="..\cmedit\tabdrag.h" />
     <ClInclude Include="..\cmedit\editcmds.h" />
+    <ClInclude Include="..\cmedit\colorfile.h" />
     <ClInclude Include="..\cmedit\options.h" />
     <ClInclude Include="..\cmedit\msgpane.h" />
     <ClInclude Include="..\cmedit\msgsettings.h" />
@@ -804,6 +805,13 @@
       <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="..\cmedit\editcmds.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <UndefinePreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX</UndefinePreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;$(ScintillaRoot)lexilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\colorfile.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
       <UndefinePreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX</UndefinePreprocessorDefinitions>

@@ -38,6 +38,7 @@
 #ifndef __OPTIONS_H__
 #define __OPTIONS_H__
 
+#include <functional>
 #include <string>
 
 // The editor's settings, as the pages of the Preferences (pvprefs.cpp) read and set them. A change applies to every open
@@ -71,6 +72,10 @@ void OptionsSetFontSpec (const char *Face, int SizeCenti, int Weight, bool Itali
 void OptionsSetColour (int Index, COLORREF Colour) ;       // Index into the 31 colours; CLR_INVALID = the Windows colour
 void OptionsSetStyle (int Index, int Style) ;              // Index into the 12 styles
 void OptionsSetScheme (bool WhiteOnBlack) ;                // the two colour presets
+// Colors and styles from a file, and into one (colorfile.h): why it was not done, for the user, or nothing. Before colors are replaced that are
+// neither a preset nor in a file, Replace is asked.
+std::string OptionsLoadColours (const std::string &File, const std::function<bool (void)> &Replace) ;
+std::string OptionsSaveColours (const std::string &File) ;
 int  OptionsStyleForColour (int ColourIndex) ;             // the style item a colour belongs to, or -1
 std::string OptionsColourLabel (int ColourIndex) ;         // "Keyword foreground"
 

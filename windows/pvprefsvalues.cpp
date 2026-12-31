@@ -50,6 +50,7 @@
 #include "pvdialog.h"
 #include "pvdisplay.h"
 #include "pvedit.h"
+#include "pvfilename.h"
 #include "pvfolder.h"
 #include "pvhdr.h"
 #include "pvprefsvalues.h"
@@ -594,6 +595,46 @@ std::vector<std::string> PrefChoices (const PrefRow &Row, bool Ask)
   return (choices) ;
 }
 
+// A file with colors for the editor: its name, or an empty text if none is chosen. The window starts in the folder with the settings.
+static std::string ChooseColorFile (HWND Owner, bool Save, const char *Title)
+{
+  char                  name [_MAX_PATH] = "" ;
+  OPENFILENAMEA         choice ;
+
+  if (Save)
+    strcpy (name, "My colors.ini") ;
+  memset (&choice, 0, sizeof (choice)) ;
+  choice.lStructSize = sizeof (choice) ;
+  choice.hwndOwner = Owner ;
+  choice.lpstrFilter = "Files with colors (*.ini)\0*.ini\0All files (*.*)\0*.*\0" ;
+  choice.lpstrFile = name ;
+  choice.nMaxFile = sizeof (name) ;
+  choice.lpstrInitialDir = SettingsPath ;
+  choice.lpstrTitle = Title ;
+  choice.lpstrDefExt = "ini" ;
+  choice.Flags = OFN_HIDEREADONLY | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | (Save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST) ;
+  return ((Save ? ChooseSaveName (&choice) : ChooseOpenName (&choice)) ? name : "") ;
+}
+
+static void ColorsAndFiles (HWND Owner, bool Save)
+{
+  const char            *title = Save ? "Save Colors" : "Load Colors" ;
+  std::string           name ;
+  std::string           why ;
+
+  if (PreferencesAsk ([&] { name = ChooseColorFile (Owner, Save, title) ; return (1) ; }) == 0 || name.empty ())
+    return ;
+  if (Save)
+    why = OptionsSaveColours (name) ;
+  else
+    why = OptionsLoadColours (name, [&]
+    {
+      return (PreferencesQuestion ("The colors that you have now are in no file, and those of the file take their place.\n\nReplace them?", title)) ;
+    }) ;
+  if (!why.empty ())
+    PreferencesAsk ([&] { return (MessageBox (Owner, why.c_str (), title, MB_OK | MB_ICONEXCLAMATION)) ; }) ;
+}
+
 std::string PrefPress (const PrefRow &Row, HWND Owner)
 {
   std::string chosen ;
@@ -648,6 +689,11 @@ std::string PrefPress (const PrefRow &Row, HWND Owner)
     case pcBlackOnWhite :
     case pcWhiteOnBlack :
          OptionsSetScheme (Row.Id == pcWhiteOnBlack) ;
+         break ;
+
+    case pcColorsLoad :
+    case pcColorsSave :
+         ColorsAndFiles (Owner, Row.Id == pcColorsSave) ;
          break ;
 
     case pcOpenFromBrowse :

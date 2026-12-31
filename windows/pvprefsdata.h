@@ -109,7 +109,7 @@ enum PrefControl
   pcWordWrap = 5071, pcZoom, pcDrawing, pcLineNumbers, pcFoldMargin, pcBookmarkMargin, pcChangeHistory, pcCurrentLine,
   pcIndentGuides, pcOccurrences, pcBraces, pcErrorText, pcSyntax, pcWhiteSpace, pcLineEnds, pcScrollBars, pcTabRows,
   // Fonts and Colors
-  pcFontText = 5096, pcFont, pcBlackOnWhite, pcWhiteOnBlack, pcColors,
+  pcFontText = 5096, pcFont, pcBlackOnWhite, pcWhiteOnBlack, pcColors, pcColorsLoad, pcColorsSave,
   // Opening and Saving
   pcReload = 5111, pcDropped, pcAutoSave, pcBackupFile, pcUndoAfterSave, pcOpenFrom, pcOpenFromBrowse,
   // Macros

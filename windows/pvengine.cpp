@@ -2400,8 +2400,9 @@ bool start_rendering (bool ignore_source_file, bool go_on)
     if (opts.GetOptions().TryGetInt(kPOVAttrib_RenderBlockSize, 32) < 4)
       throw POV_EXCEPTION (kParseErr, "Minimum permitted render block size is 4 (+BS4 or Render_Block_Size=4)") ;
 
-    // A render goes on with an unfinished picture for this once (go_on), or because its options say so (+C). The engine takes the blocks
-    // that are there without a look at the picture they are for, so that is looked at here.
+    // A render goes on with an unfinished picture for this once (go_on), or because its options say so (+C). The engine refuses blocks that
+    // belong to another picture, but only when the scene has been parsed. So that is looked at here as well, and said in the words of this
+    // program.
     if (opts.GetOptions ().TryGetBool (kPOVAttrib_ContinueTrace, false) && !StartInsertRender)
     {
       const ContinueFacts left = FindUnfinished (opts.GetOptions ()) ;

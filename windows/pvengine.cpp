@@ -3224,11 +3224,9 @@ void SetupStatusPanel (HWND hDlg)
   RECT                  rect ;
   StatusPanelItem       item ;
 
-  GetWindowRect (hDlg, &rect) ;
-  int x = rect.left ;
-  int y = rect.top ;
-  int width = rect.right - rect.left + 1 ;
-  int height = rect.bottom - rect.top + 1 ;
+  GetClientRect (hDlg, &rect) ;
+  int width = rect.right ;
+  int height = rect.bottom ;
   for (int id = IDC_STATUS_LABEL_FIRST ; id <= IDC_STATUS_ID_LAST ; id++)
   {
     item.id = id ;
@@ -3274,7 +3272,7 @@ void SetupStatusPanel (HWND hDlg)
   {
       // there's at least six rows available, so we show the progress bar
       item.size.cy = height - ypos - 1;
-      MoveWindow (item.hwnd, 2, ypos + 1, width - 2, item.size.cy, false) ;
+      MoveWindow (item.hwnd, 2, ypos + 1, width - 4, item.size.cy, false) ;
       ShowWindow (item.hwnd, SW_SHOW) ;     // it may have been hidden at another DPI
   }
   else
@@ -5010,7 +5008,7 @@ INT_PTR CALLBACK PovStatusPanelDialogProc (HWND hDlg, UINT message, WPARAM wPara
   switch (message)
   {
     case WM_INITDIALOG :
-         MoveWindow (hDlg, 0, 0, ScaleForDpi (204, main_dpi), ScaleForDpi (41, main_dpi), false) ;
+         MoveWindow (hDlg, 0, 0, ScaleForDpi (StatusPanelWidth, main_dpi), ScaleForDpi (StatusPanelHeight, main_dpi), false) ;
          SetupStatusPanel (hDlg) ;
          SetStatusPanelItemText (IDC_STATUS_DATA_FRAME, "N/A") ;
          return (false) ;

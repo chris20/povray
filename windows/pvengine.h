@@ -413,6 +413,7 @@ char *clean_str (const char *s) ;
 HWND create_toolbar (HWND hwndParent) ;
 int toolbar_image_scale (int dpi) ;                 // whole-number enlargement of the toolbar pictures
 void apply_toolbar_dpi (int dpi) ;                  // toolbars and status panel for another DPI
+const int StatusPanelWidth = 200, StatusPanelHeight = 42 ;    // on the toolbar, at 96 DPI
 void size_status_panel (int dpi) ;
 void SetupStatusPanel (HWND hDlg) ;
 void OnMainDpiChanged (int dpi, const RECT *suggested) ;

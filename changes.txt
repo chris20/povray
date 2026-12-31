@@ -2242,6 +2242,9 @@ Miscellaneous:
     the program had been running for 25 days. The tooltip of the speed on the
     status line said "per second", also where it is per minute or per hour.
 
+  - POV-Ray for Windows: the progress bar on the toolbar was cut off at its
+    right end, so it looked full before the picture was done.
+
   - POV-Ray for Windows: a part of the picture that was marked in the render
     window is rendered up to the edge of its frame. The last column and the
     last row used to be missing.

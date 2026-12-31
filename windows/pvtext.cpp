@@ -1473,7 +1473,7 @@ void size_status_panel (int dpi)
 {
   if (statuspanel == NULL)
     return ;
-  MoveWindow (statuspanel, 0, 0, ScaleForDpi (204, dpi), ScaleForDpi (41, dpi), false) ;
+  MoveWindow (statuspanel, 0, 0, ScaleForDpi (StatusPanelWidth, dpi), ScaleForDpi (StatusPanelHeight, dpi), false) ;
   SetupStatusPanel (statuspanel) ;
 }
 
@@ -1491,7 +1491,7 @@ void apply_toolbar_dpi (int dpi)
   set_band_size (rebar, toolbar_window, rect.right + ScaleForDpi (15, dpi), 1, rect.bottom) ;
 
   size_status_panel (dpi) ;
-  set_band_size (rebar, statuspanel, ScaleForDpi (200, dpi), ScaleForDpi (200, dpi), ScaleForDpi (42, dpi)) ;
+  set_band_size (rebar, statuspanel, ScaleForDpi (StatusPanelWidth, dpi), ScaleForDpi (StatusPanelWidth, dpi), ScaleForDpi (StatusPanelHeight, dpi)) ;
 
   if (aux_toolbar_window != NULL)
   {
@@ -1583,9 +1583,9 @@ HWND create_toolbar (HWND hwndParent)
   rbBand.fMask = RBBIM_COLORS | RBBIM_CHILD | RBBIM_CHILDSIZE | RBBIM_STYLE | RBBIM_ID | RBBIM_SIZE ;
   rbBand.fStyle = RBBS_NOVERT | RBBS_CHILDEDGE | RBBS_FIXEDSIZE ;
   rbBand.hwndChild = statuspanel ;
-  rbBand.cx = ScaleForDpi (200, main_dpi) ;
-  rbBand.cxMinChild = ScaleForDpi (200, main_dpi) ;
-  rbBand.cyMinChild = ScaleForDpi (42, main_dpi) ;
+  rbBand.cx = ScaleForDpi (StatusPanelWidth, main_dpi) ;
+  rbBand.cxMinChild = ScaleForDpi (StatusPanelWidth, main_dpi) ;
+  rbBand.cyMinChild = ScaleForDpi (StatusPanelHeight, main_dpi) ;
   rbBand.wID++;
   SendMessage (hwndParent, RB_INSERTBAND, (UINT) -1, (LPARAM) (LPREBARBANDINFO) &rbBand) ;
 

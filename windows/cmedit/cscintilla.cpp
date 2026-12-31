@@ -1285,6 +1285,15 @@ void CScintilla::SetErrorLine (int LineNo, const char *Message)
   Call (SCI_EOLANNOTATIONSETTEXT, LineNo - 1, (sptr_t) text.c_str ()) ;
   Call (SCI_EOLANNOTATIONSETSTYLE, LineNo - 1, 0) ;   // style m_ErrorTextStyle, through the style offset
   Call (SCI_EOLANNOTATIONSETVISIBLE, EOLANNOTATION_BOXED) ;
+  // The bar for scrolling to the side comes now if the message needs it. By itself it would come a moment after the line has been painted, and lie
+  // over that line where it is the lowest one.
+  int start = (int) Call (SCI_GETMARGINLEFT) ;
+  for (int i = 0 ; i < (int) Call (SCI_GETMARGINS) ; i++)
+    start += (int) Call (SCI_GETMARGINWIDTHN, i) ;
+  const sptr_t end_of_line = Call (SCI_POINTXFROMPOSITION, 0, Call (SCI_GETLINEENDPOSITION, LineNo - 1)) + Call (SCI_GETXOFFSET) - start ;
+  const sptr_t reach = end_of_line + Call (SCI_TEXTWIDTH, m_ErrorTextStyle, (sptr_t) text.c_str ()) ;
+  if (reach > Call (SCI_GETSCROLLWIDTH))
+    Call (SCI_SETSCROLLWIDTH, reach) ;
   UnderlayTextMoved () ;                            // the text beside the line reaches further than the line
 }
 
@@ -1525,10 +1534,17 @@ void CScintilla::GoToLine (int Line)
     Line = ShowEnterValueDialog ("Go to line", 1, (unsigned short) min (lines, 65535), GetLineNo ()) ;
   }
   if (Line >= 1)
-  {
-    Call (SCI_ENSUREVISIBLEENFORCEPOLICY, Line - 1) ;
-    Call (SCI_GOTOLINE, Line - 1) ;
-  }
+    GoToPlace (Line, 1) ;
+}
+
+void CScintilla::GoToPlace (int Line, int Col)
+{
+  const sptr_t top = Call (SCI_GETFIRSTVISIBLELINE) ;
+
+  // (a folded block opens for it)
+  SetCaretPos (max (1, min (Line, (int) Call (SCI_GETLINECOUNT))), max (1, Col)) ;
+  if (Call (SCI_GETFIRSTVISIBLELINE) != top)
+    Call (SCI_VERTICALCENTRECARET) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------

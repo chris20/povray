@@ -1600,9 +1600,8 @@ bool ShowParseError (char *FileName, char *Message, int Line, int Col)
       if (CreateNewEditor (FileName, false, true, false) == NULL)
         return (false) ;
   }
-  Editor->SetLineNo (Line) ;
-  Editor->SetColNo (Col) ;
   Editor->SetErrorLine (Line, Message) ;            // the message beside the line as well
+  Editor->GoToPlace (Line, Col) ;
   PutStatusMessage (Message) ;
   return (true) ;
 }
@@ -1639,10 +1638,7 @@ bool GotoFilePosition (const char *FileName, int Line, int Col)
     ShowMessagePane () ;
   }
   if (Line > 0)
-  {
-    Editor->SetLineNo (Line) ;
-    Editor->SetColNo (Col > 0 ? Col : 1) ;
-  }
+    Editor->GoToPlace (Line, Col) ;
   if (CanFocus (Editor->m_hWnd))
     SetFocus (Editor->m_hWnd) ;
   return (true) ;

@@ -353,6 +353,74 @@ TEST_GROUP (EditorReloadStep)
   }
 }
 
+// CScintilla::GoToPlace: what was out of sight comes to the middle of the window, with the text around it; for what can be seen already the
+// window does not move.
+
+TEST_GROUP (EditorGoToPlace)
+{
+  HiddenEditor  window ;
+  CCodeMax      *e = window.Edit ;
+  std::string   text = Lines ("line", 200) ;
+
+  window.Write (text) ;
+  CHECK_EQ (e->OpenFile (e->m_Tag.LongName), CODEMAX_SUCCESS) ;
+  const int     shown = (int) e->Send (SCI_LINESONSCREEN) ;
+  if (!CHECK (shown >= 6 && shown <= 60))
+    return ;
+  const std::string top = " top " + std::to_string (100 - shown / 2) ;
+
+  e->GoToPlace (100, 3) ;
+  CHECK_EQ (window.Place (), "100,3" + top) ;
+  e->GoToPlace (102, 1) ;
+  CHECK_EQ (window.Place (), "102,1" + top) ;
+  e->GoToPlace (98, 1) ;
+  CHECK_EQ (window.Place (), "98,1" + top) ;
+  e->GoToPlace (40, 1) ;
+  CHECK_EQ (window.Place (), "40,1 top " + std::to_string (40 - shown / 2)) ;
+
+  CHECK_CONTEXT ("near the ends of the text there is no middle") ;
+  e->GoToPlace (2, 1) ;
+  CHECK_EQ (window.Place (), std::string ("2,1 top 1")) ;
+  e->GoToPlace (199, 1) ;
+  CHECK (e->GetLineNo () == 199 && e->GetTopLine () > 199 - shown && e->GetTopLine () <= 199) ;
+
+  CHECK_CONTEXT ("numbers that no line has: the nearest, as the editor always does it") ;
+  e->GoToPlace (0, 0) ;
+  CHECK_EQ (window.Place (), std::string ("1,1 top 1")) ;
+  e->GoToPlace (5000, 1) ;
+  CHECK_EQ (e->GetLineNo (), 201) ;
+
+  CHECK_CONTEXT ("Go to Line") ;
+  e->GoToLine (100) ;
+  CHECK_EQ (window.Place (), "100,1" + top) ;
+}
+
+// CScintilla::SetErrorLine: with a message that reaches beyond the window the bar for scrolling to the side is there at once, so that the line can be
+// brought into the room that is left.
+
+TEST_GROUP (EditorErrorLineBar)
+{
+  HiddenEditor  window ;
+  CCodeMax      *e = window.Edit ;
+  EditDisplay   display ;
+  auto          bar = [e] { return ((GetWindowLong (e->m_hWnd, GWL_STYLE) & WS_HSCROLL) != 0) ; } ;
+
+  SetDefaultDisplay (&display) ;
+  e->SetDisplay (display) ;
+  e->SetScrollBars (tssBoth) ;
+  ShowWindow (e->m_hWnd, SW_SHOWNA) ;               // (the window that it is in stays hidden, so nothing is seen)
+  window.Write (Lines ("line", 200)) ;
+  CHECK_EQ (e->OpenFile (e->m_Tag.LongName), CODEMAX_SUCCESS) ;
+  CHECK (!bar ()) ;
+  e->SetErrorLine (100, "No.") ;
+  CHECK (!bar ()) ;
+  const int     rows = (int) e->Send (SCI_LINESONSCREEN) ;
+  e->SetErrorLine (100, std::string (500, 'x').c_str ()) ;
+  CHECK (bar ()) ;
+  CHECK (e->Send (SCI_GETSCROLLWIDTH) >= e->Send (SCI_TEXTWIDTH, STYLE_DEFAULT, (sptr_t) std::string (500, '.').c_str ())) ;
+  CHECK (e->Send (SCI_LINESONSCREEN) < rows) ;
+}
+
 // CScintilla::ReloadFile: the place in the text stays, as far as the text that was read reaches.
 
 TEST_GROUP (EditorReloadPlace)

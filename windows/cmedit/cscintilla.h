@@ -288,6 +288,7 @@ public:
   bool CanPaste (void) { return Call (SCI_CANPASTE) != 0; }
   DWORD ExecuteCommand (WORD Command, int Param);     // CODEMAX_CMD_* above -> Scintilla / host code
   void GoToLine (int Line);                           // Line <= 0: ask with ShowEnterValueDialog
+  void GoToPlace (int Line, int Col);                 // from 1; what was out of sight comes to the middle of the window
   void Find (void);                                   // new find dialog
   void FindNext (void);
   void Replace (void);

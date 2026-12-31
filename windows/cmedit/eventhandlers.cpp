@@ -242,6 +242,26 @@ int PrintText (CCodeMax *e, const CodemaxPrintEx &What, const char *Output)
   return (pages) ;
 }
 
+// The margins that a page gets: those of File > Page Setup in the unit that it had, or 0.75 inch if it was never used, in the
+// unit that Metric asks for.
+RECT MarginsOfPage (bool &Metric)
+{
+  RECT r ;
+
+  if (PrintLeftMargin < 0 || PrintTopMargin < 0 || PrintRightMargin < 0 || PrintBottomMargin < 0)
+  {
+    const int usual = Metric ? 1905 : 750 ;
+
+    SetRect (&r, usual, usual, usual, usual) ;
+  }
+  else
+  {
+    Metric = PrintMarginUnitsMetric ;
+    SetRect (&r, PrintLeftMargin, PrintTopMargin, PrintRightMargin, PrintBottomMargin) ;
+  }
+  return (r) ;
+}
+
 void PrintClick (void)
 {
   CodemaxRange    range ;
@@ -308,25 +328,11 @@ void PrintClick (void)
       cmpex.LastPage = pd.nToPage ;
     }
 
-    if (PrintTopMargin != -1 && PrintBottomMargin != -1 && PrintLeftMargin != -1 && PrintRightMargin != -1)
-    {
-      if (PrintMarginUnitsMetric)
-      {
-        cmpex.Margin.left = MetricToInchThousandths (PrintLeftMargin) ;
-        cmpex.Margin.right = MetricToInchThousandths (PrintRightMargin) ;
-        cmpex.Margin.top = MetricToInchThousandths (PrintTopMargin) ;
-        cmpex.Margin.bottom = MetricToInchThousandths (PrintBottomMargin) ;
-      }
-      else
-      {
-        cmpex.Margin.left = PrintLeftMargin ;
-        cmpex.Margin.right = PrintRightMargin ;
-        cmpex.Margin.top = PrintTopMargin ;
-        cmpex.Margin.bottom = PrintBottomMargin ;
-      }
-    }
-    else
-      SetRect (&cmpex.Margin, 750, 750, 750, 750) ;             // 0.75 inch when no page setup was made
+    bool metric = false ;
+    cmpex.Margin = MarginsOfPage (metric) ;
+    if (metric)
+      SetRect (&cmpex.Margin, MetricToInchThousandths (cmpex.Margin.left), MetricToInchThousandths (cmpex.Margin.top),
+               MetricToInchThousandths (cmpex.Margin.right), MetricToInchThousandths (cmpex.Margin.bottom)) ;
 
     const int     pages = PrintText (e, cmpex, (pd.Flags & PD_PRINTTOFILE) != 0 ? "FILE:" : NULL) ;
     const DWORD   error = GetLastError () ;
@@ -344,22 +350,23 @@ void PrintClick (void)
 void PageSetupClick (HWND Owner)
 {
   PAGESETUPDLG          psd ;
+  char                  system [4] = "" ;
+
+  // the window begins with the margins that count now. New ones are given in the unit of this user: "1" is that of the USA
+  GetLocaleInfo (LOCALE_USER_DEFAULT, LOCALE_IMEASURE, system, sizeof (system)) ;
+  bool metric = system [0] != '1' ;
 
   ZeroMemory (&psd, sizeof (psd)) ;
   psd.lStructSize = sizeof (psd) ;
   psd.hwndOwner = Owner != NULL ? Owner : hMainWindow ;
   psd.hDevMode = hPrinterDevMode ;
   psd.hDevNames = hPrinterDevName ;
-  psd.Flags = PSD_ENABLEPAGESETUPHOOK | PSD_ENABLEPAGESETUPTEMPLATE ;
-  if (PrintBottomMargin != -1 && PrintTopMargin != -1 && PrintLeftMargin != -1 && PrintRightMargin != -1)
-    psd.Flags |= PSD_MARGINS ;
+  psd.rtMargin = MarginsOfPage (metric) ;
+  psd.Flags = PSD_ENABLEPAGESETUPHOOK | PSD_ENABLEPAGESETUPTEMPLATE | PSD_MARGINS |
+              (metric ? PSD_INHUNDREDTHSOFMILLIMETERS : PSD_INTHOUSANDTHSOFINCHES) ;
   psd.hInstance = hInstance ;
   psd.lpfnPageSetupHook = PageSetupHook ;
   psd.lpPageSetupTemplateName = MAKEINTRESOURCE (IDD_PAGESETUP) ;
-  psd.rtMargin.bottom = PrintBottomMargin ;
-  psd.rtMargin.top = PrintTopMargin ;
-  psd.rtMargin.left = PrintLeftMargin ;
-  psd.rtMargin.right = PrintRightMargin ;
 
   if (PageSetupDlg (&psd))
   {

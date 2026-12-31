@@ -47,6 +47,7 @@ void OpenFileUnderCursorClick (WPARAM wParam, LPARAM lParam) ;   // IncludeFilen
 void PageSetupClick (HWND Owner = NULL) ;            // Owner, so the Preferences can own it
 int PrintText (CCodeMax *e, const CodemaxPrintEx &What, const char *Output) ;     // on the printer of What.DC
 int MetricToInchThousandths (int Hundredths) ;       // hundredths of a millimeter in thousandths of an inch
+RECT MarginsOfPage (bool &Metric) ;                  // in hundredths of a millimeter if Metric is set afterwards, else in thousandths of an inch
 // The folders that an INI file names in its Library_Path lines, as a render takes them. The program hands this function over
 // (pvlibfolders.h), since only POV-Ray's own parser knows what such a line means; without it there are none.
 typedef std::vector<std::string> (*LibraryFoldersFunction) (const std::string &IniFile) ;

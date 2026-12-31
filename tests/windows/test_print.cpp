@@ -36,10 +36,14 @@
 
 #include "cmedit/cmedit.h"
 #include "cmedit/cscintilla.h"
+#include "cmedit/dialogs.h"
 #include "cmedit/eventhandlers.h"
 #include "cmedit/msgsettings.h"
+#include "cmedit/options.h"
 #include "cmedit/settings.h"
+#include "resource.h"
 
+#include <commctrl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <algorithm>
@@ -51,6 +55,20 @@
 
 extern CodemaxColors    CJCColours ;                // settings.cpp: the built-in scheme for a dark window
 extern CodemaxColors    DefaultColours ;            // ... and the one for a light window
+
+// settings.cpp: how a text is printed
+extern int              PrintPointSize ;
+extern int              PrintUseBorder ;
+extern int              PrintTopMargin ;
+extern int              PrintLeftMargin ;
+extern int              PrintBottomMargin ;
+extern int              PrintRightMargin ;
+extern bool             PrintUseColor ;
+extern bool             PrintUseFancyText ;
+extern bool             PrintUsePageNumbers ;
+extern bool             PrintUseDateTime ;
+extern bool             PrintUseFileName ;
+extern bool             PrintMarginUnitsMetric ;
 
 namespace
 {
@@ -626,4 +644,130 @@ TEST_GROUP (PrintWithoutMarks)
   CHECK (same ()) ;
   text.Edit->Send (SCI_SETVIEWEOL, 1) ;
   CHECK (same ()) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// The settings for printing: the margins that a page gets (MarginsOfPage) and what the page Printing of the Preferences says
+// of them, and the size of the letters in the windows Print and Page Setup.
+
+namespace
+{
+
+// the settings are put back afterwards
+class PrintSettings
+{
+public:
+  PrintSettings () :
+    m_Numbers { PrintPointSize, PrintUseBorder, PrintTopMargin, PrintLeftMargin, PrintBottomMargin, PrintRightMargin },
+    m_Ticks { PrintUseColor, PrintUseFancyText, PrintUsePageNumbers, PrintUseDateTime, PrintUseFileName, PrintMarginUnitsMetric }
+  {
+  }
+
+  ~PrintSettings ()
+  {
+    PrintPointSize = m_Numbers [0] ;
+    PrintUseBorder = m_Numbers [1] ;
+    PrintTopMargin = m_Numbers [2] ;
+    PrintLeftMargin = m_Numbers [3] ;
+    PrintBottomMargin = m_Numbers [4] ;
+    PrintRightMargin = m_Numbers [5] ;
+    PrintUseColor = m_Ticks [0] ;
+    PrintUseFancyText = m_Ticks [1] ;
+    PrintUsePageNumbers = m_Ticks [2] ;
+    PrintUseDateTime = m_Ticks [3] ;
+    PrintUseFileName = m_Ticks [4] ;
+    PrintMarginUnitsMetric = m_Ticks [5] ;
+  }
+
+private:
+  int           m_Numbers [6] ;
+  bool          m_Ticks [6] ;
+} ;
+
+void SetMargins (int Left, int Top, int Right, int Bottom, bool Metric)
+{
+  PrintLeftMargin = Left ;
+  PrintTopMargin = Top ;
+  PrintRightMargin = Right ;
+  PrintBottomMargin = Bottom ;
+  PrintMarginUnitsMetric = Metric ;
+}
+
+// what a page gets, asked for in millimeters (Metric) or in inches
+std::string Margins (bool Metric)
+{
+  char       str [128] ;
+  const RECT r = MarginsOfPage (Metric) ;
+
+  sprintf (str, "%d %d %d %d %s", (int) r.left, (int) r.top, (int) r.right, (int) r.bottom, Metric ? "mm/100" : "inch/1000") ;
+  return (str) ;
+}
+
+}
+
+TEST_GROUP (PrintMargins)
+{
+  PrintSettings settings ;
+
+  CHECK_CONTEXT ("Page Setup was never used") ;
+  SetMargins (-1, -1, -1, -1, false) ;
+  CHECK_EQ (Margins (false), std::string ("750 750 750 750 inch/1000")) ;
+  CHECK_EQ (Margins (true), std::string ("1905 1905 1905 1905 mm/100")) ;
+  CHECK_EQ (MetricToInchThousandths (1905), 750) ;
+  CHECK_EQ (OptionsMarginsText (), std::string ("Margins: 0.75 inch (19 mm) on each side")) ;
+
+  CHECK_CONTEXT ("one is missing, in a file that was changed by hand") ;
+  SetMargins (500, 500, -1, 500, false) ;
+  CHECK_EQ (Margins (false), std::string ("750 750 750 750 inch/1000")) ;
+  CHECK_EQ (OptionsMarginsText (), std::string ("Margins: 0.75 inch (19 mm) on each side")) ;
+
+  CHECK_CONTEXT ("chosen in inches") ;
+  SetMargins (500, 600, 1250, 0, false) ;
+  CHECK_EQ (Margins (false), std::string ("500 600 1250 0 inch/1000")) ;
+  CHECK_EQ (Margins (true), std::string ("500 600 1250 0 inch/1000")) ;
+  CHECK_EQ (OptionsMarginsText (), std::string ("Margins: left 0.50, top 0.60, right 1.25, bottom 0.00 inches")) ;
+
+  CHECK_CONTEXT ("chosen in millimeters") ;
+  SetMargins (1000, 1250, 0, 2000, true) ;
+  CHECK_EQ (Margins (false), std::string ("1000 1250 0 2000 mm/100")) ;
+  CHECK_EQ (Margins (true), std::string ("1000 1250 0 2000 mm/100")) ;
+  CHECK_EQ (OptionsMarginsText (), std::string ("Margins: left 10.0, top 12.5, right 0.0, bottom 20.0 mm")) ;
+}
+
+// The Preferences take 0 to 72 points, and 0 means the size that the text has in the editor. The windows Print and Page
+// Setup show the same setting and store what they show, so they must not make another number of it. (Here a window that is
+// never shown stands for them. It has the controls that the two hooks ask for.)
+TEST_GROUP (PrintPointSizes)
+{
+  PrintSettings settings ;
+  const HWND    window = CreateWindowEx (0, "STATIC", "", WS_POPUP, 0, 0, 10, 10, NULL, NULL, NULL, NULL) ;
+  auto control = [window] (const char *Class, DWORD Style, int Id)
+  {
+    return (CreateWindowEx (0, Class, "", WS_CHILD | Style, 0, 0, 10, 10, window, (HMENU) (INT_PTR) Id, NULL, NULL)) ;
+  } ;
+
+  InitCommonControls () ;
+  const HWND number = control ("EDIT", ES_NUMBER, IDC_POINTSIZE) ;
+  const HWND spin = control (UPDOWN_CLASS, UDS_SETBUDDYINT | UDS_NOTHOUSANDS, IDC_SPIN) ;
+  if (!CHECK (window != NULL && number != NULL && spin != NULL))
+    return ;
+  SendMessage (spin, UDM_SETBUDDY, (WPARAM) number, 0) ;
+  for (int id : { IDC_USECOLOR, IDC_USEFANCYTEXT, IDC_PAGENUMBERS, IDC_DATETIME, IDC_FILENAME })
+    control ("BUTTON", BS_AUTOCHECKBOX, id) ;
+  for (int id : { IDC_BORDERNONE, IDC_BORDERTHIN, IDC_BORDERTHICK })
+    control ("BUTTON", BS_CHECKBOX, id) ;
+
+  for (bool page : { false, true })
+    for (int size : { 9, 72, 4, 1, 0 })
+    {
+      const auto hook = page ? PageSetupHook : PrintHook ;
+
+      CHECK_CONTEXT ("%s, %d points", page ? "Page Setup" : "Print", size) ;
+      PrintPointSize = size ;
+      hook (window, WM_INITDIALOG, 0, 0) ;
+      CHECK_EQ ((int) GetDlgItemInt (window, IDC_POINTSIZE, NULL, FALSE), size) ;
+      CHECK_EQ ((int) hook (window, WM_COMMAND, IDOK, 0), 0) ;
+      CHECK_EQ (PrintPointSize, size) ;
+    }
+  DestroyWindow (window) ;
 }

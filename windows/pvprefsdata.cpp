@@ -260,7 +260,7 @@ const PrefRow           PrefRows [] =
   { pcPageSetup,        ppPrinting, pkButton, "Page &Setup ...", NULL, pfEditor,
     "Print/LeftMargin|Print/TopMargin|Print/RightMargin|Print/BottomMargin|Print/MarginUnitsMetric", 0, 0, NULL, { CM_PAGESETUP },
     "margins paper", NULL, prBeside },
-  { 0,                  ppPrinting, pkNote, "Printing starts with these settings; its own window can change them for one print." },
+  { 0,                  ppPrinting, pkNote, "The windows Print and Page Setup have these settings too, and what is chosen there is kept." },
 
   // ---- rendering --------------------------------------------------------------------------------------------------------
 

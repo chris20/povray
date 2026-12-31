@@ -604,7 +604,7 @@ std::string OptionsMarginsText (void)
   char buf [256] ;
 
   if (PrintLeftMargin < 0 || PrintTopMargin < 0 || PrintRightMargin < 0 || PrintBottomMargin < 0)
-    return ("Margins: as the printer has them") ;
+    return ("Margins: 0.75 inch (19 mm) on each side") ;      // (MarginsOfPage)
   if (PrintMarginUnitsMetric)
     sprintf (buf, "Margins: left %.1f, top %.1f, right %.1f, bottom %.1f mm", PrintLeftMargin / 100.0, PrintTopMargin / 100.0, PrintRightMargin / 100.0, PrintBottomMargin / 100.0) ;
   else

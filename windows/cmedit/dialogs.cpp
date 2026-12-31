@@ -460,6 +460,10 @@ int ShowEnterValueDialog (char *caption, unsigned short min, unsigned short max,
   return (IsWindow (hMainWindow) ? result : -1) ;
 }
 
+// the size of the letters on paper, as the Preferences have it: 0 is the size that they have in the editor
+static const int    MaxPointSize = 72 ;
+static const char   PointSizeRange [] = "The point size can be from 0 to 72. With 0 the letters are as large as in the editor." ;
+
 UINT_PTR CALLBACK PageSetupHook (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
   int         rc ;
@@ -468,7 +472,7 @@ UINT_PTR CALLBACK PageSetupHook (HWND hDlg, UINT message, WPARAM wParam, LPARAM 
   switch (message)
   {
     case WM_INITDIALOG :
-         SendDlgItemMessage (hDlg, IDC_SPIN, UDM_SETRANGE, 0, (LPARAM) MAKELONG (72, 4)) ;
+         SendDlgItemMessage (hDlg, IDC_SPIN, UDM_SETRANGE, 0, (LPARAM) MAKELONG (MaxPointSize, 0)) ;
          SendDlgItemMessage (hDlg, IDC_SPIN, UDM_SETPOS, 0, (LPARAM) PrintPointSize) ;
          SendDlgItemMessage (hDlg, IDC_SPIN2, UDM_SETRANGE, 0, (LPARAM) MAKELONG (999, 0)) ;
          SendDlgItemMessage (hDlg, IDC_SPIN3, UDM_SETRANGE, 0, (LPARAM) MAKELONG (999, 0)) ;
@@ -487,9 +491,9 @@ UINT_PTR CALLBACK PageSetupHook (HWND hDlg, UINT message, WPARAM wParam, LPARAM 
          {
            case IDOK :
                 pointsize = GetDlgItemInt (hDlg, IDC_POINTSIZE, &rc, FALSE) ;
-                if (!rc || pointsize < 4 || pointsize > 72)
+                if (!rc || pointsize < 0 || pointsize > MaxPointSize)
                 {
-                  MessageBox (hDlg, "Valid range is 4 to 72", "Invalid point size", MB_OK | MB_ICONEXCLAMATION) ;
+                  MessageBox (hDlg, PointSizeRange, "Invalid point size", MB_OK | MB_ICONEXCLAMATION) ;
                   SetFocus (GetDlgItem (hDlg, IDC_POINTSIZE)) ;
                   return (1) ;
                 }
@@ -523,7 +527,7 @@ UINT_PTR CALLBACK PrintHook (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPar
   switch (message)
   {
     case WM_INITDIALOG :
-         SendDlgItemMessage (hDlg, IDC_SPIN, UDM_SETRANGE, 0, (LPARAM) MAKELONG (72, 4)) ;
+         SendDlgItemMessage (hDlg, IDC_SPIN, UDM_SETRANGE, 0, (LPARAM) MAKELONG (MaxPointSize, 0)) ;
          SendDlgItemMessage (hDlg, IDC_SPIN, UDM_SETPOS, 0, (LPARAM) PrintPointSize) ;
          CheckDlgButton (hDlg, IDC_USECOLOR, PrintUseColor ? BST_CHECKED : BST_UNCHECKED) ;
          CheckDlgButton (hDlg, IDC_USEFANCYTEXT, PrintUseFancyText ? BST_CHECKED : BST_UNCHECKED) ;
@@ -538,9 +542,9 @@ UINT_PTR CALLBACK PrintHook (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPar
          {
            case IDOK :
                 pointsize = GetDlgItemInt (hDlg, IDC_POINTSIZE, &rc, FALSE) ;
-                if (!rc || pointsize < 4 || pointsize > 72)
+                if (!rc || pointsize < 0 || pointsize > MaxPointSize)
                 {
-                  MessageBox (hDlg, "Valid range is 4 to 72", "Invalid point size", MB_OK | MB_ICONEXCLAMATION) ;
+                  MessageBox (hDlg, PointSizeRange, "Invalid point size", MB_OK | MB_ICONEXCLAMATION) ;
                   SetFocus (GetDlgItem (hDlg, IDC_POINTSIZE)) ;
                   return (1) ;
                 }

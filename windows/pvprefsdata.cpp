@@ -293,7 +293,7 @@ const PrefRow           PrefRows [] =
   { 0,                  ppRenderEnd, pkGroup, "When a picture is finished" },
   { pcWhenDone,         ppRenderEnd, pkRadio, "When a picture is finished", NULL, pfCommand, "Renderer/Completion", 0, 2,
     "Do &nothing|Show a &message|E&xit the program", { CM_COMPLETION_NOTHING, CM_COMPLETION_MESSAGE, CM_COMPLETION_EXIT }, "",
-    "With files waiting in the queue, this comes after the last of them. Exiting asks about texts that are not saved." },
+    "Queued files that are rendered automatically come first. The program does not exit while files are waiting in the queue, and it asks about texts that are not saved." },
   { pcCloseWindow,      ppRenderEnd, pkCheck, "&Close the render window", NULL, pfToggle, "RenderWindow/AutoClose", 0, 1, NULL,
     { CM_RENDERAUTOCLOSE }, "" },
   { 0,                  ppRenderEnd, pkGroup, "Sounds" },

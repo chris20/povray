@@ -2717,8 +2717,9 @@ void UnderlaySetStatusText (const char *Text)
     say_status_message (StatusMessage, Text != NULL ? Text : "") ;
 }
 
-// What the user has chosen for the end of a render. With files in the queue the next one starts now, and this comes after the last: a
-// message would hold them up.
+// What the user has chosen for a picture that is finished. With files in the queue that are rendered by themselves the next one starts now,
+// and this comes after the last: a message would hold them up. And the program does not end while files wait there for the user, who would
+// have to put them into the queue again.
 static void act_on_completion (void)
 {
   if (!UnattendedStart () && TheFileQueue.Ready (auto_render != 0))
@@ -2726,6 +2727,11 @@ static void act_on_completion (void)
   switch (on_completion)
   {
     case CM_COMPLETION_EXIT :
+         if (!UnattendedStart () && TheFileQueue.Count () > 0)
+         {
+           buffer_message (mIDE, "POV-Ray does not exit, since files are waiting in the file queue.\n") ;
+           break ;
+         }
          // as when the user closes the window: the program asks about texts that are not saved
          PostMessage (main_window, WM_CLOSE, 0, 0) ;
          break ;

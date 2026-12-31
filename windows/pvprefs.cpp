@@ -1226,6 +1226,8 @@ const char *RestoreNote (int Page)
   {
     case ppKeyboard :    return (" The key set stays, and the keys that you have assigned or removed yourself are as in the set again.") ;
     case ppColors :      return (" The font, colors and styles that you have chosen yourself are lost.") ;
+    case ppMessages :    return (" The font, colors and weights that you have chosen yourself are lost.") ;
+    case ppRenderEnd :   return (" The sound files that you have chosen yourself are forgotten.") ;
     case ppInclude :
     case ppPermissions : return (" The list of folders stays as it is.") ;
   }

@@ -645,9 +645,19 @@ void MessageUseEditorFont (void)
   WriteSettings () ;
 }
 
+// The page shows neither the zoom of the pane nor the colours of the parts of a line, which can only be set in the file: they stay.
 void MessageRestoreDefaults (void)
 {
+  ReadSettings () ;
+  const MessageSettings before = Settings ;
+
   MessageSettingsDefaults (&Settings) ;
+  Settings.Zoom = before.Zoom ;
+  for (int p = 0 ; p < mppCount ; p++)
+  {
+    Settings.PartSet [p] = before.PartSet [p] ;
+    Settings.Parts [p] = before.Parts [p] ;
+  }
   if (!MessageSettingsWrite (IniFile ().c_str (), &Settings))
     EditReportWriteFailure (IniFile ().c_str ()) ;
   if (Host != NULL)

@@ -2389,3 +2389,41 @@ TEST_GROUP (MessageOptions)
 
   CHECK (folder.Remove ()) ;
 }
+
+// Restore Defaults leaves alone what the page does not show: the zoom of the pane and the colors of parts of a line ([Messages] Zoom,
+// ColourValue ...)
+
+TEST_GROUP (MessageRestore)
+{
+  SavedState            saved ;
+  TempFolder            folder ("restore") ;
+  MessageSettings       s ;
+  MessagePaneStyle      look ;
+
+  if (!CHECK (folder.Ok ()))
+    return ;
+  EditSettingsFolder = EditIniDir = folder.Path ().c_str () ;
+  const std::string ini = folder.File ("pvedit.ini") ;
+  MessageSettingsDefaults (&s) ;
+  const int indent = s.Indent ;
+  s.FontName = "Courier New" ;
+  s.FontSizeCenti = 1400 ;
+  s.Indent = indent + 1 ;
+  s.ColourSet [mpkError] = true ;
+  s.Colours [mpkError] = RGB (1, 2, 3) ;
+  s.PartSet [mppValue] = true ;
+  s.Parts [mppValue] = RGB (4, 5, 6) ;
+  s.Zoom = 11 ;
+  CHECK (MessageSettingsWrite (ini.c_str (), &s)) ;
+
+  MessageRestoreDefaults () ;
+  MessageSettingsRead (ini.c_str (), &s) ;
+  CHECK_EQ (s.Indent, indent) ;
+  CHECK_EQ (s.FontName, std::string ()) ;
+  CHECK (!s.ColourSet [mpkError]) ;
+  CHECK_EQ (s.Zoom, 11) ;
+  CHECK (s.PartSet [mppValue] && s.Parts [mppValue] == RGB (4, 5, 6)) ;
+  GetMessageLook (&look) ;
+  CHECK_EQ (look.Zoom, 11) ;
+  CHECK (folder.Remove ()) ;
+}

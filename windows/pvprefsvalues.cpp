@@ -738,10 +738,11 @@ bool PrefCanRestore (int Page)
 
 void PrefRestore (int Page)
 {
-  // (twice, since one setting can turn another off: the caret behind the end of a line)
+  // (Twice, since one setting can turn another off: the caret behind the end of a line. A render keeps the number of threads it has, so that can
+  // be put back at any time.)
   for (int pass = 0 ; pass < 2 && Page != ppUnderlay ; pass++)
     for (int i = PrefFirstRow (Page) ; i < PrefFirstRow (Page + 1) ; i++)
-      if (PrefRows [i].High > PrefRows [i].Low && PrefEnabled (PrefRows [i]))
+      if (PrefRows [i].High > PrefRows [i].Low && (PrefEnabled (PrefRows [i]) || PrefRows [i].Id == pcThreads))
         PrefApply (PrefRows [i], PrefDefault (PrefRows [i])) ;
   switch (Page)
   {

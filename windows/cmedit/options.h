@@ -117,7 +117,7 @@ std::string MessageFontText (void) ;
 bool MessageFontIsOwn (void) ;                             // the pane has a font or a size of its own, not the editor's
 void MessageChooseFont (HWND Owner) ;
 void MessageUseEditorFont (void) ;
-void MessageRestoreDefaults (void) ;                       // all of [Messages]
+void MessageRestoreDefaults (void) ;                       // what the page shows of [Messages]
 void SaveMessagePaneZoom (int Zoom) ;                      // the pane has another zoom now
 INT_PTR CALLBACK MessageColoursProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
 INT_PTR CALLBACK MessageBlocksProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;

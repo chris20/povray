@@ -163,31 +163,31 @@ void SaveFileAs (CCodeMax *e, const EditTagStruct &tag)
 {
   char                  oldName [_MAX_PATH] ;
   TCITEM                item ;
+  bool                  other = false ;             // under another name the text has no backup yet
+  bool                  &kept = _stricmp (tag.LongName, e->m_Tag.LongName) == 0 ? e->m_BackedUp : other ;
 
   strcpy (oldName, e->m_Tag.LongName) ;
-  if (e->SaveFile (tag.LongName, !UndoAfterSave) == CODEMAX_SUCCESS)
+  if (!e->WriteTo (tag, kept))
+    return ;
+  e->m_BackedUp = kept ;
+  e->m_Tag = tag ;
+  e->UnderlayFileNamed () ;
+  e->UpdateFileTime () ;
+  // a built-in file that has been saved is an ordinary one from now on
+  if (IsBuiltinName (oldName))
+    e->SetReadOnly (false) ;
+  if (strcmp (tag.LongName, oldName) != 0)
   {
-    e->m_Tag = tag ;
-    e->UnderlayFileNamed () ;
-    e->UpdateFileTime () ;
-    // a built-in file that has been saved is an ordinary one from now on
-    if (IsBuiltinName (oldName))
-      e->SetReadOnly (false) ;
-    if (strcmp (tag.LongName, oldName) != 0)
-    {
-      item.mask = TCIF_TEXT ;
-      item.dwState = item.dwStateMask = 0 ;
-      item.pszText = (LPSTR) tag.ShortName ;
-      TabCtrl_SetItem (hTabWindow, e->m_Index + 1, &item) ;
-      UpdateRecent () ;
-      e->SetLanguageBasedOnFileType () ;
-      AddToRecent (EncodeFilename(tag.LongName)) ;
-    }
-    // pretend the tab has changed so the window caption is updated
-    SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + NotifyTabChange, GetFlags ()) ;
+    item.mask = TCIF_TEXT ;
+    item.dwState = item.dwStateMask = 0 ;
+    item.pszText = (LPSTR) tag.ShortName ;
+    TabCtrl_SetItem (hTabWindow, e->m_Index + 1, &item) ;
+    UpdateRecent () ;
+    e->SetLanguageBasedOnFileType () ;
+    AddToRecent (EncodeFilename(tag.LongName)) ;
   }
-  else
-    ShowErrorMessage (tag.ShortName, "Failed to save file") ;
+  // pretend the tab has changed so the window caption is updated
+  SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + NotifyTabChange, GetFlags ()) ;
 }
 
 void SaveAsClick (WPARAM wParam, LPARAM lParam)

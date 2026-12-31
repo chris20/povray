@@ -550,6 +550,28 @@ bool FileExists (LPCSTR FileName)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+static std::string BackupName (LPCSTR FileName)
+{
+  return (std::string (FileName) + ".bak") ;
+}
+
+TBackup MoveToBackup (LPCSTR FileName)
+{
+  if (!FileExists (FileName))
+    return (bkNoFile) ;
+  if ((GetFileAttributes (FileName) & FILE_ATTRIBUTE_READONLY) != 0)
+    return (bkReadOnly) ;
+  SettingsFileBackup (FileName) ;                   // a settings file: the day's backup, before it has another name
+  return (MoveFileEx (FileName, BackupName (FileName).c_str (), MOVEFILE_REPLACE_EXISTING) ? bkMoved : bkFailed) ;
+}
+
+bool MoveFromBackup (LPCSTR FileName)
+{
+  return (MoveFileEx (BackupName (FileName).c_str (), FileName, MOVEFILE_REPLACE_EXISTING) != 0) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+
 void UpdateWindowList (LPCSTR FileName)
 {
   // it is legit to compare pointers here

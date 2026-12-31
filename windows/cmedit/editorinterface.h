@@ -94,6 +94,14 @@ void ShowMessage (LPCSTR str, int type = 0) ;
 void ShowErrorMessage (CStdString Title, const char *Msg, int ErrorCode = 0) ;
 void GetFileTimeFromDisk (LPCSTR Filename, FILETIME& time) ;
 bool FileExists (LPCSTR FileName) ;                // on the disk, or built into the program
+
+// Before another text is written to a file: what the file has moves aside, to <name>.bak, in place of an older backup. After
+// bkFailed (GetLastError has the reason) and bkReadOnly both files are as they were. MoveFromBackup brings it back, in place of
+// what has been written since.
+enum TBackup { bkNoFile, bkMoved, bkReadOnly, bkFailed } ;
+TBackup MoveToBackup (LPCSTR FileName) ;
+bool MoveFromBackup (LPCSTR FileName) ;
+
 bool MakeFileNames (EditTagStruct *t, LPCSTR str) ;          // false: it is too long, NameTooLongText says so
 std::string NameTooLongText (LPCSTR Name) ;
 

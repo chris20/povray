@@ -223,6 +223,7 @@ public:
   bool AskFileName (EditTagStruct *t = NULL);
   void SetLanguageBasedOnFileType (void);
   void SetupEditor (const struct _EditConfigStruct *ec, bool PropsChange, bool InitCM);
+  bool WriteTo (const EditTagStruct &To, bool &Kept);
   TSaveType SaveEditorFile (void);
   TSaveType TrySave (bool ContinueOption);
   void UpdateFileTime (void);

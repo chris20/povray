@@ -1347,6 +1347,129 @@ TEST_GROUP (EditorSaveBuiltinAs)
   SetBuiltinFiles (NULL) ;
 }
 
+// What a file has is moved aside, as .bak in place of an older one, before another text takes its name. If that text cannot be
+// written it comes back.
+
+TEST_GROUP (EditorMovesToBackup)
+{
+  TempTree      tree ;
+  std::string   file = tree.File ("scene.pov", "new\r\n") ;
+  std::string   older = tree.File ("scene.pov.bak", "older\r\n") ;
+
+  CHECK_CONTEXT ("there is no such file") ;
+  CHECK (MoveToBackup (tree.Name ("other.pov").c_str ()) == bkNoFile) ;
+  CHECK (!FileExists (tree.Name ("other.pov.bak").c_str ())) ;
+
+  CHECK_CONTEXT ("it must not be changed") ;
+  CHECK (SetFileAttributes (file.c_str (), FILE_ATTRIBUTE_READONLY)) ;
+  CHECK (MoveToBackup (file.c_str ()) == bkReadOnly) ;
+  CHECK_EQ (tree.Read ("scene.pov") + tree.Read ("scene.pov.bak"), std::string ("new\r\nolder\r\n")) ;
+  CHECK (SetFileAttributes (file.c_str (), FILE_ATTRIBUTE_NORMAL)) ;
+
+  CHECK_CONTEXT ("another program has the older backup open, and then the file") ;
+  for (const std::string &name : { older, file })
+  {
+    HANDLE h = CreateFile (name.c_str (), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL) ;
+    CHECK (h != INVALID_HANDLE_VALUE) ;
+    CHECK (MoveToBackup (file.c_str ()) == bkFailed) ;
+    CHECK (GetLastError () != 0) ;
+    CloseHandle (h) ;
+    CHECK_EQ (tree.Read ("scene.pov") + tree.Read ("scene.pov.bak"), std::string ("new\r\nolder\r\n")) ;
+  }
+
+  CHECK_CONTEXT ("moved") ;
+  CHECK (MoveToBackup (file.c_str ()) == bkMoved) ;
+  CHECK (!FileExists (file.c_str ())) ;
+  CHECK_EQ (tree.Read ("scene.pov.bak"), std::string ("new\r\n")) ;
+
+  CHECK_CONTEXT ("half a text was written, and it comes back") ;
+  tree.File ("scene.pov", "hal") ;
+  CHECK (MoveFromBackup (file.c_str ())) ;
+  CHECK_EQ (tree.Read ("scene.pov"), std::string ("new\r\n")) ;
+  CHECK (!FileExists (older.c_str ())) ;
+
+  CHECK_CONTEXT ("nothing was written") ;
+  CHECK (MoveToBackup (file.c_str ()) == bkMoved) ;
+  CHECK (MoveFromBackup (file.c_str ())) ;
+  CHECK_EQ (tree.Read ("scene.pov"), std::string ("new\r\n")) ;
+  tree.File ("scene.pov.bak") ;                     // (for the end of the test, which removes both)
+}
+
+// "Make a backup copy (.bak) the first time a file is saved": so also when Save As replaces a file that is there, and for the
+// first save under the new name.
+
+TEST_GROUP (EditorSaveAsBackup)
+{
+  // a digit: this is the text now; s Save; o Save As with the name of a file that is there; n with a new name; m with the name that
+  // it had at first, c with that name in capital letters
+  static const struct
+  {
+    bool        Backups ;
+    const char  *Events ;
+    const char  *Files ;
+  } cases [] =
+  {
+    { true,  "1s",       "scene.pov 1, scene.pov.bak 0, other.pov o" },
+    { true,  "1s2s",     "scene.pov 2, scene.pov.bak 0, other.pov o" },
+    { true,  "1o",       "scene.pov 0, other.pov 1, other.pov.bak o" },
+    { true,  "1o2s",     "scene.pov 0, other.pov 2, other.pov.bak o" },
+    { true,  "1s2o",     "scene.pov 1, scene.pov.bak 0, other.pov 2, other.pov.bak o" },
+    { true,  "1s2o3s",   "scene.pov 1, scene.pov.bak 0, other.pov 3, other.pov.bak o" },
+    { true,  "1n",       "scene.pov 0, other.pov o, new.pov 1" },
+    { true,  "1n2s",     "scene.pov 0, other.pov o, new.pov 2, new.pov.bak 1" },
+    { true,  "1s2n3s4s", "scene.pov 1, scene.pov.bak 0, other.pov o, new.pov 4, new.pov.bak 2" },
+    { true,  "1m",       "scene.pov 1, scene.pov.bak 0, other.pov o" },
+    { true,  "1m2m",     "scene.pov 2, scene.pov.bak 0, other.pov o" },
+    { true,  "1s2c",     "scene.pov 2, scene.pov.bak 0, other.pov o" },
+    { true,  "1o2n3o",   "scene.pov 0, other.pov 3, other.pov.bak 1, new.pov 2" },
+    { false, "1s",       "scene.pov 1, other.pov o" },
+    { false, "1o2s",     "scene.pov 0, other.pov 2" },
+    { false, "1n2s",     "scene.pov 0, other.pov o, new.pov 2" },
+  } ;
+  static const char * const names [] = { "scene.pov", "scene.pov.bak", "other.pov", "other.pov.bak", "new.pov", "new.pov.bak" } ;
+  const bool    backups = CreateBackups ;
+
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    TempTree      tree ;
+    HiddenTabs    tabs ;
+    CHECK_CONTEXT ("%s, %s backups", cases [i].Events, cases [i].Backups ? "with" : "without") ;
+    CCodeMax *e = CreateNewEditor (tree.File ("scene.pov", "0").c_str (), false, false, false) ;
+    CHECK (e != NULL) ;
+    if (e == NULL)
+      continue ;
+    tree.File ("other.pov", "o") ;
+    CreateBackups = cases [i].Backups ;
+    Editor = e ;
+    for (const char *s = cases [i].Events ; *s != '\0' ; s++)
+    {
+      EditTagStruct tag ;
+      char          digit [2] = { *s, '\0' } ;
+
+      if (*s >= '1' && *s <= '9')
+        e->Send (SCI_SETTEXT, 0, (sptr_t) digit) ;
+      else if (*s == 's')
+        CHECK (SaveFile (NULL)) ;
+      else
+      {
+        MakeFileNames (&tag, tree.Name (*s == 'o' ? "other.pov" : *s == 'n' ? "new.pov" : *s == 'm' ? "scene.pov" : "SCENE.POV").c_str ()) ;
+        SaveFileAs (e, tag) ;
+      }
+    }
+    Editor = NULL ;
+    std::string files ;
+    for (const char *name : names)
+      if (FileExists (tree.Name (name).c_str ()))
+      {
+        tree.Wrote (name) ;
+        files += (files.empty () ? "" : ", ") + std::string (name) + " " + tree.Read (name) ;
+      }
+    CHECK_EQ (files, std::string (cases [i].Files)) ;
+    RecentFiles.Clear () ;                             // (more than nine would go on into the older ones)
+  }
+  CreateBackups = backups ;
+}
+
 // A settings file is edited in the editor. Before its first change on a day a copy of it goes into the folder "backups", with the
 // date in its name; so also when saving gives the file as it was the name .bak.
 

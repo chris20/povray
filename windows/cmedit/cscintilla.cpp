@@ -2387,9 +2387,37 @@ bool CCodeMax::AskFileName (EditTagStruct *t)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+// Writes the text to the file that To names. The first time (Kept is false) what that file has is kept beside it as .bak, if the
+// setting asks for it, which Kept says then; if the text cannot be written it comes back. False: it failed, and that has been said.
+bool CCodeMax::WriteTo (const EditTagStruct &To, bool &Kept)
+{
+  const TBackup         backup = CreateBackups && !Kept ? MoveToBackup (To.LongName) : bkNoFile ;
+
+  if (backup == bkReadOnly)
+  {
+    MessageBox (hMainWindow, "Cannot overwrite read-only file", To.ShortName, MB_ICONEXCLAMATION | MB_OK) ;
+    return (false) ;
+  }
+  if (backup == bkFailed)
+  {
+    ShowErrorMessage (To.ShortName, "Failed to rename original file to .bak") ;
+    return (false) ;
+  }
+  if (backup == bkMoved)
+    Kept = true ;
+  if (SaveFile (To.LongName, !UndoAfterSave) == CODEMAX_SUCCESS)
+    return (true) ;
+  const int   error = (int) GetLastError () ;
+  if (backup == bkMoved && MoveFromBackup (To.LongName))
+    Kept = false ;
+  ShowErrorMessage (To.ShortName, "Failed to save file", error) ;
+  return (false) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+
 TSaveType CCodeMax::SaveEditorFile (void)
 {
-  char                  str [_MAX_PATH + 5] ;
   char                  oldName [_MAX_PATH] ;
   TCITEM                item ;
   EditTagStruct         tag = m_Tag ;
@@ -2400,60 +2428,33 @@ TSaveType CCodeMax::SaveEditorFile (void)
   if (m_Tag.LongName [0] == '\0' || IsBuiltinName (m_Tag.LongName))
     if (!AskFileName (&tag))
       return (stCancel) ;
-  if (CreateBackups && !m_BackedUp)
+  if (!WriteTo (tag, m_BackedUp))
+    return (stError) ;
+  if (strcmp (tag.LongName, oldName) != 0)
   {
-    if (FileExists (tag.LongName))
+    m_Tag = tag ;
+    // a built-in file that has been saved is an ordinary one from now on
+    if (IsBuiltinName (oldName))
+      SetReadOnly (false) ;
+    UnderlayFileNamed () ;
+    item.mask = TCIF_TEXT ;
+    item.dwState = item.dwStateMask = 0 ;
+    item.pszText = tag.ShortName ;
+    TabCtrl_SetItem (hTabWindow, m_Index + 1, &item) ;
+    if (_stricmp (tag.LongName, oldName) != 0)
     {
-      if ((GetFileAttributes (tag.LongName) & FILE_ATTRIBUTE_READONLY) != 0)
-      {
-        MessageBox (hMainWindow, "Cannot overwrite read-only file", tag.ShortName, MB_ICONEXCLAMATION | MB_OK) ;
-        return (stError) ;
-      }
-      SettingsFileBackup (tag.LongName) ;           // a settings file: the day's backup, before it has another name
-      sprintf (str, "%s.bak", tag.LongName) ;
-      if (FileExists (str) && !DeleteFile (str))
-      {
-        ShowErrorMessage (GetBaseName (str), "Failed to delete old backup file") ;
-        return (stError) ;
-      }
-      if (!MoveFile (tag.LongName, str))
-      {
-        ShowErrorMessage (tag.ShortName, "Failed to rename original file to .bak") ;
-        return (stError) ;
-      }
-      m_BackedUp = true ;
-    }
-  }
-  if (SaveFile (tag.LongName, !UndoAfterSave) == CODEMAX_SUCCESS)
-  {
-    if (strcmp (tag.LongName, oldName) != 0)
-    {
-      m_Tag = tag ;
-      // a built-in file that has been saved is an ordinary one from now on
-      if (IsBuiltinName (oldName))
-        SetReadOnly (false) ;
-      UnderlayFileNamed () ;
-      item.mask = TCIF_TEXT ;
-      item.dwState = item.dwStateMask = 0 ;
-      item.pszText = tag.ShortName ;
-      TabCtrl_SetItem (hTabWindow, m_Index + 1, &item) ;
-      if (_stricmp (tag.LongName, oldName) != 0)
-      {
-        AddToRecent (EncodeFilename(tag.LongName)) ;
-        SetLanguageBasedOnFileType () ;
-        UpdateRecent () ;
+      AddToRecent (EncodeFilename(tag.LongName)) ;
+      SetLanguageBasedOnFileType () ;
+      UpdateRecent () ;
 
-        // pretend the tab has changed so the window caption is updated
-        SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + povwin::NotifyTabChange, GetFlags ()) ;
-      }
+      // pretend the tab has changed so the window caption is updated
+      SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + povwin::NotifyTabChange, GetFlags ()) ;
     }
-    UpdateFileTime () ;
-    PutStatusMessage ("File saved") ;
-    EditConfigFileSaved (m_Tag.LongName) ;          // pvedit-keys.ini and pvedit-macros.ini take effect at once
-    return (stSaved) ;
   }
-  ShowErrorMessage (m_Tag.ShortName, "Failed to save file") ;
-  return (stError) ;
+  UpdateFileTime () ;
+  PutStatusMessage ("File saved") ;
+  EditConfigFileSaved (m_Tag.LongName) ;            // pvedit-keys.ini and pvedit-macros.ini take effect at once
+  return (stSaved) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------

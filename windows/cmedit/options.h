@@ -118,6 +118,7 @@ bool MessageFontIsOwn (void) ;                             // the pane has a fon
 void MessageChooseFont (HWND Owner) ;
 void MessageUseEditorFont (void) ;
 void MessageRestoreDefaults (void) ;                       // all of [Messages]
+void SaveMessagePaneZoom (int Zoom) ;                      // the pane has another zoom now
 INT_PTR CALLBACK MessageColoursProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
 INT_PTR CALLBACK MessageBlocksProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) ;
 

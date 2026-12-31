@@ -411,43 +411,41 @@ void CarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault)
   MessageSetOldFontRead (ini.c_str ()) ;
 }
 
+// What follows takes the settings from memory, unless the file has been changed (ReadSettings): if they cannot be written, they are kept
+// until the program ends, as EditReportWriteFailure says.
+
 // the pane's zoom changed (a key, the wheel with Ctrl, the settings applied): kept in [Messages] Zoom for the next run.
 // Only that key is written: the pane's other settings stay as the user left them (a key not in the file is not written
 // with its default).
 void SaveMessagePaneZoom (int Zoom)
 {
-  MessageSettings s ;
-  std::string     ini = IniFile () ;
-
   if (Zoom < MessagePaneMinZoom || Zoom > MessagePaneMaxZoom)
     return ;
-  MessageSettingsRead (ini.c_str (), &s) ;
-  if (s.Zoom == Zoom)
+  ReadSettings () ;
+  if (Settings.Zoom == Zoom)
     return ;
-  if (!MessageZoomWrite (ini.c_str (), Zoom))
-    EditReportWriteFailure (ini.c_str ()) ;
+  Settings.Zoom = Zoom ;
+  if (!MessageZoomWrite (IniFile ().c_str (), Zoom))
+    EditReportWriteFailure (IniFile ().c_str ()) ;
 }
 
 int GetMessageMaxLines (void)
 {
-  MessageSettings s ;
-
-  MessageSettingsRead (IniFile ().c_str (), &s) ;
-  return (s.MaxLines) ;
+  ReadSettings () ;
+  return (Settings.MaxLines) ;
 }
 
 // The pane's look from [Messages], the editor's font and its colour scheme
 void GetMessageLook (MessagePaneStyle *Style)
 {
   static std::string    font ;
-  MessageSettings       s ;
   COLORREF              scheme [mpkCount] ;
 
   if (Style == NULL)
     return ;
-  MessageSettingsRead (IniFile ().c_str (), &s) ;
+  ReadSettings () ;
   COLORREF back = SchemeBackground (scheme) ;
-  MessageSettingsToStyle (&s, EditConfig.FontFace, EditConfig.FontSizeCenti, EditConfig.FontWeight, back, scheme, Style, &font) ;
+  MessageSettingsToStyle (&Settings, EditConfig.FontFace, EditConfig.FontSizeCenti, EditConfig.FontWeight, back, scheme, Style, &font) ;
 }
 
 void MessageLookChanged (void)

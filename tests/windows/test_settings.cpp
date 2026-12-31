@@ -40,6 +40,7 @@
 #include "cmedit/eventhandlers.h"
 #include "cmedit/options.h"
 #include "cmedit/editorinterface.h"
+#include "cmedit/msgsettings.h"
 #include "pvedit.h"
 #include "pvprefsdata.h"
 
@@ -2326,5 +2327,65 @@ TEST_GROUP (SettingsMigrateNoKey)
   CHECK_CONTEXT ("the made-up registry key still does not exist") ;
   CHECK (!KeyExists (key)) ;
   CHECK_CONTEXT ("temporary folder removed") ;
+  CHECK (folder.Remove ()) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// The page Messages of the Preferences (options.h, moWrap to moRemember). What is changed there counts for the page and for the pane, also while
+// pvedit.ini cannot be written: the editor says then that changes are kept until the program ends.
+
+TEST_GROUP (MessageOptions)
+{
+  SavedState            saved ;
+  TempFolder            folder ("messages") ;
+  MessageSettings       s ;
+  MessagePaneStyle      look ;
+
+  if (!CHECK (folder.Ok ()))
+    return ;
+  EditSettingsFolder = EditIniDir = folder.Path ().c_str () ;
+  const std::string ini = folder.File ("pvedit.ini") ;
+  MessageSettingsDefaults (&s) ;
+  const int indent = s.Indent ;
+  s.FontName = "Courier New" ;
+  s.FontSizeCenti = 1400 ;
+  s.Indent = indent + 1 ;
+  s.ColourSet [mpkError] = true ;
+  s.Colours [mpkError] = RGB (1, 2, 3) ;
+  s.PartSet [mppValue] = true ;
+  s.Parts [mppValue] = RGB (4, 5, 6) ;
+  s.Zoom = 3 ;
+  CHECK (MessageSettingsWrite (ini.c_str (), &s)) ;
+  CHECK_EQ (MessageOptionValue (moIndent), indent + 1) ;
+
+  CHECK (MessageOptionApply (moIndent, indent + 2)) ;
+  GetMessageLook (&look) ;
+  CHECK_EQ (look.Indent, indent + 2) ;
+  CHECK_EQ (MessageOptionValue (moIndent), indent + 2) ;
+
+  CHECK_CONTEXT ("a file that cannot be written") ;
+  CHECK (SetFileAttributesA (ini.c_str (), FILE_ATTRIBUTE_READONLY)) ;
+  CHECK (MessageOptionApply (moIndent, indent + 3)) ;
+  CHECK (MessageOptionApply (moMaxLines, 5000)) ;
+  SaveMessagePaneZoom (5) ;
+  GetMessageLook (&look) ;
+  CHECK_EQ (MessageOptionValue (moIndent), indent + 3) ;
+  CHECK_EQ (look.Indent, indent + 3) ;
+  CHECK_EQ (look.Zoom, 5) ;
+  CHECK_EQ (GetMessageMaxLines (), 5000) ;
+  CHECK_EQ (std::string (look.FontName), std::string ("Courier New")) ;
+  MessageSettingsRead (ini.c_str (), &s) ;
+  CHECK_EQ (s.Indent, indent + 2) ;
+  CHECK (SetFileAttributesA (ini.c_str (), FILE_ATTRIBUTE_NORMAL)) ;
+  EditResetWriteFailures () ;
+
+  CHECK_CONTEXT ("another program has changed the file") ;
+  s.Indent = indent + 4 ;
+  s.Zoom = 11 ;
+  CHECK (MessageSettingsWrite (ini.c_str (), &s)) ;
+  GetMessageLook (&look) ;
+  CHECK_EQ (look.Indent, indent + 4) ;
+  CHECK_EQ (MessageOptionValue (moIndent), indent + 4) ;
+
   CHECK (folder.Remove ()) ;
 }

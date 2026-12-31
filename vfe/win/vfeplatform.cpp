@@ -35,9 +35,15 @@
 ///
 //******************************************************************************
 
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
 #include <limits>
 #include <system_error>
 #include <vector>
+
+#include <fcntl.h>
+#include <io.h>
 
 #include <windows.h>
 #include <winioctl.h>
@@ -249,7 +255,35 @@ namespace vfePlatform
   }
 
   /////////////////////////////////////////////////////////////////////////
-  // names are converted as for opening files (see vfeFOpen() in vfe.cpp)
+  // fopen() lets nobody else rename or delete the file for as long as it is
+  // open, which an editor does when it saves; a parse can take minutes.
+  FILE *vfeWinSession::OpenFile(const UCS2String& name, const char *mode) const
+  {
+    const bool binary = (strcmp (mode, "rb") == 0);
+    if (!binary && strcmp (mode, "r") != 0)
+      return vfeSession::OpenFile (name, mode);
+
+    HANDLE h = CreateFileA (UCS2toASCIIString (name).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+    {
+      DWORD err = GetLastError();
+      errno = ((err == ERROR_ACCESS_DENIED) || (err == ERROR_SHARING_VIOLATION) || (err == ERROR_LOCK_VIOLATION)) ? EACCES : ENOENT;
+      return nullptr;
+    }
+    int fd = _open_osfhandle (reinterpret_cast<intptr_t>(h), _O_RDONLY | (binary ? _O_BINARY : _O_TEXT));
+    if (fd == -1)
+    {
+      CloseHandle (h);
+      return nullptr;
+    }
+    FILE *file = _fdopen (fd, mode);
+    if (file == nullptr)
+      _close (fd);
+    return file;
+  }
+
+  /////////////////////////////////////////////////////////////////////////
+  // names are converted as for opening files (see OpenFile())
   bool vfeWinSession::ListDirectory(const UCS2String& dir, vector<UCS2String>& names) const
   {
     names.clear();

@@ -25,6 +25,7 @@
 #include "editcmds.h"
 #include "msgpane.h"
 #include "msgsettings.h"
+#include "savefile.h"
 
 #include <string>
 #include <vector>
@@ -963,16 +964,8 @@ void CScintilla::LoadText (const std::string &text)
 LRESULT CScintilla::SaveFile (LPCTSTR pszFileName, BOOL bClearUndo)
 {
   SettingsFileBackup (pszFileName) ;                // a settings file edited here: the day's backup first
-  HANDLE      h = CreateFile (pszFileName, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL) ;
-  DWORD       wrote = 0 ;
-
-  if (h == INVALID_HANDLE_VALUE)
-    return (0) ;
-  Sci_Position len = Call (SCI_GETLENGTH) ;
-  const char *text = (const char *) Call (SCI_GETCHARACTERPOINTER) ;
-  BOOL ok = len == 0 || (WriteFile (h, text, (DWORD) len, &wrote, NULL) && wrote == (DWORD) len) ;
-  ok = CloseHandle (h) && ok ;
-  if (!ok)
+  const DWORD length = (DWORD) Call (SCI_GETLENGTH) ;
+  if (!WriteTextFile (pszFileName, (const char *) Call (SCI_GETCHARACTERPOINTER), length))
     return (0) ;
   if (bClearUndo)
     Call (SCI_EMPTYUNDOBUFFER) ;                   // the whole history
@@ -2388,35 +2381,36 @@ bool CCodeMax::AskFileName (EditTagStruct *t)
 //------------------------------------------------------------------------------------------------------------------------
 
 // Writes the text to the file that To names. The first time (Kept is false) what that file has is kept beside it as .bak, if the
-// setting asks for it, which Kept says then; if the text cannot be written it comes back. False: it failed, and that has been said.
-bool CCodeMax::WriteTo (const EditTagStruct &To, bool &Kept)
+// setting asks for it, which Kept says then; if the text cannot be written it comes back. False: it failed. Nobody has been told:
+// Why is a text for that.
+bool CCodeMax::WriteTo (const EditTagStruct &To, bool &Kept, std::string *Why)
 {
   const TBackup         backup = CreateBackups && !Kept ? MoveToBackup (To.LongName) : bkNoFile ;
 
   if (backup == bkReadOnly)
   {
-    MessageBox (hMainWindow, "Cannot overwrite read-only file", To.ShortName, MB_ICONEXCLAMATION | MB_OK) ;
+    *Why = "The file is read-only." ;
     return (false) ;
   }
   if (backup == bkFailed)
   {
-    ShowErrorMessage (To.ShortName, "Failed to rename original file to .bak") ;
+    *Why = "What it has now cannot be kept as '" + std::string (To.ShortName) + ".bak':\n" + SystemMessage (GetLastError ()) ;
     return (false) ;
   }
-  if (backup == bkMoved)
+  if (backup == bkMoved || backup == bkCopied)
     Kept = true ;
   if (SaveFile (To.LongName, !UndoAfterSave) == CODEMAX_SUCCESS)
     return (true) ;
-  const int   error = (int) GetLastError () ;
+  *Why = SystemMessage (GetLastError ()) ;
   if (backup == bkMoved && MoveFromBackup (To.LongName))
     Kept = false ;
-  ShowErrorMessage (To.ShortName, "Failed to save file", error) ;
   return (false) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
 
-TSaveType CCodeMax::SaveEditorFile (void)
+// stError: it could not be written, and Why says for what reason; nobody has been told.
+TSaveType CCodeMax::SaveEditorFile (std::string *Why)
 {
   char                  oldName [_MAX_PATH] ;
   TCITEM                item ;
@@ -2428,8 +2422,9 @@ TSaveType CCodeMax::SaveEditorFile (void)
   if (m_Tag.LongName [0] == '\0' || IsBuiltinName (m_Tag.LongName))
     if (!AskFileName (&tag))
       return (stCancel) ;
-  if (!WriteTo (tag, m_BackedUp))
+  if (!WriteTo (tag, m_BackedUp, Why))
     return (stError) ;
+  m_SaysNotSaved = false ;
   if (strcmp (tag.LongName, oldName) != 0)
   {
     m_Tag = tag ;
@@ -2459,12 +2454,18 @@ TSaveType CCodeMax::SaveEditorFile (void)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+std::string NotSavedText (const char *ShortName, const std::string &Why, bool CanContinue)
+{
+  return ("'" + std::string (ShortName) + "' has not been saved.\n\n" + Why +
+          (CanContinue ? "\n\n\"Continue\" goes on without saving it, \"Cancel\" stops here." : "")) ;
+}
+
 TSaveType CCodeMax::TrySave (bool ContinueOption)
 {
   int         flags = MB_ICONEXCLAMATION | MB_DEFBUTTON1 ;
-  char        str [_MAX_FNAME + 64] ;
+  std::string why ;
 
-  switch (SaveEditorFile ())
+  switch (SaveEditorFile (&why))
   {
     case stSaved :
          return (stSaved) ;
@@ -2477,8 +2478,7 @@ TSaveType CCodeMax::TrySave (bool ContinueOption)
            flags |= MB_CANCELTRYCONTINUE ;
          else
            flags |= MB_RETRYCANCEL ;
-         sprintf (str, "Failed to save file '%s'", m_Tag.ShortName) ;
-         switch (MessageBox (hMainWindow, str, "POV-Ray editor error", flags))
+         switch (MessageBox (hMainWindow, NotSavedText (m_Tag.ShortName, why, ContinueOption).c_str (), "POV-Ray Editor", flags))
          {
            case IDABORT :
            case IDCANCEL :

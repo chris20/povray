@@ -219,6 +219,41 @@ private:
   HWND             Container ;
 } ;
 
+// Message boxes (and other dialogs) of this thread do not come up; they are counted, and what the program gets is no answer.
+class NoBoxes
+{
+public:
+  NoBoxes () : Hook (SetWindowsHookEx (WH_CBT, Refuse, NULL, GetCurrentThreadId ())) { CHECK (Hook != NULL) ; Refused = 0 ; }
+  ~NoBoxes () { UnhookWindowsHookEx (Hook) ; }
+
+  // how many there would have been since the last call
+  int Count (void) const
+  {
+    int n = Refused ;
+    Refused = 0 ;
+    return (n) ;
+  }
+
+private:
+  static LRESULT CALLBACK Refuse (int Code, WPARAM wParam, LPARAM lParam)
+  {
+    char        name [16] = "" ;
+
+    if (Code != HCBT_CREATEWND)
+      return (CallNextHookEx (NULL, Code, wParam, lParam)) ;
+    GetClassName ((HWND) wParam, name, sizeof (name)) ;
+    if (strcmp (name, "#32770") != 0)
+      return (CallNextHookEx (NULL, Code, wParam, lParam)) ;
+    Refused++ ;
+    return (1) ;
+  }
+
+  HHOOK         Hook ;
+  static int    Refused ;
+} ;
+
+int NoBoxes::Refused ;
+
 std::string TextOf (CCodeMax *e)
 {
   std::string s ((size_t) e->Send (SCI_GETLENGTH), '\0') ;
@@ -1382,54 +1417,6 @@ TEST_GROUP (EditorUnsavedFiles)
   AutoReload = reload ;
 }
 
-// What a file has is moved aside, as .bak in place of an older one, before another text takes its name. If that text cannot be
-// written it comes back.
-
-TEST_GROUP (EditorMovesToBackup)
-{
-  TempTree      tree ;
-  std::string   file = tree.File ("scene.pov", "new\r\n") ;
-  std::string   older = tree.File ("scene.pov.bak", "older\r\n") ;
-
-  CHECK_CONTEXT ("there is no such file") ;
-  CHECK (MoveToBackup (tree.Name ("other.pov").c_str ()) == bkNoFile) ;
-  CHECK (!FileExists (tree.Name ("other.pov.bak").c_str ())) ;
-
-  CHECK_CONTEXT ("it must not be changed") ;
-  CHECK (SetFileAttributes (file.c_str (), FILE_ATTRIBUTE_READONLY)) ;
-  CHECK (MoveToBackup (file.c_str ()) == bkReadOnly) ;
-  CHECK_EQ (tree.Read ("scene.pov") + tree.Read ("scene.pov.bak"), std::string ("new\r\nolder\r\n")) ;
-  CHECK (SetFileAttributes (file.c_str (), FILE_ATTRIBUTE_NORMAL)) ;
-
-  CHECK_CONTEXT ("another program has the older backup open, and then the file") ;
-  for (const std::string &name : { older, file })
-  {
-    HANDLE h = CreateFile (name.c_str (), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL) ;
-    CHECK (h != INVALID_HANDLE_VALUE) ;
-    CHECK (MoveToBackup (file.c_str ()) == bkFailed) ;
-    CHECK (GetLastError () != 0) ;
-    CloseHandle (h) ;
-    CHECK_EQ (tree.Read ("scene.pov") + tree.Read ("scene.pov.bak"), std::string ("new\r\nolder\r\n")) ;
-  }
-
-  CHECK_CONTEXT ("moved") ;
-  CHECK (MoveToBackup (file.c_str ()) == bkMoved) ;
-  CHECK (!FileExists (file.c_str ())) ;
-  CHECK_EQ (tree.Read ("scene.pov.bak"), std::string ("new\r\n")) ;
-
-  CHECK_CONTEXT ("half a text was written, and it comes back") ;
-  tree.File ("scene.pov", "hal") ;
-  CHECK (MoveFromBackup (file.c_str ())) ;
-  CHECK_EQ (tree.Read ("scene.pov"), std::string ("new\r\n")) ;
-  CHECK (!FileExists (older.c_str ())) ;
-
-  CHECK_CONTEXT ("nothing was written") ;
-  CHECK (MoveToBackup (file.c_str ()) == bkMoved) ;
-  CHECK (MoveFromBackup (file.c_str ())) ;
-  CHECK_EQ (tree.Read ("scene.pov"), std::string ("new\r\n")) ;
-  tree.File ("scene.pov.bak") ;                     // (for the end of the test, which removes both)
-}
-
 // "Make a backup copy (.bak) the first time a file is saved": so also when Save As replaces a file that is there, and for the
 // first save under the new name.
 
@@ -1503,6 +1490,133 @@ TEST_GROUP (EditorSaveAsBackup)
     RecentFiles.Clear () ;                             // (more than nine would go on into the older ones)
   }
   CreateBackups = backups ;
+}
+
+TEST_GROUP (EditorNotSavedText)
+{
+  CHECK_EQ (NotSavedText ("scene.pov", "The disk is full."), std::string ("'scene.pov' has not been saved.\n\nThe disk is full.")) ;
+  CHECK_EQ (NotSavedText ("scene.pov", "The disk is full.", true),
+            std::string ("'scene.pov' has not been saved.\n\nThe disk is full.\n\n\"Continue\" goes on without saving it, \"Cancel\" stops here.")) ;
+}
+
+// A file is saved while somebody has it open: a render that is just being parsed, or another program. What can be done is done
+// without a word. If it cannot, that is said once, in one box with the reason, and the text stays unsaved.
+
+TEST_GROUP (EditorSavesFileInUse)
+{
+  static const DWORD render = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE ;
+  static const DWORD fopens = FILE_SHARE_READ | FILE_SHARE_WRITE ;
+  static const struct
+  {
+    DWORD       Share ;
+    bool        Backups ;
+    int         Boxes ;                 // for two attempts to save
+    const char  *Files ;
+  } cases [] =
+  {
+    { render, true,  0, "scene.pov 2, scene.pov.bak 0" },
+    { render, false, 0, "scene.pov 2" },
+    { fopens, true,  0, "scene.pov 2, scene.pov.bak 0" },
+    { fopens, false, 0, "scene.pov 2" },
+    { 0,      true,  2, "scene.pov 0" },
+    { 0,      false, 2, "scene.pov 0" },
+  } ;
+  const bool    backups = CreateBackups ;
+
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    TempTree    tree ;
+    HiddenTabs  tabs ;
+    NoBoxes     boxes ;
+    CHECK_CONTEXT ("share mode %lu, %s backups", (unsigned long) cases [i].Share, cases [i].Backups ? "with" : "without") ;
+    CCodeMax *e = CreateNewEditor (tree.File ("scene.pov", "0").c_str (), false, false, false) ;
+    CHECK (e != NULL) ;
+    if (e == NULL)
+      continue ;
+    CreateBackups = cases [i].Backups ;
+    Editor = e ;
+    HANDLE h = CreateFile (tree.Name ("scene.pov").c_str (), GENERIC_READ, cases [i].Share, NULL, OPEN_EXISTING, 0, NULL) ;
+    CHECK (h != INVALID_HANDLE_VALUE) ;
+    for (const char *text : { "1", "2" })
+    {
+      e->Send (SCI_SETTEXT, 0, (sptr_t) text) ;
+      SaveFile (NULL) ;
+      CHECK_EQ (e->IsModified () != 0, cases [i].Boxes != 0) ;
+    }
+    CHECK_EQ (boxes.Count (), cases [i].Boxes) ;
+    CloseHandle (h) ;
+    Editor = NULL ;
+    std::string files ;
+    for (const char *name : { "scene.pov", "scene.pov.bak" })
+      if (FileExists (tree.Name (name).c_str ()))
+      {
+        tree.Wrote (name) ;
+        files += (files.empty () ? "" : ", ") + std::string (name) + " " + tree.Read (name) ;
+      }
+    CHECK_EQ (files, std::string (cases [i].Files)) ;
+    RecentFiles.Clear () ;
+  }
+  CreateBackups = backups ;
+}
+
+// Files that are saved without being asked for (when another program comes to the front, and by the timer) bring no box if that
+// fails: it is said once, on the status line, and tried again the next time.
+
+TEST_GROUP (EditorSavesUnaskedInUse)
+{
+  TempTree      tree ;
+  HiddenTabs    tabs ;
+  NoBoxes       boxes ;
+  const bool    backups = CreateBackups ;
+  CCodeMax      *held = CreateNewEditor (tree.File ("held.pov", "0").c_str (), false, false, false) ;
+  CCodeMax      *plain = CreateNewEditor (tree.File ("plain.pov", "0").c_str (), false, false, false) ;
+
+  CHECK (held != NULL && plain != NULL) ;
+  if (held == NULL || plain == NULL)
+    return ;
+  CreateBackups = false ;
+  HANDLE h = CreateFile (tree.Name ("held.pov").c_str (), GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL) ;
+  CHECK (h != INVALID_HANDLE_VALUE) ;
+  for (CCodeMax *e : { held, plain })
+    e->Send (SCI_SETTEXT, 0, (sptr_t) "1") ;
+
+  CHECK_CONTEXT ("one can be saved and one cannot") ;
+  CHECK (SaveAllFiles (false)) ;
+  CHECK_EQ (boxes.Count (), 0) ;
+  CHECK (held->IsModified () && !plain->IsModified ()) ;
+  CHECK_EQ (tree.Read ("plain.pov"), std::string ("1")) ;
+  CHECK_EQ (tabs.Status (), std::string ("File 'held.pov' was not saved: it cannot be written now. The editor keeps your text.")) ;
+
+  CHECK_CONTEXT ("it is said once") ;
+  SendMessage (hStatusWindow, SB_SETTEXT, 0, (LPARAM) "") ;
+  CHECK (!SaveAllFiles (false)) ;
+  CHECK_EQ (boxes.Count (), 0) ;
+  CHECK_EQ (tabs.Status (), std::string ("")) ;
+
+  CHECK_CONTEXT ("the user saves: that brings the box") ;
+  Editor = held ;
+  CHECK (!SaveFile (NULL)) ;
+  CHECK_EQ (boxes.Count (), 1) ;
+
+  CHECK_CONTEXT ("it is free again") ;
+  CloseHandle (h) ;
+  CHECK (SaveAllFiles (false)) ;
+  CHECK (!held->IsModified ()) ;
+  CHECK_EQ (tree.Read ("held.pov"), std::string ("1")) ;
+
+  CHECK_CONTEXT ("and in use once more: that is said again") ;
+  h = CreateFile (tree.Name ("held.pov").c_str (), GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL) ;
+  held->Send (SCI_SETTEXT, 0, (sptr_t) "2") ;
+  SendMessage (hStatusWindow, SB_SETTEXT, 0, (LPARAM) "") ;
+  CHECK (!SaveAllFiles (false)) ;
+  CHECK_EQ (boxes.Count (), 0) ;
+  CHECK (!tabs.Status ().empty ()) ;
+  CloseHandle (h) ;
+
+  EditNoticeKeyPressed () ;
+  Editor = NULL ;
+  CreateBackups = backups ;
+  RecentFiles.Clear () ;
 }
 
 // A settings file is edited in the editor. Before its first change on a day a copy of it goes into the folder "backups", with the

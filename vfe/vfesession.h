@@ -1069,6 +1069,11 @@ namespace vfe
       // says. It must not be left to a scene, an INI file or the command line.
       void ProtectSettingsFiles(bool on) { m_ProtectSettingsFiles = on; }
 
+      // Opens a local file, as fopen() does with the same mode; returns nullptr and
+      // sets errno if it cannot be opened. All files that a render reads or writes
+      // are opened with this.
+      virtual FILE *OpenFile(const UCS2String& name, const char *mode) const { return fopen(UCS2toASCIIString(name).c_str(), mode); }
+
       // Lists the names of the entries of a local directory, not including `.`
       // and `..`. A directory that does not exist is listed as empty. Returns
       // false if the platform cannot list directories, or if the directory exists

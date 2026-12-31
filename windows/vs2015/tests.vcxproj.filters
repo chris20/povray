@@ -114,6 +114,9 @@
     <ClCompile Include="..\..\tests\windows\tests_libfolders.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\tests\windows\tests_openfile.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\tests\windows\tests_optionline.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

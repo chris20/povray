@@ -120,6 +120,12 @@ namespace vfePlatform
       // would allow everything.
       void SetPaths(const IOPathVector& readPaths, const IOPathVector& writePaths, const IOPathVector& excludedPaths);
 
+      ///////////////////////////////////////////////////////////////////////
+      // a file that is only read is opened so that others can write to it, give
+      // it another name or delete it at the same time: the user can save a scene
+      // in an editor while it is being parsed.
+      virtual FILE *OpenFile(const UCS2String& name, const char *mode) const;
+
       virtual bool ListDirectory(const UCS2String& dir, vector<UCS2String>& names) const;
       virtual bool ImageOutputToStdoutSupported(void) const { return m_OptimizeForConsoleOutput; }
       virtual ShelloutProcessing *CreateShelloutProcessing(POVMS_Object& opts, const string& scene, unsigned int width, unsigned int height) { return new WinShelloutProcessing(opts, scene, width, height, this); }

@@ -380,6 +380,7 @@
     <ClCompile Include="..\..\tests\windows\tests_continuefile.cpp" />
     <ClCompile Include="..\..\tests\windows\tests_libfolders.cpp" />
     <ClCompile Include="..\..\tests\windows\tests_largefiles.cpp" />
+    <ClCompile Include="..\..\tests\windows\tests_openfile.cpp" />
     <ClCompile Include="..\..\tests\windows\tests_optionline.cpp" />
     <ClCompile Include="..\..\tests\windows\tests_permissions.cpp" />
     <ClCompile Include="..\..\tests\windows\tests_startupfiles.cpp" />

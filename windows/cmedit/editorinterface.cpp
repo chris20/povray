@@ -355,6 +355,17 @@ static void ShowModified (void)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+std::string SystemMessage (DWORD Error)
+{
+  char                  text [512] = "" ;
+
+  FormatMessage (FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, Error, MAKELANGID (LANG_ENGLISH, SUBLANG_ENGLISH_US), text,
+                 sizeof (text), NULL) ;
+  std::string           str (text) ;
+  str.erase (str.find_last_not_of (" \r\n") + 1) ;
+  return (str.empty () ? "Windows gives " + std::to_string (Error) + " as the reason." : str) ;
+}
+
 void ShowErrorMessage (CStdString Title, const char *Msg, int ErrorCode)
 {
   char                  *buffer = NULL;
@@ -546,28 +557,6 @@ bool FileExists (LPCSTR FileName)
     return (ReadBuiltinFile (name, text)) ;
   }
   return (stat (FileName, &st) == 0 && (st.st_mode & _S_IFREG) != 0) ;
-}
-
-//------------------------------------------------------------------------------------------------------------------------
-
-static std::string BackupName (LPCSTR FileName)
-{
-  return (std::string (FileName) + ".bak") ;
-}
-
-TBackup MoveToBackup (LPCSTR FileName)
-{
-  if (!FileExists (FileName))
-    return (bkNoFile) ;
-  if ((GetFileAttributes (FileName) & FILE_ATTRIBUTE_READONLY) != 0)
-    return (bkReadOnly) ;
-  SettingsFileBackup (FileName) ;                   // a settings file: the day's backup, before it has another name
-  return (MoveFileEx (FileName, BackupName (FileName).c_str (), MOVEFILE_REPLACE_EXISTING) ? bkMoved : bkFailed) ;
-}
-
-bool MoveFromBackup (LPCSTR FileName)
-{
-  return (MoveFileEx (BackupName (FileName).c_str (), FileName, MOVEFILE_REPLACE_EXISTING) != 0) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -2075,15 +2064,17 @@ static bool ChangedElsewhere (const CCodeMax *e, FILETIME *Time)
 // Saves the files that have changed; true if there were any. Asked: by the user, who is then asked for the names that are
 // missing. Otherwise, when another program comes to the front or by the timer, files without a name are left alone, and so
 // are those that another program has changed as well: CheckReload asks about them. A file that was removed, and whose text has
-// no changes, comes back only if the user asks.
+// no changes, comes back only if the user asks. A file that cannot be written gets a box only if the user asks; otherwise that is
+// said without one, once until it can be written again.
 bool SaveAllFiles (bool Asked)
 {
   bool                  callUR = true ;
   bool                  triedSave = false;
+  std::string           why ;
   CCodeMax              *e ;
   TSaveType             result ;
   FILETIME              time ;
-  std::vector<CCodeMax *> notSaved ;
+  std::vector<std::pair<CCodeMax *, std::string>> notSaved ;
   static bool           active = false ;
 
   if (active || CCodeMax::SaveDialogActive)
@@ -2101,7 +2092,7 @@ bool SaveAllFiles (bool Asked)
       if (!Asked && ChangedElsewhere (e, &time))
       {
         if (CompareFileTime (&time, &e->m_TimeNotSaved) != 0)
-          notSaved.push_back (e) ;                  // said once for each change
+          notSaved.push_back ({ e, "" }) ;          // said once for each change
         e->m_TimeNotSaved = time ;
         continue ;
       }
@@ -2109,6 +2100,17 @@ bool SaveAllFiles (bool Asked)
       {
         UpdateRecent () ;
         callUR = false ;
+      }
+      if (!Asked)
+      {
+        if (e->SaveEditorFile (&why) == stSaved)
+          triedSave = true ;
+        else if (!e->m_SaysNotSaved)
+        {
+          e->m_SaysNotSaved = true ;
+          notSaved.push_back ({ e, why }) ;
+        }
+        continue ;
       }
       triedSave = true;
       while ((result = e->TrySave (true)) == stRetry) ;
@@ -2118,9 +2120,14 @@ bool SaveAllFiles (bool Asked)
   }
   if (triedSave)
     SetStatusLine () ;
-  for (CCodeMax *n : notSaved)
-    EditNotice ((std::string ("File '") + n->m_Tag.ShortName + "' was not saved: another program has changed it. The editor keeps your text.").c_str (),
-                std::vector<std::string> (1, n->m_Tag.LongName)) ;
+  for (const std::pair<CCodeMax *, std::string> &n : notSaved)
+  {
+    std::vector<std::string> details (1, n.first->m_Tag.LongName) ;
+    if (!n.second.empty ())
+      details.push_back (n.second) ;
+    EditNotice ((std::string ("File '") + n.first->m_Tag.ShortName + "' was not saved: " +
+                 (n.second.empty () ? "another program has changed it" : "it cannot be written now") + ". The editor keeps your text.").c_str (), details) ;
+  }
   active = false ;
   return (triedSave) ;
 }

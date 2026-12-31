@@ -164,11 +164,15 @@ void SaveFileAs (CCodeMax *e, const EditTagStruct &tag)
   char                  oldName [_MAX_PATH] ;
   TCITEM                item ;
   bool                  other = false ;             // under another name the text has no backup yet
+  std::string           why ;
   bool                  &kept = _stricmp (tag.LongName, e->m_Tag.LongName) == 0 ? e->m_BackedUp : other ;
 
   strcpy (oldName, e->m_Tag.LongName) ;
-  if (!e->WriteTo (tag, kept))
+  if (!e->WriteTo (tag, kept, &why))
+  {
+    MessageBox (hMainWindow, NotSavedText (tag.ShortName, why).c_str (), "POV-Ray Editor", MB_OK | MB_ICONEXCLAMATION) ;
     return ;
+  }
   e->m_BackedUp = kept ;
   e->m_Tag = tag ;
   e->UnderlayFileNamed () ;

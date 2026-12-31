@@ -264,7 +264,7 @@ bool vfePlatformBase::ReadFileFromURL(OStream *file, const UCS2String& url, cons
 
 FILE* vfePlatformBase::OpenLocalFile (const UCS2String& name, const char *mode)
 {
-  return vfeFOpen (name, mode);
+  return (m_Session != nullptr) ? m_Session->OpenFile (name, mode) : vfeFOpen (name, mode);
 }
 
 void vfePlatformBase::DeleteLocalFile (const UCS2String& name)

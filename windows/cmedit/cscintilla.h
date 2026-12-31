@@ -121,6 +121,9 @@ typedef struct
   COLORREF HDividerLines, VDividerLines, HighlightedLine;
 } CodemaxColors;
 
+// for the box after a save that failed; CanContinue: it has the button "Continue", which nobody would understand by itself
+std::string NotSavedText (const char *ShortName, const std::string &Why, bool CanContinue = false) ;
+
 typedef enum
 {
   stSave, stSaved = stSave, stDiscard, stDiscarded = stDiscard,
@@ -201,6 +204,7 @@ public:
   bool                  m_BackedUp;
   bool                  m_FileMissing;                // the file could not be read again, and that has been said
   FILETIME              m_TimeNotSaved;               // of the file as another program had changed it when SaveAllFiles left it alone
+  bool                  m_SaysNotSaved = false;       // SaveAllFiles could not write the file, and has said so
   bool                  m_LButtonDown;
   HWND                  m_hWnd;
   char                  m_LanguageName [64];
@@ -223,8 +227,8 @@ public:
   bool AskFileName (EditTagStruct *t = NULL);
   void SetLanguageBasedOnFileType (void);
   void SetupEditor (const struct _EditConfigStruct *ec, bool PropsChange, bool InitCM);
-  bool WriteTo (const EditTagStruct &To, bool &Kept);
-  TSaveType SaveEditorFile (void);
+  bool WriteTo (const EditTagStruct &To, bool &Kept, std::string *Why);
+  TSaveType SaveEditorFile (std::string *Why);
   TSaveType TrySave (bool ContinueOption);
   void UpdateFileTime (void);
   void GetConfigFromInstance (struct _EditConfigStruct *ec);

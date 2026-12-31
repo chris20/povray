@@ -2201,6 +2201,14 @@ Miscellaneous:
     that file was lost, and the next "Save" gave the name of its backup to a
     copy of the new text.
 
+  - POV-Ray for Windows: a scene and its include files can be saved while they
+    are being parsed. The render goes on with the text that it was started
+    with. Until now nothing was saved before the parse was over, and two
+    messages said so. The same goes for a file that another program has open
+    but lets others change. If a file cannot be saved, one message says so and
+    why; when the program saves by itself, a note on the status line does,
+    once.
+
   - POV-Ray for Windows: "Open" with the name of a new file asked whether to
     create it, and then did nothing. Where several files were opened at once,
     one that could not be opened kept the ones after it from opening. A file

@@ -94,9 +94,16 @@ std::string ContinueText (const ContinueFacts& Facts, bool ByOption)
     return ("Not rendered: " + (animation ? "all " + pictures + " are" : name + " is") + " finished, so there is nothing to go on with. " +
             (ByOption ? "To render " + them + " again, " + turnOff : CommandPath (CM_STARTRENDER) + " renders " + them + " again.")) ;
   if (Facts.Left == plOther)
-    return ("Not rendered: the unfinished render of " + name + " had another size than " + std::to_string (Facts.Width) + " x " + std::to_string (Facts.Height) +
-            " or another block size (+BS), or was for a part of the picture only. Choose the settings it had and try again" +
+  {
+    const std::string   size = std::to_string (Facts.Width) + " x " + std::to_string (Facts.Height) ;
+    const bool          known = Facts.BegunWidth > 0 ;
+    const bool          other = known && (Facts.BegunWidth != Facts.Width || Facts.BegunHeight != Facts.Height) ;
+    const std::string   what = other ? "a size of " + std::to_string (Facts.BegunWidth) + " x " + std::to_string (Facts.BegunHeight) + ", not " + size :
+                               (known ? "" : "another size than " + size + " or ") + "another block size (+BS), or was for a part of the picture only" ;
+
+    return ("Not rendered: the unfinished render of " + name + " had " + what + ". Choose " + (other ? "that size" : "the settings it had") + " and try again" +
             (ByOption ? ". To start from the beginning, " + turnOff : ", or start from the beginning with " + CommandPath (CM_STARTRENDER) + ".")) ;
+  }
   if (Facts.Finished > 0)
     return ("The first " + (Facts.Finished > 1 ? std::to_string (Facts.Finished) + " " : std::string ()) + "of the " + pictures +
             (Facts.Finished > 1 ? " are" : " is") + " finished: going on with " + name + ".") ;

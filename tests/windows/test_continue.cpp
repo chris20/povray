@@ -84,6 +84,8 @@ ContinueFacts Facts (PictureLeft Left, int Percent = -1, int Pictures = 1, int F
   f.Percent = Percent ;
   f.Width = 320 ;
   f.Height = 240 ;
+  f.BegunWidth = 0 ;
+  f.BegunHeight = 0 ;
   f.Commands = false ;
   return (f) ;
 }
@@ -134,7 +136,7 @@ TEST_GROUP (ContinueOtherSize)
   }
   CHECK_EQ ((int) Left (area, 320, 240, 32), (int) plOther) ;
 
-  // what cannot be found out: the first row of a small picture has its blocks where the first ones of a larger picture are
+  // what the blocks cannot tell: the first row of a small picture has its blocks where the first ones of a larger picture are
   CHECK_EQ ((int) Left (Rendered (10, 320, 240, 32), 800, 600, 32), (int) plPart) ;
 }
 
@@ -177,6 +179,35 @@ TEST_GROUP (ContinueText)
     "settings it had and try again, or start from the beginning with Render > Start Rendering.")) ;
   CHECK_EQ (ContinueText (Facts (plWhole, -1, 1, 1)), std::string (
     "Not rendered: \"read.png\" is finished, so there is nothing to go on with. Render > Start Rendering renders it again.")) ;
+}
+
+// The file says how large its picture is. Then the message can name that size, or leaves the size out if it is something else that differs.
+TEST_GROUP (ContinueSizeText)
+{
+  const std::string again = " and try again, or start from the beginning with Render > Start Rendering." ;
+  const std::string off = " and try again. To start from the beginning, turn off \"Continue a picture that was not finished\" in Render > Picture Settings (the option +C)." ;
+  const std::string another = "Not rendered: the unfinished render of \"read.png\" had another block size (+BS), or was for a part of the picture only. Choose the settings it had" ;
+  ContinueFacts f = Facts (plOther) ;
+
+  f.BegunWidth = 640 ;
+  f.BegunHeight = 480 ;
+  CHECK_EQ (ContinueText (f), "Not rendered: the unfinished render of \"read.png\" had a size of 640 x 480, not 320 x 240. Choose that size" + again) ;
+  CHECK_EQ (ContinueText (f, true), "Not rendered: the unfinished render of \"read.png\" had a size of 640 x 480, not 320 x 240. Choose that size" + off) ;
+  f.BegunWidth = 320 ;
+  f.BegunHeight = 200 ;
+  CHECK_EQ (ContinueText (f), "Not rendered: the unfinished render of \"read.png\" had a size of 320 x 200, not 320 x 240. Choose that size" + again) ;
+  f.BegunWidth = 300 ;
+  f.BegunHeight = 240 ;
+  CHECK_EQ (ContinueText (f), "Not rendered: the unfinished render of \"read.png\" had a size of 300 x 240, not 320 x 240. Choose that size" + again) ;
+  CHECK (!ToContinue (f)) ;
+
+  f.BegunWidth = 320 ;
+  CHECK_EQ (ContinueText (f), another + again) ;
+  CHECK_EQ (ContinueText (f, true), another + off) ;
+
+  // it says nothing about a picture that can be gone on with
+  f.Left = plPart ;
+  CHECK_EQ (ContinueText (f), ContinueText (Facts (plPart))) ;
 }
 
 TEST_GROUP (ContinueAnimationText)

@@ -59,15 +59,34 @@ namespace povwin
 using namespace pov_base ;
 using namespace pov_frontend ;
 
-// false: there is no such file, or another version of the program has written it
-static bool ReadBlocks (const Path& File, std::vector<StateBlock>& Blocks)
+// a number in the header, its lowest byte first
+static int Number (const unsigned char (&Bytes) [4])
+{
+  return (int (Bytes [0] | Bytes [1] << 8 | Bytes [2] << 16 | (unsigned int) Bytes [3] << 24)) ;
+}
+
+// Finds what the file of an unfinished render has of the picture whose size is in Facts.
+static void LookInto (const Path& File, int BlockSize, ContinueFacts& Facts)
 {
   IFileStream           file (File ().c_str ()) ;
   Backup_File_Header    header ;
+  std::vector<StateBlock> blocks ;
 
+  // The engine begins a new file if there is none, if another version of the program has written it, or if nothing has been rendered yet.
+  Facts.Left = plNothing ;
   if (!file || !file.read (&header, sizeof (header)) || memcmp (header.sig, RENDER_STATE_SIG, sizeof (header.sig)) != 0 ||
-      memcmp (header.ver, RENDER_STATE_VER, sizeof (header.ver)) != 0)
-    return (false) ;
+      memcmp (header.ver, RENDER_STATE_VER, sizeof (header.ver)) != 0 || GetFileLength (File) <= POV_OFF_T (sizeof (header)))
+    return ;
+  if (memcmp (header.sizeSig, RENDER_STATE_SIZE_SIG, sizeof (header.sizeSig)) == 0)
+  {
+    Facts.BegunWidth = Number (header.size [0]) ;
+    Facts.BegunHeight = Number (header.size [1]) ;
+    if (Facts.BegunWidth != Facts.Width || Facts.BegunHeight != Facts.Height)
+    {
+      Facts.Left = plOther ;
+      return ;
+    }
+  }
   try
   {
     for (;;)
@@ -82,14 +101,14 @@ static bool ReadBlocks (const Path& File, std::vector<StateBlock>& Blocks)
         block.Right = msg.GetInt (kPOVAttrib_Right) ;
         block.Bottom = msg.GetInt (kPOVAttrib_Bottom) ;
       }
-      Blocks.push_back (block) ;
+      blocks.push_back (block) ;
     }
   }
   catch (std::exception&)
   {
     // the end of the file, or the place where a power cut has ended it: the engine uses what comes before as well
   }
-  return (true) ;
+  Facts.Left = BlocksLeft (blocks, Facts.Width, Facts.Height, BlockSize, Facts.Percent) ;
 }
 
 // a command of the render that the engine runs also when it finds the pictures finished: before all of them, before each, after all of them
@@ -123,7 +142,6 @@ ContinueFacts FindUnfinished (POVMS_Object& Options)
   ImageProcessing       names (1, 1) ;                  // for the names of the pictures
   const Path            named (Options.TryGetUCS2String (kPOVAttrib_OutputFile, "")) ;
   Path                  picture ;
-  std::vector<StateBlock> blocks ;
   ContinueFacts         facts ;
 
   facts.Pictures = animation ? std::max (frames.GetTotalFramesToRender (), 1) : 1 ;
@@ -131,6 +149,8 @@ ContinueFacts FindUnfinished (POVMS_Object& Options)
   facts.Percent = -1 ;
   facts.Width = width ;
   facts.Height = height ;
+  facts.BegunWidth = 0 ;
+  facts.BegunHeight = 0 ;
   facts.Commands = HasCommands (Options) ;
   for (;;)
   {
@@ -165,10 +185,9 @@ ContinueFacts FindUnfinished (POVMS_Object& Options)
   else
   {
     picture.SetFile (GetFileName (picture) + ASCIItoUCS2String (".pov-state")) ;
-    if (Options.TryGetBool (kPOVAttrib_BackupTrace, true) && ReadBlocks (picture, blocks))
-      facts.Left = BlocksLeft (blocks, width, height, blockSize, facts.Percent) ;
-    else
-      facts.Left = plNothing ;
+    facts.Left = plNothing ;
+    if (Options.TryGetBool (kPOVAttrib_BackupTrace, true))
+      LookInto (picture, blockSize, facts) ;
   }
   return (facts) ;
 }

@@ -41,9 +41,9 @@
 #include <vector>
 
 // While the engine renders a picture it keeps the finished blocks of it in a file beside the picture (*.pov-state), and with
-// the option +C it goes on with that file. It says nothing about it, also when there is no such file, and it takes the blocks
-// as they are, whatever size of picture they were rendered for. So the program looks into the file before it starts the
-// render: it can then say what is going to happen, and an unfinished render of many hours is not spoiled by a wrong size.
+// the option +C it goes on with that file. It says nothing about it, also when there is no such file, and that the file belongs
+// to another picture it says only when the scene has been parsed. So the program looks into the file before it starts the
+// render: it can then say at once what is going to happen.
 
 class POVMS_Object ;
 
@@ -77,6 +77,8 @@ struct ContinueFacts
   int           Percent ;       // how much of it is there; -1: not known
   int           Width ;         // the size that the render has
   int           Height ;
+  int           BegunWidth ;    // the size that the unfinished one has; 0: its file does not say (versions before 3.8.0-beta.3)
+  int           BegunHeight ;
   bool          Commands ;      // it has commands (Post_Scene_Command, say) that the engine runs even if every picture is finished
 } ;
 

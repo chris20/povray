@@ -103,8 +103,56 @@ class CurrentFolder
         std::vector<std::string>    m_Files;
 };
 
+/// What is in the file of an unfinished render. Its header has 512 bytes: 28 say what it is, 4 which form it has, 12 that the size of the
+/// picture follows, and 2 x 4 that size.
+class StateFile
+{
+    public:
+        std::string bytes;
+
+        StateFile()
+        {
+            bytes = "POV-Ray Render State File";
+            bytes.resize(28);
+            bytes += "0001";
+            // versions that do not know of the size leave what was in memory
+            while (bytes.size() < 512)
+                bytes += char(bytes.size() * 7 + 1);
+        }
+        StateFile(unsigned int width, unsigned int height) : StateFile()
+        {
+            std::string size = "Image size";
+            size.resize(12);
+            for (unsigned int number : { width, height })
+                for (int shift = 0; shift < 32; shift += 8)
+                    size += char((number >> shift) & 0xFF);
+            size.resize(480);
+            bytes.replace(32, 480, size);
+        }
+
+        /// Adds a block; without a number it is one that is not finished.
+        StateFile& Add(int left, int top, int right, int bottom, int number = -1)
+        {
+            POVMS_Message msg(kPOVObjectClass_PixelData, kPOVMsgClass_ViewImage, kPOVMsgIdent_PixelBlockSet);
+            msg.SetInt(kPOVAttrib_Left, left);
+            msg.SetInt(kPOVAttrib_Top, top);
+            msg.SetInt(kPOVAttrib_Right, right);
+            msg.SetInt(kPOVAttrib_Bottom, bottom);
+            if (number >= 0)
+                msg.SetInt(kPOVAttrib_PixelId, number);
+            msg.Write(*this);
+            return *this;
+        }
+
+        bool write(const void *data, size_t size)
+        {
+            bytes.append(static_cast<const char *>(data), size);
+            return true;
+        }
+};
+
 /// What the program finds for a render of `scene.pov`; without a picture's name if `picture` is empty.
-ContinueFacts Facts(const std::string& picture, bool toFile, int frames = 0)
+ContinueFacts Facts(const std::string& picture, bool toFile, int frames = 0, int width = 40, int height = 30)
 {
     POVMS_Object options(kPOVObjectClass_RenderOptions);
 
@@ -113,8 +161,8 @@ ContinueFacts Facts(const std::string& picture, bool toFile, int frames = 0)
         options.SetUCS2String(kPOVAttrib_OutputFile, pov_base::ASCIItoUCS2String(picture.c_str()).c_str());
     options.SetBool(kPOVAttrib_OutputToFile, toFile);
     options.SetInt(kPOVAttrib_OutputFileType, kPOVList_FileType_PNG);
-    options.SetInt(kPOVAttrib_Width, 40);
-    options.SetInt(kPOVAttrib_Height, 30);
+    options.SetInt(kPOVAttrib_Width, width);
+    options.SetInt(kPOVAttrib_Height, height);
     if (frames != 0)
     {
         options.SetInt(kPOVAttrib_InitialFrame, 1);
@@ -185,6 +233,63 @@ BOOST_AUTO_TEST_CASE( PictureWithoutAName )
     facts = Facts(folder.Name() + "\\", false);                 // a folder alone
     BOOST_CHECK_EQUAL(facts.Left, plNothing);
     BOOST_CHECK_EQUAL(facts.Name, "scene.pov");
+}
+
+/// The finished blocks of a picture can lie where those of a picture of another size do. So the size counts that the file names.
+BOOST_AUTO_TEST_CASE( SizeThatTheFileNames )
+{
+    CurrentFolder folder;
+
+    // the first row of a picture with 2 x 3 blocks
+    folder.Write("pic.pov-state", StateFile(40, 70).Add(0, 0, 31, 31, 0).Add(32, 0, 39, 31, 1).bytes);
+    ContinueFacts facts = Facts("pic.png", true, 0, 40, 70);
+    BOOST_CHECK_EQUAL(facts.Left, plPart);
+    BOOST_CHECK_EQUAL(facts.Percent, 33);
+    for (int height : { 80, 69, 71, 70 + 256 })
+    {
+        BOOST_TEST_CONTEXT("40 x " << height)
+        {
+            facts = Facts("pic.png", true, 0, 40, height);
+            BOOST_CHECK_EQUAL(facts.Left, plOther);
+            BOOST_CHECK_EQUAL(facts.BegunWidth, 40);
+            BOOST_CHECK_EQUAL(facts.BegunHeight, 70);
+        }
+    }
+
+    // a single block would fit into a wider picture as well
+    folder.Write("pic.pov-state", StateFile(40 + 65536, 70).Add(0, 0, 31, 31, 0).bytes);
+    facts = Facts("pic.png", true, 0, 40, 70);
+    BOOST_CHECK_EQUAL(facts.Left, plOther);
+    BOOST_CHECK_EQUAL(facts.BegunWidth, 40 + 65536);
+
+    // pixels of a block that is not finished are a part of the picture, too: the engine refuses them for another size
+    folder.Write("pic.pov-state", StateFile(40, 70).Add(0, 0, 31, 31).bytes);
+    BOOST_CHECK_EQUAL(Facts("pic.png", true, 0, 40, 80).Left, plOther);
+    BOOST_CHECK_EQUAL(Facts("pic.png", true, 0, 40, 70).Left, plNothing);
+}
+
+/// The engine begins a new file if nothing has been rendered yet, whatever size the old one is for.
+BOOST_AUTO_TEST_CASE( HeaderAlone )
+{
+    CurrentFolder folder;
+
+    folder.Write("pic.pov-state", StateFile(40, 70).bytes);
+    BOOST_CHECK_EQUAL(Facts("pic.png", true, 0, 40, 80).Left, plNothing);
+    BOOST_CHECK_EQUAL(Facts("pic.png", true, 0, 40, 70).Left, plNothing);
+}
+
+/// A file of an earlier version does not name a size. Then the blocks alone have to tell.
+BOOST_AUTO_TEST_CASE( FileWithoutASize )
+{
+    CurrentFolder folder;
+
+    folder.Write("pic.pov-state", StateFile().Add(0, 0, 31, 31, 0).Add(32, 0, 39, 31, 1).bytes);
+    ContinueFacts facts = Facts("pic.png", true, 0, 40, 70);
+    BOOST_CHECK_EQUAL(facts.Left, plPart);
+    BOOST_CHECK_EQUAL(facts.BegunWidth, 0);
+    BOOST_CHECK_EQUAL(Facts("pic.png", true, 0, 40, 80).Left, plPart);
+    BOOST_CHECK_EQUAL(Facts("pic.png", true, 0, 48, 70).Left, plOther);
+    BOOST_CHECK_EQUAL(Facts("pic.png", true, 0, 40, 30).Left, plOther);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -2213,6 +2213,12 @@ Miscellaneous:
     why; when the program saves by itself, a note on the status line does,
     once.
 
+  - POV-Ray for Windows: a file of 2 GB or more is refused by the editor with
+    a message that says so, and that it can be rendered without being opened.
+    A file for which there is not enough memory is refused as well. Until now
+    the program ended then, or the editor showed an empty text in its place,
+    which the next "Save" would have written over the file.
+
   - POV-Ray for Windows: "Open" with the name of a new file asked whether to
     create it, and then did nothing. Where several files were opened at once,
     one that could not be opened kept the ones after it from opening. A file

@@ -805,12 +805,26 @@ static bool ReadWholeFile (LPCTSTR FileName, std::string &Text)
 
   if (h == INVALID_HANDLE_VALUE)
     return (false) ;                                // (the caller asks GetLastError () why)
-  ok = GetFileSizeEx (h, &size) != 0 && size.QuadPart < 0x7fffffff ;
+  ok = GetFileSizeEx (h, &size) != 0 ;
+  if (ok && size.QuadPart >= 0x7fffffff)            // a document of Scintilla has less than 2 GB
+  {
+    SetLastError (ERROR_FILE_TOO_LARGE) ;
+    ok = false ;
+  }
   if (ok)
   {
-    Text.resize ((size_t) size.QuadPart) ;
-    ok = Text.empty () || (ReadFile (h, &Text [0], (DWORD) Text.size (), &got, NULL) && got == Text.size ()) ;
+    try
+    {
+      Text.resize ((size_t) size.QuadPart) ;
+    }
+    catch (const std::bad_alloc &)
+    {
+      SetLastError (ERROR_NOT_ENOUGH_MEMORY) ;
+      ok = false ;
+    }
   }
+  if (ok)
+    ok = Text.empty () || (ReadFile (h, &Text [0], (DWORD) Text.size (), &got, NULL) && got == Text.size ()) ;
   DWORD err = GetLastError () ;
   CloseHandle (h) ;
   SetLastError (err) ;
@@ -904,9 +918,8 @@ LRESULT CScintilla::OpenFile (LPCTSTR File)
 {
   std::string text ;
 
-  if (!ReadWholeFile (File, text))
+  if (!ReadWholeFile (File, text) || !LoadText (text))
     return (0) ;
-  LoadText (text) ;
   return (CODEMAX_SUCCESS) ;
 }
 
@@ -936,8 +949,18 @@ bool CScintilla::ReloadFile (void)
 }
 
 // the whole text, as it comes from a file (or is built into the program): nothing to undo, nothing modified
-void CScintilla::LoadText (const std::string &text)
+// The room for the new text is taken before the old one goes: if it is not there, the old one stays. (Scintilla itself only
+// notes that it had no memory, and an empty text would look like the file's and be saved over it.)
+bool CScintilla::LoadText (const std::string &text)
 {
+  Call (SCI_SETSTATUS, SC_STATUS_OK) ;
+  Call (SCI_ALLOCATE, text.size ()) ;
+  if (Call (SCI_GETSTATUS) != SC_STATUS_OK)
+  {
+    Call (SCI_SETSTATUS, SC_STATUS_OK) ;
+    SetLastError (ERROR_NOT_ENOUGH_MEMORY) ;
+    return (false) ;
+  }
   sptr_t readOnly = Call (SCI_GETREADONLY) ;
   Call (SCI_SETREADONLY, 0) ;
   Call (SCI_SETCHANGEHISTORY, SC_CHANGE_HISTORY_DISABLED) ;   // history restarts with the file (load and reload)
@@ -955,6 +978,7 @@ void CScintilla::LoadText (const std::string &text)
   Call (SCI_SETREADONLY, readOnly) ;
   Call (SCI_GOTOPOS, 0) ;
   ClearErrorLine () ;
+  return (true) ;
 }
 
 LRESULT CScintilla::SaveFile (LPCTSTR pszFileName, BOOL bClearUndo)

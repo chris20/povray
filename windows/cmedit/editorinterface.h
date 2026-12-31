@@ -101,6 +101,7 @@ bool FileExists (LPCSTR FileName) ;                // on the disk, or built into
 
 bool MakeFileNames (EditTagStruct *t, LPCSTR str) ;          // false: it is too long, NameTooLongText says so
 std::string NameTooLongText (LPCSTR Name) ;
+std::string FileTooLargeText (LPCSTR Name) ;                // for ERROR_FILE_TOO_LARGE from CCodeMax::OpenFile
 
 // The file that a name from the "Save As" dialog stands for (Name): one without an ending gets that of the file type that
 // was chosen there (Filter, from 1), and a point at its end, which says that it has none, goes. snAsk: the ending was

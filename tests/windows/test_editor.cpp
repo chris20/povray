@@ -44,6 +44,9 @@
 #include "pvcommands.h"
 #include "pvedit.h"
 
+#include <psapi.h>
+#include <winioctl.h>
+
 #include <stdio.h>
 #include <algorithm>
 #include <fstream>
@@ -918,6 +921,21 @@ public:
     return (std::string (std::istreambuf_iterator<char> (f), std::istreambuf_iterator<char> ())) ;
   }
 
+  // a file of so many zeros. it is a sparse one, which takes no room on the disk
+  std::string Large (const std::string &Path, long long Size)
+  {
+    std::string   name = File (Path, "") ;
+    HANDLE        h = CreateFile (name.c_str (), GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL) ;
+    LARGE_INTEGER end ;
+    DWORD         n ;
+
+    end.QuadPart = Size ;
+    DeviceIoControl (h, FSCTL_SET_SPARSE, NULL, 0, NULL, 0, &n, NULL) ;
+    CHECK (SetFilePointerEx (h, end, NULL, FILE_BEGIN) && SetEndOfFile (h)) ;
+    CloseHandle (h) ;
+    return (name) ;
+  }
+
   // a file written by another program, so many seconds from now
   void Theirs (const std::string &Path, const std::string &Text, int Seconds)
   {
@@ -1390,6 +1408,101 @@ TEST_GROUP (EditorBookmarksText)
   e->SetCaretPos (60, 1) ;
   e->ExecuteCommand (CODEMAX_CMD_BOOKMARKTOGGLE, 0) ;
   CHECK_EQ (e->Bookmarks (), std::string ("2:60")) ;
+}
+
+// Limits the memory that this process can have.
+class MemoryLimit
+{
+public:
+  MemoryLimit () : Job (CreateJobObject (NULL, NULL))
+  {
+    CHECK (Job != NULL && AssignProcessToJobObject (Job, GetCurrentProcess ())) ;
+  }
+
+  ~MemoryLimit ()
+  {
+    Set (0) ;
+    CloseHandle (Job) ;
+  }
+
+  // so many bytes more than it has now
+  void More (size_t Bytes)
+  {
+    PROCESS_MEMORY_COUNTERS_EX counters ;
+
+    CHECK (GetProcessMemoryInfo (GetCurrentProcess (), (PROCESS_MEMORY_COUNTERS *) &counters, sizeof (counters))) ;
+    Set (counters.PrivateUsage + Bytes) ;
+  }
+
+  void None (void) { Set (0) ; }
+
+private:
+  void Set (size_t Bytes)
+  {
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION info ;
+
+    memset (&info, 0, sizeof (info)) ;
+    if (Bytes != 0)
+    {
+      info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_MEMORY ;
+      info.ProcessMemoryLimit = Bytes ;
+    }
+    CHECK (SetInformationJobObject (Job, JobObjectExtendedLimitInformation, &info, sizeof (info))) ;
+  }
+
+  HANDLE      Job ;
+} ;
+
+TEST_GROUP (EditorFileTooLarge)
+{
+  TempTree    tree ;
+  HiddenTabs  tabs ;
+  NoBoxes     boxes ;
+
+  CHECK (CreateNewEditor (tree.File ("small.pov").c_str (), false, true, true) != NULL) ;
+  EditQuietOpenErrors (true) ;                      // the message goes to the status line then
+  for (long long size : { 0x7fffffffLL, 0x80000000LL, 5000000000LL })
+  {
+    CHECK_CONTEXT ("%.0f bytes", (double) size) ;
+    EditNoticeKeyPressed () ;
+    SendMessage (hStatusWindow, SB_SETTEXT, 0, (LPARAM) "") ;
+    CHECK (CreateNewEditor (tree.Large ("large.pov", size).c_str (), false, true, true) == NULL) ;
+    CHECK_EQ (tabs.Status (), std::string ("File 'large.pov' is too large for the editor, which opens files of up to 2 GB. To render it without opening it use Render > Render Another File.")) ;
+    CHECK_EQ (tabs.Names (), std::string ("Messages | small.pov")) ;
+    CHECK_EQ (EditorCount, 1) ;
+  }
+  EditQuietOpenErrors (false) ;
+  EditNoticeKeyPressed () ;
+  CHECK_EQ (boxes.Count (), 0) ;
+}
+
+// Where there is not enough memory for a file, it is not opened, and the text that is in the window stays: an empty one would
+// look like the text of the file, and would be saved over it.
+
+TEST_GROUP (EditorNotEnoughMemory)
+{
+  TempTree      tree ;
+  HiddenEditor  window ;
+  MemoryLimit   limit ;
+  std::string   name = tree.Large ("large.pov", 90000000) ;
+
+  window.Edit->LoadText ("the text of before") ;
+  for (int more : { 200, 120, 30 })                 // too little for the styles of its text, for the text in the window, for reading it
+  {
+    CHECK_CONTEXT ("%d MB more than now", more) ;
+    limit.More ((size_t) more * 1000000) ;
+    SetLastError (0) ;
+    LRESULT     done = window.Edit->OpenFile (name.c_str ()) ;
+    DWORD       error = GetLastError () ;
+    limit.None () ;
+    CHECK (done != CODEMAX_SUCCESS) ;
+    CHECK_EQ (error, (DWORD) ERROR_NOT_ENOUGH_MEMORY) ;
+    CHECK_EQ (TextOf (window.Edit), std::string ("the text of before")) ;
+  }
+
+  CHECK_CONTEXT ("enough") ;
+  CHECK (window.Edit->OpenFile (name.c_str ()) == CODEMAX_SUCCESS) ;
+  CHECK_EQ (window.Edit->Send (SCI_GETLENGTH), (LRESULT) 90000000) ;
 }
 
 TEST_GROUP (EditorBookmarksKept)

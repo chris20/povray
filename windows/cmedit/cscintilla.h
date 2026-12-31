@@ -243,7 +243,7 @@ public:
   // ---- files -----------------------------------------------------------------
   LRESULT OpenFile (LPCTSTR File);
   bool ReloadFile (void);
-  void LoadText (const std::string &text);
+  bool LoadText (const std::string &text);          // false: there is not enough memory, GetLastError says so
   LRESULT SaveFile (LPCTSTR pszFileName, BOOL bClearUndo = TRUE);
   LRESULT InsertFile (LPCTSTR FileName, const CodemaxPos *pPos = NULL);
   bool IsModified (void) { return Call (SCI_GETMODIFY) != 0; }

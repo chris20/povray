@@ -817,6 +817,12 @@ std::string NameTooLongText (LPCSTR Name)
   return ("The name '" + name + "' is too long: with its folder it can have at most " + std::to_string (_MAX_PATH - 1) + " characters.") ;
 }
 
+std::string FileTooLargeText (LPCSTR Name)
+{
+  return ("File '" + std::string (GetBaseName (Name)) + "' is too large for the editor, which opens files of up to 2 GB. To render it without opening it use " +
+          povwin::CommandPath (CM_SOURCEFILE) + ".") ;
+}
+
 //------------------------------------------------------------------------------------------------------------------------
 
 TSaveName FinishSaveName (const std::string &Typed, int Filter, std::string &Name)
@@ -955,6 +961,12 @@ CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool 
     else if (c->OpenFile (c->m_Tag.LongName) != CODEMAX_SUCCESS)
     {
       lastError = GetLastError () ;
+      if (lastError == ERROR_FILE_TOO_LARGE)
+      {
+        SayNotOpened (FileTooLargeText (c->m_Tag.ShortName)) ;
+        delete c ;
+        return (NULL) ;
+      }
       // CodeMax doesn't seem to like opening zero-length files.
       // so we check for ERROR_FILE_INVALID for a file with length 0
       // it's OK if that's the case

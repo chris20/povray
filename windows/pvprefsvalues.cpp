@@ -778,9 +778,8 @@ void PrefRestore (int Page)
          break ;
 
     case ppRenderEnd :
-         for (int i = 0 ; i < SoundCount ; i++)
-           if (_stricmp (Sounds [i].Name, DefaultSoundFile (i).c_str ()) != 0)
-             SetSoundFile (i, DefaultSoundFile (i)) ;
+         for (int i = 0 ; i < SoundCount ; i++)      // (also if the settings name a file that is not there, and this one is used for it)
+           SetSoundFile (i, DefaultSoundFile (i)) ;
          break ;
 
     case ppUnderlay :

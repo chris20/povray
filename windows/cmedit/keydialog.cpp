@@ -77,6 +77,7 @@ LRESULT CaptureKeyMessage (CaptureState *s, UINT Message, WPARAM wParam, LPARAM 
            s->Mods |= HOTKEYF_ALT ;
          s->Vk = (UINT) wParam ;
          s->Have = true ;
+         s->Types = TypedWithAltGr (s->Vk) ;
          return (1) ;
   }
   return (0) ;                                      // WM_CHAR, WM_SYSCHAR, WM_KEYUP ...: swallowed by the caller
@@ -121,16 +122,27 @@ std::vector<int> KeyDialogRows (const KeyMapVector &Map, const char *Filter)
   return (result) ;
 }
 
+// the name of the key that was pressed (AltGr is reported as Ctrl and Alt)
+static std::string PressedKey (const CaptureState &c)
+{
+  static const char both [] = "Ctrl+Alt+" ;
+  std::string key = KeyToString (c.Mods, c.Vk) ;
+
+  if (c.Types && key.compare (0, strlen (both), both) == 0)
+    key.replace (0, strlen (both), "AltGr+") ;
+  return (key) ;
+}
+
 std::string KeyDialogStatus (const KeyMapVector &Map, int Command, const CaptureState &c)
 {
   if (!c.Have)
     return ("Press the new key in the field above; click another control to leave it.") ;
-  std::string key = KeyToString (c.Mods, c.Vk) ;
+  std::string key = PressedKey (c) ;
   int sk = FindSystemKey (c.Mods, c.Vk) ;
   if (sk >= 0)
     return ("Not allowed: " + key + " belongs to Windows (" + SystemKeys [sk].Text + ")") ;
   int v = KeyValidity (c.Mods, c.Vk) ;
-  if (v == kvPrintable)
+  if (v == kvPrintable || c.Types)
     return ("Not allowed: " + key + " types a character") ;
   if (MainWindowPlainKey (Command, c.Mods, c.Vk))
     return ("Not allowed for a main-window command: " + key + " has neither Ctrl nor Alt, and the main window would take it from the editor, the message pane and the toolbar's fields") ;
@@ -436,7 +448,7 @@ static LRESULT CALLBACK CaptureProc (HWND hWnd, UINT message, WPARAM wParam, LPA
          }
          if (CaptureKeyMessage (&Dlg->Capture, message, wParam, lParam))
          {
-           SetWindowText (hWnd, KeyToString (Dlg->Capture.Mods, Dlg->Capture.Vk).c_str ()) ;
+           SetWindowText (hWnd, PressedKey (Dlg->Capture).c_str ()) ;
            Dlg->Armed = false ;
            Dlg->HeldVk = (UINT) wParam ;            // keep the keyboard until this key is released
            SetStatus () ;
@@ -475,9 +487,9 @@ static LRESULT CALLBACK CaptureProc (HWND hWnd, UINT message, WPARAM wParam, LPA
 
 static void Assign (void)
 {
-  if (Dlg->Command < 0 || !Dlg->Capture.Have)
+  if (Dlg->Command < 0 || !Dlg->Capture.Have || Dlg->Capture.Types)
   {
-    MessageBeep (MB_ICONEXCLAMATION) ;
+    MessageBeep (MB_ICONEXCLAMATION) ;              // (the status line says what is missing or wrong)
     return ;
   }
   HWND owner = GetAncestor (Dlg->hDlg, GA_ROOT) ;

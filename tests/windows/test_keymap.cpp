@@ -832,6 +832,28 @@ TEST_GROUP (KeymapAltGr)
   CHECK (BesideKey ('S')) ;
   CHECK (PeekMessage (&msg, NULL, WM_COMMAND, WM_COMMAND, PM_REMOVE) && LOWORD (msg.wParam) == CM_SAVEAS) ;
 
+  // the field that takes the new key of a command: what types a character with AltGr would never be a command
+  static const struct { const char *Name ; std::vector<BYTE> Held ; UINT Vk ; const char *Refused ; } captured [] =
+  {
+    { "AltGr+B in the field",                       AltGr,                                                          'B', "Not allowed: AltGr+B types a character" },
+    { "AltGr+Shift+B in the field",                 { VK_CONTROL, VK_LCONTROL, VK_MENU, VK_RMENU, VK_SHIFT },         'B', "Not allowed: AltGr+Shift+B types a character" },
+    { "AltGr with a key that types nothing there",  AltGr,                                                          VK_F9, "" },
+    { "Ctrl and the left Alt key with B",           CtrlAlt,                                                        'B', "" },
+  } ;
+  for (size_t i = 0 ; i < sizeof (captured) / sizeof (captured [0]) ; i++)
+  {
+    CaptureState c = { 0, 0, false } ;
+    CHECK_CONTEXT ("%s", captured [i].Name) ;
+    HoldKeys (captured [i].Held) ;
+    CHECK_EQ (CaptureKeyMessage (&c, WM_SYSKEYDOWN, captured [i].Vk, 0), (LRESULT) 1) ;
+    const std::string status = KeyDialogStatus (ActiveKeys, 0, c) ;
+    CHECK_EQ (c.Types, *captured [i].Refused != '\0') ;
+    if (*captured [i].Refused != '\0')
+      CHECK_EQ (status, std::string (captured [i].Refused)) ;
+    else
+      CHECK (status.find ("Not allowed") == std::string::npos && status.find ("Ctrl+Alt+") == 0) ;
+  }
+
   HoldKeys () ;
   ActiveKeys = keys ;
   AltGrTypes = types ;
@@ -1629,6 +1651,7 @@ TEST_GROUP (KeymapDialogEdits)
     c.Mods = Status [i].Mods ;
     c.Vk = Status [i].Vk ;
     c.Have = Status [i].Have ;
+    c.Types = false ;
     CHECK_CONTEXT ("status %d", (int) i + 1) ;
     CHECK_EQ (KeyDialogStatus (map, Cmd (Status [i].Command), c), std::string (Status [i].Text)) ;
   }

@@ -223,6 +223,7 @@ typedef struct
   BYTE        Mods ;
   UINT        Vk ;
   bool        Have ;
+  bool        Types ;               // with AltGr it types a character, so no command would ever get it
 } CaptureState ;
 
 LRESULT CaptureKeyMessage (CaptureState *s, UINT Message, WPARAM wParam, LPARAM lParam) ;

@@ -116,7 +116,7 @@ CStdString GetBaseName (LPCSTR str) ;
 CStdString GetFileNameNoExt (LPCSTR str) ;
 CStdString FixPath (CStdString Name) ;
 CStdString UnquotePath (CStdString Name) ;
-int GetFileLength (LPCSTR FileName) ;
+long long GetFileLength (LPCSTR FileName) ;           // -1: there is no such file
 void AddToRecent (LPCSTR FileName) ;
 void UpdateRecent (void) ;
 void ShiftTab(bool left, int index);

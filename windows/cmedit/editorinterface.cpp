@@ -397,11 +397,11 @@ void ShowErrorMessage (CStdString Title, const char *Msg, int ErrorCode)
 
 //------------------------------------------------------------------------------------------------------------------------
 
-int GetFileLength (LPCSTR FileName)
+long long GetFileLength (LPCSTR FileName)
 {
-  struct stat st ;
+  struct _stat64 st ;                               // (stat () fails for a file of 2 GB or more)
 
-  return (stat (FileName, &st) == 0 ? st.st_size : -1) ;
+  return (_stat64 (FileName, &st) == 0 ? st.st_size : -1) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -548,7 +548,7 @@ void GetFileTimeFromDisk (LPCSTR FileName, FILETIME& time)
 
 bool FileExists (LPCSTR FileName)
 {
-  struct stat st ;
+  struct _stat64 st ;
 
   if (IsBuiltinName (FileName))
   {
@@ -556,7 +556,7 @@ bool FileExists (LPCSTR FileName)
     std::string text ;
     return (ReadBuiltinFile (name, text)) ;
   }
-  return (stat (FileName, &st) == 0 && (st.st_mode & _S_IFREG) != 0) ;
+  return (_stat64 (FileName, &st) == 0 && (st.st_mode & _S_IFREG) != 0) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -897,7 +897,6 @@ CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool 
   std::string           builtinText ;
   CCodeMax              *c ;
   CStdString            fullname ;
-  struct stat           st ;
   EditTagStruct         tag ;
 
   debug ("CreateNewEditor: '%s', RO=%d, Show=%d, IgnoreMissing=%d\n", FileName, ReadOnly, Show, IgnoreMissing) ;
@@ -968,7 +967,7 @@ CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool 
       // CodeMax doesn't seem to like opening zero-length files.
       // so we check for ERROR_FILE_INVALID for a file with length 0
       // it's OK if that's the case
-      if (lastError != ERROR_FILE_INVALID || stat (c->m_Tag.LongName, &st) != 0 || st.st_size > 0)
+      if (lastError != ERROR_FILE_INVALID || GetFileLength (c->m_Tag.LongName) != 0)
       {
         // file not found is OK, too
         if (lastError != ERROR_FILE_NOT_FOUND)

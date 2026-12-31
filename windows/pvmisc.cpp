@@ -327,9 +327,9 @@ void write_toggles (void)
 
 bool fileExists (const char *filename)
 {
-  struct stat statBuf ;
+  struct _stat64 statBuf ;                          // (stat () fails for a file of 2 GB or more)
 
-  if ((stat (filename, &statBuf) != 0) || ((statBuf.st_mode & _S_IFREG) == 0))
+  if ((_stat64 (filename, &statBuf) != 0) || ((statBuf.st_mode & _S_IFREG) == 0))
     return (false) ;
   return (true) ;
 }

@@ -1646,6 +1646,8 @@ TEST_GROUP (EditorFileTooLarge)
     EditNoticeKeyPressed () ;
     SendMessage (hStatusWindow, SB_SETTEXT, 0, (LPARAM) "") ;
     CHECK (CreateNewEditor (tree.Large ("large.pov", size).c_str (), false, true, true) == NULL) ;
+    CHECK (FileExists (tree.Name ("large.pov").c_str ())) ;
+    CHECK (GetFileLength (tree.Name ("large.pov").c_str ()) == size) ;
     CHECK_EQ (tabs.Status (), std::string ("File 'large.pov' is too large for the editor, which opens files of up to 2 GB. To render it without opening it use Render > Render Another File.")) ;
     CHECK_EQ (tabs.Names (), std::string ("Messages | small.pov")) ;
     CHECK_EQ (EditorCount, 1) ;

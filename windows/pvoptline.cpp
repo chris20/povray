@@ -213,9 +213,9 @@ void AppendWord (std::string& Text, const std::string& Word)
 
 bool IsFile (const std::string& Name)
 {
-  struct stat           info ;
+  struct _stat64        info ;                      // (stat () fails for a file of 2 GB or more)
 
-  return (!Name.empty () && stat (Name.c_str (), &info) == 0 && (info.st_mode & S_IFREG) != 0) ;
+  return (!Name.empty () && _stat64 (Name.c_str (), &info) == 0 && (info.st_mode & S_IFREG) != 0) ;
 }
 
 void TrimRight (std::string& Text)

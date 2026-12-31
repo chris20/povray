@@ -56,9 +56,10 @@ bool CStdStringList::LoadFromFile (LPCSTR FileName)
   FILE        *f ;
 
   m_Items.clear () ;
-  int size = GetFileLength (FileName) ;
-  if (size == -1 || size > 1024 * 1024)
+  const long long length = GetFileLength (FileName) ;
+  if (length == -1 || length > 1024 * 1024)
     return (false) ;
+  const int size = (int) length ;
   if ((f = fopen (FileName, "rb")) == NULL)
     return (false) ;
   char *buffer = new char [size + 1] ;

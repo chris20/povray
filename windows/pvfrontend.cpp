@@ -195,6 +195,10 @@ void SetupFrontend (void)
       // the restrictions hold for these as well
       readPaths.push_back (IOPath (FolderAsCompared (SettingsPath), false));
       readPaths.push_back (IOPath (FolderAsCompared (string(FontPath) + "\\"), false));
+      // without a quickres.ini the program brings a list of sizes along, which a render reads just the same
+      const std::string presets = BuiltinPresetsFolder ();
+      if (!presets.empty ())
+        readPaths.push_back (IOPath (FolderAsCompared (presets), false));
       for (const PermittedFolder& entry : ReadFolders)
         readPaths.push_back (IOPath (FolderAsCompared (entry.Folder), entry.WithFolders));
     }

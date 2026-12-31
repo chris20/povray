@@ -471,7 +471,9 @@ static int rescale_geometry (int value, int to, int from, int sentinel)
 
 // The toolbar's presets when the settings folder has no quickres.ini (a new folder given with /INIDIR, say): a short
 // list with the names and values of the distribution's file. It is kept in a temporary file of this instance, so that
-// the rest of the program treats it as any preset file; that file's name is never written to pvengine.ini.
+// the rest of the program treats it as any preset file; that file's name is never written to pvengine.ini. The file has a
+// folder to itself: a render that may read in certain folders only has to be able to read it (see SetupFrontend), but
+// nothing else that is in the folder for temporary files.
 #define BUILTIN_PRESET(name, w, h)     "[" name "]\nWidth=" #w "\nHeight=" #h "\nAntialias=Off\n\n"
 #define BUILTIN_PRESET_AA(name, w, h)  "[" name "]\nWidth=" #w "\nHeight=" #h "\nAntialias=On\nAntialias_Threshold=0.3\n\n"
 
@@ -500,9 +502,15 @@ static void UseBuiltinPresets (void)
     DWORD n = GetTempPath (sizeof (path) - 48, path) ;      // ends with a separator
     if (n == 0 || n > sizeof (path) - 48)
       return ;
-    sprintf (path + n, "pvengine-presets-%lu.ini", (unsigned long) GetCurrentProcessId ()) ;
+    n += sprintf (path + n, "pvengine-presets-%lu\\", (unsigned long) GetCurrentProcessId ()) ;
+    CreateDirectory (path, NULL) ;                          // (can be there: a program that was ended by force leaves it)
+    strcpy (path + n, "quickres.ini") ;
     if ((f = fopen (path, "wt")) == NULL)
+    {
+      path [n] = '\0' ;
+      RemoveDirectory (path) ;
       return ;
+    }
     fputs (BuiltinPresets, f) ;
     fclose (f) ;
     strcpy (BuiltinPresetsFileName, path) ;
@@ -510,10 +518,20 @@ static void UseBuiltinPresets (void)
   strcpy (SecondaryRenderIniFileName, BuiltinPresetsFileName) ;
 }
 
+std::string BuiltinPresetsFolder (void)
+{
+  const std::string     name = BuiltinPresetsFileName ;
+
+  return (name.substr (0, name.find_last_of ('\\') + 1)) ;
+}
+
 void RemoveBuiltinPresets (void)
 {
   if (BuiltinPresetsFileName [0] != '\0')
+  {
     _unlink (BuiltinPresetsFileName) ;
+    RemoveDirectory (BuiltinPresetsFolder ().c_str ()) ;
+  }
   BuiltinPresetsFileName [0] = '\0' ;
 }
 

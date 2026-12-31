@@ -321,6 +321,7 @@ bool is_non_primary_file(const char *filename) ;
 void read_INI_settings (void) ;
 void write_INI_settings (bool noreset = false) ;
 bool UsingBuiltinPresets (void) ;        // no quickres.ini in the settings folder: the built-in presets are in use
+std::string BuiltinPresetsFolder (void) ;     // where they are, with a separator at the end; empty if they were never needed
 void RemoveBuiltinPresets (void) ;
 void cloneOldIni(const std::string oldPath, const std::string newIniFile);   // newIniFile: the pvengine.ini to write
 void update_menu_for_render (bool rendering) ;

@@ -427,10 +427,9 @@ const PrefRow           PrefRows [] =
   { 0,                  ppTools, pkGroup, "Tools" },
   { pcToolList,         ppTools, pkButton, "Edit the List of &Tools ...", NULL, pfNone, NULL, 0, 0, NULL, { 0 }, "pvtools.ini external program add",
     "The file pvtools.ini opens in the editor, and this window closes." },
-  { pcToolsPrint,       ppTools, pkCheck, "Only &print the commands of tools, for testing", NULL, pfProgram, "General/Debug", 0, 1, NULL, { 0 },
+  { pcToolsPrint,       ppTools, pkCheck, "Only &print the commands of tools, for testing", NULL, pfProgram, "General/PrintToolCommands", 0, 1, NULL, { 0 },
     "debug dry run",
-    "The command stands in the message pane, and the tool does not run. From the next start on, POV-Ray also writes down what it does at its "
-    "start and at its end, into C:\\temp\\povdebug.txt if there is a folder C:\\temp." },
+    "The command stands in the message pane, and the tool does not run." },
 } ;
 
 const int               PrefRowCount = sizeof (PrefRows) / sizeof (PrefRows [0]) ;

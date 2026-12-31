@@ -3429,7 +3429,8 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
   if (LOWORD (wParam) >= CM_FIRSTTOOL && LOWORD (wParam) <= CM_LASTTOOL)
   {
     std::string tool = parse_tool_command (tool_commands [LOWORD (wParam) - CM_FIRSTTOOL]) ;
-    if (GetHKCU("General", "Debug", 0))
+    // printed instead of run: chosen in the Preferences, or with the key Debug, which writes down much more besides
+    if (GetHKCU ("General", "PrintToolCommands", 0) || GetHKCU ("General", "Debug", 0))
       message_printf ("Tool request - in '%s', out '%s'\n", tool_commands [LOWORD (wParam) - CM_FIRSTTOOL], tool.c_str ()) ;
     else
       execute_tool (&tool [0]) ;                // (CreateProcess wants a text that it may write into)

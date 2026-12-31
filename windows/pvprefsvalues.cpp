@@ -265,7 +265,7 @@ int ProgramValue (const PrefRow &row)
     case pcDrag :          return (RenderwinDragSelects) ;
     case pcOwnInclude :    return (AutoAppendPaths) ;
     case pcRestrictions :  return (io_restrictions) ;
-    case pcToolsPrint :    return (GetHKCU ("General", "Debug", 0) != 0) ;
+    case pcToolsPrint :    return (GetHKCU ("General", "PrintToolCommands", 0) != 0) ;
 #ifdef RTR_SUPPORT
     case pcCameraAllowed : return (GetVideoCaptureAllowed ()) ;
     case pcCamera :        return (CameraValue ()) ;
@@ -318,7 +318,7 @@ void ApplyProgram (const PrefRow &row, int value)
 
     // (read each time that a tool is chosen)
     case pcToolsPrint :
-         PutHKCU ("General", "Debug", (unsigned) value) ;
+         PutHKCU ("General", "PrintToolCommands", (unsigned) value) ;
          break ;
 
     case pcOwnInclude :

@@ -147,9 +147,13 @@ private:
 	// While painting the window with a backdrop function: window y of the line surface's origin
 	std::optional<int> backdropOffset;
 	std::vector<unsigned char> backdropPixels;
+	// Where the image behind the line being drawn is, and the contrast its text shall have over it (0: any)
+	PRectangle rcBackdrop;
+	double backdropContrast = 0.0;
 
 	void UpdateMaxWidth(XYPOSITION width) noexcept;
 	void DrawBackdrop(Surface *surface, PRectangle rc, int offset, Sci::Line line);
+	ColourRGBA OverBackdrop(ColourRGBA fore, ColourRGBA back, PRectangle rcText) const;
 	void DrawEOL(Surface *surface, const EditModel &model, const ViewStyle &vsDraw, const LineLayout *ll,
 		Sci::Line line, int xStart, PRectangle rcLine, int subLine, Sci::Position lineEnd, XYPOSITION subLineStart, ColourOptional background);
 	void DrawFoldDisplayText(Surface *surface, const EditModel &model, const ViewStyle &vsDraw, const LineLayout *ll,

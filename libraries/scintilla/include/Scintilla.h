@@ -1402,8 +1402,11 @@ struct Sci_Rectangle {
  * below the last line. pixels has room for (rc->right - rc->left) * (rc->bottom - rc->top)
  * pixels of 4 bytes each, rows from the top, each pixel red, green, blue, alpha, not premultiplied (the format
  * of SCI_MARKERDEFINERGBAIMAGE), and is all zero on entry. A non-zero result draws the image over the background
- * colours of that rectangle and under its text; zero draws nothing. It is not called when printing, nor with
- * SC_PHASES_ONE, where text and background are drawn together. The function must not call Scintilla. */
+ * colours of that rectangle and under its text; zero draws nothing. A result above 10 is also the least contrast, in
+ * tenths, that the text of the line shall have over the image, as WCAG 2 defines it (30 is 3:1): text with less is drawn
+ * darker, or lighter if it is lighter than its background, as far as it takes, but no text gets more contrast than it
+ * has over its own background. This needs SC_PHASES_TWO, and is not done for annotations. The function is not called
+ * when printing, nor with SC_PHASES_ONE, where text and background are drawn together. It must not call Scintilla. */
 typedef int (*SciFnBackdrop)(sptr_t ptr, const struct Sci_Rectangle *rc, Sci_Position line, unsigned char *pixels);
 
 /* This structure is used in printing and requires some of the graphics types

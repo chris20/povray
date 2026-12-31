@@ -2224,6 +2224,9 @@ void EditView::DrawForeground(Surface *surface, const EditModel &model, const Vi
 				textFore = *selectionFore;
 			}
 			ColourRGBA textBack = TextBackground(model, vsDraw, ll, background, inSelection, inHotspot, styleMain, i);
+			if (backdropOffset && (backdropContrast > 1.0)) {
+				textFore = OverBackdrop(textFore, textBack, rcSegment);
+			}
 			if (ts.representation) {
 				if (ll->chars[i] == '\t' && vsDraw.tabDrawMode != TabDrawMode::ControlChar) {
 					// Tab display
@@ -2413,9 +2416,102 @@ void EditView::DrawIndentGuidesOverEmpty(Surface *surface, const EditModel &mode
 	}
 }
 
+namespace {
+
+// Relative luminance and contrast ratio as WCAG 2 defines them.
+
+double LightOf(unsigned int red, unsigned int green, unsigned int blue) noexcept {
+	static const std::array<double, 256> linear = []() {
+		std::array<double, 256> values {};
+		for (size_t i = 0; i < values.size(); i++) {
+			const double value = static_cast<double>(i) / 255.0;
+			values[i] = (value <= 0.03928) ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
+		}
+		return values;
+	}();
+	return 0.2126 * linear[red] + 0.7152 * linear[green] + 0.0722 * linear[blue];
+}
+
+double LightOf(ColourRGBA colour) noexcept {
+	return LightOf(colour.GetRed(), colour.GetGreen(), colour.GetBlue());
+}
+
+constexpr double ContrastRatio(double lightA, double lightB) noexcept {
+	return (lightA > lightB) ? (lightA + 0.05) / (lightB + 0.05) : (lightB + 0.05) / (lightA + 0.05);
+}
+
+// top over bottom with an alpha of 0 to 255
+constexpr unsigned int MixedValue(unsigned int top, unsigned int bottom, unsigned int alpha) noexcept {
+	return (top * alpha + bottom * (255 - alpha) + 127) / 255;
+}
+
+ColourRGBA MixedColour(ColourRGBA top, ColourRGBA bottom, unsigned int alpha) noexcept {
+	return ColourRGBA(
+		MixedValue(top.GetRed(), bottom.GetRed(), alpha),
+		MixedValue(top.GetGreen(), bottom.GetGreen(), alpha),
+		MixedValue(top.GetBlue(), bottom.GetBlue(), alpha),
+		bottom.GetAlpha());
+}
+
+}
+
+// The colour for text over the backdrop. It is fore when that has the contrast that the application wants with all that is
+// behind rcText (or the contrast that it has with back, its own background, if this is less). If not, fore is darkened, or
+// lightened for text that is lighter than its background, just as far as it takes.
+ColourRGBA EditView::OverBackdrop(ColourRGBA fore, ColourRGBA back, PRectangle rcText) const {
+	const double lightText = LightOf(fore);
+	const double lightBack = LightOf(back);
+	const double wanted = std::min(backdropContrast, ContrastRatio(lightText, lightBack));
+	const bool darken = lightText < lightBack;
+	const ColourRGBA extreme = ColourRGBA::Grey(darken ? 0U : maximumByte);
+	if ((wanted <= 1.0) || (fore.OpaqueRGB() == extreme.OpaqueRGB()))
+		return fore;
+
+	// The darkest (or lightest) place behind the text, of places about as large as a letter: not a single pixel
+	const int width = static_cast<int>(rcBackdrop.Width());
+	const int height = static_cast<int>(rcBackdrop.Height());
+	const int left = std::max(static_cast<int>(rcText.left - rcBackdrop.left), 0);
+	const int right = std::min(static_cast<int>(std::ceil(rcText.right - rcBackdrop.left)), width);
+	const int place = std::max(height / 2, 1);
+	const int step = (place >= 6) ? 2 : 1;
+	double lightBehind = lightBack;
+	for (int top = 0; top < height; top += place) {
+		for (int start = left; start < right; start += place) {
+			double sum = 0.0;
+			int count = 0;
+			for (int y = top; y < std::min(top + place, height); y += step) {
+				const unsigned char *pixel = backdropPixels.data() + (static_cast<size_t>(y) * width + start) * 4;
+				for (int x = start; x < std::min(start + place, right); x += step, pixel += step * 4) {
+					sum += LightOf(
+						MixedValue(pixel[0], back.GetRed(), pixel[3]),
+						MixedValue(pixel[1], back.GetGreen(), pixel[3]),
+						MixedValue(pixel[2], back.GetBlue(), pixel[3]));
+					count++;
+				}
+			}
+			const double light = sum / count;
+			lightBehind = darken ? std::min(lightBehind, light) : std::max(lightBehind, light);
+		}
+	}
+	if (ContrastRatio(lightText, lightBehind) >= wanted)
+		return fore;
+
+	unsigned int tooLittle = 0;
+	unsigned int enough = 255;
+	while (enough - tooLittle > 1) {
+		const unsigned int part = (tooLittle + enough) / 2;
+		if (ContrastRatio(LightOf(MixedColour(extreme, fore, part)), lightBehind) >= wanted)
+			enough = part;
+		else
+			tooLittle = part;
+	}
+	return MixedColour(extreme, fore, enough);
+}
+
 // Ask the application for an image of rc, which is offset pixels above its place in the window,
 // and draw it over the background. line is the document line rc is a display line of, -1 for none.
 void EditView::DrawBackdrop(Surface *surface, PRectangle rc, int offset, Sci::Line line) {
+	backdropContrast = 0.0;
 	const Scintilla::Rectangle rcWindow = { static_cast<int>(rc.left), static_cast<int>(rc.top) + offset,
 		static_cast<int>(rc.right), static_cast<int>(rc.bottom) + offset };
 	const int width = rcWindow.right - rcWindow.left;
@@ -2423,10 +2519,13 @@ void EditView::DrawBackdrop(Surface *surface, PRectangle rc, int offset, Sci::Li
 	if (width <= 0 || height <= 0)
 		return;
 	backdropPixels.assign(static_cast<size_t>(width) * height * 4, 0);
-	if (backdropFunction(backdropData, &rcWindow, line, backdropPixels.data())) {
-		const PRectangle rcImage = PRectangle::FromInts(rcWindow.left, rcWindow.top - offset,
+	if (const int result = backdropFunction(backdropData, &rcWindow, line, backdropPixels.data())) {
+		rcBackdrop = PRectangle::FromInts(rcWindow.left, rcWindow.top - offset,
 			rcWindow.right, rcWindow.bottom - offset);
-		surface->DrawRGBAImage(rcImage, width, height, backdropPixels.data());
+		surface->DrawRGBAImage(rcBackdrop, width, height, backdropPixels.data());
+		// With other phases the text is not drawn directly after its own line's image
+		if ((result > 10) && (phasesDraw == PhasesDraw::Two))
+			backdropContrast = result / 10.0;
 	}
 }
 

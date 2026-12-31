@@ -48,6 +48,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -104,6 +105,7 @@ uint32_t Coded (int x, int y)
 enum ImageKind
 {
   ImageSolid,     // every pixel Fill with Alpha
+  ImageHalf,      // every pixel from the middle column on Fill with Alpha; to the left of it nothing
   ImageCoded      // the pixel at window column x and row y is red y, green x, blue CodedBlue, alpha 255
 } ;
 
@@ -159,7 +161,7 @@ int BackdropFunction (sptr_t ptr, const struct Sci_Rectangle *rc, Sci_Position l
         p [0] = (unsigned char) b->Fill.r ;
         p [1] = (unsigned char) b->Fill.g ;
         p [2] = (unsigned char) b->Fill.b ;
-        p [3] = (unsigned char) b->Alpha ;
+        p [3] = (unsigned char) (b->Kind == ImageHalf && rc->left + x < ClientWidth / 2 ? 0 : b->Alpha) ;
       }
     }
   }
@@ -919,6 +921,188 @@ TEST_GROUP (BackdropNotCalled)
       CHECK_CONTEXT ("%s, buffered %d: not called after removal", TechnologyName (technology), buffered) ;
       CHECK_EQ (b.Calls.size (), (size_t) 0) ;
     }
+  }
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// A result above 10 is a contrast in tenths: the text over the image has it, as far as it has it on its own background.
+
+// the relative luminance of a colour and the contrast ratio of two, as WCAG has them
+double Luminance (Colour c)
+{
+  const int channels [3] = { c.r, c.g, c.b } ;
+  double linear [3] ;
+  for (int i = 0 ; i < 3 ; i++)
+    linear [i] = channels [i] <= 10 ? channels [i] / 255.0 / 12.92 : std::pow ((channels [i] / 255.0 + 0.055) / 1.055, 2.4) ;
+  return (0.2126 * linear [0] + 0.7152 * linear [1] + 0.0722 * linear [2]) ;
+}
+
+double Contrast (Colour a, Colour b)
+{
+  const double la = Luminance (a) ;
+  const double lb = Luminance (b) ;
+  return (((la > lb ? la : lb) + 0.05) / ((la > lb ? lb : la) + 0.05)) ;
+}
+
+Colour Mixed (Colour top, int alpha, Colour bottom)
+{
+  Colour c = { (int) (Over (top.r, alpha, bottom.r) + 0.5), (int) (Over (top.g, alpha, bottom.g) + 0.5), (int) (Over (top.b, alpha, bottom.b) + 0.5) } ;
+  return (c) ;
+}
+
+// The colours in which a pane draws its text (without antialiasing: a letter's pixels are of one colour). The text's pixels are those
+// that have the text's colour without a backdrop.
+class TextColours
+{
+public:
+  TextColours (int technology, const char *text, Colour fore, Colour back) : pane (technology, text), Usable (false), Text (fore)
+  {
+    std::vector<uint32_t> first ;
+    if (!Ready (pane, technology, first))
+      return ;
+    pane.Send (SCI_STYLESETFORE, STYLE_DEFAULT, Ref (fore)) ;
+    pane.Send (SCI_STYLESETBACK, STYLE_DEFAULT, Ref (back)) ;
+    pane.Send (SCI_STYLECLEARALL) ;
+    Usable = pane.Capture (plain) && Count (plain, Dib (fore), 0, ClientWidth) > 20 ;
+    CHECK (Usable) ;
+  }
+
+  // the colours of the text's pixels between two columns, with the backdrop b, each once
+  std::vector<uint32_t> With (Backdrop& b, int left = 0, int right = ClientWidth)
+  {
+    std::vector<uint32_t> got ;
+    std::vector<uint32_t> found ;
+    pane.Set (&b) ;
+    pane.Capture (got) ;
+    for (int y = 0 ; y < ClientHeight ; y++)
+      for (int x = left ; x < right ; x++)
+        if (At (plain, x, y) == Dib (Text))
+        {
+          bool known = false ;
+          for (size_t i = 0 ; i < found.size () && !known ; i++)
+            known = found [i] == At (got, x, y) ;
+          if (!known)
+            found.push_back (At (got, x, y)) ;
+        }
+    return (found) ;
+  }
+
+  Pane      pane ;
+  bool      Usable ;
+
+private:
+  Colour                Text ;
+  std::vector<uint32_t> plain ;
+
+  static int Count (const std::vector<uint32_t>& pixels, uint32_t colour, int left, int right)
+  {
+    int n = 0 ;
+    for (int y = 0 ; y < ClientHeight ; y++)
+      for (int x = left ; x < right ; x++)
+        n += At (pixels, x, y) == colour ? 1 : 0 ;
+    return (n) ;
+  }
+} ;
+
+Colour Of (uint32_t dib)
+{
+  Colour c = { Channel (dib, 16), Channel (dib, 8), Channel (dib, 0) } ;
+  return (c) ;
+}
+
+const Colour White  = { 255, 255, 255 } ;
+const Colour Black  = {   0,   0,   0 } ;
+const Colour Green  = {   0, 128,   0 } ;
+const Colour Purple = { 128,   0, 128 } ;
+const Colour Pale   = { 200, 200, 200 } ;
+const Colour Night  = {  20,  20,  20 } ;
+const Colour Blue   = {  90,  90, 255 } ;
+
+TEST_GROUP (BackdropContrast)
+{
+  // the text, its background, the image over it, its alpha, the contrast asked for in tenths; whether the text's colour changes
+  static const struct { const char *What ; Colour Text ; Colour Back ; Colour Image ; int Alpha ; int Result ; bool Changes ; } cases [] =
+  {
+    { "green on white over black at half",            Green,  White, Black, 128, 30, true  },
+    { "purple on white over black at half",           Purple, White, Black, 128, 30, true  },
+    { "green on white over black, a lower contrast",  Green,  White, Black, 128, 20, true  },
+    { "black on white over black: enough as it is",   Black,  White, Black, 128, 30, false },
+    { "green on white over white",                    Green,  White, White, 128, 30, false },
+    { "green on white over nothing",                  Green,  White, Black,   0, 30, false },
+    { "green on white over black, no contrast asked", Green,  White, Black, 128,  1, false },
+    { "green on white over black, a contrast of 1",   Green,  White, Black, 128, 10, false },
+    { "blue on near black over white at half",        Blue,   Night, White, 128, 30, true  },
+    { "blue on near black over black",                Blue,   Night, Black, 128, 30, false },
+    { "a pale grey on white over nothing",            Pale,   White, Black,   0, 30, false },
+    { "a pale grey on white over black at a quarter", Pale,   White, Black,  64, 30, true  }
+  } ;
+
+  for (size_t t = 0 ; t < sizeof (Technologies) / sizeof (Technologies [0]) ; t++)
+    for (const auto& c : cases)
+    {
+      TextColours text (Technologies [t], "WWWW MMMM\n\nHHHH", c.Text, c.Back) ;
+      if (!text.Usable)
+        continue ;
+      Backdrop b ;
+      b.Fill = c.Image ;
+      b.Alpha = c.Alpha ;
+      b.Result = c.Result ;
+      const std::vector<uint32_t> found = text.With (b) ;
+      CHECK_CONTEXT ("%s: %s: %d colours, the first 0x%06X", TechnologyName (Technologies [t]), c.What, (int) found.size (), found.empty () ? 0 : (unsigned) found [0]) ;
+      if (!CHECK_EQ (found.size (), (size_t) 1))
+        continue ;
+      const Colour now = Of (found [0]) ;
+      const Colour behind = Mixed (c.Image, c.Alpha, c.Back) ;
+      CHECK_EQ (found [0] != Dib (c.Text), c.Changes) ;
+      if (!c.Changes)
+        continue ;
+      // it has the contrast asked for, or that which it has on its own background if this is less; and no more than that is changed
+      const double wanted = std::fmin (c.Result / 10.0, Contrast (c.Text, c.Back)) ;
+      CHECK (Contrast (now, behind) > wanted - 0.05) ;
+      CHECK (Contrast (now, behind) < wanted + 0.25) ;
+      // further away from its background, in the direction in which it stood off
+      CHECK ((Luminance (now) < Luminance (c.Text)) == (Luminance (c.Text) < Luminance (c.Back))) ;
+      // green stays green
+      const int strongest = c.Text.g > c.Text.b ? now.g : now.b ;
+      CHECK (strongest >= now.r && strongest >= now.g && strongest >= now.b) ;
+    }
+}
+
+TEST_GROUP (BackdropContrastOnlyWhereNeeded)
+{
+  for (size_t t = 0 ; t < sizeof (Technologies) / sizeof (Technologies [0]) ; t++)
+  {
+    // two words of one colour in two styles, at the two ends of a line; the image is dark in the right half only
+    Pane probe (Technologies [t], "") ;
+    const int letters = ClientWidth / (int) probe.Send (SCI_TEXTWIDTH, STYLE_DEFAULT, (sptr_t) "W") ;
+    if (!CHECK (letters >= 10))
+      continue ;
+    TextColours text (Technologies [t], ("WW" + std::string ((size_t) letters - 4, ' ') + "MM").c_str (), Green, White) ;
+    if (!text.Usable)
+      continue ;
+    text.pane.Send (SCI_STARTSTYLING, 0) ;
+    text.pane.Send (SCI_SETSTYLING, 3, 1) ;
+    text.pane.Send (SCI_SETSTYLING, letters - 3, 2) ;
+    Backdrop b ;
+    b.Kind = ImageHalf ;
+    b.Fill = Black ;
+    b.Alpha = 128 ;
+    b.Result = 30 ;
+    const std::vector<uint32_t> left = text.With (b, 0, ClientWidth / 2) ;
+    const std::vector<uint32_t> right = text.With (b, ClientWidth / 2, ClientWidth) ;
+    CHECK_CONTEXT ("%s: %d and %d colours", TechnologyName (Technologies [t]), (int) left.size (), (int) right.size ()) ;
+    if (CHECK_EQ (left.size (), (size_t) 1))
+      CHECK_EQ (left [0], Dib (Green)) ;
+    if (CHECK_EQ (right.size (), (size_t) 1))
+      CHECK (Contrast (Of (right [0]), Mixed (Black, 128, White)) > 2.95) ;
+
+    // one word across the middle keeps one colour, which can be read over the dark half
+    text.pane.Send (SCI_STARTSTYLING, 0) ;
+    text.pane.Send (SCI_SETSTYLING, letters, 1) ;
+    const std::vector<uint32_t> all = text.With (b) ;
+    CHECK_CONTEXT ("%s: %d colours in one word", TechnologyName (Technologies [t]), (int) all.size ()) ;
+    if (CHECK_EQ (all.size (), (size_t) 1))
+      CHECK (Contrast (Of (all [0]), Mixed (Black, 128, White)) > 2.95) ;
   }
 }
 

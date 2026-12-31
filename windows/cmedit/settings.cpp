@@ -1096,7 +1096,7 @@ static void WriteFileList (CEditIni *t, LPCSTR Section, int Max, CStdStringList 
   t->WriteSection (lines) ;
 }
 
-// The settings sections, [Editor] to [Display], without the file lists. The Options dialog writes
+// The settings sections, [Editor] to [Display], without the file lists. The Preferences write
 // these after every change; PutSettings (at exit) writes them and the file lists. A menu command writes only the keys
 // it changed (SettingsChange, below), through this function with CEditIni::m_Only.
 void PutOptionSettings (CEditIni *t, EditConfigStruct *ec)

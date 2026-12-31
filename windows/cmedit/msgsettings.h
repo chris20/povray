@@ -88,7 +88,7 @@ struct MessageSettings
 } ;
 
 // One kind of block whose open or closed state is a setting, as the host describes it: the key is "Open" + Key, the
-// label and the group are what the Options page shows. Value is the host's own (the state new blocks start in).
+// label and the group are what the page Messages shows. Value is the host's own (the state new blocks start in).
 struct MessageBlockSwitch
 {
   const char  *Key ;

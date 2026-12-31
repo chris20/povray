@@ -3,7 +3,7 @@
 /// @file windows/cmedit/msgoptions.cpp
 ///
 /// The editor's side of the message pane: its settings (the Messages page of
-/// the Options dialog, its look from the editor's colour scheme and font) and
+/// the Preferences, its look from the editor's colour scheme and font) and
 /// the commands that act on the pane when it has the focus.
 ///
 /// @copyright

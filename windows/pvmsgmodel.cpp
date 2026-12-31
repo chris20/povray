@@ -88,8 +88,8 @@ bool                    MessageRememberStates = true ;
 namespace
 {
 
-// The kinds of block whose open state is a setting ([Messages] Open<Key> in pvedit.ini; the Options dialog's Messages
-// page shows them in this order, a group's under its title)
+// The kinds of block whose open state is a setting ([Messages] Open<Key> in pvedit.ini; the page Messages of the
+// Preferences shows them in this order, a group's under its title)
 const char              OptionEchoes [] = "Option echoes:" ;
 const char              StatisticsAndTimes [] = "Statistics and times:" ;
 
@@ -699,7 +699,7 @@ void UserFold (MessagePaneId, int tag, bool expanded)
   EditSaveMessageBlocks () ;
 }
 
-// the settings changed (the Options dialog, the editor's colour scheme or font, pvedit.ini saved): apply them
+// the settings changed (the Preferences, the editor's colour scheme or font, pvedit.ini saved): apply them
 void ApplySettings (void)
 {
   update_message_pane_style () ;

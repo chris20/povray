@@ -204,7 +204,7 @@ void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles) ;
 void PutSettings (CEditIni *t, EditConfigStruct *ec) ;
 void RestoreOpenFiles (CEditIni *t) ;                         // the files of [Open Files], in tabs
 std::vector<std::string> OpenFileLines (void) ;               // the lines of [Open Files] for the tabs there are
-void PutOptionSettings (CEditIni *t, EditConfigStruct *ec) ;   // [Editor] to [Display] only (the Options dialog)
+void PutOptionSettings (CEditIni *t, EditConfigStruct *ec) ;   // [Editor] to [Display] only (the Preferences)
 bool SettingsWriteKeys (const std::vector<std::string> &Keys) ; // PutOptionSettings for these keys only ("Section/Key")
 
 // A setting changed from a menu, a key or a dialog the menu opens: the values of the keys the command can change are

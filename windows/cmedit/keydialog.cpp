@@ -213,7 +213,7 @@ void KeyDialogResetCommand (KeyMapVector &Map, int Command)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-// the dialog: now the Keyboard page of the Options dialog (options.cpp). A change is saved in
+// the dialog: now the page Keyboard of the Preferences (pvprefs.cpp). A change is saved in
 // pvedit-keys.ini and applied to every editor at once; there is no OK or Cancel any more.
 //
 // The capture field (an earlier version swallowed every key, Tab and Escape included, so a keyboard user could not

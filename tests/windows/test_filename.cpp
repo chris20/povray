@@ -408,6 +408,27 @@ TEST_GROUP (FileNamesOnTheCommandLine)
     CHECK_EQ (changed [0], L"C:\\My Scenes\\one" SLASH L"half.pov") ;
 }
 
+// a start with the quoted name of a file and nothing else is what Windows makes for a kind of files that was only given to the program
+// ("Open with"); the settings folder may stand before it
+
+TEST_GROUP (FileNameAlone)
+{
+  CHECK_EQ (SoleQuotedName ("\"C:\\My Scenes\\textures.inc\""), std::string ("C:\\My Scenes\\textures.inc")) ;
+  CHECK_EQ (SoleQuotedName ("  \"C:\\textures.inc\" "), std::string ("C:\\textures.inc")) ;
+  CHECK_EQ (SoleQuotedName ("/INIDIR \"D:\\my settings\" \"C:\\a b.inc\""), std::string ("C:\\a b.inc")) ;
+  CHECK_EQ (SoleQuotedName ("/inidir D:\\settings  \"C:\\a b.inc\""), std::string ("C:\\a b.inc")) ;
+  CHECK_EQ (SoleQuotedName ("/INIDIR 'D:\\my settings' \"C:\\a b.inc\""), std::string ("C:\\a b.inc")) ;
+
+  // anything else is looked at as options and commands
+  for (const char *line : { "", " ", "\"", "\"\"", "C:\\a.inc", "\"C:\\a.inc\" +W320", "+W320 \"C:\\a.inc\"", "\"C:\\a.inc\" \"C:\\b.inc\"", "/EDIT \"C:\\a.inc\"",
+                            "/INIDIR", "/INIDIR ", "/INIDIR \"D:\\settings\"", "/INIDIR \"D:\\settings\" /EDIT \"C:\\a.inc\"", "/INIDIR \"D:\\settings",
+                            "/INIDIRECTORY D: \"C:\\a.inc\"", "/INIDIR D:\\x C:\\a.inc" })
+  {
+    CHECK_CONTEXT (line) ;
+    CHECK_EQ (SoleQuotedName (line), std::string ("")) ;
+  }
+}
+
 // the message: which characters, each once, and which files, but not a list that is higher than the screen
 
 TEST_GROUP (FileNamesThatCannotBeUsed)

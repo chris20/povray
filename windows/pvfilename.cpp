@@ -280,6 +280,33 @@ std::vector<std::wstring> ChangedArguments (const wchar_t *CommandLine)
   return (changed) ;
 }
 
+std::string SoleQuotedName (const char *CommandLine)
+{
+  const auto  blank = [] (char c) { return (c == ' ' || c == '\t') ; } ;
+  const char  *s = CommandLine ;
+
+  while (blank (*s))
+    s++ ;
+  if (_strnicmp (s, "/INIDIR", 7) == 0 && blank (s [7]))
+  {
+    for (s += 7 ; blank (*s) ; s++) ;
+    const char quote = *s == '"' || *s == '\'' ? *s++ : '\0' ;
+    // (an apostrophe within a name does not end it: only one with a blank behind it does)
+    while (*s != '\0' && !(quote == '\0' ? blank (*s) : *s == quote && (quote == '"' || s [1] == '\0' || blank (s [1]))))
+      s++ ;
+    if (quote != '\0' && *s != '\0')
+      s++ ;
+    while (blank (*s))
+      s++ ;
+  }
+  if (*s++ != '"')
+    return ("") ;
+  const char  *end = strchr (s, '"') ;
+  if (end == NULL || end [1 + strspn (end + 1, " \t")] != '\0')
+    return ("") ;
+  return (std::string (s, end)) ;
+}
+
 void SayNotUsable (HWND Owner, const std::vector<std::wstring>& Names)
 {
   if (!Names.empty ())

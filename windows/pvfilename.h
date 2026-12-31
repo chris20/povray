@@ -74,6 +74,11 @@ std::wstring DroppedName (HDROP Files, UINT Index) ;
 // The arguments of a command line, the program's own name left out, that have changed on their way into the code page.
 std::vector<std::wstring> ChangedArguments (const wchar_t *CommandLine) ;
 
+// The name of a file, if the command line (without the program's own name) is that name in double quotes and nothing else: Windows makes
+// it so for a kind of files that was given to the program with "Open with". /INIDIR and its folder may stand before it. Otherwise empty.
+// (Whether there is such a file is not asked.)
+std::string SoleQuotedName (const char *CommandLine) ;
+
 // Tells the user which files cannot be used, and which characters are the reason; nothing if there are no files.
 void SayNotUsable (HWND Owner, const std::vector<std::wstring>& Names) ;
 

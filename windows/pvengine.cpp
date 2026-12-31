@@ -5556,19 +5556,17 @@ void InvalidParameterHandler(const wchar_t* expression, const wchar_t* function,
   throw POV_EXCEPTION(kParamErr, "Run-Time Library Invalid Parameter Handler invoked");
 }
 
-// A file association's start: a command line that is the quoted name of an existing file and nothing else. That file is
-// opened for editing, and preparse_commandline never sees the line. Name gets the name without the quotes.
+// A file association's start: a command line that is the quoted name of an existing file and nothing else (but for /INIDIR and
+// its folder before it). That file is opened for editing, and preparse_commandline never sees the line. Name gets the name without
+// the quotes.
 static bool sole_quoted_file (const char *CmdLine, char *Name)
 {
-  size_t      n = strlen (CmdLine) ;
+  const std::string     name = SoleQuotedName (CmdLine) ;
 
-  if (n < _MAX_PATH && n > 2 && CmdLine [0] == '"' && CmdLine [n - 1] == '"')
-  {
-    memcpy (Name, CmdLine + 1, n - 2) ;
-    Name [n - 2] = '\0' ;
-    return (fileExists (Name)) ;
-  }
-  return (false) ;
+  if (name.empty () || name.size () >= _MAX_PATH)
+    return (false) ;
+  strcpy (Name, name.c_str ()) ;
+  return (fileExists (Name)) ;
 }
 
 static BOOL CALLBACK hide_window (HWND hwnd, LPARAM)
@@ -5596,7 +5594,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   char                  *s = szCmdLine ;
   bool                  exit_loop = false ;
   bool                  firstStart ;
-  unsigned              n ;
   MSG                   msg ;
   HDC                   hDC ;
   RECT                  rect ;
@@ -5716,27 +5713,12 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
       // special case: there's a chance we're being called as a result of a windows file association
       // default, which allows users to associate POV-Ray with arbitrary files. in this case, no
-      // /EDIT or /RENDER verb will be present; just the filename. what we do here is see if the
-      // passed string is a real file by calling fileExists(). if it is, then we assume /EDIT is
-      // desired.
-      n = strlen(szCmdLine);
-      if (n < _MAX_PATH && n > 2 && szCmdLine[0] == '"' && szCmdLine[n - 1] == '"')
+      // /EDIT or /RENDER verb will be present; just the filename. if there is such a file, then we
+      // assume /EDIT is desired. (nothing is said here: the file would wait until that is closed)
+      if (sole_quoted_file (szCmdLine, str))
       {
-        memcpy(str, szCmdLine + 1, n - 2);
-        str[n - 2] = '\0';
-        if (fileExists(str))
-        {
-          FeatureNotify ("EditByDefault",
-                          "POV-Ray - Filename passed on command-line",
-                          "Quoted filenames which are the sole command-line parameter are now "
-                          "opened in the editor by default. If you wish to render them instead "
-                          "please pass the /RENDER switch, provide more than one parameter, or "
-                          "use single quotes around the path.\n\n"
-                          "Click Help for more information.",
-                          "associations", false) ;
-          add_edit_file(str);
-          szCmdLine = "";
-        }
+        add_edit_file(str);
+        szCmdLine = "";
       }
 
       SetForegroundWindow (hwnd) ;
@@ -5903,12 +5885,11 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   if (sole_quoted_file (szCmdLine, str))
   {
     FeatureNotify ("EditByDefault",
-                    "POV-Ray - Filename passed on command-line",
-                    "Quoted filenames which are the sole command-line parameter are now "
-                    "opened in the editor by default. If you wish to render them instead "
-                    "please pass the /RENDER switch (or provide more than one parameter).\n\n"
+                    "POV-Ray - A File Was Opened",
+                    "POV-Ray was started with the name of a file and nothing else, so the file is "
+                    "opened in the editor. To render it instead, put /RENDER before the name.\n\n"
                     "Click Help for more information.",
-                    "associations", false) ;
+                    "associations", true) ;
     add_edit_file(str);
     szCmdLine = "";
   }

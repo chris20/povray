@@ -150,6 +150,10 @@ Changed Behaviour
     `When a picture is finished` on the page `When a Render Ends` of the
     Preferences.
 
+  - POV-Ray for Windows: a scene that you render from the Explorer (or with
+    `/RENDER` on the command line) while the program renders another one goes
+    into the file queue, and is rendered after it. Until now nothing happened.
+
   - POV-Ray for Windows: a size chosen from the list on the toolbar is used
     even if the options beside the list name another one. The options that set
     the same are taken out, and the status line says which.

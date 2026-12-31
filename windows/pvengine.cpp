@@ -1067,6 +1067,30 @@ static HWND find_instance (void)
   return (hwnd) ;
 }
 
+// The name of a file for another program, which can have another current folder
+static std::string name_for_others (const char *Name)
+{
+  char                  full [_MAX_PATH * 4] ;      // (if it is too long for a file the other one says so)
+  const DWORD           n = IsBuiltinFilePath (ASCIItoUCS2String (Name)) ? 0 : GetFullPathName (Name, sizeof (full), full, NULL) ;
+
+  return (n == 0 || n >= sizeof (full) ? Name : full) ;
+}
+
+// Gives the program that is running a file, to be opened (EDIT_FILE) or rendered (RENDER_FILE). False: Windows does not let it have one from here,
+// which is so if it runs as administrator and this one does not.
+static bool hand_over_file (HWND Window, ULONG_PTR What, const char *Name)
+{
+  std::string           name = name_for_others (Name) ;
+  COPYDATASTRUCT        cd ;
+
+  cd.dwData = What ;
+  cd.cbData = (DWORD) name.size () + 1 ;
+  cd.lpData = &name [0] ;
+  SetLastError (ERROR_SUCCESS) ;
+  SendMessage (Window, WM_COPYDATA, 0, (LPARAM) &cd) ;
+  return (GetLastError () != ERROR_ACCESS_DENIED) ;
+}
+
 // /INIDIR: the folder made absolute, created if absent (with its parents) and tried for writing; false after a message.
 // Without mayCreate (an unattended start, which creates nothing) the folder is taken as it is found: it is neither made
 // nor written to, and one that is not there simply holds no settings.
@@ -2980,10 +3004,29 @@ char *file_open (HWND hWnd)
   return (result ? name : NULL) ;
 }
 
+// A file goes into the queue. AtOnce: before those that wait there, and it is rendered as soon as no other one is.
+static void add_to_queue (const std::string &Name, bool AtOnce)
+{
+  const bool            added = TheFileQueue.Add (Name, AtOnce) ;
+  auto text = [&] (const std::string &File)
+  {
+    return (!added ? "The file queue is full: file '" + File + "' was not added." :
+            !AtOnce ? "File '" + File + "' is number " + std::to_string (TheFileQueue.Count ()) + " in the file queue." :
+            "File '" + File + "' will be rendered after the current render.") ;
+  } ;
+
+  if (added && AtOnce && !rendering)
+    return ;                                        // it begins now
+  say_status_message (StatusMessage, text (Name.substr (Name.find_last_of ("\\/") + 1)).c_str ()) ;
+  delay_next_status = 2500 ;                        // (a render that goes on would soon take its place)
+  wrapped_printf ("%s", text (Name).c_str ()) ;
+}
+
 void DragFunction (HDROP handle)
 {
   int         cFiles ;
   int         i ;
+  bool        no_room = false ;
   char        szFile [_MAX_PATH] ;
   std::wstring picture ;
   std::vector<std::wstring> not_usable ;
@@ -3023,24 +3066,16 @@ void DragFunction (HDROP handle)
     // a scene or an INI file goes where the user has set; every other file, also one that scenes include, to an
     // extension that takes it or else into the editor
     if (drop_choice != dcOpenInEditor && !is_non_primary_file (szFile))
+      add_to_queue (szFile, drop_choice == dcRenderAtOnce) ;
+    else if (!ExternalDragFunction (szFile, dfRealDrop) && !EditSelectFile (szFile))
     {
-      bool at_once = drop_choice == dcRenderAtOnce ;
-      if (!TheFileQueue.Add (szFile, at_once))
-        wrapped_printf ("The file queue is full: file '%s' was not added.", szFile) ;
-      else if (!at_once)
-        wrapped_printf ("File '%s' is number %d in the file queue.", szFile, TheFileQueue.Count ()) ;
-      else if (rendering)
-        wrapped_printf ("File '%s' will be rendered after the current render.", szFile) ;
-    }
-    else if (!ExternalDragFunction (szFile, dfRealDrop))
-    {
-      if ((EditGetFlags () & EDIT_CAN_OPEN) == 0)
-      {
-        say_status_message (StatusMessage, "Cannot open dropped file - max editor count reached") ;
-        message_printf ("Cannot open dropped file - max editor count reached\n") ;
-      }
+      if (no_room)
+        wrapped_printf ("File '%s' has not been opened either.", szFile) ;
       else
+      {
+        no_room = (EditGetFlags () & EDIT_CAN_OPEN) == 0 ;    // which the editor says then
         EditOpenFile (szFile) ;
+      }
     }
   }
   if (rendering)
@@ -4202,8 +4237,10 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            }
            strncpy (str, (char *) cd->lpData, sizeof (str) - 1) ;
            str [sizeof (str) - 1] = '\0' ;
-           if (EditGetFlags () & EDIT_CAN_OPEN)
-             EditOpenFile (str) ;
+           // (if there is no tab for it the editor says so: without a box while one is open, as when many files are opened at once)
+           ::EditQuietOpenErrors (!IsWindowEnabled (hwnd)) ;
+           EditOpenFile (str) ;
+           ::EditQuietOpenErrors (false) ;
            return (0) ;
          }
          if (cd->dwData == RENDER_FILE)
@@ -4216,7 +4253,11 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            strncpy (str, (char *) cd->lpData, sizeof (str) - 1) ;
            str [sizeof (str) - 1] = '\0' ;
            if (rendering)
+           {
+             add_to_queue (str, true) ;
+             update_queue_status (true) ;
              return (0) ;
+           }
            strcpy (source_file_name, str) ;
            start_rendering (false) ;
            return (0) ;
@@ -5721,60 +5762,25 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
           PovMessageBox ("Only /EDIT and /RENDER may be passed to previous instance", "Commandline processing error") ;
           return (1) ;
         }
-        bool handed_over = EditFileCount > 0 || render_requested ;
-        COPYDATASTRUCT cd ;
-        cd.dwData = EDIT_FILE ;
+        const bool handed_over = EditFileCount > 0 || render_requested ;
+        bool taken = true ;
         for (i = 0 ; i < EditFileCount ; i++)
         {
-          s = EditFiles [i] ;
-          if ((isalpha (s [0]) && s [1] == ':') || (isPathSeparator(s [0]) && isPathSeparator(s [1])) || IsBuiltinFilePath (ASCIItoUCS2String (s)))
-          {
-            cd.cbData = (int) strlen (s) + 1 ;
-            cd.lpData = s ;
-          }
-          else
-          {
-            GetCurrentDirectory (sizeof (str), str) ;
-            if (!isPathSeparator(s [0]))
-            {
-              strcat (str, "\\") ;
-              strcat (str, s) ;
-            }
-            else
-              strcpy (str + 2, s) ;
-            cd.cbData = (int) strlen (str) + 1 ;
-            cd.lpData = str ;
-          }
-          SendMessage (hwnd, WM_COPYDATA, NULL, (LPARAM) &cd) ;
+          taken = hand_over_file (hwnd, EDIT_FILE, EditFiles [i]) && taken ;
           free (EditFiles [i]) ;
           EditFiles [i] = NULL ;
         }
         EditFileCount = 0 ;
         if (render_requested)
-        {
-          cd.dwData = RENDER_FILE ;
-          s = requested_render_file ;
-          if ((isalpha (s [0]) && s [1] == ':') || (isPathSeparator(s [0]) && isPathSeparator(s [1])))
-          {
-            cd.cbData = (int) strlen (s) + 1 ;
-            cd.lpData = s ;
-          }
-          else
-          {
-            GetCurrentDirectory (sizeof (str), str) ;
-            if (!isPathSeparator(s [0]))
-            {
-              strcat (str, "\\") ;
-              strcat (str, s) ;
-            }
-            else
-              strcpy (str + 2, s) ;
-            cd.cbData = (int) strlen (str) + 1 ;
-            cd.lpData = str ;
-          }
-          SendMessage (hwnd, WM_COPYDATA, NULL, (LPARAM) &cd) ;
-        }
+          taken = hand_over_file (hwnd, RENDER_FILE, requested_render_file) && taken ;
         SetForegroundWindow (hwnd) ;
+        if (!taken)
+        {
+          PovMessageBox ("The POV-Ray that is running was started as administrator, and Windows does not let it take a file from here.\n\n"
+                         "Please open the file in its window, or close it and try again.", "POV-Ray Is Running Already",
+                         MB_ICONEXCLAMATION | MB_SETFOREGROUND) ;
+          return (1) ;
+        }
         // (with a file, as from a double click in Explorer, what was wanted has happened, and there is nothing to explain)
         if (!handed_over)
           FeatureNotify ("OneInstanceSet",
@@ -6262,8 +6268,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
   for (i = 0 ; i < EditFileCount ; i++)
   {
-    if (EditGetFlags () & EDIT_CAN_OPEN)
-      EditOpenFile (EditFiles [i]) ;
+    EditOpenFile (EditFiles [i]) ;
     free (EditFiles [i]) ;
     EditFiles [i] = NULL ;
   }

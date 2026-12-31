@@ -942,10 +942,8 @@ CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool 
   }
   if (EditorCount == MAX_EDITORS)
   {
-    if (QuietOpenErrors)
-      EditNotice ("Maximum number of editing sessions reached", std::vector<std::string> (1, std::string ("File not opened: ") + (FileName != NULL ? FileName : "(new file)"))) ;
-    else
-      ShowMessage ("Maximum number of editing sessions reached", MB_ICONEXCLAMATION) ;
+    SayNotOpened ((FileName != NULL ? "'" + std::string (GetBaseName (FileName)) + "' has not been opened" : std::string ("There is no new file")) +
+                  ": there are " + std::to_string (MAX_EDITORS) + " files open, which is as many as there can be. Please close one first.") ;
     return (NULL) ;
   }
 

@@ -2226,6 +2226,56 @@ TEST_GROUP (EditorWithoutItsTabs)
   RecentFiles.Clear () ;
 }
 
+// There are only so many tabs. One more file is not opened, and it is said which one and why; one that is open already comes to the front as ever.
+
+TEST_GROUP (EditorNoFreeTab)
+{
+  TempTree      tree ;
+  HiddenTabs    tabs ;
+  NoBoxes       boxes ;
+  const HWND    window = hMainWindow ;
+  std::string   first = tree.File ("first.pov") ;
+
+  CHECK (CreateNewEditor (first.c_str (), false, false, false) != NULL) ;
+  while (EditorCount < MAX_EDITORS)
+    if (CreateNewEditor (tree.File ("more" + std::to_string (EditorCount) + ".inc").c_str (), false, false, false) == NULL)
+      break ;
+  CHECK_EQ (EditorCount, MAX_EDITORS) ;
+  const std::string names = tabs.Names () ;
+
+  for (bool named : { true, false })
+  {
+    const std::string one = named ? tree.Name ("one more.pov") : "" ;
+    const std::string text = named ? "'one more.pov' has not been opened: there are 32 files open, which is as many as there can be. Please close one first."
+                                   : "There is no new file: there are 32 files open, which is as many as there can be. Please close one first." ;
+    CHECK_CONTEXT ("%s", named ? "a file" : "a new one") ;
+    if (named)
+      tree.File ("one more.pov") ;
+    CHECK (CreateNewEditor (named ? one.c_str () : NULL, false, true, true) == NULL) ;
+    CHECK_EQ (boxes.Count (), 1) ;
+    EditNoticeKeyPressed () ;
+    SendMessage (hStatusWindow, SB_SETTEXT, 0, (LPARAM) "") ;
+    EditQuietOpenErrors (true) ;                    // the message goes to the status line then
+    CHECK (CreateNewEditor (named ? one.c_str () : NULL, false, true, true) == NULL) ;
+    EditQuietOpenErrors (false) ;
+    CHECK_EQ (boxes.Count (), 0) ;
+    CHECK_EQ (tabs.Status (), text) ;
+  }
+
+  Editor = FindEditor (tree.Name ("more5.inc").c_str ()) ;
+  CHECK (Editor != NULL) ;
+  hMainWindow = GetParent (hTabWindow) ;            // (without one no tab comes to the front)
+  LoadFile (&first [0]) ;
+  hMainWindow = window ;
+  CHECK_EQ (boxes.Count (), 0) ;
+  CHECK (Editor == FindEditor (first.c_str ())) ;
+  CHECK_EQ (tabs.Names (), names) ;
+
+  EditNoticeKeyPressed () ;
+  Editor = NULL ;
+  RecentFiles.Clear () ;
+}
+
 // While the "Save As" dialog is open another file can come to the front: a second start of the program hands it over. What is
 // saved is still the text that the dialog was opened for.
 

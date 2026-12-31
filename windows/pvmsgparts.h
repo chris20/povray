@@ -95,6 +95,10 @@ enum MessageLineContext
 // semicolon, a closing parenthesis or the end of the line), and so are numbers outside quotes.
 void MessageLineRuns (MessageLineContext Context, const char *Text, size_t Length, std::vector<MessagePaneRun> *Runs) ;
 
+// Whether a line of a message is a rule: the engine puts one of hyphens around its statistics, and the pane draws a line across
+// instead. A text that only begins with hyphens is a text.
+bool MessageLineIsRule (const char *Text, size_t Length) ;
+
 // The header line of a render's block, and its runs: the time of day the render started (mppQuiet), two blanks and
 // the scene's name, three blanks and the size of the picture as "800x600" (mppValue); and once the render has ended,
 // three blanks and the counts of its warnings (mppCaution) and of its errors (mppBad), those that are not zero, with

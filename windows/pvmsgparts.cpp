@@ -460,6 +460,16 @@ void MessageLineRuns (MessageLineContext context, const char *text, size_t lengt
   c.Finish () ;
 }
 
+bool MessageLineIsRule (const char *text, size_t length)
+{
+  while (length > 0 && IsBlank (text [length - 1]))
+    length-- ;
+  for (size_t i = 0 ; i < length ; i++)
+    if (text [i] != '-')
+      return (false) ;
+  return (length >= 15) ;
+}
+
 std::string MessageRenderHeader (const char *clock, const char *scene, unsigned width, unsigned height, int warnings,
                                  int errors, const char *outcome, MessagePanePart howItWent,
                                  std::vector<MessagePaneRun> *runs)

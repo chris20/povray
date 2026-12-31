@@ -2234,6 +2234,10 @@ Miscellaneous:
   - POV-Ray for Windows: the result of the benchmark on one thread said that it
     had used all threads of the computer.
 
+  - POV-Ray for Windows: a line of text that a scene writes with `#debug`, and
+    that begins with 15 or more hyphens, is shown. Until now the messages had
+    a rule in its place.
+
   - POV-Ray for Windows: a part of the picture that was marked in the render
     window is rendered up to the edge of its frame. The last column and the
     last row used to be missing.

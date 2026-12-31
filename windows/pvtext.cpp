@@ -54,6 +54,7 @@
 #include "pvdpi.h"
 #include "cmedit\msgpane.h"
 #include "pvmsgmodel.h"
+#include "pvmsgparts.h"
 
 // this must be the last file included
 #include "syspovdebug.h"
@@ -340,7 +341,7 @@ static void add_stream_line (msgtype message_type, const char *str, size_t lengt
     if ((length == 16 && strncmp (str, "Scene Statistics", 16) == 0) || (length == 17 && strncmp (str, "Render Statistics", 17) == 0))
       msgmodel_line (mpkDivider, "", 0) ;
 
-  if (length >= 15 && strncmp (str, "---------------", 15) == 0)
+  if (MessageLineIsRule (str, length))
     message_type = mDivider ;
 
   msgmodel_line (pane_kind (message_type), str, length) ;

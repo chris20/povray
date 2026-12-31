@@ -349,3 +349,39 @@ TEST_GROUP (MessagePartsAnyText)
   MessageLineRuns (mlcOptions, NULL, 0, &runs) ;
   CHECK (runs.empty ()) ;
 }
+
+// A line of hyphens is drawn as a rule across the pane, and its text is not shown. That must not happen to a text that somebody writes with
+// #debug and that only begins, or ends, with hyphens.
+
+TEST_GROUP (MessageRule)
+{
+  static const struct
+  {
+    const char  *Text ;
+    bool        Rule ;
+  } cases [] =
+  {
+    { "----------------------------------------------------------------------------", true },       // as the engine and the program write it
+    { "---------------", true },
+    { "---------------  ", true },
+    { "---------------\t", true },
+    { "--------------", false },
+    { "", false },
+    { "               ", false },
+    { "--------------- x", false },
+    { "---------------x", false },
+    { "------------------------------ Values ------------------------------", false },
+    { "x --------------------", false },
+    { "-------- --------", false },
+    { "===============", false },
+  } ;
+
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    CHECK_CONTEXT ("'%s'", cases [i].Text) ;
+    CHECK_EQ (MessageLineIsRule (cases [i].Text, strlen (cases [i].Text)), cases [i].Rule) ;
+  }
+  // only so many characters belong to the line
+  CHECK (MessageLineIsRule ("--------------- more of the message", 15)) ;
+  CHECK (!MessageLineIsRule ("----------------------------", 14)) ;
+}

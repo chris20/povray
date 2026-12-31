@@ -2189,6 +2189,10 @@ Miscellaneous:
     file has been removed counts as not saved, so that closing it is asked
     about.
 
+  - POV-Ray for Windows: the editor remembers the bookmarks of a file, as it
+    does the place where the file was left: for the next start, and for the
+    next time the file is opened.
+
   - POV-Ray for Windows: "Save As", and the first "Save" of a new file, could
     replace an existing file without asking, if the name was typed without an
     ending or had letters that Windows' code page lacks: a name with a Greek

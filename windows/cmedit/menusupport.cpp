@@ -188,42 +188,12 @@ void AddToRecent (LPCTSTR FileName)
 
 void UpdateRecent (void)
 {
-  int                   count ;
   CCodeMax              *e ;
-  CStdString            str ;
 
-  count = RecentFiles.ItemCount () ;
-  for (int i = 0 ; i < count ; i++)
-  {
-    str = GetField (RecentFiles [i], 0) ;
-    if ((e = FindEditor (str)) == NULL)
-      continue ;
-    str.Format ("%s,%d,%d,%d,%d,%d,%d",
-                EncodeFilename(e->m_Tag.LongName).c_str(),
-                e->GetLineNo (),
-                e->GetColNo (),
-                e->GetTopLine (),
-                (int) e->GetLanguage (),
-                e->GetTabSize (),
-                (int) e->GetAutoIndent ()) ;
-    RecentFiles [i] = str ;
-  }
-  count = OlderFiles.ItemCount () ;
-  for (int i = 0 ; i < count ; i++)
-  {
-    str = GetField (OlderFiles [i], 0) ;
-    if ((e = FindEditor (str)) == NULL)
-      continue ;
-    str.Format ("%s,%d,%d,%d,%d,%d,%d",
-                EncodeFilename(e->m_Tag.LongName).c_str(),
-                e->GetLineNo (),
-                e->GetColNo (),
-                e->GetTopLine (),
-                (int) e->GetLanguage (),
-                e->GetTabSize (),
-                (int) e->GetAutoIndent ()) ;
-    OlderFiles [i] = str ;
-  }
+  for (CStdStringList *list : { &RecentFiles, &OlderFiles })
+    for (int i = 0 ; i < list->ItemCount () ; i++)
+      if ((e = FindEditor (GetField ((*list) [i], 0))) != NULL)
+        (*list) [i] = FileEntry (e) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------

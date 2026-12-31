@@ -268,6 +268,10 @@ public:
   int GetColNo (void);
   void SetColNo (int ColNo);
   void GetPosition (CodemaxPos *Position);
+  // the numbers of the lines that have a bookmark, as "12:40:77"; and to set them: those of before go, and what the text has no line
+  // for is passed over
+  std::string Bookmarks (void) ;
+  void SetBookmarks (const char *Lines) ;
   int GetTopLine (void) { return (int) Call (SCI_DOCLINEFROMVISIBLE, Call (SCI_GETFIRSTVISIBLELINE)) + 1; }
   void SetTopLine (int TopLine) { Call (SCI_SETFIRSTVISIBLELINE, Call (SCI_VISIBLEFROMDOCLINE, TopLine - 1)); }
 

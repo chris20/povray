@@ -870,6 +870,16 @@ static void SayNotOpened (const std::string &Text)
     ShowMessage (Text.c_str (), MB_ICONEXCLAMATION) ;
 }
 
+// the bookmarks that a file had when it was closed, if it is among the recent or the older ones
+static CStdString LeftBookmarks (LPCSTR FileName)
+{
+  for (CStdStringList *list : { &RecentFiles, &OlderFiles })
+    for (int i = 0 ; i < list->ItemCount () ; i++)
+      if (GetField ((*list) [i], 0).CompareNoCase (FileName) == 0)
+        return (GetField ((*list) [i], 7)) ;
+  return ("") ;
+}
+
 // Opens a file, or a new one without a name (FileName is NULL), in a tab of its own. If it is open, its tab comes to the
 // front and NULL is returned. IgnoreMissing: a name on the disk that has no file yet is a new file, and it is said if there
 // is no built-in file of this name or if the name is too long; otherwise NULL is returned for all of them.
@@ -981,6 +991,8 @@ CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool 
   Editors [c->m_Index] = c ;
   c->SetupEditor (&EditConfig, false, EditorCount == 1) ;
   c->GetConfigFromInstance (&EditConfig) ;
+  if (FileName != NULL)
+    c->SetBookmarks (LeftBookmarks (c->m_Tag.LongName)) ;
 
   InsertTab (c->m_Tag.ShortName) ;
 

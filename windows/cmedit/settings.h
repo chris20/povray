@@ -199,6 +199,11 @@ typedef struct _EditConfigStruct
 CStdString GetNextField (CStdString& str) ;
 CStdString GetField (CStdString str, int FieldNo = 0) ;
 CStdString EncodeFilename(CStdString str);
+// A file in the lists of the open, the recent and the older ones: its name, where it was left, and its bookmarks if it has any.
+CStdString FileEntry (CCodeMax *e) ;
+// Puts a file back to where it was left. Entry is what follows the name; one of an earlier version has no bookmarks. With
+// Indentation the file also gets the tab size and the kind of indentation that it had, instead of what the settings say now.
+void RestoreFromEntry (CCodeMax *e, CStdString Entry, bool Indentation) ;
 CStdString DecodeFilename(CStdString str);
 void GetSettings (CEditIni *t, EditConfigStruct *ec, bool RestoreFiles) ;
 void PutSettings (CEditIni *t, EditConfigStruct *ec) ;

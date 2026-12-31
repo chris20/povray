@@ -813,6 +813,42 @@ CStdString GetNextField (CStdString& str)
   return (temp) ;
 }
 
+CStdString FileEntry (CCodeMax *e)
+{
+  const std::string     bookmarks = e->Bookmarks () ;
+  CStdString            entry ;
+
+  entry.Format ("%s,%d,%d,%d,%d,%d,%d",
+                EncodeFilename (e->m_Tag.LongName).c_str (),
+                e->GetLineNo (),
+                e->GetColNo (),
+                e->GetTopLine (),
+                (int) e->GetLanguage (),
+                e->GetTabSize (),
+                (int) e->GetAutoIndent ()) ;
+  if (!bookmarks.empty ())
+    entry += ("," + bookmarks).c_str () ;
+  return (entry) ;
+}
+
+void RestoreFromEntry (CCodeMax *e, CStdString Entry, bool Indentation)
+{
+  if (Entry == "")
+    return ;
+  e->SetLineNo (atoi (GetNextField (Entry))) ;
+  e->SetColNo (atoi (GetNextField (Entry))) ;
+  e->SetTopLine (atoi (GetNextField (Entry))) ;
+  e->SetLanguage ((TLanguage) atoi (GetNextField (Entry))) ;
+  const int   tabSize = atoi (GetNextField (Entry)) ;
+  const int   indent = atoi (GetNextField (Entry)) ;
+  if (Indentation)
+  {
+    e->SetTabSize (tabSize) ;
+    e->SetAutoIndent ((TAutoIndent) indent) ;
+  }
+  e->SetBookmarks (GetNextField (Entry)) ;
+}
+
 CStdString GetField (CStdString str, int FieldNo)
 {
   CStdString            temp = str ;
@@ -1028,10 +1064,7 @@ void RestoreOpenFiles (CEditIni *t)
       continue ;
     if ((e = CreateNewEditor (DecodeFilename(GetNextField(params)), false, false, false)) == NULL)
       continue ;
-    e->SetLineNo (atoi (GetNextField (params))) ;
-    e->SetColNo (atoi (GetNextField (params))) ;
-    e->SetTopLine (atoi (GetNextField (params))) ;
-    e->SetLanguage ((TLanguage) atoi (GetNextField (params))) ;
+    RestoreFromEntry (e, params, false) ;
     if (i < current)
       front = EditorCount ;
   }
@@ -1050,7 +1083,6 @@ static bool IsRestorable (CCodeMax *e)
 std::vector<std::string> OpenFileLines (void)
 {
   std::vector<std::string> lines (1) ;
-  CStdString               params ;
   CCodeMax                 *e ;
   int                      current = 0 ;
 
@@ -1066,16 +1098,7 @@ std::vector<std::string> OpenFileLines (void)
     }
     if (e == Editor)
       current = n + 1 ;
-    params.Format ("File%d=%s,%d,%d,%d,%d,%d,%d",
-                    n++,
-                    EncodeFilename(e->m_Tag.LongName).c_str(),
-                    e->GetLineNo (),
-                    e->GetColNo (),
-                    e->GetTopLine (),
-                    (int) e->GetLanguage (),
-                    e->GetTabSize (),
-                    (int) e->GetAutoIndent ()) ;
-    lines.push_back ((LPCSTR) params) ;
+    lines.push_back ("File" + std::to_string (n++) + "=" + std::string ((LPCSTR) FileEntry (e))) ;
   }
   lines [0] = "CurrentTab=" + std::to_string (current) ;
   return (lines) ;

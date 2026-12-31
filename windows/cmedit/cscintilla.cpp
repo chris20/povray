@@ -915,21 +915,17 @@ LRESULT CScintilla::OpenFile (LPCTSTR File)
 // bookmarks stay where they are in the text, as far as it reaches.
 bool CScintilla::ReloadFile (void)
 {
-  std::vector<sptr_t> bookmarks ;
+  std::string bookmarks = Bookmarks () ;
   int         line = GetLineNo () ;
   int         col = GetColNo () ;
   int         top = GetTopLine () ;
   FILETIME    time ;
 
-  for (sptr_t l = Call (SCI_MARKERNEXT, 0, 1 << MarkerBookmark) ; l >= 0 ; l = Call (SCI_MARKERNEXT, l + 1, 1 << MarkerBookmark))
-    bookmarks.push_back (l) ;
   GetFileTimeFromDisk (m_Tag.LongName, time) ;
   if (OpenFile (m_Tag.LongName) != CODEMAX_SUCCESS)
     return (false) ;
   m_Tag.TimeSaved = time ;
-  for (sptr_t l : bookmarks)
-    if (l < Call (SCI_GETLINECOUNT))
-      Call (SCI_MARKERADD, l, MarkerBookmark) ;
+  SetBookmarks (bookmarks.c_str ()) ;
   line = min (line, (int) Call (SCI_GETLINECOUNT)) ;
   if ((Call (SCI_GETVIRTUALSPACEOPTIONS) & SCVS_USERACCESSIBLE) == 0)
     col = min (col, GetLineLength (line) + 1) ;
@@ -1342,6 +1338,29 @@ void CScintilla::ToggleBookmark (void)
     Call (SCI_MARKERDELETE, line, MarkerBookmark) ;
   else
     Call (SCI_MARKERADD, line, MarkerBookmark) ;
+}
+
+std::string CScintilla::Bookmarks (void)
+{
+  std::string lines ;
+
+  for (sptr_t l = -1 ; (l = Call (SCI_MARKERNEXT, l + 1, 1 << MarkerBookmark)) >= 0 ; )
+    lines += (lines.empty () ? "" : ":") + std::to_string (l + 1) ;
+  return (lines) ;
+}
+
+void CScintilla::SetBookmarks (const char *Lines)
+{
+  Call (SCI_MARKERDELETEALL, MarkerBookmark) ;
+  for (const char *s = Lines ; s != NULL && *s != '\0' ; s = strchr (s, ':'))
+  {
+    if (*s == ':')
+      s++ ;
+    const long line = strtol (s, NULL, 10) ;
+    // (a second marker of the same kind would be there twice, and stay when the bookmark is taken off)
+    if (line >= 1 && line <= Call (SCI_GETLINECOUNT) && (Call (SCI_MARKERGET, line - 1) & (1 << MarkerBookmark)) == 0)
+      Call (SCI_MARKERADD, line - 1, MarkerBookmark) ;
+  }
 }
 
 void CScintilla::GotoBookmark (bool Next, bool Wrap, bool Extreme)

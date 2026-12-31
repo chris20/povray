@@ -95,36 +95,16 @@ extern EditConfigStruct EditConfig ;
 
 void LocateRecentFile (CStdString FileName, CCodeMax *e)
 {
-  int                   count ;
-  CStdString            str ;
-
-  count = RecentFiles.ItemCount () ;
-  for (int i = 0 ; i < count ; i++)
+  for (CStdStringList *list : { &RecentFiles, &OlderFiles })
   {
-    str = RecentFiles [i] ;
-    if (FileName.CompareNoCase(DecodeFilename(GetNextField(str))) == 0)
+    for (int i = 0 ; i < list->ItemCount () ; i++)
     {
-      e->SetLineNo (atoi (GetNextField (str))) ;
-      e->SetColNo (atoi (GetNextField (str))) ;
-      e->SetTopLine (atoi (GetNextField (str))) ;
-      e->SetLanguage ((TLanguage) atoi (GetNextField (str))) ;
-      e->SetTabSize (atoi (GetNextField (str))) ;
-      e->SetAutoIndent ((TAutoIndent) atoi (GetNextField (str))) ;
-      return ;
-    }
-  }
-  count = OlderFiles.ItemCount () ;
-  for (int i = 0 ; i < count ; i++)
-  {
-    str = OlderFiles [i] ;
-    if (FileName.CompareNoCase(DecodeFilename(GetNextField(str))) == 0)
-    {
-      e->SetLineNo (atoi (GetNextField (str))) ;
-      e->SetColNo (atoi (GetNextField (str))) ;
-      e->SetTopLine (atoi (GetNextField (str))) ;
-      e->SetLanguage ((TLanguage) atoi (GetNextField (str))) ;
-      e->SetTabSize (atoi (GetNextField (str))) ;
-      e->SetAutoIndent ((TAutoIndent) atoi (GetNextField (str))) ;
+      CStdString str = (*list) [i] ;
+      if (FileName.CompareNoCase(DecodeFilename(GetNextField(str))) == 0)
+      {
+        RestoreFromEntry (e, str, true) ;
+        return ;
+      }
     }
   }
 }
@@ -490,15 +470,7 @@ void OpenFileUnderCursorClick (WPARAM wParam, LPARAM lParam)
   if ((e = CreateNewEditor (str, false, true, false)) == NULL)
     return ;                                        // it was open, and is in front
   LocateRecentFile (e->m_Tag.LongName, e) ;
-  str.Format ("%s,%d,%d,%d,%d,%d,%d",
-              EncodeFilename(e->m_Tag.LongName).c_str(),
-              e->GetLineNo (),
-              e->GetColNo (),
-              e->GetTopLine (),
-              (int) e->GetLanguage (),
-              e->GetTabSize (),
-              (int) e->GetAutoIndent ()) ;
-  AddToRecent (str) ;
+  AddToRecent (FileEntry (e)) ;
 }
 
 void InsertMenuClick (int id)
@@ -525,12 +497,7 @@ static void OpenListedFile (CStdStringList &List, int id)
     return ;
   if ((e = CreateNewEditor(DecodeFilename(GetNextField(str)), false, true, true)) != NULL)
   {
-    e->SetLineNo (atoi (GetNextField (str))) ;
-    e->SetColNo (atoi (GetNextField (str))) ;
-    e->SetTopLine (atoi (GetNextField (str))) ;
-    e->SetLanguage ((TLanguage) atoi (GetNextField (str))) ;
-    e->SetTabSize (atoi (GetNextField (str))) ;
-    e->SetAutoIndent ((TAutoIndent) atoi (GetNextField (str))) ;
+    RestoreFromEntry (e, str, true) ;
   }
 }
 

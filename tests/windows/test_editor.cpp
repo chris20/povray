@@ -75,6 +75,7 @@ extern int              AutoReload ;
 extern CStdString       POVRayIniPath ;
 extern CStdString       DocumentsPath ;
 extern CStdStringList   RecentFiles ;
+extern CStdStringList   OlderFiles ;
 extern EditConfigStruct EditConfig ;
 extern HWND             hMainWindow ;
 extern bool             MessagePaneVisible ;       // the pane under the text
@@ -1354,6 +1355,98 @@ TEST_GROUP (EditorOpenFilesList)
       CHECK (!e->IsReadOnly () && e->GetLineNo () == 70 && e->GetColNo () == 3 && e->GetTopLine () == 65) ;
   }
   SetBuiltinFiles (NULL) ;
+}
+
+// The bookmarks are kept with a file's place, as the numbers of their lines.
+
+TEST_GROUP (EditorBookmarksText)
+{
+  static const struct
+  {
+    const char  *Given ;
+    const char  *Set ;
+  } cases [] =
+  {
+    { "",                         "" },
+    { "1",                        "1" },
+    { "3:50:100",                 "3:50:100" },
+    { "100:3:50:3",               "3:50:100" },
+    { "3:101:50:99999999999999",  "3:50" },         // the text has become shorter
+    { "0:-4:a::7:8x",             "7:8" },          // somebody has changed the file by hand
+    { "2",                        "2" },            // those of before are gone
+  } ;
+  HiddenEditor  window ;
+  CCodeMax      *e = window.Edit ;
+
+  window.Write (Lines ("line", 99)) ;               // and the empty line at the end
+  CHECK_EQ (e->OpenFile (e->m_Tag.LongName), CODEMAX_SUCCESS) ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    CHECK_CONTEXT ("\"%s\"", cases [i].Given) ;
+    e->SetBookmarks (cases [i].Given) ;
+    CHECK_EQ (e->Bookmarks (), std::string (cases [i].Set)) ;
+  }
+  CHECK (!e->IsModified ()) ;
+  e->SetCaretPos (60, 1) ;
+  e->ExecuteCommand (CODEMAX_CMD_BOOKMARKTOGGLE, 0) ;
+  CHECK_EQ (e->Bookmarks (), std::string ("2:60")) ;
+}
+
+TEST_GROUP (EditorBookmarksKept)
+{
+  TempTree      tree ;
+  std::string   first = tree.File ("first.pov", Lines ("first", 100)) ;
+  std::string   second = tree.File ("second, with a comma.pov", Lines ("second", 100)) ;
+  std::string   end (1, '\0') ;
+  std::string   chosen = second + end + end ;         // as the "Open" dialog returns it
+  const int     root = (int) tree.Name ("").size () ;
+  std::vector<std::string> lines ;
+
+  RecentFiles.Clear () ;
+  OlderFiles.Clear () ;
+  {
+    HiddenTabs  tabs ;
+    CHECK_CONTEXT ("the list of the open files") ;
+    CHECK (CreateNewEditor (first.c_str (), false, false, false) != NULL && CreateNewEditor (second.c_str (), false, false, false) != NULL) ;
+    Editors [1]->SetBookmarks ("10:20") ;
+    Editors [1]->SetCaretPos (70, 3) ;
+    lines = OpenFileLines () ;
+    CHECK_EQ (lines.size (), (size_t) 3) ;
+    CHECK_EQ ((int) std::count (lines [1].begin (), lines [1].end (), ','), 6) ;       // without bookmarks it is as it always was
+    CHECK_EQ (lines [2].substr (lines [2].rfind (',')), std::string (",10:20")) ;
+  }
+  {
+    HiddenTabs  tabs ;
+    CHECK_CONTEXT ("the next start") ;
+    std::string ini = "[Open Files]\r\n" ;
+    for (const std::string &line : lines)
+      ini += line + "\r\n" ;
+    CEditIni    t (tree.File ("pvedit.ini", ini).c_str (), "Editor") ;
+    RestoreOpenFiles (&t) ;
+    CHECK_EQ (EditorCount, 2) ;
+    CHECK_EQ (Editors [0]->Bookmarks (), std::string ("")) ;
+    CHECK_EQ (Editors [1]->Bookmarks (), std::string ("10:20")) ;
+    CHECK_EQ (Editors [1]->GetLineNo (), 70) ;
+  }
+
+  // a file that was closed gets them back when it is opened again, however that is done
+  for (const char *marks : { "7:8", "", "9" })
+  {
+    for (int again = 0 ; again < 2 ; again++)
+    {
+      HiddenTabs  tabs ;
+      CHECK_CONTEXT ("\"%s\", %s", marks, again ? "opened again" : "opened and closed") ;
+      CHECK_EQ (OpenChosenFiles (chosen.data (), root), 1) ;
+      if (EditorCount != 1)
+        continue ;
+      if (again)
+        CHECK_EQ (Editors [0]->Bookmarks (), std::string (marks)) ;
+      Editors [0]->SetBookmarks (marks) ;
+      UpdateRecent () ;                             // (as when it is closed)
+    }
+  }
+  CHECK_EQ (RecentFiles.ItemCount (), 1) ;
+  RecentFiles.Clear () ;
 }
 
 // Save As with a built-in file: the tab shows the copy from then on, and the copy can be changed.

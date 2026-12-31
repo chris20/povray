@@ -109,6 +109,11 @@ Changed Behaviour
     messages of earlier renders stay, so `Preserve Messages` is gone, and so
     is the picture in the background.
 
+  - POV-Ray for Windows: the messages under the text stay open after an error,
+    so that they can be read, until the next render that goes well. After such
+    a render they close again, unless you have opened them yourself; until now
+    they closed then too. `Esc` closes them at any time.
+
   - POV-Ray for Windows: the render window opens beside the main window and
     stays beside it when that is moved. The page `Render Window` of the
     Preferences has the other choices, among them the one of before (where it

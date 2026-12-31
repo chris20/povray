@@ -86,6 +86,7 @@ int                     EditDragOffset ;
 int                     EditStartDragOffset ;
 int                     EditStartDragY ;
 bool                    MessagePaneVisible ;
+static bool             PaneIsTheRenders ;          // it was opened for a render, not by the user (ShowMessages)
 bool                    IgnoreNext ;
 bool                    ExpansionHasCompleteMatch ;
 bool                    AutoRenderSave ;
@@ -984,6 +985,14 @@ void ShowMessagePane (void)
   }
 }
 
+// The user opens or closes the pane; as they leave it, it stays (ShowMessages).
+void ToggleMessagePane (void)
+{
+  MessagePaneVisible = !MessagePaneVisible ;
+  PaneIsTheRenders = false ;
+  ShowMessagePane () ;
+}
+
 //------------------------------------------------------------------------------------------------------------------------
 
 void InsertTab (LPCSTR title)
@@ -1543,7 +1552,6 @@ bool ShowParseError (char *FileName, char *Message, int Line, int Col)
   Editor->SetColNo (Col) ;
   Editor->SetErrorLine (Line, Message) ;            // the message beside the line as well
   PutStatusMessage (Message) ;
-  ShowMessages (false) ;
   return (true) ;
 }
 
@@ -1575,7 +1583,7 @@ bool GotoFilePosition (const char *FileName, int Line, int Col)
     return (false) ;
   if (fromMessages && !MessagePaneVisible)
   {
-    MessagePaneVisible = true ;
+    MessagePaneVisible = PaneIsTheRenders = true ;  // for what a render had to say
     ShowMessagePane () ;
   }
   if (Line > 0)
@@ -2232,13 +2240,17 @@ bool SaveModified (char *FileName)
   return (true) ;
 }
 
+// A render starts, or it could not be started (on); or it is done and went well. If the setting asks for it the pane under the
+// text is opened for the render, and it is closed again when the render went well, unless the user has opened it. After an error
+// nobody calls this: the pane stays, for that is when the messages are read, until the next render that goes well.
 // return true if the caller should show the message window themselves
 bool ShowMessages (bool on)
 {
   debug ("ShowMessages: %d\n", on) ;
   if (!ShowParseMessages)
     return (false) ;
-  MessagePaneVisible = on ;
+  if (on != MessagePaneVisible && (on || PaneIsTheRenders))
+    MessagePaneVisible = PaneIsTheRenders = on ;
   if (Editor != NULL)
     ShowMessagePane () ;
   return (Editor == NULL) ;

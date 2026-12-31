@@ -63,7 +63,6 @@ extern int              PrintTopMargin ;
 extern int              PrintLeftMargin ;
 extern int              PrintBottomMargin ;
 extern int              PrintRightMargin ;
-extern bool             MessagePaneVisible ;
 extern bool             CreateBackups ;
 extern bool             LastOverwrite ;
 extern bool             UndoAfterSave ;
@@ -943,8 +942,7 @@ static bool HandleCommandOf (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_SHOWMESSAGES:
-         MessagePaneVisible = !MessagePaneVisible ;
-         ShowMessagePane () ;
+         ToggleMessagePane () ;
          return (true) ;
 
     case CM_OLDERFILES:

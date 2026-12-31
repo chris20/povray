@@ -120,6 +120,7 @@ bool CloseAll (CCodeMax *except = NULL) ;
 bool CloseFile (char *FileName) ;
 bool SaveAllFiles (bool Asked) ;
 void ShowMessagePane (void) ;
+void ToggleMessagePane (void) ;
 CCodeMax *FindEditor (LPCSTR FileName) ;
 void InsertTab (LPCSTR title) ;
 void DeleteTab (int index) ;

@@ -76,6 +76,9 @@ extern CStdString       POVRayIniPath ;
 extern CStdString       DocumentsPath ;
 extern CStdStringList   RecentFiles ;
 extern EditConfigStruct EditConfig ;
+extern HWND             hMainWindow ;
+extern bool             MessagePaneVisible ;       // the pane under the text
+extern bool             ShowParseMessages ;        // "Show the message pane when a render starts"
 void CheckReload (void) ;
 void InsertTab (LPCSTR title) ;
 void RemoveFromWindowList (LPCSTR FileName) ;
@@ -1342,6 +1345,85 @@ TEST_GROUP (EditorSaveBuiltinAs)
   }
   RecentFiles.Clear () ;
   SetBuiltinFiles (NULL) ;
+}
+
+// The message pane under the text. A render opens it, and closes it again when it went well; but a pane that the user has opened
+// stays, and after an error every one does: that is when the messages are read.
+
+TEST_GROUP (EditorMessagePane)
+{
+  // r a render starts, d it is done and went well, e it ends with an error that has a place in a file; u the user gives the command
+  // Message Pane, x presses Esc in the text. Pane: whether the pane is there after each
+  static const struct
+  {
+    bool        Setting ;
+    const char  *Events ;
+    const char  *Pane ;
+  } cases [] =
+  {
+    { true,  "rd",     "10" },
+    { true,  "rdrd",   "1010" },
+    { true,  "urd",    "111" },                     // the user's
+    { true,  "urdrd",  "11111" },
+    { true,  "re",     "11" },
+    { true,  "rerd",   "1110" },                    // until the next render that goes well
+    { true,  "urerd",  "11111" },
+    { true,  "rex",    "110" },
+    { true,  "rexrd",  "11010" },
+    { true,  "rud",    "100" },                     // closed while it renders
+    { true,  "rxd",    "100" },
+    { true,  "ruud",   "1011" },                    // closed and opened again: the user's now
+    { true,  "reuurd", "110111" },
+    { true,  "udrd",   "1111" },
+    { false, "rd",     "00" },
+    { false, "re",     "00" },
+    { false, "urd",    "111" },
+    { false, "ure",    "111" },
+  } ;
+  TempTree      tree ;
+  HiddenTabs    tabs ;
+  const bool    shows = ShowParseMessages ;
+  const bool    visible = MessagePaneVisible ;
+  const HWND    window = hMainWindow ;
+  char          message [] = "Expected 'object'" ;
+  std::string   file = tree.File ("scene.pov", "sphere { 0, 1 }\r\nbox { 0, 1 }\r\nspere\r\n") ;
+
+  CCodeMax *e = CreateNewEditor (file.c_str (), false, false, false) ;
+  CHECK (e != NULL) ;
+  if (e == NULL)
+    return ;
+  hMainWindow = GetParent (hTabWindow) ;
+  Editor = e ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    std::string pane ;
+
+    ShowParseMessages = true ;
+    ShowMessages (true) ;                           // (whatever the case before has left: closed)
+    ShowMessages (false) ;
+    if (MessagePaneVisible)
+      HandleCommand (CM_SHOWMESSAGES, 0) ;
+    ShowParseMessages = cases [i].Setting ;
+    for (const char *s = cases [i].Events ; *s != '\0' ; s++)
+    {
+      switch (*s)
+      {
+        case 'r' :  ShowMessages (true) ; break ;
+        case 'd' :  ShowMessages (false) ; break ;
+        case 'e' :  CHECK (ShowParseError (&file [0], message, 3, 1)) ; break ;
+        case 'u' :  HandleCommand (CM_SHOWMESSAGES, 0) ; break ;
+        case 'x' :  SendMessage (e->m_hWnd, WM_CHAR, 0x1b, 0) ; break ;
+      }
+      pane += MessagePaneVisible ? "1" : "0" ;
+    }
+    CHECK_CONTEXT ("%s, with the setting %s", cases [i].Events, cases [i].Setting ? "on" : "off") ;
+    CHECK_EQ (pane, std::string (cases [i].Pane)) ;
+  }
+  CHECK_EQ (e->GetLineNo (), 3) ;                   // and an error's place is found as ever
+  Editor = NULL ;
+  hMainWindow = window ;
+  MessagePaneVisible = visible ;
+  ShowParseMessages = shows ;
 }
 
 // The program is told to end while a box is open, and what comes after the box still runs (see EditorWithoutItsWindow). No

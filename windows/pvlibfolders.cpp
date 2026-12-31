@@ -202,6 +202,10 @@ class FolderReader : public pov_frontend::ProcessRenderOptions
       va_end (marker) ;
     }
 
+    // (what does not keep the file from being used is said by a render)
+    virtual void ParseWarning (const char *, ...) { }
+    virtual void ParseWarningAt (pov_base::ITextStream *, const char *, ...) { }
+
   private:
     struct Message
     {

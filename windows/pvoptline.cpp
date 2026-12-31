@@ -114,10 +114,11 @@ class OptionReader : public pov_frontend::ProcessRenderOptions
 
     bool NamesFile (void) const { return (m_NamesFile) ; }
 
-    // the first line of the first message, not longer than a window can show
+    // The first line of the first message, not longer than a window can show. What stops POV-Ray comes before what it only remarks.
     std::string Error (void) const
     {
-      std::string           text = m_Error.substr (0, m_Error.find ('\n')) ;
+      const std::string&    message = m_Error.empty () ? m_Remark : m_Error ;
+      std::string           text = message.substr (0, message.find ('\n')) ;
 
       if (text.size () > 100)
         text = text.substr (0, 97) + "..." ;
@@ -130,7 +131,7 @@ class OptionReader : public pov_frontend::ProcessRenderOptions
       va_list               marker ;
 
       va_start (marker, format) ;
-      Note (format, marker) ;
+      Note (m_Error, format, marker) ;
       va_end (marker) ;
     }
 
@@ -139,7 +140,25 @@ class OptionReader : public pov_frontend::ProcessRenderOptions
       va_list               marker ;
 
       va_start (marker, format) ;
-      Note (format, marker) ;
+      Note (m_Error, format, marker) ;
+      va_end (marker) ;
+    }
+
+    virtual void ParseWarning (const char *format, ...)
+    {
+      va_list               marker ;
+
+      va_start (marker, format) ;
+      Note (m_Remark, format, marker) ;
+      va_end (marker) ;
+    }
+
+    virtual void ParseWarningAt (pov_base::ITextStream *, const char *format, ...)
+    {
+      va_list               marker ;
+
+      va_start (marker, format) ;
+      Note (m_Remark, format, marker) ;
       va_end (marker) ;
     }
 
@@ -150,21 +169,22 @@ class OptionReader : public pov_frontend::ProcessRenderOptions
     }
 
   private:
-    void Note (const char *format, va_list marker)
+    static void Note (std::string& Message, const char *format, va_list marker)
     {
       char                  text [512] ;
 
-      if (!m_Error.empty ())
+      if (!Message.empty ())
         return ;
       _vsnprintf (text, sizeof (text) - 1, format, marker) ;
       text [sizeof (text) - 1] = '\0' ;
-      m_Error = text ;
+      Message = text ;
     }
 
     bool                m_ReadFiles ;
     bool                m_NamesFile ;
     bool                m_Valid ;
-    std::string         m_Error ;
+    std::string         m_Error ;                       // the first one of each kind
+    std::string         m_Remark ;
     OptionRecords       m_Records ;
     POVMSObject         m_Object ;
 } ;

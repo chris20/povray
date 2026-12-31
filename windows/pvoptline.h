@@ -96,7 +96,7 @@ struct RenderFiles
 RenderFiles FilesOfRender (const std::string& Defaults, const std::string& Preset, const std::string& Section, const std::string& Source) ;
 
 // The settings which the files and then the line make together; of several for the same thing the last one counts, as for a render.
-// Error: what POV-Ray would say about the first thing it cannot read, or nothing.
+// Error: what POV-Ray would say about the first thing it cannot read, or else about the first that is probably a mistake, or nothing.
 RenderSettings ReadRenderSettings (const RenderFiles& Files, const std::string& Line, std::string& Error) ;
 
 // The fields of the window. Numbers are text, as the user types them.

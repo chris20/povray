@@ -296,6 +296,27 @@ BOOST_AUTO_TEST_SUITE( OptionLineTests )
     }
 
     //--------------------------------------------------------------------------
+    // What is probably a mistake and does not keep POV-Ray from using the settings is said too, but not in place of what stops it.
+    BOOST_AUTO_TEST_CASE( Remarks )
+    {
+        const TestFile a("a.ini", "Width=100\n[big]\nWidth=2000\n");
+        const TestFile spaces("spaces.ini", "Output_File_Name=my pic.png\nHeight=60\n");
+        std::string error;
+        BOOST_CHECK_EQUAL(Text(ReadRenderSettings({ a.Name() + "[huge]" }, "+H5", error)), "Height=5 Width=100");
+        BOOST_CHECK_MESSAGE(error.find("no section 'huge'") != std::string::npos, "says: " << error);
+        BOOST_CHECK_EQUAL(Text(ReadRenderSettings({ spaces.Name() }, "", error)), "Height=60 Output_File_Name=my pic.png");
+        BOOST_CHECK_MESSAGE(error.find("unquoted") != std::string::npos, "says: " << error);
+        BOOST_CHECK(error.find('\n') == std::string::npos);
+        BOOST_CHECK_EQUAL(Text(ReadRenderSettings(kNoFiles, "+W5 Buffer_Size=64 +H6", error)), "Height=6 Width=5");
+        BOOST_CHECK_MESSAGE(error.find("Buffer_Size") != std::string::npos, "says: " << error);
+
+        ReadRenderSettings({ a.Name() + "[huge]" }, "+W5 +ZAP", error);
+        BOOST_CHECK_MESSAGE(error.find("ZAP") != std::string::npos, "says: " << error);
+        ReadRenderSettings({ a.Name() }, "", error);
+        BOOST_CHECK_EQUAL(error, "");
+    }
+
+    //--------------------------------------------------------------------------
     BOOST_AUTO_TEST_CASE( FilesOfTheNextRender )
     {
         TestFolder folder;

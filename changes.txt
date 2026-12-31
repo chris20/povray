@@ -772,6 +772,11 @@ New Features
     folders of Windows and of programs, for the user's own folder, and for
     network names (`\\server\folder`); these can be allowed in the settings.
 
+  - POV-Ray for Windows: the button on the taskbar shows how far a render is,
+    and of an animation the whole. It is yellow while the render is paused. If
+    a render fails while you are in another program, the button is red until
+    you come back.
+
   - POV-Ray for Windows: when Windows is shut down while a render runs or a
     text is not saved, the screen on which Windows waits says so. POV-Ray's
     own question is on the desktop behind it: `Cancel` leads back there.

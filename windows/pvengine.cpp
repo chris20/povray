@@ -106,6 +106,7 @@
 #include "pvmenustate.h"
 #include "pvnotices.h"
 #include "pvshutdown.h"
+#include "pvtaskbar.h"
 #include "pvcontinue.h"
 #include "pvprefsdata.h"
 #include "pvfind.h"
@@ -228,6 +229,8 @@ int                     screen_origin_y ;
 int                     virtual_screen_width ;
 int                     virtual_screen_height ;
 int                     LastRenderPercentage ;
+static TaskbarButton    TheTaskbarButton ;          // the main window's
+static bool             render_failed_unseen ;      // and the user has been in another program since
 int                     renderwin_transparency ;
 int                     cb_expect_selchange ;
 char                    command_line [_MAX_PATH * 3] ;
@@ -2496,6 +2499,7 @@ bool start_rendering (bool ignore_source_file, bool go_on)
       EditShowParseError (ErrorFilename.c_str(), ErrorMessage.c_str(), ErrorLine, ErrorCol) ;
     if (parse_error_sound_enabled)
       PlaySound (parse_error_sound, NULL, SND_NOWAIT | SND_ASYNC | SND_NODEFAULT) ;
+    render_failed_unseen = true ;
     buffer_message (mDivider, "\n") ;
     msgmodel_render_end (roFailed, 0) ;
     EditShowMessages (true) ;
@@ -2901,7 +2905,7 @@ void render_stopped (void)
     else
     {
       // there is the error to read; what else is due is said after the next render
-      nothing_to_say = true ;
+      nothing_to_say = render_failed_unseen = true ;
       if (parse_error_sound_enabled)
         PlaySound (parse_error_sound, NULL, SND_NOWAIT | SND_ASYNC | SND_NODEFAULT) ;
     }
@@ -4110,6 +4114,29 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
    return (false) ;
 }
 
+// The taskbar's button for the main window shows how far a render is (four times a second). A render that failed while the user was in
+// another program leaves it red until they come to this one. The pictures of the Insert menu count as those of one animation.
+static void show_progress_on_button (void)
+{
+  static PicturePercent percent ;
+  vfeSession&     Session (GetSession ()) ;
+  RenderProgress  progress = { rendering, rendersleep, Session.GetRealTimeRaytracing (), 0, Session.GetCurrentFrame (), Session.GetTotalFrames (), false } ;
+  DWORD           process = 0 ;
+
+  GetWindowThreadProcessId (GetForegroundWindow (), &process) ;
+  if (process == GetCurrentProcessId ())
+    render_failed_unseen = false ;
+  progress.Failed = render_failed_unseen ;
+  if (rendering_insert_menu)
+  {
+    progress.Rendering = true ;
+    progress.Frame = (int) InsertMenuSection + 1 ;
+    progress.Frames = (int) InsertMenuSections.size () ;
+  }
+  progress.Percent = percent.Of (progress.Frame, Session.GetPercentComplete ()) ;
+  TheTaskbarButton.Show (ProgressOnButton (progress)) ;
+}
+
 // Windows shuts down, or the user signs out: whether the program may be ended. What it asks about is its reason for Windows as well, whose
 // screen may cover the question. After a "no" the reason stays, since that screen comes then too; WM_ENDSESSION or the next time takes it back.
 static bool may_end_session (void)
@@ -4169,6 +4196,10 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
   static const UINT TaskbarCreated = RegisterWindowMessage ("TaskbarCreated") ;
   if (message == TaskbarCreated && main_window_hidden)
     TaskBarAddIcon (main_window, 0, ourIcon, "POV-Ray (Restore: DblClk ; Menu: Mouse2)") ;
+  // the taskbar has a button for this window now, or once more
+  static const UINT TaskbarButtonCreated = RegisterWindowMessage ("TaskbarButtonCreated") ;
+  if (message == TaskbarButtonCreated)
+    TheTaskbarButton.Created (hwnd) ;
 
   switch (message)
   {
@@ -4505,6 +4536,8 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 
     case WM_CREATE :
          main_window = hwnd ;
+         // (from the taskbar, which has fewer rights if this program was started as administrator)
+         ChangeWindowMessageFilterEx (hwnd, TaskbarButtonCreated, MSGFLT_ALLOW, NULL) ;
          if (UnattendedStart ())
            SetProp (hwnd, SettingsDirProperty, (HANDLE) (ULONG_PTR) UnattendedTag) ;
          else if (SettingsDirGiven)
@@ -4612,6 +4645,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            if (rendering)
            {
              rendering = false;
+             render_failed_unseen = true ;
              update_menu_for_render (false) ;
              PVEnableMenuItem (CM_FILERENDER, MF_DISABLED) ;
              PVEnableMenuItem (CM_STOPRENDER, MF_DISABLED) ;
@@ -4643,6 +4677,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            SendMessage (StatusPanelItems [IDC_STATUS_PROGRESS].hwnd, PBM_SETPOS, (WPARAM) LastRenderPercentage, 0) ;
            SetCaption (NULL) ;
          }
+         show_progress_on_button () ;
          if (delay_next_status)
          {
            delay_next_status -= 250 ;
@@ -4874,6 +4909,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          // a real-time render's frames are no longer posted to this window
          WinLegacyDisplay::FramesEnd (true) ;
          HdrShutdown () ;
+         TheTaskbarButton.Gone () ;
          ExternalEvent (EventDestroy, 0) ;
          // the state of the program at exit, always (the choices made in menus were saved when they were made)
          ChosenText (toolbar_combobox, SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)) ;

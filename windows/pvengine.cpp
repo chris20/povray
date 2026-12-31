@@ -312,7 +312,6 @@ bool                    first_frame = false ;
 bool                    check_new_version ;
 bool                    check_news ;
 bool                    send_system_info ;
-bool                    homeInferred = false ;          // the registry names no installation of this version (not read with /INIDIR)
 bool                    newVersionPending = false;      // this is the first start of a new version, but it has something to render
 bool                    output_to_file ;
 bool                    UpdateCheckDone = false ;
@@ -1442,7 +1441,6 @@ static bool set_up_places (void)
   strcpy (SettingsPath, places.settings.c_str ()) ;
   sprintf (ToolIniFileName, "%spvtools.ini", SettingsPath) ;
   sprintf (EngineIniFileName, "%spvengine.ini", SettingsPath) ;
-  homeInferred = !SettingsDirGiven && facts.registryHome.empty () ;
   UserSettingsRoot [0] = '\0' ;
   if (places.settingsFrom == kSettingsUser)
   {
@@ -2277,12 +2275,13 @@ bool start_rendering (bool ignore_source_file, bool go_on)
     else
       wrapped_printf ("No povray.ini in the settings folder: the built-in defaults are used.") ;
 
-    if (AutoAppendPaths || homeInferred)
+    if (AutoAppendPaths)
     {
       sprintf (str, "%sinclude", DocumentsPath) ;
       opts.AddLibraryPath (str);
-      opts.AddLibraryPath (FontPath);
     }
+    // (scenes name the fonts of Windows without a folder, whatever is set for the include files)
+    opts.AddLibraryPath (FontPath);
 
     if (!StartInsertRender)
     {

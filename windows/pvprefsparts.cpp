@@ -70,6 +70,7 @@ namespace povwin
 {
 
 extern char             DefaultRenderIniFileName [_MAX_PATH] ;
+extern bool             AutoAppendPaths ;
 extern int              io_restrictions ;
 extern std::vector<PermittedFolder> WriteFolders ;      // as the session has them (pvmisc.cpp)
 extern std::vector<PermittedFolder> ReadFolders ;
@@ -255,6 +256,7 @@ struct IncludeFolders
   std::vector<Row>      Rows ;                      // as they are shown
   std::string           Stamp ;                     // of the file as it was read
   std::string           Said ;                      // about the last thing that was done, in place of the note
+  bool                  Own ;                       // the program's own folder is searched too, as the note says it
   ComingBack            Return ;
   bool                  Filling ;
 } ;
@@ -348,8 +350,8 @@ std::string IncludeNote (int choice)
   }
   if (Include->List.ErrorLine () > 0)
     return ("No render starts because of line " + std::to_string (Include->List.ErrorLine ()) + " of povray.ini: " + Include->List.Error ()) ;
-  return ("A file is looked for beside the scene first, then in these folders from top to bottom, and at last in the program's own. "
-          "The list is in povray.ini and holds for every render.") ;
+  return (std::string ("A file is looked for beside the scene first, then in these folders from top to bottom") +
+          (AutoAppendPaths ? ", and at last in the program's own" : "") + ". The list is in povray.ini and holds for every render.") ;
 }
 
 void ShowIncludeChoice (HWND part)
@@ -359,6 +361,7 @@ void ShowIncludeChoice (HWND part)
   Enable (part, IDC_PART_REMOVE, choice >= 0 && Include->List.Entries () [choice].State == lsPlain) ;
   Enable (part, IDC_PART_UP, Include->List.PlaceAfter (choice, -1) >= 0) ;
   Enable (part, IDC_PART_DOWN, Include->List.PlaceAfter (choice, 1) >= 0) ;
+  Include->Own = AutoAppendPaths ;
   SetDlgItemTextW (part, IDC_PART_NOTE, WideIniText (IncludeNote (choice)).c_str ()) ;
 }
 
@@ -485,6 +488,8 @@ INT_PTR CALLBACK IncludeProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
     case WM_PARTREFRESH :
          if (Include->Return.Now (hDlg) || StampOfFile (DefaultRenderIniFileName) != Include->Stamp)
            ShowIncludeFolders (hDlg, -1) ;
+         else if (AutoAppendPaths != Include->Own)
+           ShowIncludeChoice (hDlg) ;
          return (TRUE) ;
 
     case WM_NOTIFY :

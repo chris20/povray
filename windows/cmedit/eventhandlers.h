@@ -49,7 +49,8 @@ int PrintText (CCodeMax *e, const CodemaxPrintEx &What, const char *Output) ;   
 int MetricToInchThousandths (int Hundredths) ;       // hundredths of a millimeter in thousandths of an inch
 RECT MarginsOfPage (bool &Metric) ;                  // in hundredths of a millimeter if Metric is set afterwards, else in thousandths of an inch
 // The folders that an INI file names in its Library_Path lines, as a render takes them. The program hands this function over
-// (pvlibfolders.h), since only POV-Ray's own parser knows what such a line means; without it there are none.
+// (pvlibfolders.h), since only POV-Ray's own parser knows what such a line means; without it there are none. Asked without a
+// file, it gives the program's own include folder, or none if that is not to be searched.
 typedef std::vector<std::string> (*LibraryFoldersFunction) (const std::string &IniFile) ;
 extern "C" void SetLibraryFolders (LibraryFoldersFunction Folders) ;
 CStdString FindIncludeFile (LPCSTR Name, LPCSTR Current) ;    // the file that Name in an #include in the file Current leads to

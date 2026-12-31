@@ -156,7 +156,6 @@ extern bool                                 preserve_bitmap ;
 extern bool                                 check_new_version ;
 extern bool                                 check_news ;
 extern bool                                 send_system_info ;
-extern bool                                 homeInferred ;
 extern bool                                 AutoAppendPaths ;
 extern bool                                 PreventSleep;
 extern unsigned                             screen_width ;

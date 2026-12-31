@@ -449,8 +449,9 @@ CStdString FindIncludeFile (LPCSTR Name, LPCSTR Current)
       const std::vector<std::string> beside = LibraryFoldersOf ((LPCSTR) (folder + "\\povray.ini")) ;
       libraries.insert (libraries.end (), beside.begin (), beside.end ()) ;
     }
+    const std::vector<std::string> own = LibraryFoldersOf ("") ;
+    libraries.insert (libraries.end (), own.begin (), own.end ()) ;
   }
-  libraries.push_back (std::string ((LPCSTR) DocumentsPath) + "include") ;
   for (const std::string &library : libraries)
   {
     str = FixPath (CStdString (library.c_str ()) + "\\" + Name) ;

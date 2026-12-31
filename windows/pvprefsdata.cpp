@@ -409,7 +409,7 @@ const PrefRow           PrefRows [] =
     "library path povray.ini directory" },
   { 0,                  ppInclude, pkGroup, "The program's own folder" },
   { pcOwnInclude,       ppInclude, pkCheck, "Always &search the program's own include folder too", NULL, pfProgram, "General/AutoAppendPaths", 0, 1,
-    NULL, { 0 }, "standard include append", "It holds the include files that come with POV-Ray, such as colors.inc." },
+    NULL, { 0 }, "standard include append", "Its files come before those that are built into the program, such as colors.inc." },
 
   { 0,                  ppPermissions, pkGroup, "Files a scene may read and write" },
   { pcRestrictions,     ppPermissions, pkRadio, "Files a scene may read and write", NULL, pfCommand, "Scripting/IO Restrictions", 0, 2,

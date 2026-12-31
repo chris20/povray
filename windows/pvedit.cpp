@@ -65,6 +65,7 @@ namespace povwin
 
 using namespace pov_parser;
 
+extern bool             AutoAppendPaths ;
 extern bool             debugging ;
 extern HWND             main_window ;
 
@@ -265,6 +266,15 @@ static std::vector<std::string> list_builtin_files (void)
 
 static const BuiltinFiles builtin_files = { read_builtin_file, list_builtin_files } ;
 
+// Where a render looks for an include file, for the editor's command that opens it: the folders that an INI file names, or, asked without a file,
+// the program's own folder, which comes after them.
+static std::vector<std::string> include_folders (const std::string &IniFile)
+{
+  if (!IniFile.empty ())
+    return (LibraryFolders (IniFile)) ;
+  return (std::vector<std::string> (AutoAppendPaths ? 1 : 0, std::string (DocumentsPath) + "include")) ;
+}
+
 HWND InitialiseEditor (HWND ParentWindow, HWND StatusWindow, const char *BinariesPath, const char *DocumentsPath)
 {
   HWND        hwnd ;
@@ -282,7 +292,7 @@ HWND InitialiseEditor (HWND ParentWindow, HWND StatusWindow, const char *Binarie
   SetInheritVersions (TakenOverVersions) ;
   SetUnwantedFiles (unwanted_files (DocumentsPath)) ;
   SetBuiltinFiles (&builtin_files) ;
-  SetLibraryFolders (LibraryFolders) ;
+  SetLibraryFolders (include_folders) ;
   // the folder of its settings files; an unattended start makes neither the folder nor a file in it
   SetSettingsFolder (SettingsPath, TakenOverVersions [0] == NULL, !UnattendedStart ()) ;
   // NULL is a critical start-up error, reported by WinMain

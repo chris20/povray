@@ -1126,6 +1126,7 @@ TEST_GROUP (EditorIncludeFile)
   POVRayIniPath = tree.Name ("povray.ini").c_str () ;
   TestFolders [tree.Name ("povray.ini")] = { tree.Name ("library"), tree.Name ("a library"), "parts", tree.Name ("$HOME %TEMP%") } ;
   TestFolders [tree.Name ("scene\\povray.ini")] = { tree.Name ("beside"), "more" } ;
+  TestFolders [""] = { tree.Name ("documents\\include") } ;                          // the program's own, asked for without a file
   SetLibraryFolders (&TestLibraryFolders) ;
   DocumentsPath = (tree.Name ("documents") + "\\").c_str () ;
   SetBuiltinFiles (&TestBuiltin) ;
@@ -1146,7 +1147,7 @@ TEST_GROUP (EditorIncludeFile)
     { "signs.inc",               scene, tree.Name ("$HOME %TEMP%\\signs.inc") },   // a folder is taken as it is given
     { "beside.inc",              scene, tree.Name ("beside\\beside.inc") },
     { "nail.inc",                scene, tree.Name ("scene\\more\\nail.inc") },
-    { "own.inc",                 scene, tree.Name ("beside\\own.inc") },          // before the documents' include folder
+    { "own.inc",                 scene, tree.Name ("beside\\own.inc") },          // before the program's own include folder
     { "own.inc",                 tree.Name ("library\\twice.inc"), tree.Name ("documents\\include\\own.inc") },
     { "beside.inc",              tree.Name ("library\\twice.inc"), "" },
     { "ash.map",                 scene, tree.Name ("library\\ash.map") },          // a copy on the disk comes first
@@ -1180,10 +1181,20 @@ TEST_GROUP (EditorIncludeFile)
   CHECK_EQ (std::string (FindIncludeFile ("colors.inc", scene.c_str ())), tree.Name ("scene\\colors.inc")) ;
   CHECK_EQ (std::string (FindIncludeFile ("<builtin>/colors.inc", scene.c_str ())), std::string ("<builtin>/colors.inc")) ;
 
-  CHECK_CONTEXT ("without the program's function: the documents' include folder and the built-in files") ;
+  CHECK_CONTEXT ("the program's own include folder is not searched ([General] AutoAppendPaths)") ;
+  tree.File ("documents\\include\\ash.map") ;
+  CHECK_EQ (std::string (FindIncludeFile ("ash.map", "")), tree.Name ("library\\ash.map")) ;
+  TestFolders [tree.Name ("povray.ini")].clear () ;
+  CHECK_EQ (std::string (FindIncludeFile ("ash.map", "")), tree.Name ("documents\\include\\ash.map")) ;
+  TestFolders.erase ("") ;
+  CHECK_EQ (std::string (FindIncludeFile ("ash.map", "")), std::string ("<builtin>/ash.map")) ;
+  CHECK_EQ (std::string (FindIncludeFile ("own.inc", "")), std::string ("")) ;
+
+  CHECK_CONTEXT ("without the program's function: the built-in files") ;
   SetLibraryFolders (NULL) ;
   CHECK_EQ (std::string (FindIncludeFile ("twice.inc", scene.c_str ())), std::string ("")) ;
-  CHECK_EQ (std::string (FindIncludeFile ("own.inc", scene.c_str ())), tree.Name ("documents\\include\\own.inc")) ;
+  CHECK_EQ (std::string (FindIncludeFile ("own.inc", scene.c_str ())), std::string ("")) ;
+  CHECK_EQ (std::string (FindIncludeFile ("ash.map", scene.c_str ())), std::string ("<builtin>/ash.map")) ;
   TestFolders.clear () ;
 
   POVRayIniPath = savedIni ;

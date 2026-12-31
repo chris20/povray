@@ -1,0 +1,64 @@
+//******************************************************************************
+///
+/// @file windows/pvhelppages.h
+///
+/// Which page of the wiki explains a word: the help of a program that has no help file.
+///
+/// @copyright
+/// @parblock
+///
+/// Persistence of Vision Ray Tracer ('POV-Ray') version 3.8.
+/// Copyright 1991-2017 Persistence of Vision Raytracer Pty. Ltd.
+///
+/// POV-Ray is free software: you can redistribute it and/or modify
+/// it under the terms of the GNU Affero General Public License as
+/// published by the Free Software Foundation, either version 3 of the
+/// License, or (at your option) any later version.
+///
+/// POV-Ray is distributed in the hope that it will be useful,
+/// but WITHOUT ANY WARRANTY; without even the implied warranty of
+/// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+/// GNU Affero General Public License for more details.
+///
+/// You should have received a copy of the GNU Affero General Public License
+/// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+///
+/// ----------------------------------------------------------------------------
+///
+/// POV-Ray is based on the popular DKB raytracer version 2.12.
+/// DKBTrace was originally written by David K. Buck.
+/// DKBTrace Ver 2.0-2.12 were written by David K. Buck & Aaron A. Collins.
+///
+/// @endparblock
+///
+//******************************************************************************
+
+#ifndef POVRAY_WINDOWS_PVHELPPAGES_H
+#define POVRAY_WINDOWS_PVHELPPAGES_H
+
+#include <stddef.h>
+
+#include <string>
+
+namespace povwin
+{
+
+// The address of the page about a word: a keyword of the scene language (with or without the # of a directive), an option of an INI file, a
+// macro or function of an include file, or one of the words by which the program asks for help about its own parts. Upper and lower case
+// are the same, unless there is a page for each. Of several words with a semicolon between them, as HTML Help takes them, it is the first
+// one that has a page. If there is none, it is the contents page: a word that isn't known never becomes part of an address.
+std::string HelpPage (const std::string &Words) ;
+
+// A place in the wiki, and the words that it explains, with a space between them. A * in it stands for the word.
+struct HelpPlace
+{
+  const char    *Page ;
+  const char    *Words ;
+} ;
+
+extern const HelpPlace  HelpPlaces [] ;
+extern const size_t     HelpPlaceCount ;
+
+}
+
+#endif // POVRAY_WINDOWS_PVHELPPAGES_H

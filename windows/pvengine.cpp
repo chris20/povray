@@ -91,6 +91,7 @@
 #include "pvdpi.h"
 #include "pvfilename.h"
 #include "pvfolder.h"
+#include "pvhelp.h"
 #include "pvabout.h"
 #include "pvask.h"
 #include "pvplaces.h"
@@ -369,7 +370,6 @@ unsigned                NumberOfCPUs ;
 HPALETTE                hPalApp ;
 HPALETTE                hPalBitmap ;
 HINSTANCE               hInstance ;
-HH_AKLINK               hh_aklink ;
 OSVERSIONINFO           version_info ;
 StatusPanelItem         StatusPanelItems [IDC_STATUS_ID_LAST + 1] ;
 
@@ -3964,7 +3964,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          n = Get_Benchmark_Version () ;
          if (!benchmark_mode)
          {
-           hh_aklink.pszKeywords = "Run Benchmark" ;
+           SetHelpWord ("Run Benchmark") ;
            sprintf (str, "This command will run the standard POV-Ray benchmark version %x.%02x.\n", n / 256, n % 256) ;
            strcat (str, "This will take some time, and there will be no display or file output.\n\n") ;
            strcat (str, "Note that the benchmark has changed since v3.6 and cannot be compared with it.\n\n") ;
@@ -4012,36 +4012,31 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_HELPLOOKUP :
          if (GetFocus () == GetRenderwinHandle ())
          {
-           hh_aklink.pszKeywords = "Render Window" ;
-           HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+           ShowHelp ("Render Window") ;
            return (true) ;
          }
          if (GetFocus () == toolbar_cmdline)
          {
-           hh_aklink.pszKeywords = "Toolbar Command Line" ;
-           HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+           ShowHelp ("Toolbar Command Line") ;
            return (true) ;
          }
          if (GetFocus () == toolbar_combobox)
          {
-           hh_aklink.pszKeywords = "Preset Rendering Options" ;
-           HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+           ShowHelp ("Preset Rendering Options") ;
            return (true) ;
          }
          if ((EditGetFlags () & EDIT_MSG_SELECTED) != 0)
-           HtmlHelp (NULL, engineHelpPath, HH_DISPLAY_TOC, 0) ;
+           ShowHelpContents () ;
          else
            EditContextHelp () ;
          return (true) ;
 
     case CM_HELPPOVWIN :
-         hh_aklink.pszKeywords = "welcome" ;
-         HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+         ShowHelp ("welcome") ;
          return (true) ;
 
     case CM_HELPSCENE :
-         hh_aklink.pszKeywords = "Scene Description Language" ;
-         HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+         ShowHelp ("Scene Description Language") ;
          return (true) ;
 
     case CM_FINDCOMMAND :
@@ -4053,8 +4048,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_HELPBUGS :
-         hh_aklink.pszKeywords = "Bug Reports" ;
-         HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+         ShowHelp ("Bug Reports") ;
          return (true) ;
 
     case CM_HELPCHANGES :
@@ -4222,17 +4216,16 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          // F1 in an open menu shows the page about that menu; else we expect that whatever routine caused the WM_HELP would
          // have set up the keyword
          if (lParam != 0 && ((const HELPINFO *) lParam)->iContextType == HELPINFO_MENUITEM)
-           hh_aklink.pszKeywords = OpenMenuHelp ((const HELPINFO *) lParam) ;
-         HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+           SetHelpWord (OpenMenuHelp ((const HELPINFO *) lParam)) ;
+         ShowHelpOnThatWord () ;
          return (true) ;
 
     case KEYWORD_LOOKUP_MESSAGE :
-         hh_aklink.pszKeywords = (LPCSTR) lParam ;
-         if (strncmp (hh_aklink.pszKeywords, "oooo", 4) == 0)
-           hh_aklink.pszKeywords = ""  ;
-         if (strncmp (hh_aklink.pszKeywords, "//", 2) == 0)
-           hh_aklink.pszKeywords = ""  ;
-         HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+         // (the lines of //oooo that divide the parts of many scenes have no word to look up)
+         if (strncmp ((LPCSTR) lParam, "oooo", 4) == 0 || strncmp ((LPCSTR) lParam, "//", 2) == 0)
+           ShowHelp ("") ;
+         else
+           ShowHelp ((LPCSTR) lParam) ;
          return (true) ;
 
     case TASKBAR_NOTIFY_MESSAGE :
@@ -4548,10 +4541,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
              {
                SendMessage (toolbar_combobox, CB_SETCURSEL, tb_combo_sel, 0) ;
                if (cb_expect_selchange)
-               {
-                 hh_aklink.pszKeywords = "Adding New Resolutions" ;
-                 HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
-               }
+                 ShowHelp ("Adding New Resolutions") ;
              }
              else
              {
@@ -5041,15 +5031,8 @@ static const char       AboutLegal [] = "This program is distributed in the hope
 // program, in a viewer that belongs to `owner`.
 static void ShowLicense (HWND owner)
 {
-  struct stat           st ;
-
-  if (stat (engineHelpPath, &st) == 0)
-  {
-    hh_aklink.pszKeywords = "POV-Ray License" ;
-    if (HtmlHelp (main_window, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink))
-      return ;
-  }
-  DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_VIEW), owner, (DLGPROC) PovLegalDialogProc, (LPARAM) owner) ;
+  if (!ShowInHelpFile (main_window, "POV-Ray License"))
+    DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_VIEW), owner, (DLGPROC) PovLegalDialogProc, (LPARAM) owner) ;
 }
 
 // What "Copy details" in the About box puts on the clipboard: the lines a problem report should begin with.
@@ -5116,13 +5099,11 @@ static bool AboutChosen (HWND box, AboutBoxChoice choice)
          break ;
 
     case abCredits :
-         // by its place in the help file: the index has no entry for "Contributors to POV-Ray"
-         HtmlHelp (NULL, (std::string (engineHelpPath) + "::/t2_5.html#t2_5_6").c_str (), HH_DISPLAY_TOPIC, 0) ;
+         ShowHelp ("Contributors to POV-Ray") ;
          break ;
 
     case abLibraries :
-         hh_aklink.pszKeywords = "Support Library Licenses" ;
-         HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+         ShowHelp ("Support Library Licenses") ;
          break ;
 
     case abWebSite :
@@ -5130,8 +5111,7 @@ static bool AboutChosen (HWND box, AboutBoxChoice choice)
          break ;
 
     case abReportProblem :
-         hh_aklink.pszKeywords = "Bug Reports" ;
-         HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+         ShowHelp ("Bug Reports") ;
          break ;
 
     case abCopyDetails :
@@ -5143,7 +5123,6 @@ static bool AboutChosen (HWND box, AboutBoxChoice choice)
 void ShowAboutBox (void)
 {
   static bool           showing = false ;
-  struct stat           st ;
   AboutBoxInfo          info ;
 
   if (showing)
@@ -5159,7 +5138,6 @@ void ShowAboutBox (void)
   info.Copyright = POV_RAY_COPYRIGHT ;
   info.Legal = AboutLegal ;
   info.LicenseElsewhere = license.c_str () ;
-  info.HelpLinks = stat (engineHelpPath, &st) == 0 ;
   info.UpdateCheck = POV_RAY_HAS_UPDATE_CHECK != 0 ;
   info.Chosen = AboutChosen ;
 
@@ -5692,11 +5670,8 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   validatePath (modulePath) ;
 
   sprintf (engineHelpPath, "%shelp\\povray.chm", BinariesPath) ;
+  SetHelpFile (engineHelpPath) ;
   HtmlHelp (NULL, NULL, HH_INITIALIZE, (DWORD_PTR) &help_cookie) ;
-  memset (&hh_aklink, 0, sizeof (hh_aklink)) ;
-  hh_aklink.cbStruct = sizeof (hh_aklink) ;
-  hh_aklink.fIndexOnFail = true ;
-  hh_aklink.pszWindow = "POV-Ray Help" ;
 
   SHGetFolderPath (NULL, CSIDL_FONTS, NULL, SHGFP_TYPE_CURRENT, FontPath) ;
 

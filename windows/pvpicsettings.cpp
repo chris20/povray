@@ -41,7 +41,6 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <commdlg.h>
-#include <htmlhelp.h>
 #include <uxtheme.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,6 +53,7 @@
 #include "pvedit.h"
 #include "pvfilename.h"
 #include "pvfolder.h"
+#include "pvhelp.h"
 #include "pvoptline.h"
 #include "pvpicsettings.h"
 #include "pvsections.h"
@@ -75,11 +75,9 @@ extern char             SecondaryRenderIniFileName [_MAX_PATH] ;
 extern char             SecondaryRenderIniFileSection [SectionNameSize] ;
 extern char             RegionStr [128] ;
 extern char             TempRegionStr [128] ;
-extern char             engineHelpPath [_MAX_PATH] ;
 extern int              tb_combo_sel ;
 extern HWND             toolbar_combobox ;
 extern HWND             toolbar_cmdline ;
-extern HH_AKLINK        hh_aklink ;
 
 extern void init_ofn (OPENFILENAME *ofn, HWND hWnd, char *title, char *name, int maxlen, char *lastPath, char *defaultExt) ;
 
@@ -745,8 +743,7 @@ void SettingsWindow::Command (int Id, int Code)
          break ;
 
     case IDC_COMMANDHELP :
-         hh_aklink.pszKeywords = "command-line dialog" ;
-         HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+         ShowHelp ("command-line dialog") ;
          break ;
 
     case IDCANCEL :
@@ -796,7 +793,7 @@ bool PictureSettings (HWND Owner, int Page)
   SettingsWindow        window (Owner, Page) ;
   INT_PTR               render ;
 
-  hh_aklink.pszKeywords = "command-line options" ;
+  SetHelpWord ("command-line options") ;
   SettingsWindow::m_KeyHook = SetWindowsHookEx (WH_MSGFILTER, SettingsWindow::KeyHook, NULL, GetCurrentThreadId ()) ;
   render = DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_PICSETTINGS), Owner, (DLGPROC) SettingsWindow::DialogProc, (LPARAM) &window) ;
   if (SettingsWindow::m_KeyHook != NULL)

@@ -248,6 +248,12 @@
     <ClInclude Include="..\pvfolder.h">
       <Filter>Headers</Filter>
     </ClInclude>
+    <ClInclude Include="..\pvhelp.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pvhelppages.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
     <ClInclude Include="..\pvbeside.h">
       <Filter>Headers</Filter>
     </ClInclude>
@@ -441,6 +447,12 @@
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvfolder.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvhelp.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvhelppages.cpp">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\pvbeside.cpp">

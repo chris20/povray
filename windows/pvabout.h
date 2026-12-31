@@ -66,7 +66,6 @@ struct AboutBoxInfo
   const char      *Copyright ;
   const char      *Legal ;      // no warranty, and the license; the box adds that its License link shows the license
   const char      *LicenseElsewhere ;   // the sentence that says where the license can be read when the box has no links
-  bool            HelpLinks ;   // the links that open a topic of the help file are shown
   bool            UpdateCheck ; // "Check for updates" is offered
 
   // Called while the box is open, with the box as the window that owns whatever the choice opens. For abCopyDetails

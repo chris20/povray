@@ -65,16 +65,15 @@ struct AboutLink
   const wchar_t   *Id ;         // the link's href, which Windows hands back when the link is clicked
   const wchar_t   *Text ;
   AboutBoxChoice  Choice ;
-  bool            NeedsHelp ;   // opens a topic of the help file
 } ;
 
 const AboutLink Links [] =
 {
-  { L"license",   L"License",           abLicense,        false },
-  { L"credits",   L"Credits",           abCredits,        true  },
-  { L"libraries", L"Libraries",         abLibraries,      true  },
-  { L"site",      L"povray.org",        abWebSite,        false },
-  { L"report",    L"Report a problem",  abReportProblem,  true  }
+  { L"license",   L"License",           abLicense       },
+  { L"credits",   L"Credits",           abCredits       },
+  { L"libraries", L"Libraries",         abLibraries     },
+  { L"site",      L"povray.org",        abWebSite       },
+  { L"report",    L"Report a problem",  abReportProblem }
 } ;
 
 const size_t LinkCount = sizeof (Links) / sizeof (Links [0]) ;
@@ -203,7 +202,6 @@ bool ShowAboutDialog (const AboutBoxInfo& Info)
 {
   BoxState              state ;
   std::wstring          text = Wide (Info.Version) + L"\n" + Wide (Info.Build) + L"\n" + Wide (Info.Copyright) + L"\n\n" + Wide (Info.Legal) ;
-  bool                  first = true ;
   TASKDIALOGCONFIG      page ;
   TASKDIALOG_BUTTON     buttons [2] ;
   int                   pressed = 0 ;
@@ -216,11 +214,8 @@ bool ShowAboutDialog (const AboutBoxInfo& Info)
   state.Content = Plain (text) + L" You may view a copy of the license through the License link below.\n\n" ;
   for (size_t i = 0 ; i < LinkCount ; i++)
   {
-    if (Links [i].NeedsHelp && !Info.HelpLinks)
-      continue ;
-    if (!first)
+    if (i > 0)
       state.Content += LinkSeparator ;
-    first = false ;
     state.Content += L"<a href=\"" ;
     state.Content += Links [i].Id ;
     state.Content += L"\">" ;

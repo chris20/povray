@@ -576,6 +576,8 @@
     <ClInclude Include="..\pvdpi.h" />
     <ClInclude Include="..\pvfilename.h" />
     <ClInclude Include="..\pvfolder.h" />
+    <ClInclude Include="..\pvhelp.h" />
+    <ClInclude Include="..\pvhelppages.h" />
     <ClInclude Include="..\pvhdr.h" />
     <ClInclude Include="..\pvbeside.h" />
     <ClInclude Include="..\pvqueue.h" />
@@ -721,6 +723,14 @@
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\pvfolder.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="..\pvhelp.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Include="..\pvhelppages.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>

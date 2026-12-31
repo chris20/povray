@@ -174,7 +174,6 @@ extern HWND                                 toolbar_cmdline ;
 extern HWND                                 toolbar_combobox ;
 extern HWND                                 rebar_window ;
 extern HMENU                                hMenuBar ;
-extern HH_AKLINK                            hh_aklink ;
 extern WINDOWPLACEMENT                      mainwin_placement ;
 
 #define MAX_DIRSPEC 70                          // the numbers of the entries go up to this

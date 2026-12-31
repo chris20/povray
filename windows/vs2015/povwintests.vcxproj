@@ -273,6 +273,7 @@
     <ClCompile Include="..\pvpermittedlist.cpp" />
     <ClCompile Include="..\pvsearch.cpp" />
     <ClCompile Include="..\pvprefslayout.cpp" />
+    <ClCompile Include="..\pvhelppages.cpp" />
     <ClCompile Include="..\pvnotices.cpp" />
     <ClCompile Include="..\pvshutdown.cpp" />
     <ClCompile Include="..\pvtaskbar.cpp" />
@@ -299,6 +300,7 @@
       <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;$(ScintillaRoot)lexilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>_MBCS;_CRT_NON_CONFORMING_SWPRINTFS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
+    <ClCompile Include="..\..\tests\windows\test_helppages.cpp" />
     <ClCompile Include="..\..\tests\windows\test_keymap.cpp">
       <UndefinePreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX</UndefinePreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(ScintillaRoot)scintilla\include;$(ScintillaRoot)lexilla\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>

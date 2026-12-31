@@ -41,7 +41,6 @@
 #include <windows.h>
 #include <commdlg.h>
 #include <commctrl.h>
-#include <htmlhelp.h>
 #include <shellapi.h>
 #include <setjmp.h>
 #include <string.h>
@@ -54,6 +53,7 @@
 #include "pvdialog.h"
 #include "pvbeside.h"
 #include "pvfilename.h"
+#include "pvhelp.h"
 #include "pvnotices.h"
 #include "pvqueue.h"
 #include "renderpos.h"
@@ -72,7 +72,6 @@ std::string             otaHelpString ;             // (F1 asks for it again, se
 
 
 extern int              listbox_ychar ;
-extern char             engineHelpPath [_MAX_PATH] ;
 extern char             lastRenderName [_MAX_PATH] ;
 extern char             lastRenderPath [_MAX_PATH] ;
 extern char             lastQueuePath [_MAX_PATH] ;
@@ -93,7 +92,6 @@ extern unsigned         screen_width ;
 extern unsigned         screen_height ;
 extern unsigned         renderwin_8bits ;
 extern unsigned         auto_render ;
-extern HH_AKLINK        hh_aklink ;
 
 // include prototype here to avoid the need to include commdlg.h in all files
 extern void init_ofn (OPENFILENAME *ofn, HWND hWnd, char *title, char *name, int maxlen, char *lastPath, char *defaultExt);
@@ -230,7 +228,7 @@ INT_PTR CALLBACK PovShortCommandLineDialogProc (HWND hDlg, UINT message, WPARAM 
   {
     case WM_INITDIALOG :
          had_region = false ;
-         hh_aklink.pszKeywords = "command-line options" ;
+         SetHelpWord ("command-line options") ;
          CenterWindowRelative ((HWND) lParam, hDlg, true, true) ;
          FitWindowInWindow (NULL, hDlg) ;
          SetDlgItemText (hDlg, IDC_COMMANDLINE, command_line) ;
@@ -443,8 +441,7 @@ static INT_PTR CALLBACK FileQueueProc (HWND hDlg, UINT message, WPARAM wParam, L
                 return (true) ;
 
            case IDC_CONTEXTHELP :
-                hh_aklink.pszKeywords = "File Queue" ;
-                HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+                ShowHelp ("File Queue") ;
                 return (true) ;
          }
          break ;
@@ -493,7 +490,7 @@ INT_PTR CALLBACK PovFeatureAdviceDialogProc (HWND hDlg, UINT message, WPARAM wPa
   switch (message)
   {
     case WM_INITDIALOG :
-         hh_aklink.pszKeywords = otaHelpString.c_str () ;
+         SetHelpWord (otaHelpString) ;
          SetWindowText (hDlg, otaTitle.c_str ()) ;
          SetDlgItemText (hDlg, IDC_ADVICETEXT, otaText.c_str ()) ;
          FitToText (hDlg, IDC_ADVICETEXT) ;
@@ -531,8 +528,7 @@ INT_PTR CALLBACK PovFeatureAdviceDialogProc (HWND hDlg, UINT message, WPARAM wPa
                 return (true) ;
 
            case IDC_CONTEXTHELP :
-                hh_aklink.pszKeywords = otaHelpString.c_str () ;
-                HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+                ShowHelp (otaHelpString) ;
                 return (true) ;
          }
          break ;
@@ -659,8 +655,7 @@ INT_PTR CALLBACK PovHdrBrightDialogProc (HWND hDlg, UINT message, WPARAM wParam,
                 return (true) ;
 
            case IDC_CONTEXTHELP :
-                hh_aklink.pszKeywords = "Render Window Menu" ;
-                HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+                ShowHelp ("Render Window Menu") ;
                 return (true) ;
          }
          break ;

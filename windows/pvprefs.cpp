@@ -49,7 +49,6 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <commctrl.h>
-#include <htmlhelp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -66,6 +65,7 @@
 #include "pvcommands.h"
 #include "pvdpi.h"
 #include "pvedit.h"
+#include "pvhelp.h"
 #include "pvhitlist.h"
 #include "pvprefs.h"
 #include "pvprefsdata.h"
@@ -83,8 +83,6 @@ namespace povwin
 {
 
 extern HWND             main_window ;
-extern HH_AKLINK        hh_aklink ;
-extern char             engineHelpPath [_MAX_PATH] ;
 
 static_assert (ppCount == CM_LASTPREFSPAGE - CM_FIRSTPREFSPAGE + 1 && ppTools == CM_PREFSTOOLS - CM_FIRSTPREFSPAGE,
                "the pages of the Preferences and the numbers of their entries") ;
@@ -1324,8 +1322,7 @@ INT_PTR CALLBACK WindowProc (HWND dlg, UINT message, WPARAM wParam, LPARAM lPara
          return (TRUE) ;
 
     case WM_HELP :
-         hh_aklink.pszKeywords = PrefPageHelp (Current) ;
-         HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+         ShowHelp (PrefPageHelp (Current)) ;
          return (TRUE) ;
 
     case OpenHitMessage :

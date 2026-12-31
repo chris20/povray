@@ -105,6 +105,10 @@ TEST_GROUP (HelpPageOfAWord)
     { "f_torus",                "Reference:Functions.inc#Index_Entry_include_files_f_torus" },
     { "CHSL2RGB",               "Reference:Colors.inc#Index_Entry_include_files_CHSL2RGB" },
     { "chsl2rgb",               "Reference:Colors.inc#Index_Entry_include_files_CHSL2RGB" },
+    // those that have no place of their own on the page: the browser looks for the word there
+    { "Round_Box",              "Reference:Shapes.inc#:~:text=Round_Box" },
+    { "set_camera",             "Reference:Screen.inc#:~:text=Set_Camera" },
+    { "f_wood",                 "Reference:Functions.inc#Pattern_functions:~:text=f_wood" },
     // several words, as a window has them that tells about several things at once
     { "Output_File_Name;Render Window Menu;sounds",     "Reference:File_Output_Options#Output_File_Name" },
     { "My_Thing;Render Window Menu;sounds",             "Documentation:Windows_Section_5.3#The_Render_Window_context_menu" },
@@ -172,7 +176,8 @@ TEST_GROUP (HelpPlacesAreWellFormed)
 
     CHECK_CONTEXT ("%s", page.c_str ()) ;
     CHECK (page.compare (0, 10, "Reference:") == 0 || page.compare (0, 14, "Documentation:") == 0) ;
-    CHECK_EQ (page.find_first_not_of ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_:/.-#%*"), std::string::npos) ;
+    CHECK_EQ (page.find_first_not_of ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_:/.-#%*~="), std::string::npos) ;
+    CHECK (page.find_first_of ("~=") == std::string::npos || (page.find ('#') < page.find (":~:text=*") && page.find (":~:text=*") + 9 == page.size ())) ;
     CHECK (page.find ('#') == page.rfind ('#') && page.find ('*') == page.rfind ('*')) ;
     CHECK (i == 0 || strcmp (HelpPlaces [i - 1].Page, HelpPlaces [i].Page) < 0) ;                       // (in order, and each place once)
 
@@ -190,5 +195,5 @@ TEST_GROUP (HelpPlacesAreWellFormed)
       words++ ;
     }
   }
-  CHECK (words > 800) ;
+  CHECK (words > 900) ;
 }

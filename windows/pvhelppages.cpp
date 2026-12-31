@@ -151,8 +151,9 @@ std::string HelpPage (const std::string &Words)
 }
 
 // Made from the wiki's page "Reference: Keywords", which says where each keyword and option is explained, and from the marks for the index in
-// the other pages of the reference, by which the macros and functions of the include files are found. If a page of the wiki gets another
-// name, or a part of one, it changes here too.
+// the other pages of the reference, by which the macros and functions of the include files are found. About a hundred of those are described
+// without a mark: with ":~:text=" in the address the browser looks for the word itself, and one that does not know this opens the page at its
+// top. If a page of the wiki gets another name, or a part of one, it changes here too.
 const HelpPlace         HelpPlaces [] =
 {
 // the table begins here
@@ -225,6 +226,7 @@ const HelpPlace         HelpPlaces [] =
   { "Reference:Cutaway_Textures", "cutaway_textures" },
   { "Reference:Cylinder", "cylinder" },
   { "Reference:Cylindrical_Pattern", "cylindrical" },
+  { "Reference:Debug.inc#:~:text=*", "Debug_Inc_Stack Debug_Message Set_Debug" },
   { "Reference:Declare_and_Local_Directives#Declaring_identifiers", "declare" },
   { "Reference:Declare_and_Local_Directives#Deprecation_Support", "deprecated" },
   { "Reference:Declare_and_Local_Directives#Destroying_Identifiers_with_undef", "undef" },
@@ -285,11 +287,16 @@ const HelpPlace         HelpPlaces [] =
     " f_sphere f_spikes f_spikes_2d f_spiral f_steiners_roman f_strophoid f_strophoid_2d f_superellipsoid f_th f_torus f_torus2"
     " f_torus_gumdrop f_umbrella f_witch_of_agnesi f_witch_of_agnesi_2d" },
   { "Reference:Functions.inc#Internal_Functions", "internal" },
+  { "Reference:Functions.inc#Pattern_functions:~:text=*",
+    "f_agate f_boxed f_bozo f_brick f_bumps f_checker f_crackle f_cylindrical f_dents f_gradientX f_gradientY f_gradientZ f_granite"
+    " f_hexagon f_leopard f_mandel f_marble f_onion f_planar f_radial f_ripples f_spherical f_spiral1 f_spiral2 f_spotted f_waves f_wood"
+    " f_wrinkles" },
   { "Reference:General_Output_Options#Index_Entry_*", "Resolution" },
   { "Reference:General_Output_Options#Index_Entry_*_ini-option", "Height Test_Abort Test_Abort_Count Width" },
   { "Reference:General_Output_Options#Max_Image_Buffer_Memory", "max_image_buffer_memory" },
   { "Reference:General_Output_Options#Partial_Output_Options", "end_column end_row start_column start_row" },
   { "Reference:General_Output_Options#Resuming_Options", "continue_trace create_continue_trace_log create_ini" },
+  { "Reference:Glass.inc#Glass_interior_macros:~:text=*", "I_Glass_Exp I_Glass_Sqr" },
   { "Reference:Global_Settings", "global_settings" },
   { "Reference:Global_Settings#ADC_Bailout", "adc_bailout" },
   { "Reference:Global_Settings#Ambient_Light", "ambient_light" },
@@ -338,6 +345,7 @@ const HelpPlace         HelpPlaces [] =
   { "Reference:Light_Source#Projected_Through", "projected_through" },
   { "Reference:Light_Source#Shadowless_Lights", "shadowless" },
   { "Reference:Light_Source#Spotlights", "falloff point_at radius spotlight tightness" },
+  { "Reference:Makegrass.inc#:~:text=*", "MakeBlade MakeGrassPatch MakePrairie" },
   { "Reference:Marble_Pattern", "marble" },
   { "Reference:Material", "material" },
   { "Reference:Math.inc#Index_Entry_*",
@@ -345,6 +353,7 @@ const HelpPlace         HelpPlaces [] =
     " GetStats Gradient_Directional Gradient_Length Histogram max3 Mean min3 odd SetGradientAccuracy sgn sind Std_Dev tand VAngle VCos_Angle"
     " vCurl VDist VDot5D VEq VEq5D vGradient VLength5D VMin VNormalize5D VPerp_Adjust VPerp_To_Plane VPerp_To_Vector VPow VPow5D"
     " VProject_Axis VProject_Plane VRotation VSqr VWith_Len VZero VZero5D" },
+  { "Reference:Math.inc#Vector_functions_and_macros:~:text=*", "VAngleD VMax VRotationD" },
   { "Reference:Media", "media" },
   { "Reference:Media#Index_Entry_*", "atmosphere" },
   { "Reference:Media_Types#Absorption", "absorption" },
@@ -353,6 +362,8 @@ const HelpPlace         HelpPlaces [] =
   { "Reference:Mesh", "mesh" },
   { "Reference:Mesh#Solid_Mesh", "inside_vector" },
   { "Reference:Mesh2", "face_indices mesh2 normal_indices normal_vectors uv_indices vertex_vectors" },
+  { "Reference:Meshmaker.inc#:~:text=*",
+    "BuildSpline BuildWriteMesh2 CheckFileName Coons LInterpolate MSM Paramcalc Prism1 SweepSpline1 SweepSpline2 TwoVarSurf" },
   { "Reference:No_Image_Object_Modifier", "no_image" },
   { "Reference:No_Radiosity_Object_Modifier", "no_radiosity" },
   { "Reference:No_Reflection_Object_Modifier", "no_reflection" },
@@ -400,6 +411,7 @@ const HelpPlace         HelpPlaces [] =
   { "Reference:Quadric", "quadric" },
   { "Reference:Quartic", "quartic" },
   { "Reference:Quilted_Pattern", "quilted" },
+  { "Reference:Rad_def.inc#:~:text=*", "Rad_Settings" },
   { "Reference:Radial_Pattern", "radial" },
   { "Reference:Radiosity", "radiosity" },
   { "Reference:Radiosity#Importance", "importance" },
@@ -428,10 +440,21 @@ const HelpPlace         HelpPlaces [] =
   { "Reference:Scene_Parsing_Options#Include_Header_File_Name", "include_header" },
   { "Reference:Scene_Parsing_Options#Index_Entry_*_ini-option", "Declare Version" },
   { "Reference:Scene_Parsing_Options#Library_Paths", "library_path" },
+  { "Reference:Screen.inc#:~:text=*",
+    "Reset_Camera Screen_Object Screen_Plane Set_Camera Set_Camera_Angle Set_Camera_Aspect Set_Camera_Aspect_Ratio Set_Camera_Location"
+    " Set_Camera_Look_At Set_Camera_Sky Set_Camera_Zoom" },
+  { "Reference:Shapes.inc#:~:text=*",
+    "IsectN Round_Box Round_Box_Merge Round_Cone Round_Cone2 Round_Cone2_Merge Round_Cone3 Round_Cone3_Merge Round_Cone_Merge Round_Cylinder"
+    " Round_Cylinder_Merge Smooth_Quad Wire_Box Wire_Box_Merge" },
   { "Reference:Shapes.inc#Index_Entry_*",
     "Align_Object Bevelled_Text Center_Object Circle_Text Connect_Spheres Extents HF_Cylinder HF_Sphere HF_Square HF_Torus Isect Quad"
     " Round_Box_Union Round_Cone2_Union Round_Cone3_Union Round_Cone_Union Round_Cylinder_Union Spheroid Supercone Supertorus Text_Space"
     " Text_Width Wedge Wire_Box_Union" },
+  { "Reference:Shapes3.inc#:~:text=*",
+    "Column_N Column_N_AB Egg_Shape Facetted_Egg Facetted_Egg_Shape Facetted_Sphere Half_Hollowed_Rounded_Cylinder1"
+    " Half_Hollowed_Rounded_Cylinder2 Pyramid_N Pyramid_N_AB Ring_Sphere Round_Conic_Prism Round_Conic_Torus Round_Cylinder_Tube"
+    " Round_N_Tube_Polygon Round_Pyramid_N_in Round_Pyramid_N_out Rounded_Tube Rounded_Tube_AB Segment_of_CylinderRing Segment_of_Object"
+    " Segment_of_Torus" },
   { "Reference:Shell_Command_Options",
     "fatal_error_command post_frame_command post_scene_command pre_frame_command pre_scene_command user_abort_command" },
   { "Reference:Shell_Command_Options#Shell_Command_Return_Actions",
@@ -451,6 +474,7 @@ const HelpPlace         HelpPlaces [] =
   { "Reference:Square_Pattern", "square" },
   { "Reference:Strings#Index_Entry_*", "chr concat datetime str Strings strlwr strupr substr vstr" },
   { "Reference:Strings#String_Functions", "now" },
+  { "Reference:Strings.inc#:~:text=*", "CRGBFTStr Smooth_Triangle_Str" },
   { "Reference:Strings.inc#Index_Entry_*", "CRGBStr Parse_String Triangle_Str" },
   { "Reference:Strings.inc#Index_Entry_*_short_form", "VStr2D" },
   { "Reference:Sturm_Object_Modifier", "sturm" },
@@ -492,6 +516,7 @@ const HelpPlace         HelpPlaces [] =
   { "Reference:Transformations#Rotate", "rotate" },
   { "Reference:Transformations#Scale", "scale" },
   { "Reference:Transformations#Translate", "translate" },
+  { "Reference:Transforms.inc#:~:text=*", "vinv_transform" },
   { "Reference:Transforms.inc#Index_Entry_*",
     "Align_Trans Axial_Scale_Trans Axis_Rotate_Trans Center_Trans Matrix_Trans Point_At_Trans Reorient_Trans Rotate_Around_Trans Shear_Trans"
     " spline_trans vtransform" },

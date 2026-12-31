@@ -219,8 +219,9 @@ Changed Behaviour
   - POV-Ray for Windows: if the help file (povray.chm) isn't there, F1 and all
     other ways to ask for help show the page about that word in your browser,
     on https://wiki.povray.org. They did nothing before. F1 knows the keywords
-    and options, and the macros and functions of the include files. Any other
-    word opens the table of contents, and isn't part of the address.
+    and options, and those macros and functions of the include files that are
+    described there. Any other word opens the table of contents, and isn't
+    part of the address.
 
   - POV-Ray for Windows: the About box no longer opens by itself every 14
     days. It waited for a click, also in front of a render started from the

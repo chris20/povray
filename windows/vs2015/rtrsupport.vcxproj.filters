@@ -41,5 +41,8 @@
     <ClInclude Include="..\rtrsupport\vidcapctl.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\rtrsupport\vidcapask.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

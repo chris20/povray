@@ -12,8 +12,14 @@
       <UniqueIdentifier>{90b6ce8a-dc01-4cad-a954-9ffb99251dfb}</UniqueIdentifier>
       <Extensions>*.h</Extensions>
     </Filter>
+    <Filter Include="Headers\Editor">
+      <UniqueIdentifier>{28570026-5cf5-5622-bd7a-d5eae660f26c}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source">
       <UniqueIdentifier>{b4c844cc-f3b1-4765-8c77-911f3b2d69b2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source\Editor">
+      <UniqueIdentifier>{2c66218a-5a34-5430-99f2-44774afeb026}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
@@ -203,13 +209,13 @@
       <Filter>Headers</Filter>
     </ClInclude>
     <ClInclude Include="..\cmedit\msgpane.h">
-      <Filter>Headers</Filter>
+      <Filter>Headers\Editor</Filter>
     </ClInclude>
     <ClInclude Include="..\cmedit\builtin.h">
-      <Filter>Headers</Filter>
+      <Filter>Headers\Editor</Filter>
     </ClInclude>
     <ClInclude Include="..\cmedit\msgsettings.h">
-      <Filter>Headers</Filter>
+      <Filter>Headers\Editor</Filter>
     </ClInclude>
     <ClInclude Include="..\pvstartupfiles.h">
       <Filter>Headers</Filter>
@@ -220,6 +226,54 @@
     <ClInclude Include="..\winprecomp.h" />
     <ClInclude Include="..\povwin_version.h">
       <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pvdpi.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pvfilename.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pvfolder.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pvbeside.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pvqueue.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pvsections.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pvtoolcmd.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pvpermission.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pvpermitted.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pvoptline.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pvpicsettings.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pvunderlay.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pvunderlaygui.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\cmedit\tabdrag.h">
+      <Filter>Headers\Editor</Filter>
+    </ClInclude>
+    <ClInclude Include="..\cmedit\editcmds.h">
+      <Filter>Headers\Editor</Filter>
+    </ClInclude>
+    <ClInclude Include="..\cmedit\options.h">
+      <Filter>Headers\Editor</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
@@ -323,16 +377,16 @@
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\cmedit\msgpane.cpp">
-      <Filter>Source</Filter>
+      <Filter>Source\Editor</Filter>
     </ClCompile>
     <ClCompile Include="..\cmedit\builtin.cpp">
-      <Filter>Source</Filter>
+      <Filter>Source\Editor</Filter>
     </ClCompile>
     <ClCompile Include="..\cmedit\msgsettings.cpp">
-      <Filter>Source</Filter>
+      <Filter>Source\Editor</Filter>
     </ClCompile>
     <ClCompile Include="..\cmedit\msgoptions.cpp">
-      <Filter>Source</Filter>
+      <Filter>Source\Editor</Filter>
     </ClCompile>
     <ClCompile Include="..\pvtext.cpp">
       <Filter>Source</Filter>
@@ -341,5 +395,98 @@
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\winprecomp.cpp" />
+    <ClCompile Include="..\pvunderlaydlg.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvpicsettings.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\cscintilla.cpp">
+      <Filter>Source\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvdpi.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvfilename.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvfolder.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvbeside.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvqueue.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvsections.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvtoolcmd.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvpermitted.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvpermission.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvoptline.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvpicture.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvpicturewin.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvunderlay.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvunderlaygui.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\keymap.cpp">
+      <Filter>Source\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\keydialog.cpp">
+      <Filter>Source\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\macros.cpp">
+      <Filter>Source\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\display.cpp">
+      <Filter>Source\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\tabdrag.cpp">
+      <Filter>Source\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\editcmds.cpp">
+      <Filter>Source\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\options.cpp">
+      <Filter>Source\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\cmedit.cpp">
+      <Filter>Source\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\dialogs.cpp">
+      <Filter>Source\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\editorinterface.cpp">
+      <Filter>Source\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\eventhandlers.cpp">
+      <Filter>Source\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\menusupport.cpp">
+      <Filter>Source\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\settings.cpp">
+      <Filter>Source\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\cmedit\StdStringList.cpp">
+      <Filter>Source\Editor</Filter>
+    </ClCompile>
   </ItemGroup>
 </Project>

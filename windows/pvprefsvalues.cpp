@@ -267,7 +267,7 @@ int ProgramValue (const PrefRow &row)
     case pcDrag :          return (RenderwinDragSelects) ;
     case pcOwnInclude :    return (AutoAppendPaths) ;
     case pcRestrictions :  return (io_restrictions) ;
-    case pcToolsPrint :    return (GetHKCU ("General", "PrintToolCommands", 0) != 0) ;
+    case pcToolsPrint :    return (GetHKCU ("General", "PrintToolCommands", 0) != 0 || GetHKCU ("General", "Debug", 0) != 0) ;
 #ifdef RTR_SUPPORT
     case pcCameraAllowed : return (GetVideoCaptureAllowed ()) ;
     case pcCamera :        return (CameraValue ()) ;
@@ -519,6 +519,10 @@ bool PrefEnabled (const PrefRow &Row)
 
     case pcClearHistory :
          return (OptionsHaveHistory ()) ;
+
+    // ([General] Debug, which can only be set in the file, prints them too)
+    case pcToolsPrint :
+         return (GetHKCU ("General", "Debug", 0) == 0) ;
 
     // a render has these when it starts
     case pcPicture :

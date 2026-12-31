@@ -629,8 +629,13 @@ void read_INI_settings (void)
   // (without a number of its own, a render has the one it was given at the start: a thread for each processor)
   if (GetHKCU("Renderer", "Threads", 0) >= 1 && GetHKCU("Renderer", "Threads", 0) <= 255)
     ThreadCount = GetHKCU("Renderer", "Threads", 0) ;
+  // (a number that means nothing counts as the default)
   render_priority = GetHKCU("Renderer", "Priority", CM_RENDERPRIORITY_NORMAL) ;
+  if (render_priority != CM_RENDERPRIORITY_BACKGROUND && render_priority != CM_RENDERPRIORITY_LOW && render_priority != CM_RENDERPRIORITY_HIGH)
+    render_priority = CM_RENDERPRIORITY_NORMAL ;
   on_completion = GetHKCU("Renderer", "Completion", CM_COMPLETION_NOTHING) ;
+  if (on_completion != CM_COMPLETION_MESSAGE && on_completion != CM_COMPLETION_EXIT)
+    on_completion = CM_COMPLETION_NOTHING ;
   GetHKCU("General", "SecondaryINISection", "[512x384, No AA]", SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)) ;
 
   // some paths change between betas; since the INI file is not created or removed

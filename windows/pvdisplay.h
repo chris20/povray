@@ -271,7 +271,7 @@ namespace pov_frontend
       void PlaceWindow (HWND hWnd, const RenderPlace& Place, int Dpi) ;
       void SetBars (HWND hWnd) ;
       POINT LargestSize (HWND hWnd) ;
-      void OpeningPlace (int Dpi, int *Width, int *Height) ;
+      void OpeningPlace (int Dpi, bool Beside, int *Width, int *Height) ;
       void RendersWithoutWindow (const char *Why) ;
       RenderPlace PlaceAtScale (int Dpi) ;
       void TakeScale (int Dpi, int Left, int Top) ;

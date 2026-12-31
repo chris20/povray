@@ -119,6 +119,11 @@ Changed Behaviour
     Preferences has the other choices, among them the one of before (where it
     was last).
 
+  - POV-Ray for Windows: the window of a render that is larger than the screen
+    ends above the taskbar, and no longer behind it. If only the width or only
+    the height of the picture is too large, the window has just the scroll bar
+    for that.
+
   - POV-Ray for Windows: dragging with the mouse in the render window moves
     the window. To select a part of the picture hold `Shift`. The page `Render
     Window` of the Preferences can bring back the way it was.

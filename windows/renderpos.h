@@ -172,6 +172,64 @@ inline bool FitsBeside (const RECT &main, int width, bool right, int gap, const 
   return (x >= work.left && x + width <= work.right) ;
 }
 
+// The largest that a new render window may be on this monitor, with its frame, of which Hidden is not drawn on each side: 64 pixels
+// less than the monitor across and 48 less down, and what is drawn no larger than the work area (at a scale of more than 100% the
+// taskbar is higher than those 48 pixels).
+inline SIZE LargestNewWindow (const RenderMonitor &monitor, const RECT &hidden)
+{
+  const int   width = monitor.Work.right - monitor.Work.left + hidden.left + hidden.right ;
+  const int   height = monitor.Work.bottom - monitor.Work.top + hidden.top + hidden.bottom ;
+  SIZE        largest = { monitor.Monitor.right - monitor.Monitor.left - 64, monitor.Monitor.bottom - monitor.Monitor.top - 48 } ;
+
+  if (largest.cx > width)
+    largest.cx = width ;
+  if (largest.cy > height)
+    largest.cy = height ;
+  return (largest) ;
+}
+
+// whether a monitor shows any of this outside its taskbar and docked bars
+inline bool SeenOnAny (int left, int top, int right, int bottom, const RenderMonitor *monitors, int count)
+{
+  const RECT  r = { left, top, right, bottom } ;
+
+  for (int i = 0 ; i < count ; i++)
+    if (OverlapArea (r, monitors [i].Work) > 0)
+      return (true) ;
+  return (false) ;
+}
+
+// A window rectangle Where, of whose frame Hidden is not drawn on each side, moved so that every edge of what is drawn is seen. One
+// that is not, behind the taskbar or where there is no monitor, brings the window into the work area of its monitor in that
+// direction; of a window that is too large for it the top and the left are seen. An edge that is seen in part, as with a window
+// on two monitors, moves nothing. Returns whether it moved.
+inline bool ShowEdges (RECT *where, const RECT &hidden, const RenderMonitor *monitors, int count)
+{
+  if (where == NULL || count <= 0)
+    return (false) ;
+  const RECT  r = { where->left + hidden.left, where->top + hidden.top, where->right - hidden.right, where->bottom - hidden.bottom } ;
+  const RECT  &work = monitors [MonitorOf (r, monitors, count)].Work ;
+  int         x = r.left ;
+  int         y = r.top ;
+
+  if (!SeenOnAny (r.left, r.top, r.left + 1, r.bottom, monitors, count) || !SeenOnAny (r.right - 1, r.top, r.right, r.bottom, monitors, count))
+  {
+    if (x > work.right - (r.right - r.left))
+      x = work.right - (r.right - r.left) ;
+    if (x < work.left)
+      x = work.left ;
+  }
+  if (!SeenOnAny (r.left, r.top, r.right, r.top + 1, monitors, count) || !SeenOnAny (r.left, r.bottom - 1, r.right, r.bottom, monitors, count))
+  {
+    if (y > work.bottom - (r.bottom - r.top))
+      y = work.bottom - (r.bottom - r.top) ;
+    if (y < work.top)
+      y = work.top ;
+  }
+  OffsetRect (where, x - r.left, y - r.top) ;
+  return (x != r.left || y != r.top) ;
+}
+
 // A window rectangle Where that no monitor shows any of (the bounding rectangle of all monitors can hold space that none
 // covers) moved into the work area of the monitor nearest to it; anything else stays as it is. Returns whether it moved.
 inline bool OntoAMonitor (RECT *where, const RenderMonitor *monitors, int count)

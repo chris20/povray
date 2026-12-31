@@ -197,6 +197,17 @@ static bool DrawnFrame (HWND hWnd, RECT *frame)
   return (get != NULL && SUCCEEDED (get (hWnd, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, frame, sizeof (RECT)))) ;
 }
 
+// how much of a window's frame is not drawn, on each side
+static RECT HiddenFrame (HWND hWnd, const RECT &outer)
+{
+  RECT hidden = { 0, 0, 0, 0 } ;
+  RECT drawn ;
+
+  if (DrawnFrame (hWnd, &drawn))
+    SetRect (&hidden, drawn.left - outer.left, drawn.top - outer.top, outer.right - drawn.right, outer.bottom - drawn.bottom) ;
+  return (hidden) ;
+}
+
 // The main window's drawn frame where it is (maximised: its work area), or where it would be when restored if it is
 // minimised or in the tray; Insets, the hidden border of an overlapped window here, gives the drawn frame of that
 // restored place. False if it cannot be known.
@@ -242,13 +253,9 @@ struct Beside
 
 static bool MeasureBeside (HWND hWnd, Beside *b)
 {
-  RECT        drawn ;
-
   if (hWnd == NULL || !GetWindowRect (hWnd, &b->Outer))
     return (false) ;
-  SetRect (&b->Insets, 0, 0, 0, 0) ;
-  if (DrawnFrame (hWnd, &drawn))
-    SetRect (&b->Insets, drawn.left - b->Outer.left, drawn.top - b->Outer.top, b->Outer.right - drawn.right, b->Outer.bottom - drawn.bottom) ;
+  b->Insets = HiddenFrame (hWnd, b->Outer) ;
   if (!MainFrame (b->Insets, &b->Main))
     return (false) ;
   b->Width = b->Outer.right - b->Outer.left - b->Insets.left - b->Insets.right ;
@@ -295,6 +302,12 @@ void PlaceRenderWindow (HWND hWnd)
   PlaceWindowBeside (TheRenderWindow, hWnd) ;
 }
 
+// whether the window goes where the main window is
+static bool Follows (const PictureWindow& w)
+{
+  return (w.Attached && RenderwinPlacement != rpWhereLeft && RenderwinFollow != rfNever) ;
+}
+
 // An attached window back beside the main window, on its side. While the main window is being moved it stays on
 // that side whatever the room (at the edge of the work area if need be); when the move has ended and it no longer fits
 // wholly on that side, it is placed by the normal rule. It is not moved while the user moves or sizes it, when it is
@@ -306,7 +319,7 @@ static void Follow (PictureWindow& w, HWND hWnd, bool final)
   POINT       p ;
   bool        right ;
 
-  if (!w.Attached || RenderwinPlacement == rpWhereLeft || RenderwinFollow == rfNever || (RenderwinFollow == rfAfterMoving && !final))
+  if (!Follows (w) || (RenderwinFollow == rfAfterMoving && !final))
     return ;
   if (hWnd == NULL || w.SizeMove || IsZoomed (hWnd) || main_window_hidden || IsIconic (main_window))
     return ;
@@ -650,15 +663,30 @@ bool WinLegacyDisplay::OpensBeside (void)
   return (gWindows.Picture () == NULL && PutsBeside ()) ;
 }
 
-// How large a new window is with the frame of this scale: for all of the picture, but not larger than the screen. And its place
-// (m_Window.Left, m_Window.Top) moved to where all of it can be seen.
-void WinLegacyDisplay::OpeningPlace (int Dpi, int *Width, int *Height)
+// How large a new window is with the frame of this scale: for all of the picture, but not larger than its monitor has room for. That
+// is the main window's if it goes beside that. And its place (m_Window.Left, m_Window.Top) moved to where all of it can be seen.
+// How much of the frame is drawn, Windows only says once there is the window: until then it is not taken from behind the taskbar.
+void WinLegacyDisplay::OpeningPlace (int Dpi, bool Beside, int *Width, int *Height)
 {
-  RECT                  frame ;
+  const RenderRoom      room = RoomFor (m_Handle, Dpi, NULL) ;
+  std::vector<RenderMonitor> monitors = AllMonitors () ;
+  SIZE                  largest = { (int) screen_width - 64, (int) screen_height - 48 } ;
+  RECT                  hidden = { 0, 0, 0, 0 } ;
+  RECT                  outer ;
 
-  WindowFrameForDpi (&frame, WS_OVERLAPPEDWINDOW, Dpi) ;
-  const int width = *Width = MIN (ShownWidth () + (int) (frame.left + frame.right), (int) screen_width - 64) ;
-  const int height = *Height = MIN (ShownHeight () + (int) (frame.top + frame.bottom), (int) screen_height - 48) ;
+  if (m_Handle != NULL && GetWindowRect (m_Handle, &outer))
+    hidden = HiddenFrame (m_Handle, outer) ;
+  if (!monitors.empty ())
+  {
+    // (the corner of the picture: that of the frame, which is not drawn, can be on the monitor before)
+    RECT at = { m_Window.Left + room.Frame.left, m_Window.Top + room.Frame.top, m_Window.Left + room.Frame.left + 1, m_Window.Top + room.Frame.top + 1 } ;
+    if (Beside)
+      MainFrame (hidden, &at) ;
+    largest = LargestNewWindow (monitors [MonitorOf (at, &monitors [0], (int) monitors.size ())], hidden) ;
+  }
+  const SIZE size = OpeningSize (ShownWidth (), ShownHeight (), room, largest) ;
+  const int width = *Width = size.cx ;
+  const int height = *Height = size.cy ;
   if (m_Window.Left < screen_origin_x)
     m_Window.Left = screen_origin_x ;
   if (m_Window.Top < screen_origin_y)
@@ -668,10 +696,12 @@ void WinLegacyDisplay::OpeningPlace (int Dpi, int *Width, int *Height)
   if (m_Window.Top + height > virtual_screen_height + screen_origin_y)
     m_Window.Top = virtual_screen_height - height + screen_origin_y ;
   // the rectangle of all monitors can hold space that no monitor shows: a window there goes onto the nearest monitor
-  std::vector<RenderMonitor> monitors = AllMonitors () ;
   RECT where = { m_Window.Left, m_Window.Top, m_Window.Left + width, m_Window.Top + height } ;
-  if (!monitors.empty () && OntoAMonitor (&where, &monitors [0], (int) monitors.size ()))
+  if (!monitors.empty ())
   {
+    OntoAMonitor (&where, &monitors [0], (int) monitors.size ()) ;
+    if (m_Handle != NULL)
+      ShowEdges (&where, hidden, &monitors [0], (int) monitors.size ()) ;
     m_Window.Left = where.left ;
     m_Window.Top = where.top ;
   }
@@ -717,7 +747,8 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   m_Window.Caption = "POV-Ray" ;
   // (most windows are on the main window's monitor: if this one is not, its scale is known when it is there)
   m_Window.Dpi = DpiForWindowOrSystem (main_window) ;
-  OpeningPlace (m_Window.Dpi, &width, &height) ;
+  const bool byMain = beside || Follows (m_Window) ;
+  OpeningPlace (m_Window.Dpi, byMain, &width, &height) ;
 
   delete[] m_BitmapSurface ;
   m_BitmapSurface = NULL ;
@@ -768,14 +799,12 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   // store a pointer to this instance for the window procedure
   SetWindowLongPtr (m_Handle, 0, LONG_PTR (this));
 
-  if (m_Window.Dpi != DpiForWindowOrSystem (m_Handle))
-  {
-    m_Window.Dpi = DpiForWindowOrSystem (m_Handle) ;
-    OpeningPlace (m_Window.Dpi, &width, &height) ;
-    m_Window.Placing = true ;
-    SetWindowPos (m_Handle, NULL, m_Window.Left, m_Window.Top, width, height, SWP_NOZORDER | SWP_NOACTIVATE) ;
-    m_Window.Placing = false ;
-  }
+  // its scale, and how much of its frame is drawn, are known now
+  m_Window.Dpi = DpiForWindowOrSystem (m_Handle) ;
+  OpeningPlace (m_Window.Dpi, byMain, &width, &height) ;
+  m_Window.Placing = true ;
+  SetWindowPos (m_Handle, NULL, m_Window.Left, m_Window.Top, width, height, SWP_NOZORDER | SWP_NOACTIVATE) ;
+  m_Window.Placing = false ;
   SizeChanged (m_Window, m_Handle) ;
 
   // a file dropped here is taken as one dropped on the main window

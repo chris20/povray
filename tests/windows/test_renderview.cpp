@@ -592,6 +592,42 @@ TEST_GROUP (ZoomBars)
   }
 }
 
+// A new window shows all of the picture, or as much as there is room for. One that is cut off in one direction only has room for its
+// scroll bar in the other, which so needs none.
+TEST_GROUP (OpeningSizes)
+{
+  struct Case { int Width ; int Height ; int WindowWidth ; int WindowHeight ; bool Across ; bool Down ; } ;
+  static const Case cases [] =
+  {
+    { 640, 480, 656, 519, false, false },                   // the frame is 16 pixels across and 39 down
+    { 1280, 960, 1296, 999, false, false },
+    { 1840, 993, 1856, 1032, false, false },                // it just fits
+    { 1600, 1200, 1633, 1032, false, true },                // too high: the bar at the right has 17 pixels of its own
+    { 1823, 1200, 1856, 1032, false, true },
+    { 1824, 1200, 1856, 1032, true, true },                 // with that bar it is too wide as well
+    { 2000, 600, 1856, 656, true, false },
+    { 2000, 976, 1856, 1032, true, false },
+    { 2000, 977, 1856, 1032, true, true },
+    { 4000, 3000, 1856, 1032, true, true },
+    { 100, 3000, 133, 1032, false, true },
+  } ;
+  const SIZE largest = { 1856, 1032 } ;
+
+  for (const Case& c : cases)
+  {
+    CHECK_CONTEXT ("%d x %d", c.Width, c.Height) ;
+    const SIZE size = OpeningSize (c.Width, c.Height, FullHd, largest) ;
+    CHECK_EQ ((int) size.cx, c.WindowWidth) ;
+    CHECK_EQ ((int) size.cy, c.WindowHeight) ;
+    // and these are the bars that such a window gets
+    bool across = false ;
+    bool down = false ;
+    BarsNeeded (size.cx - 16, size.cy - 39, c.Width, c.Height, FullHd, &across, &down) ;
+    CHECK_EQ (across, c.Across) ;
+    CHECK_EQ (down, c.Down) ;
+  }
+}
+
 TEST_GROUP (ZoomParts)
 {
   // the picture shows from end to end: all of it, also in one direction only

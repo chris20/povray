@@ -154,6 +154,10 @@ RenderPart PartScrolled (const RenderPart& Part, unsigned Width, unsigned Height
 // needed because of each other stay.
 void BarsNeeded (int Width, int Height, int ShownWidth, int ShownHeight, const RenderRoom& Room, bool *Across, bool *Down) ;
 
+// The size of a new window with its frame: as large as the picture needs, but no larger than this. If it shows only part of the
+// picture in one direction, it has room for the scroll bar in the other: that one then needs none.
+SIZE OpeningSize (int ShownWidth, int ShownHeight, const RenderRoom& Room, const SIZE& Largest) ;
+
 // What stays where it is when the zoom changes. With the pointer: the point X, Y of the picture stays under it, at Screen.
 // Without: Screen is the window's top left corner, which stays if there is room, and X, Y stays in the middle.
 struct ZoomPoint

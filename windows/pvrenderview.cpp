@@ -292,6 +292,20 @@ void BarsNeeded (int Width, int Height, int ShownWidth, int ShownHeight, const R
   *Across = ShownWidth > Width - (*Down ? Room.BarWidth : 0) ;
 }
 
+SIZE OpeningSize (int ShownWidth, int ShownHeight, const RenderRoom& Room, const SIZE& Largest)
+{
+  const LONG            frameWidth = Room.Frame.left + Room.Frame.right ;
+  const LONG            frameHeight = Room.Frame.top + Room.Frame.bottom ;
+  bool                  across = false ;
+  bool                  down = false ;
+  SIZE                  size ;
+
+  BarsNeeded (Largest.cx - frameWidth, Largest.cy - frameHeight, ShownWidth, ShownHeight, Room, &across, &down) ;
+  size.cx = std::min (ShownWidth + frameWidth + (down ? Room.BarWidth : 0), Largest.cx) ;
+  size.cy = std::min (ShownHeight + frameHeight + (across ? Room.BarHeight : 0), Largest.cy) ;
+  return (size) ;
+}
+
 // one direction of the window's place, across or down
 struct PlaceSide
 {

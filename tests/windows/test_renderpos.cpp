@@ -506,9 +506,100 @@ const OntoCase OntoCases [] =
   { "below the smaller, nearer it",           &Mixed,    { 3200, 1040, 3600, 1240 },   "moved {3200,784,3600,984}" },
 } ;
 
+// ---------------------------------------------------------------------------------------------------------------
+// LargestNewWindow: 64 pixels less than the monitor across, 48 less down; but no part that is drawn outside the work area
+
+struct LargestCase
+{
+  const char    *What ;
+  RenderMonitor Monitor ;
+  RECT          Hidden ;
+  int           Width ;
+  int           Height ;
+} ;
+
+const LargestCase LargestCases [] =
+{
+  { "full HD at 100%, taskbar of Windows 10",   { { 0, 0, 1920, 1080 }, { 0, 0, 1920, 1040 } },  { 7, 0, 7, 7 },     1856, 1032 },
+  // 1032 + 7 = 1039: the 48 pixels are the narrower
+  { "the same with that of Windows 11",         { { 0, 0, 1920, 1080 }, { 0, 0, 1920, 1032 } },  { 7, 0, 7, 7 },     1856, 1032 },
+  // 1020 + 9, 1008 + 11: the taskbar is higher than 48 pixels
+  { "at 125%",                                  { { 0, 0, 1920, 1080 }, { 0, 0, 1920, 1020 } },  { 9, 0, 9, 9 },     1856, 1029 },
+  { "at 150%",                                  { { 0, 0, 1920, 1080 }, { 0, 0, 1920, 1008 } },  { 11, 0, 11, 11 },  1856, 1019 },
+  { "at 150%, all of the frame is drawn",       { { 0, 0, 1920, 1080 }, { 0, 0, 1920, 1008 } },  { 0, 0, 0, 0 },     1856, 1008 },
+  { "a taskbar that hides itself",              { { 0, 0, 1920, 1080 }, { 0, 0, 1920, 1080 } },  { 7, 0, 7, 7 },     1856, 1032 },
+  // 1820 + 14
+  { "a wide taskbar at the left",               { { 0, 0, 1920, 1080 }, { 100, 0, 1920, 1080 } },  { 7, 0, 7, 7 },   1834, 1032 },
+  { "a smaller monitor at the right",           { { 1920, 0, 3200, 1024 }, { 1920, 0, 3200, 984 } },  { 7, 0, 7, 7 },  1216, 976 },
+  { "a monitor above",                          { { 0, -1200, 1920, 0 }, { 0, -1200, 1920, 0 } },  { 7, 0, 7, 7 },   1856, 1152 },
+} ;
+
+// ---------------------------------------------------------------------------------------------------------------
+// ShowEdges: a window of whose frame 7 pixels at the left, the right and the bottom are not drawn. Each edge of the rest that
+// no monitor shows any of comes into the work area; a window that is seen on two monitors stays.
+
+const OntoCase EdgesCases [] =
+{
+  { "all of it is seen",                      &One,      { 100, 100, 740, 580 },       "stays {100,100,740,580}" },
+  // drawn to 1053, the taskbar begins at 1040
+  { "the bottom behind the taskbar",          &One,      { 100, 600, 900, 1060 },      "moved {100,587,900,1047}" },
+  { "only what is not drawn is behind it",    &One,      { 100, 587, 900, 1047 },      "stays {100,587,900,1047}" },
+  { "one row behind it",                      &One,      { 100, 588, 900, 1048 },      "moved {100,587,900,1047}" },
+  { "beyond the bottom",                      &One,      { 100, 700, 900, 1200 },      "moved {100,547,900,1047}" },
+  { "beyond the right",                       &One,      { 1700, 100, 2340, 580 },     "moved {1287,100,1927,580}" },
+  { "beyond the left",                        &One,      { -300, 100, 340, 580 },      "moved {-7,100,633,580}" },
+  { "beyond the top",                         &One,      { 100, -200, 740, 280 },      "moved {100,0,740,480}" },
+  { "beyond a corner",                        &One,      { 1700, 900, 2340, 1380 },    "moved {1287,567,1927,1047}" },
+  { "as high as the work area",               &One,      { 100, 48, 900, 1095 },       "moved {100,0,900,1047}" },
+  // its top, with the title bar, is what is seen of one that is too high
+  { "higher than the work area",              &One,      { 100, 100, 900, 1300 },      "moved {100,0,900,1200}" },
+  { "on two monitors",                        &SideBySide, { 1600, 100, 2240, 580 },   "stays {1600,100,2240,580}" },
+  // the second has no taskbar: the bottom is seen there
+  { "on two, the taskbar on one",             &SideBySide, { 1600, 600, 2240, 1060 },  "stays {1600,600,2240,1060}" },
+  { "on two, beyond the bottom of both",      &SideBySide, { 1700, 700, 2340, 1180 },  "moved {1700,607,2340,1087}" },
+  { "one above the other",                    &Stacked,  { 100, -300, 740, 180 },      "stays {100,-300,740,180}" },
+  // drawn from 27 on, the taskbar takes 64
+  { "behind the taskbar at the left",         &Mixed,    { 20, 100, 820, 700 },        "moved {57,100,857,700}" },
+  { "nearly all of it behind that",           &Mixed,    { -300, 100, 40, 700 },       "moved {57,100,397,700}" },
+  // below 984 there is a docked bar, and below 1024 nothing, although the first monitor reaches farther down
+  { "beyond the bottom of the smaller one",   &Mixed,    { 2600, 600, 3400, 1100 },    "moved {2600,491,3400,991}" },
+} ;
+
 } // namespace
 
 // ---------------------------------------------------------------------------------------------------------------
+
+TEST_GROUP (RenderPosLargestNewWindow)
+{
+  for (const LargestCase &c : LargestCases)
+  {
+    CHECK_CONTEXT ("LargestNewWindow: %s", c.What) ;
+    const SIZE largest = LargestNewWindow (c.Monitor, c.Hidden) ;
+    CHECK_EQ ((int) largest.cx, c.Width) ;
+    CHECK_EQ ((int) largest.cy, c.Height) ;
+  }
+}
+
+TEST_GROUP (RenderPosShowEdges)
+{
+  const RECT hidden = { 7, 0, 7, 7 } ;
+
+  for (const OntoCase &c : EdgesCases)
+  {
+    RECT r = c.In ;
+    bool moved = ShowEdges (&r, hidden, c.Where->Monitors, c.Where->Count) ;
+    CHECK_CONTEXT ("ShowEdges, %s: %s", c.Where->Name, c.What) ;
+    CHECK_EQ (RectText (moved ? "moved" : "stays", r), std::string (c.Expected)) ;
+  }
+
+  // no monitor or no rectangle: nothing moves
+  RECT off = { 3000, 100, 3640, 580 } ;
+  CHECK_CONTEXT ("ShowEdges, without monitors") ;
+  CHECK_EQ (ShowEdges (&off, hidden, OneMonitors, 0), false) ;
+  CHECK_EQ (ShowEdges (&off, hidden, NULL, 0), false) ;
+  CHECK_EQ (RectText ("", off), std::string (" {3000,100,3640,580}")) ;
+  CHECK_EQ (ShowEdges (NULL, hidden, OneMonitors, 1), false) ;
+}
 
 TEST_GROUP (RenderPosOverlapArea)
 {

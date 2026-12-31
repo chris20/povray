@@ -511,6 +511,15 @@ static const char       BuiltinPresets [] =
   BUILTIN_PRESET    ("1920x1080, 16:9, No AA", 1920, 1080)  BUILTIN_PRESET_AA ("1920x1080 16:9 AA 0.3", 1920, 1080) ;
 static char             BuiltinPresetsFileName [_MAX_PATH] ;
 
+// The file with the sizes that the settings name was not there at the start, perhaps because its drive was not, and the one of the settings
+// folder has taken its place. The settings keep the name until the user chooses another file or another size.
+static bool             SizesStandIn ;
+
+void SizeWasChosen (void)
+{
+  SizesStandIn = false ;
+}
+
 bool UsingBuiltinPresets (void)
 {
   return (BuiltinPresetsFileName [0] != '\0' && _stricmp (SecondaryRenderIniFileName, BuiltinPresetsFileName) == 0) ;
@@ -655,6 +664,7 @@ void read_INI_settings (void)
     strcpy (lastSecondaryIniFilePath, str) ;
   sprintf (str, "%squickres.ini", SettingsPath) ;
   GetHKCU("General", "SecondaryINIFile", str, SecondaryRenderIniFileName, sizeof (SecondaryRenderIniFileName)) ;
+  SizesStandIn = SecondaryRenderIniFileName [0] != '\0' && _stricmp (SecondaryRenderIniFileName, str) != 0 && !fileExists (SecondaryRenderIniFileName) ;
   if (!fileExists (SecondaryRenderIniFileName))
     strcpy (SecondaryRenderIniFileName, str) ;
   // no quickres.ini in the settings folder either: the built-in presets
@@ -770,21 +780,19 @@ void write_INI_settings (bool noreset)
   PutHKCU("General", "LastRenderName",  lastRenderName) ;
   PutHKCU("General", "LastRenderPath", lastRenderPath) ;
   PutHKCU("General", "LastQueuePath", lastQueuePath) ;
-  PutHKCU("General", "SecondaryINISection", SecondaryRenderIniFileSection) ;
   if (!newVersionPending)
     PutHKCU("General", VERSIONVAL, POV_RAY_VERSION) ;
   PutHKCU("Sounds", "RenderCompleteSoundEnabled", render_complete_sound_enabled) ;
   PutHKCU("Sounds", "ParseErrorSoundEnabled", parse_error_sound_enabled) ;
   PutHKCU("Sounds", "RenderErrorSoundEnabled", render_error_sound_enabled) ;
   PutHKCU("General", "LastINIPath", lastSecondaryIniFilePath) ;
-  // the built-in presets' temporary file is this instance's own: the settings keep the folder's quickres.ini
-  if (UsingBuiltinPresets ())
+  if (!SizesStandIn)
   {
+    // the built-in presets' temporary file is this instance's own: the settings keep the folder's quickres.ini
     sprintf (str, "%squickres.ini", SettingsPath) ;
-    PutHKCU("General", "SecondaryINIFile", str) ;
+    PutHKCU("General", "SecondaryINIFile", UsingBuiltinPresets () ? str : SecondaryRenderIniFileName) ;
+    PutHKCU("General", "SecondaryINISection", SecondaryRenderIniFileSection) ;
   }
-  else
-    PutHKCU("General", "SecondaryINIFile", SecondaryRenderIniFileName) ;
   // (The names of the sound files are stored when they are chosen, in the Preferences, and not here: if the one in the settings was not there
   // at the start, perhaps because its drive was not, the program's own sound has been used since, and the user's choice stays.)
   write_toggles () ;

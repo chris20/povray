@@ -322,6 +322,7 @@ FileType get_file_type (const char *filename) ;
 bool is_non_primary_file(const char *filename) ;
 void read_INI_settings (void) ;
 void write_INI_settings (bool noreset = false) ;
+void SizeWasChosen (void) ;              // by the user: it is stored, also if the file with the sizes that the settings name was not there
 bool UsingBuiltinPresets (void) ;        // no quickres.ini in the settings folder: the built-in presets are in use
 std::string BuiltinPresetsFolder (void) ;     // where they are, with a separator at the end; empty if they were never needed
 void RemoveBuiltinPresets (void) ;

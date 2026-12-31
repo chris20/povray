@@ -826,10 +826,15 @@ void setvars (ExternalVarStruct *v)
   strncpy (lastQueuePath, v->lastQueuePath, sizeof (lastQueuePath) - 1) ;
   strncpy (lastSecondaryIniFilePath, v->lastSecondaryIniFilePath, sizeof (lastSecondaryIniFilePath) - 1) ;
   strncpy (DefaultRenderIniFileName, v->DefaultRenderIniFileName, sizeof (DefaultRenderIniFileName) - 1) ;
+  if (strcmp (SecondaryRenderIniFileName, v->SecondaryRenderIniFileName) != 0)
+    SizeWasChosen () ;
   strncpy (SecondaryRenderIniFileName, v->SecondaryRenderIniFileName, sizeof (SecondaryRenderIniFileName) - 1) ;
   // the field has less room than a name can need: one that comes back as it was given stays whole
   if (strncmp (SecondaryRenderIniFileSection, v->SecondaryRenderIniFileSection, sizeof (v->SecondaryRenderIniFileSection) - 1) != 0)
+  {
+    SizeWasChosen () ;
     lstrcpyn (SecondaryRenderIniFileSection, v->SecondaryRenderIniFileSection, sizeof (v->SecondaryRenderIniFileSection)) ;
+  }
 }
 
 bool HaveWin95OrLater (void)
@@ -4607,6 +4612,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
              {
                // the preset chosen on the toolbar is saved at once
                tb_combo_sel = i ;
+               SizeWasChosen () ;
                if (ChosenText (toolbar_combobox, SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)))
                {
                  PutHKCU ("General", "SecondaryINISection", SecondaryRenderIniFileSection) ;

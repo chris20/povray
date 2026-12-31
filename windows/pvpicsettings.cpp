@@ -391,11 +391,22 @@ LRESULT CALLBACK SettingsWindow::KeyHook (int Code, WPARAM wParam, LPARAM lParam
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // the settings
 
+// the size that is chosen in the list on the toolbar, with its brackets
+static std::string SizeOnToolbar (void)
+{
+  const LRESULT         selected = SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0) ;
+
+  if (selected < 0 || selected >= SendMessage (toolbar_combobox, CB_GETCOUNT, 0, 0) - 1)          // (the last one is "More Resolutions ...")
+    return ("") ;
+  std::vector<char>     text (SendMessage (toolbar_combobox, CB_GETLBTEXTLEN, selected, 0) + 1) ;
+  SendMessage (toolbar_combobox, CB_GETLBTEXT, selected, (LPARAM) &text [0]) ;
+  return (&text [0]) ;
+}
+
 void SettingsWindow::Start (HWND Dialog)
 {
   static const char     *const region [] = { "Start_Column", "Start_Row", "End_Column", "End_Row" } ;
   const char            *open = (EditGetFlags () & EDIT_MSG_SELECTED) == 0 ? EditGetFilename (false) : NULL ;
-  int                   selected = (int) SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0) ;
 
   m_Dialog = Dialog ;
   MakePages () ;
@@ -415,13 +426,9 @@ void SettingsWindow::Start (HWND Dialog)
 
   if (SecondaryRenderIniFileName [0] != '\0' && !hasTrailingPathSeparator (SecondaryRenderIniFileName))
     m_Preset = SecondaryRenderIniFileName ;
-  m_Section = SecondaryRenderIniFileSection ;
-  if (selected >= 0 && selected < SendMessage (toolbar_combobox, CB_GETCOUNT, 0, 0) - 1)        // (the last one is "More Resolutions ...")
-  {
-    std::vector<char>   text (SendMessage (toolbar_combobox, CB_GETLBTEXTLEN, selected, 0) + 1) ;
-    SendMessage (toolbar_combobox, CB_GETLBTEXT, selected, (LPARAM) &text [0]) ;
-    m_Section = &text [0] ;
-  }
+  m_Section = SizeOnToolbar () ;
+  if (m_Section.empty ())
+    m_Section = SecondaryRenderIniFileSection ;
 
   m_Line = OptionLine (command_line) ;
   if (TempRegionStr [0] != '\0')
@@ -612,6 +619,8 @@ bool SettingsWindow::TakeOver (void)
   splitpath (source_file_name, lastRenderPath, lastRenderName) ;
   validatePath (lastRenderPath) ;
 
+  if (_stricmp (preset.c_str (), SecondaryRenderIniFileName) != 0 || m_Section != SizeOnToolbar ())
+    SizeWasChosen () ;
   strcpy (SecondaryRenderIniFileName, preset.c_str ()) ;
   if (!preset.empty ())
   {

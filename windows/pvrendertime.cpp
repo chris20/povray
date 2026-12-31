@@ -83,6 +83,18 @@ std::string ElapsedText (long long Seconds)
   return (str) ;
 }
 
+std::string TimeInWords (long long Seconds)
+{
+  const long long   numbers [] = { Seconds / 86400, Seconds % 86400 / 3600, Seconds % 3600 / 60, Seconds % 60 } ;
+  const char        *names [] = { "day", "hour", "minute", "second" } ;
+  int               first = 0 ;
+
+  while (first < 3 && numbers [first] == 0)
+    first++ ;
+  auto words = [&] (int i) { return (std::to_string (numbers [i]) + " " + names [i] + (numbers [i] == 1 ? "" : "s")) ; } ;
+  return (first < 2 && numbers [first + 1] != 0 ? words (first) + " and " + words (first + 1) : words (first)) ;
+}
+
 std::string SpeedText (unsigned long long Pixels, long long Seconds)
 {
   if (Seconds <= 0)

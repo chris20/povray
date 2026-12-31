@@ -68,6 +68,9 @@ private:
 // "12d 03h 04m 05s"
 std::string ElapsedText (long long Seconds) ;
 
+// For a sentence, and no more exact than that needs: "2 hours and 14 minutes", "1 day", "40 seconds".
+std::string TimeInWords (long long Seconds) ;
+
 // The speed as the status line shows it: in pixels per second (PPS), or per minute (PPM) or hour (PPH) if they are few. In the first
 // second it is not known.
 std::string SpeedText (unsigned long long Pixels, long long Seconds) ;

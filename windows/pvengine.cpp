@@ -336,7 +336,6 @@ HICON                   ourIcon ;
 HICON                   renderIcon ;
 HANDLE                  hMainThread ;
 string                  InputFileName ;
-time_t                  SecondCountStart ;
 time_t                  quit ;
 HBITMAP                 hBmpRendering ;
 HBITMAP                 hBmpIcon ;
@@ -719,17 +718,26 @@ void PrintRenderTimes (int Finished, int NormalCompletion)
   }
 }
 
+// A render that has not been running for long is stopped without a question.
 bool OkToStopRendering (void)
 {
+  const long long       seconds = TheRenderTime.Taken () / 1000 ;
+
   if (GetSession().BackendFailed())
     return (true);
-  if (time (NULL) - SecondCountStart < CONFIRM_STOP_THRESHOLD)
+  if (seconds < CONFIRM_STOP_THRESHOLD)
     return (true) ;
   if (GetSession().GetRealTimeRaytracing() == true)
     return (true);
-  if (MessageBox (main_window, "You've been running this render for quite a while - really cancel ?", "Stop rendering ?", MB_ICONQUESTION | MB_YESNO) == IDYES)
-    return (true) ;
-  return (false) ;
+  return (MessageBox (main_window, ("This render has been running for " + TimeInWords (seconds) + ". Stop it?").c_str (), "Stop Rendering",
+                      MB_ICONQUESTION | MB_YESNO) == IDYES) ;
+}
+
+// The program is to be closed while it renders.
+static bool ok_to_stop_and_close (void)
+{
+  return (MessageBox (main_window, "POV-Ray is still rendering. Stop the render and close POV-Ray?", "Stop Rendering",
+                      MB_ICONQUESTION | MB_YESNO) == IDYES) ;
 }
 
 // example taken from MSDN documentation
@@ -2198,7 +2206,6 @@ bool start_rendering (bool ignore_source_file, bool go_on)
   CPUTimeTotal = KernelTimeTotal = UserTimeTotal = 0 ;
   TheRenderTime.Start () ;
   TimeTaken = 0 ;
-  SecondCountStart = time (NULL) ;
   status_printf (StatusPPS, "") ;
   say_status_message (StatusRendertime, "") ;
   output_to_file = false ;
@@ -3700,10 +3707,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_FILEEXIT :
          if (rendering)
          {
-           if (MessageBox (main_window,
-                           "POV-Ray is currently rendering - do you want to stop ?",
-                           "Stop rendering ?",
-                           MB_ICONQUESTION | MB_YESNO) == IDYES)
+           if (ok_to_stop_and_close ())
            {
              if (!EditCanClose (true))
                return (true) ;
@@ -4116,7 +4120,7 @@ static bool may_end_session (void)
   if (was_rendering)
   {
     SetShutdownReason (main_window, WhyNotYet (true, false, unsaved)) ;
-    if (MessageBox (main_window, "POV-Ray is currently rendering - do you want to stop ?", "Stop rendering ?", MB_ICONQUESTION | MB_YESNO) != IDYES)
+    if (!ok_to_stop_and_close ())
       return (false) ;
   }
   const bool                saving = EditUnsavedFiles (&unsaved) ;
@@ -4829,10 +4833,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            message_printf ("Close requested, rendering is %d, quit is %u\n", rendering, quit) ;
          if (rendering && !quit)
          {
-           if (MessageBox (main_window,
-                           "POV-Ray is currently rendering - do you want to stop ?",
-                           "Stop rendering",
-                           MB_ICONQUESTION | MB_YESNO) != IDYES)
+           if (!ok_to_stop_and_close ())
            {
              if (debugging)
                message_printf ("User tells us we can't close\n") ;

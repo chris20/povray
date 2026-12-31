@@ -142,6 +142,40 @@ TEST_GROUP (RenderTimeText)
     CHECK_EQ (ElapsedText (cases [i].Seconds), std::string (cases [i].Text)) ;
 }
 
+// for a sentence: the largest unit, and the next one below it if there is any of that; minutes are exact enough
+TEST_GROUP (RenderTimeInWords)
+{
+  static const struct
+  {
+    long long   Seconds ;
+    const char  *Text ;
+  } cases [] =
+  {
+    { 0,                             "0 seconds" },
+    { 1,                             "1 second" },
+    { 59,                            "59 seconds" },
+    { 60,                            "1 minute" },
+    { 119,                           "1 minute" },
+    { 900,                           "15 minutes" },
+    { 3599,                          "59 minutes" },
+    { 3600,                          "1 hour" },
+    { 3659,                          "1 hour" },
+    { 3660,                          "1 hour and 1 minute" },
+    { 2 * 3600 + 14 * 60 + 30,       "2 hours and 14 minutes" },
+    { 86399,                         "23 hours and 59 minutes" },
+    { 86400,                         "1 day" },
+    { 86400 + 59 * 60,               "1 day" },
+    { 3 * 86400 + 3600,              "3 days and 1 hour" },
+    { 25 * 86400 + 12 * 3600 + 1,    "25 days and 12 hours" },
+  } ;
+
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    CHECK_CONTEXT ("%lld seconds", cases [i].Seconds) ;
+    CHECK_EQ (TimeInWords (cases [i].Seconds), std::string (cases [i].Text)) ;
+  }
+}
+
 TEST_GROUP (RenderSpeed)
 {
   static const struct

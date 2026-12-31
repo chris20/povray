@@ -1372,6 +1372,15 @@ INT_PTR CALLBACK WindowProc (HWND dlg, UINT message, WPARAM wParam, LPARAM lPara
          }
          return (TRUE) ;
 
+    case WM_ENDSESSION :
+         // Windows shuts down, and ends the program without closing its windows
+         if (wParam)
+         {
+           StorePlace () ;
+           FinishPage () ;
+         }
+         break ;
+
     case WM_DESTROY :
          if (Window == NULL)
            break ;                                  // (it could not be made)
@@ -1550,9 +1559,13 @@ bool PreferencesMessage (MSG *Message)
       FocusOn (IDC_PREFS_SEARCH) ;
       return (true) ;
     }
-    // the accelerators of the main window are applied by the caller, the keys of the editor's commands here
+    // The accelerators of the main window are applied by the caller, the keys of the editor's commands here. A number that has just been
+    // typed counts for the command: F5 renders with it.
     if (!OwnKey (Message->hwnd, vk) && UnderlayKeyOfProgram (vk, GetKeyState (VK_CONTROL) < 0))
+    {
+      TakeTyped (false) ;
       return (EditBesideKey (vk)) ;
+    }
     // The arrow keys move among the nine buttons as they stand. (The dialog manager would take them for one row.)
     if (Message->message == WM_KEYDOWN && place >= 0 && place < UnderlayPositionCount && vk >= VK_LEFT && vk <= VK_DOWN)
     {

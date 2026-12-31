@@ -389,6 +389,11 @@ void UnderlayWidestLines (const char *Text, size_t Length, int TabWidth, bool Ut
 // less (no limit).
 int UnderlayMaxStrength (COLORREF Text, COLORREF Back, double MinContrast) ;
 
+// How long to wait before the picture of a running render is copied again, in ms, when the last copy took Took ms: ten times as long, so that no more
+// than a tenth of the time goes into it, and thirty times when it took more than a tenth of a second, which somebody who writes notices; but at least
+// 200 ms, and a minute at most.
+unsigned UnderlayPause (unsigned Took) ;
+
 //------------------------------------------------------------------------------------------------------------------------
 // The settings ([RenderWindow] in pvengine.ini, beside the render window's Placement)
 

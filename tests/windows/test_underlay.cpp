@@ -2516,6 +2516,32 @@ TEST_GROUP (UnderlayRenderWindowStep)
   }
 }
 
+TEST_GROUP (UnderlayPause)
+{
+  struct PauseCase
+  {
+    const char  *Name ;
+    unsigned    Took ;
+    unsigned    Pause ;
+  } ;
+  static const PauseCase cases [] =
+  {
+    { "nothing to copy",                                  0,            200 },
+    { "a small picture: five times a second at most",     20,           200 },
+    { "ten times as long as the last copy took",          21,           210 },
+    { "a tenth of a second is hardly noticed",            100,          1000 },
+    { "more than that is, so it comes less often",        101,          3030 },
+    { "8000 x 8000 pixels",                               240,          7200 },
+    { "never longer than a minute",                       2001,         60000 },
+    { "nor when the machine was busy with other things",  4000000000u,  60000 },
+  } ;
+  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  {
+    CHECK_CONTEXT ("%s: after %u ms", cases [i].Name, cases [i].Took) ;
+    CHECK_EQ (UnderlayPause (cases [i].Took), cases [i].Pause) ;
+  }
+}
+
 TEST_GROUP (UnderlayPositionMoved)
 {
   // where each arrow key leads from each of the nine: one on, and nowhere at the edge

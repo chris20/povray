@@ -710,6 +710,18 @@ int UnderlayMaxStrength (COLORREF Text, COLORREF Back, double MinContrast)
   return (100) ;
 }
 
+unsigned UnderlayPause (unsigned Took)
+{
+  const unsigned Shortest = 200 ;
+  const unsigned Longest = 60000 ;
+  const unsigned Noticed = 100 ;
+
+  if (Took > Longest)
+    return (Longest) ;
+  const unsigned pause = Took * (Took > Noticed ? 30 : 10) ;
+  return (pause < Shortest ? Shortest : pause > Longest ? Longest : pause) ;
+}
+
 UnderlaySettings UnderlayDefaults (void)
 {
   UnderlaySettings s = { upBoth, 50, (int) UnderlaySize::Fit, upoRight, 75, 30, 0, 2 } ;

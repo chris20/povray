@@ -116,8 +116,6 @@ namespace povwin
 namespace
 {
 
-const int             MinInterval = 200 ;           // ms between two looks at the picture, at least
-const int             TimeFactor = 10 ;             // ... and at least this many times as long as the last took
 const UINT            MeasurePause = 250 ;          // ms with no change before where the text ends is measured
 
 // the status line's text while the current tab shows an earlier picture under its text
@@ -322,6 +320,9 @@ bool CopyPicture (void)
   if (!UnderlayCopyPicture (&Incoming, &width, &height, &generation))
     return (false) ;
   Picture.swap (Incoming) ;
+  // (the room for the next copy is needed again only when a render runs)
+  if (!Rendering)
+    std::vector<unsigned char> ().swap (Incoming) ;
   PictureWidth = width ;
   PictureHeight = height ;
   PictureGeneration = generation ;
@@ -821,7 +822,7 @@ VOID CALLBACK TimerProc (HWND, UINT, UINT_PTR, DWORD)
   }
   if (UnderlayPictureChanges () == PictureSeen)
   {
-    SetTheTimer (MinInterval) ;
+    SetTheTimer (UnderlayPause (0)) ;
     return ;
   }
   // the picture first: the owner follows the generation of the copy held
@@ -829,15 +830,14 @@ VOID CALLBACK TimerProc (HWND, UINT, UINT_PTR, DWORD)
   Rebuild () ;
   UnderlayFollowOwner () ;
   StatusUpdate () ;
-  DWORD took = GetTickCount () - start ;
-  SetTheTimer (took * TimeFactor > (DWORD) MinInterval ? took * TimeFactor : MinInterval) ;
+  SetTheTimer (UnderlayPause (GetTickCount () - start)) ;
 }
 
 // the timer runs while a render runs and the underlay (or Peek) is shown, and at no other time
 void FollowTimer (void)
 {
   if (Following ())
-    SetTheTimer (TimerInterval != 0 ? TimerInterval : MinInterval) ;
+    SetTheTimer (TimerInterval != 0 ? TimerInterval : UnderlayPause (0)) ;
   else
     KillTheTimer () ;
 }

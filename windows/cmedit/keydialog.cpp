@@ -219,6 +219,7 @@ typedef struct
   WNDPROC       OldCaptureProc ;
   bool          Armed ;             // the capture field takes the next key
   UINT          HeldVk ;            // the key just taken: the field keeps the keyboard until it is released
+  bool          NotSaved ;          // the last change could not be saved: the line below the list says so until the user goes on
 } KeyDialogData ;
 
 static KeyDialogData *Dlg ;
@@ -227,7 +228,9 @@ static void SetStatus (void)
 {
   std::string s ;
 
-  if (Dlg->Armed && !Dlg->Capture.Have)
+  if (Dlg->NotSaved)
+    s = "Not saved: " + KeysFileName () + " cannot be written; the change lasts until POV-Ray closes" ;
+  else if (Dlg->Armed && !Dlg->Capture.Have)
     s = "Press the key now (any key, Tab and Escape included, is taken)." ;
   else if (!Dlg->Capture.Have)
     s = "Press New Key (or F2 in the list), then the key; Assign gives it to the selected command." ;
@@ -367,6 +370,7 @@ static bool SameMap (const KeyMapVector& a, const KeyMapVector& b)
 static void TakeActiveKeys (void)
 {
   Dlg->Keys = Dlg->Seen = ActiveKeys ;
+  Dlg->NotSaved = false ;
   SendDlgItemMessage (Dlg->hDlg, IDC_KEYS_SET, CB_SETCURSEL, KeySetActive, 0) ;
   FillList () ;
   FillCurrent () ;
@@ -374,19 +378,12 @@ static void TakeActiveKeys (void)
   SetStatus () ;
 }
 
-// the edited map goes to pvedit-keys.ini and back: the file is the truth, and every editor gets it at once
-static bool Commit (void)
+// the edited map is saved and applied
+static void Commit (void)
 {
-  bool ok = KeymapSave (Dlg->Keys) ;                // a failure is reported by KeymapSave (status bar, message window)
-  KeymapLoad () ;
-  KeymapApply () ;
-  Dlg->Seen = ActiveKeys ;
-  if (ok)
-    Dlg->Keys = ActiveKeys ;
-  else
-    SetDlgItemText (Dlg->hDlg, IDC_KEYS_STATUS, ("Not saved: " + KeysFileName () + " cannot be written; the change lasts until POV-Ray closes").c_str ()) ;
+  Dlg->NotSaved = !KeymapChange (Dlg->Keys) ;
+  Dlg->Keys = Dlg->Seen = ActiveKeys ;
   ShowProblems () ;
-  return (ok) ;
 }
 
 static void Arm (bool On)
@@ -397,6 +394,7 @@ static void Arm (bool On)
   Dlg->HeldVk = 0 ;
   if (On)
   {
+    Dlg->NotSaved = false ;
     Dlg->Capture.Have = false ;
     SetWindowText (capture, "(press a key)") ;
     SetFocus (capture) ;
@@ -556,9 +554,7 @@ void KeyPageRestoreDefaults (void)
 {
   if (Dlg == NULL)
   {
-    KeymapSave (DefaultKeys) ;
-    KeymapLoad () ;
-    KeymapApply () ;
+    KeymapChange (DefaultKeys) ;
     return ;
   }
   Dlg->Keys = DefaultKeys ;
@@ -573,6 +569,7 @@ void KeyPageSelectCommand (int Command)
   if (Dlg == NULL || Command < 0 || Command >= EditCommandCount)
     return ;
   Dlg->Command = Command ;
+  Dlg->NotSaved = false ;
   SetDlgItemText (Dlg->hDlg, IDC_KEYS_FILTER, EditCommands [Command].Name) ;   // EN_CHANGE refills the list
   FillList () ;
   FillCurrent () ;
@@ -594,6 +591,7 @@ INT_PTR CALLBACK KeyPageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
            Dlg->Capture.Have = false ;
            Dlg->Armed = false ;
            Dlg->HeldVk = 0 ;
+           Dlg->NotSaved = false ;
            HWND lv = GetDlgItem (hDlg, IDC_KEYS_LIST) ;
            ListView_SetExtendedListViewStyle (lv, LVS_EX_FULLROWSELECT) ;
            RECT r ;
@@ -645,6 +643,7 @@ INT_PTR CALLBACK KeyPageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
              if ((lv->uNewState & LVIS_SELECTED) != 0 && (lv->uOldState & LVIS_SELECTED) == 0)
              {
                Dlg->Command = (int) lv->lParam >= 0 ? (int) lv->lParam : -1 ;
+               Dlg->NotSaved = false ;
                FillCurrent () ;
                SetStatus () ;
              }
@@ -683,6 +682,7 @@ INT_PTR CALLBACK KeyPageProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 
            case IDC_KEYS_CLEAR :
                 Dlg->Capture.Have = false ;
+                Dlg->NotSaved = false ;
                 Arm (false) ;
                 SetDlgItemText (hDlg, IDC_KEYS_CAPTURE, "") ;
                 SetStatus () ;

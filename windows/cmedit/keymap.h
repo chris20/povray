@@ -210,6 +210,7 @@ void KeymapSetDefaults (KeyMapVector &Map) ;                           // the ac
 void KeymapParse (const char *Section, KeyMapVector &Map, std::vector<std::string> &Problems) ;   // GetPrivateProfileSection text
 void KeymapLoad (void) ;
 bool KeymapSave (const KeyMapVector &Map) ;
+bool KeymapChange (const KeyMapVector &Map) ;                          // saved, read back and applied; not saved: applied all the same
 void KeymapApply (void) ;
 bool KeymapCreateFile (void) ;                                         // the comment header, if the file is missing
 void EditConfigFileSaved (const char *Path) ;

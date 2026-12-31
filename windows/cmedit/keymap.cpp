@@ -1475,6 +1475,23 @@ void KeymapApply (void)
   SetMenuShortcuts () ;
 }
 
+// The map goes to pvedit-keys.ini and back: the file is the truth, and every editor gets it at once. If the file cannot be
+// written, the map counts as it is, until the program ends or the file is read again.
+bool KeymapChange (const KeyMapVector &Map)
+{
+  const KeyMapVector map = Map ;                    // (it can be ActiveKeys itself, which KeymapLoad fills anew)
+  const bool         ok = KeymapSave (map) ;        // (a failure is reported there: status bar, message window)
+
+  KeymapLoad () ;
+  if (!ok)
+  {
+    ActiveKeys = map ;
+    BuildAccelerators () ;
+  }
+  KeymapApply () ;
+  return (ok) ;
+}
+
 static bool SamePath (const std::string &a, const char *b)
 {
   char fa [_MAX_PATH] ;

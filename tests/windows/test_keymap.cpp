@@ -60,11 +60,13 @@
 //   that reads them, not taken from what the functions return.
 // - Nothing here opens an editor, a window or a dialog, reads the registry or writes it. KeymapLoad is called (it makes
 //   an accelerator table, which is not a window, and reports problems through EditNotice, whose status bar and message
-//   pane do not exist here). KeymapStartup, KeymapApply, KeymapChangeSet, KeySetAnswer and the dialog procedures are not
-//   called: they apply the keys to editor windows or ask a question.
+//   pane do not exist here), and so is KeymapChange, which finds no editor to give the keys to. KeymapChangeSet,
+//   KeySetAnswer and the dialog procedures are not called: they apply the keys to editor windows or ask a question.
 // - Every group that changes ActiveKeys, DefaultKeys, KeySetActive, KeymapProblems, the menu bar letters
 //   (KeymapSetMenuBar), EditIniDir or EditSettingsFolder puts them back before it returns. The menu bar letters have no
 //   getter: they are empty in this program (only TabIndexChanged sets them), and are set back to empty.
+
+extern "C" HACCEL GetAccelerators (void) ;          // keymap.cpp; the program has it through pvedit.cpp
 
 namespace
 {
@@ -171,6 +173,22 @@ bool HasLine (const std::string &Text, const std::string &Line)
 }
 
 // Every key-map global a group may change, saved when made and put back when destroyed (also on an early return).
+// the command that a key of the main window's table has, 0 for none
+int MainWindowCommand (BYTE Mods, WORD Vk)
+{
+  const HACCEL       table = GetAccelerators () ;
+  std::vector<ACCEL> keys (table != NULL ? CopyAcceleratorTable (table, NULL, 0) : 0) ;
+  const BYTE         wanted = FVIRTKEY | ((Mods & HOTKEYF_CONTROL) != 0 ? FCONTROL : 0) | ((Mods & HOTKEYF_ALT) != 0 ? FALT : 0) |
+                              ((Mods & HOTKEYF_SHIFT) != 0 ? FSHIFT : 0) ;
+
+  if (!keys.empty ())
+    CopyAcceleratorTable (table, keys.data (), (int) keys.size ()) ;
+  for (const ACCEL& key : keys)
+    if (key.key == Vk && (key.fVirt & (FVIRTKEY | FCONTROL | FALT | FSHIFT)) == wanted)
+      return (key.cmd) ;
+  return (0) ;
+}
+
 class KeymapState
 {
 public:
@@ -2028,6 +2046,75 @@ TEST_GROUP (KeymapSave)
   CHECK_EQ ((int) KeymapProblems.size (), 1) ;
   if (!KeymapProblems.empty ())
     CHECK_EQ (KeymapProblems [0], std::string ("pvedit-keys.ini: Base=foo is not a key set (classic, standard or notepad++); Classic POV-Ray is used")) ;
+
+  CHECK (folder.Remove ()) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+// a change on the page Keyboard (KeymapChange): saved, read back and applied. If the file cannot be written, the keys
+// count all the same until the program ends, those of the main window too, and the next change that can be saved saves
+// them with it.
+
+TEST_GROUP (KeymapChange)
+{
+  KeymapState state ;
+  TempFolder  folder ("keys-change") ;
+  if (!CHECK (folder.Ok ()))
+    return ;
+  std::string fake = NoSuchKey () ;
+  EditRegistryBase = fake.c_str () ;
+  EditSettingsFolder = folder.Path ().c_str () ;
+  EditIniDir = folder.Path ().c_str () ;
+  const std::string file = folder.File ("pvedit-keys.ini") ;
+  const int upper = FindCommandByName ("UpperCase") ;
+  const int start = FindCommandByName ("StartRendering") ;     // a key of the main window
+  auto has = [] (int Command, BYTE Mods, WORD Vk)
+  {
+    const int i = FindKey (ActiveKeys, Mods, Vk) ;
+    return (i >= 0 && ActiveKeys [i].Command == Command) ;
+  } ;
+
+  KeySetActive = ksClassic ;
+  KeymapSetDefaults (DefaultKeys) ;
+  ActiveKeys = DefaultKeys ;
+
+  CHECK_CONTEXT ("a file that can be written") ;
+  KeyMapVector map = ActiveKeys ;
+  CHECK_EQ (KeyDialogAssign (map, upper, C_, VK_F9, false), (int) kaAdded) ;
+  CHECK (KeymapChange (map)) ;
+  CHECK (has (upper, C_, VK_F9)) ;
+  CHECK_EQ (SectionText (file, "Keys"), std::string ("Version=1 | Base=classic | UpperCase=Ctrl+Shift+U, Ctrl+F9")) ;
+
+  CHECK_CONTEXT ("a file that cannot be written") ;
+  const std::string bytes = ReadFileBytes (file) ;
+  CHECK (SetFileAttributesA (file.c_str (), FILE_ATTRIBUTE_READONLY) != 0) ;
+  map = ActiveKeys ;
+  CHECK_EQ (KeyDialogAssign (map, upper, C_, VK_F8, false), (int) kaAdded) ;
+  CHECK_EQ (KeyDialogAssign (map, start, C_, VK_F7, false), (int) kaAdded) ;
+  CHECK (!KeymapChange (map)) ;
+  CHECK_EQ (ReadFileBytes (file), bytes) ;
+  CHECK (has (upper, C_, VK_F9)) ;
+  CHECK (has (upper, C_, VK_F8)) ;
+  CHECK (has (start, C_, VK_F7)) ;
+  CHECK_EQ (MainWindowCommand (C_, VK_F7), (int) CM_STARTRENDER) ;
+
+  CHECK_CONTEXT ("it can be written again") ;
+  CHECK (SetFileAttributesA (file.c_str (), FILE_ATTRIBUTE_NORMAL) != 0) ;
+  map = ActiveKeys ;
+  KeyDialogRemove (map, upper, C_, VK_F9) ;
+  CHECK (KeymapChange (map)) ;
+  CHECK_EQ (SectionText (file, "Keys"), std::string ("Version=1 | Base=classic | UpperCase=Ctrl+Shift+U, Ctrl+F8 | StartRendering=F5, Ctrl+F7")) ;
+  CHECK (!has (upper, C_, VK_F9) && has (upper, C_, VK_F8) && has (start, C_, VK_F7)) ;
+  CHECK_EQ (MainWindowCommand (C_, VK_F7), (int) CM_STARTRENDER) ;
+
+  CHECK_CONTEXT ("the map that is in use, given to itself") ;
+  const KeyMapVector used = ActiveKeys ;
+  CHECK (SetFileAttributesA (file.c_str (), FILE_ATTRIBUTE_READONLY) != 0) ;
+  KeyDialogRemove (ActiveKeys, start, C_, VK_F7) ;
+  CHECK (!KeymapChange (ActiveKeys)) ;
+  CHECK (ActiveKeys.size () + 1 == used.size () && !has (start, C_, VK_F7)) ;
+  CHECK_EQ (MainWindowCommand (C_, VK_F7), 0) ;
+  CHECK (SetFileAttributesA (file.c_str (), FILE_ATTRIBUTE_NORMAL) != 0) ;
 
   CHECK (folder.Remove ()) ;
 }

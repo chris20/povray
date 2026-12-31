@@ -44,9 +44,10 @@ enum TBackup { bkNoFile, bkMoved, bkCopied, bkReadOnly, bkFailed } ;
 TBackup MoveToBackup (LPCSTR FileName) ;
 bool MoveFromBackup (LPCSTR FileName) ;
 
-// Writes a text to a file, which is made if there is none. A render that is just being parsed goes on with the text that it was
-// started with, and so does everybody else who reads the file and lets others delete it: the text goes to a new file of this name, and
-// the old one goes when nobody reads it any more. False: it could not be written, and GetLastError has the reason.
+// Writes a text to a file, which is made if there is none. Whoever reads the file just now and lets others delete it, as a render does
+// that is parsing it, goes on with the old text: the new one goes to a new file of this name, and the old one goes when nobody reads it any
+// more. False: it could not be written, and GetLastError has the reason. The file has what it had then: that the disk is full, for instance,
+// shows before anything is changed.
 bool WriteTextFile (LPCSTR FileName, const char *Text, DWORD Length) ;
 
 #endif

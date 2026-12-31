@@ -132,6 +132,24 @@ public:
     return (ReadFile (h, text, sizeof (text), &n, NULL) ? std::string (text, n) : "cannot be read") ;
   }
 
+  // all of a longer one
+  std::string Whole (void) const
+  {
+    std::string text (GetFileSize (h, NULL), '\0') ;
+    DWORD       n = 0 ;
+
+    return (!text.empty () && ReadFile (h, &text [0], (DWORD) text.size (), &n, NULL) ? text.substr (0, n) : "") ;
+  }
+
+  // a part to which nobody can write until Close, while everybody can read it
+  bool Lock (DWORD At, DWORD Length) const
+  {
+    OVERLAPPED  from = { 0 } ;
+
+    from.Offset = At ;
+    return (LockFileEx (h, LOCKFILE_FAIL_IMMEDIATELY, 0, Length, 0, &from) != 0) ;
+  }
+
 private:
   HANDLE        h ;
 } ;
@@ -173,6 +191,31 @@ TEST_GROUP (SaveWritesText)
   CHECK (!Write (name, "text")) ;
   CHECK_EQ (GetLastError (), (DWORD) ERROR_ACCESS_DENIED) ;
   CHECK_EQ (folder.All (), std::string ("scene.pov=as it was")) ;
+}
+
+// A text that cannot be written costs nothing of what the file has. The disk can be full, for instance. Here somebody has locked a few bytes of the file,
+// so that only what stands before them can be written.
+
+TEST_GROUP (SaveFailsWithoutLoss)
+{
+  const size_t  mb = 1 << 20 ;
+  Folder        folder ;
+  std::string   old ;
+
+  while (old.size () < 3 * mb)
+    old += std::to_string (old.size ()) + "\r\n" ;
+  const std::string name = folder.Put ("scene.pov", old) ;
+  Reader        reader (name, FILE_SHARE_READ | FILE_SHARE_WRITE) ;
+
+  CHECK (reader.Has () && reader.Lock (2 * mb + 100, 10)) ;
+  for (size_t length : { 2 * mb + 105, old.size (), 5 * mb })
+  {
+    CHECK_CONTEXT ("a text of %u bytes", (unsigned) length) ;
+    CHECK (!Write (name, std::string (length, 'n'))) ;
+    CHECK_EQ (GetLastError (), (DWORD) ERROR_LOCK_VIOLATION) ;
+    CHECK_EQ (Reader (name, Engine).Whole ().size (), old.size ()) ;
+    CHECK (Reader (name, Engine).Whole () == old) ;
+  }
 }
 
 // The scene is saved while it is parsed: the render goes on with what it had. Others may not let go of the file.

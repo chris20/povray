@@ -2463,8 +2463,11 @@ bool CCodeMax::AskFileName (EditTagStruct *t)
 // Why is a text for that.
 bool CCodeMax::WriteTo (const EditTagStruct &To, bool &Kept, std::string *Why)
 {
-  const TBackup         backup = CreateBackups && !Kept ? MoveToBackup (To.LongName) : bkNoFile ;
+  FILETIME              before ;
+  FILETIME              now ;
 
+  GetFileTimeFromDisk (To.LongName, before) ;
+  const TBackup         backup = CreateBackups && !Kept ? MoveToBackup (To.LongName) : bkNoFile ;
   if (backup == bkReadOnly)
   {
     *Why = "The file is read-only." ;
@@ -2482,6 +2485,10 @@ bool CCodeMax::WriteTo (const EditTagStruct &To, bool &Kept, std::string *Why)
   *Why = SystemMessage (GetLastError ()) ;
   if (backup == bkMoved && MoveFromBackup (To.LongName))
     Kept = false ;
+  // if the attempt has given the file of this text another time, that is not the change of another program
+  GetFileTimeFromDisk (To.LongName, now) ;
+  if (_stricmp (To.LongName, m_Tag.LongName) == 0 && (now.dwLowDateTime != 0 || now.dwHighDateTime != 0) && CompareFileTime (&before, &now) != 0)
+    m_Tag.TimeSaved = now ;
   return (false) ;
 }
 

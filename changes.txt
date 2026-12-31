@@ -2219,12 +2219,13 @@ Miscellaneous:
     copy of the new text.
 
   - POV-Ray for Windows: a scene and its include files can be saved while they
-    are being parsed. The render goes on with the text that it was started
-    with. Until now nothing was saved before the parse was over, and two
-    messages said so. The same goes for a file that another program has open
-    but lets others change. If a file cannot be saved, one message says so and
-    why; when the program saves by itself, a note on the status line does,
-    once.
+    are being parsed. A file that the render has opened already is read to its
+    end as it was; one that it opens after that is read as you saved it. Until
+    now nothing was saved before the parse was over, and two messages said so.
+    The same goes for a file that another program has open but lets others
+    change. If a file cannot be saved, because the disk is full for instance,
+    it keeps what it had, and one message says so and why; when the program
+    saves by itself, a note on the status line does, once.
 
   - POV-Ray for Windows: a file of 2 GB or more is refused by the editor with
     a message that says so, and that it can be rendered without being opened.

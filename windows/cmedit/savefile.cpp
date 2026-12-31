@@ -120,20 +120,86 @@ bool MoveFromBackup (LPCSTR FileName)
   return (MoveFileEx (BackupName (FileName).c_str (), FileName, MOVEFILE_REPLACE_EXISTING) != 0) ;
 }
 
+// Makes a file longer or shorter. Longer is possible only if the disk has the room for it.
+static bool SetLength (HANDLE File, LONGLONG Length)
+{
+  LARGE_INTEGER end ;
+
+  end.QuadPart = Length ;
+  return (SetFilePointerEx (File, end, NULL, FILE_BEGIN) && SetEndOfFile (File)) ;
+}
+
+// Writes a text over what a file has from its beginning on. Tried is how far that has got, with the part that failed.
+static bool WriteOver (HANDLE File, const char *Text, size_t Length, size_t &Tried)
+{
+  const LARGE_INTEGER   start = { 0 } ;
+  DWORD                 wrote = 0 ;
+
+  Tried = 0 ;
+  if (!SetFilePointerEx (File, start, NULL, FILE_BEGIN))
+    return (false) ;
+  while (Tried < Length)
+  {
+    const char          *part = Text + Tried ;
+    const DWORD         size = (DWORD) min (Length - Tried, (size_t) 1024 * 1024) ;
+
+    Tried += size ;
+    if (!WriteFile (File, part, size, &wrote, NULL))
+      return (false) ;
+    if (wrote != size)
+    {
+      SetLastError (ERROR_DISK_FULL) ;
+      return (false) ;
+    }
+  }
+  return (true) ;
+}
+
+// Reads what a file has that has just been opened, if that is not too much to be kept while another text is written
+static bool ReadOld (HANDLE File, LONGLONG Length, std::string &Old)
+{
+  DWORD                 got = 0 ;
+
+  if (Length > 64 * 1024 * 1024)
+    return (false) ;
+  try
+  {
+    Old.resize ((size_t) Length) ;
+  }
+  catch (const std::bad_alloc &)
+  {
+    return (false) ;
+  }
+  return (Old.empty () || (ReadFile (File, &Old [0], (DWORD) Old.size (), &got, NULL) && got == Old.size ())) ;
+}
+
+// The file is not cut off before the text is written: the room for all of it comes first. If it cannot be written nevertheless, since the
+// room is not certain on a compressed drive for instance, the old text is put back.
 static bool Write (LPCSTR FileName, DWORD Share, const char *Text, DWORD Length)
 {
-  HANDLE      h = CreateFile (FileName, GENERIC_WRITE, Share, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL) ;
-  DWORD       wrote = 0 ;
+  HANDLE                h = CreateFile (FileName, GENERIC_READ | GENERIC_WRITE, Share, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL) ;
+  const bool            made = GetLastError () != ERROR_ALREADY_EXISTS ;
+  LARGE_INTEGER         before = { 0 } ;
+  std::string           old ;
+  size_t                tried = 0 ;
 
   if (h == INVALID_HANDLE_VALUE)
     return (false) ;
-  const bool  ok = Length == 0 || (WriteFile (h, Text, Length, &wrote, NULL) && wrote == Length) ;
-  const DWORD error = ok ? 0 : GetLastError () ;
-  if (!CloseHandle (h))
-    return (false) ;
-  if (!ok)
-    SetLastError (error) ;
-  return (ok) ;
+  const bool            known = GetFileSizeEx (h, &before) != 0 ;
+  const bool            kept = known && ReadOld (h, before.QuadPart, old) ;
+  if (known && (before.QuadPart >= Length || SetLength (h, Length)) && WriteOver (h, Text, Length, tried) && SetLength (h, Length))
+    return (CloseHandle (h) != 0) ;
+
+  const DWORD           error = GetLastError () ;
+  if (kept)
+    WriteOver (h, old.data (), min (tried, old.size ()), tried) ;
+  if (known)
+    SetLength (h, before.QuadPart) ;
+  CloseHandle (h) ;
+  if (made && !IsLink (FileName))
+    DeleteFile (FileName) ;
+  SetLastError (error) ;
+  return (false) ;
 }
 
 bool WriteTextFile (LPCSTR FileName, const char *Text, DWORD Length)

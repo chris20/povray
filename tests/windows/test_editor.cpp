@@ -1917,6 +1917,61 @@ TEST_GROUP (EditorSavesFileInUse)
   CreateBackups = backups ;
 }
 
+// A text cannot be written, and the attempt has given the file another time. That is not the change of another program: the editor would ask whether the
+// file is to be loaded again, and would not save it by itself any more.
+
+TEST_GROUP (EditorSaveFails)
+{
+  const DWORD   mb = 1 << 20 ;
+  const bool    backups = CreateBackups ;
+  std::string   old ;
+
+  while (old.size () < 3 * mb)
+    old += "// a line of the scene\r\n" ;
+  const std::string text = "// one more\r\n" + old ;
+
+  for (bool with : { false, true })
+  {
+    TempTree    tree ;
+    HiddenTabs  tabs ;
+    NoBoxes     boxes ;
+    FILETIME    now ;
+    OVERLAPPED  from = { 0 } ;
+    CHECK_CONTEXT ("%s backups", with ? "with" : "without") ;
+    tree.Theirs ("scene.pov", old, -100) ;
+    CCodeMax *e = CreateNewEditor (tree.Name ("scene.pov").c_str (), false, false, false) ;
+    CHECK (e != NULL) ;
+    if (e == NULL)
+      continue ;
+    CreateBackups = with ;
+    HANDLE h = CreateFile (tree.Name ("scene.pov").c_str (), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL) ;
+    from.Offset = 2 * mb + 100 ;                    // (nobody can write to these bytes, so the text cannot be written to its end)
+    CHECK (h != INVALID_HANDLE_VALUE && LockFileEx (h, LOCKFILE_FAIL_IMMEDIATELY, 0, 10, 0, &from)) ;
+    e->Send (SCI_SETTEXT, 0, (sptr_t) text.c_str ()) ;
+
+    CHECK (!SaveAllFiles (false)) ;
+    CHECK (e->IsModified ()) ;
+    CHECK (tree.Read ("scene.pov") == old) ;
+    GetFileTimeFromDisk (e->m_Tag.LongName, now) ;
+    CHECK (ReloadStep (2, e->m_Tag.TimeSaved, now, true) == rlNothing) ;
+    CHECK_EQ (tabs.Status (), std::string ("File 'scene.pov' was not saved: it cannot be written now. The editor keeps your text.")) ;
+
+    CloseHandle (h) ;
+    CHECK (SaveAllFiles (false)) ;
+    CHECK (!e->IsModified ()) ;
+    CHECK (tree.Read ("scene.pov") == text) ;
+    if (with)
+    {
+      tree.Wrote ("scene.pov.bak") ;
+      CHECK (tree.Read ("scene.pov.bak") == old) ;
+    }
+    CHECK_EQ (boxes.Count (), 0) ;
+    EditNoticeKeyPressed () ;
+    RecentFiles.Clear () ;
+  }
+  CreateBackups = backups ;
+}
+
 // Files that are saved without being asked for (when another program comes to the front, and by the timer) bring no box if that
 // fails: it is said once, on the status line, and tried again the next time.
 

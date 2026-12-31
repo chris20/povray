@@ -402,10 +402,10 @@ enum UnderlayPanes
 
 struct UnderlaySettings
 {
-  int         Panes ;                               // [RenderWindow] Underlay: UnderlayPanes; default upOff
-  int         Strength ;                            // UnderlayStrength: percent, 0 to 100; default 25
+  int         Panes ;                               // [RenderWindow] Underlay: UnderlayPanes; default upBoth
+  int         Strength ;                            // UnderlayStrength: percent, 0 to 100; default 50
   int         Size ;                                // UnderlaySize: UnderlaySize, 0 to 2; default 0 (fit)
-  int         Position ;                            // UnderlayPosition: UnderlayPosition, 0 to 8; default 4 (the middle)
+  int         Position ;                            // UnderlayPosition: UnderlayPosition, 0 to 8; default 5 (at the right)
   int         Line ;                                // UnderlayLine: how far the picture is held back on the current line
                                                     // and on selected lines, percent 0 to 100; default 75
   int         MinContrast ;                         // UnderlayMinContrast: tenths, 10 to 210; default 30 (10: no limit)

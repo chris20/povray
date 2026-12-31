@@ -2215,9 +2215,9 @@ std::string Show (const UnderlaySettings &s)
 TEST_GROUP (UnderlaySettings)
 {
   UnderlaySettings d = UnderlayDefaults () ;
-  CHECK_CONTEXT ("the defaults: off, 25, fit, the middle, 75, 3.0, the render window not kept hidden, a fade of 2 rows (got %s)",
+  CHECK_CONTEXT ("the defaults: both panes, 50, fit, at the right, 75, 3.0, the render window not kept hidden, a fade of 2 rows (got %s)",
                  Show (d).c_str ()) ;
-  CHECK (d.Panes == upOff && d.Strength == 25 && d.Size == (int) UnderlaySize::Fit && d.Position == upoMiddle && d.Line == 75 &&
+  CHECK (d.Panes == upBoth && d.Strength == 50 && d.Size == (int) UnderlaySize::Fit && d.Position == upoRight && d.Line == 75 &&
          d.MinContrast == 30 && d.HideRenderWindow == 0 && d.LineFade == 2) ;
 
   UnderlaySettings in = { upBoth, 100, 2, 8, 0, 210, 0, 10 } ;
@@ -2278,26 +2278,26 @@ TEST_GROUP (UnderlayFromKeys)
 {
   const KeysCase cases [] =
   {
-    { "an empty file: fit in the middle",                         {},                                              0, 4 },
+    { "an empty file: fit at the right",                          {},                                              0, 5 },
     { "a size and a position",                                    { { "UnderlaySize", 1 }, { "UnderlayPosition", 8 } }, 1, 8 },
-    { "a size alone: in the middle",                              { { "UnderlaySize", 2 } },                       2, 4 },
+    { "a size alone: at the right",                               { { "UnderlaySize", 2 } },                       2, 5 },
     { "a position alone: fit",                                    { { "UnderlayPosition", 0 } },                   0, 0 },
     // each value outside its range by itself
     { "a size that is none, a position that is one",              { { "UnderlaySize", 3 }, { "UnderlayPosition", 7 } }, 0, 7 },
-    { "a size that is one, a position that is none",              { { "UnderlaySize", 2 }, { "UnderlayPosition", 9 } }, 2, 4 },
-    { "values below their ranges",                                { { "UnderlaySize", -1 }, { "UnderlayPosition", -1 } }, 0, 4 },
-    // the placement of a file that has neither a size nor a position
+    { "a size that is one, a position that is none",              { { "UnderlaySize", 2 }, { "UnderlayPosition", 9 } }, 2, 5 },
+    { "values below their ranges",                                { { "UnderlaySize", -1 }, { "UnderlayPosition", -1 } }, 0, 5 },
+    // The placement of a file that has neither a size nor a position. It says where the picture is, whatever the defaults are.
     { "placement 0: fit in the middle",                           { { "UnderlayPlacement", 0 } },                  0, 4 },
     { "placement 1: fill in the middle",                          { { "UnderlayPlacement", 1 } },                  1, 4 },
     { "placement 2: actual in the middle",                        { { "UnderlayPlacement", 2 } },                  2, 4 },
     { "placement 3: fit at the right",                            { { "UnderlayPlacement", 3 } },                  0, 5 },
-    { "a placement that is none",                                 { { "UnderlayPlacement", 4 } },                  0, 4 },
-    { "a placement below them",                                   { { "UnderlayPlacement", -1 } },                 0, 4 },
+    { "a placement that is none",                                 { { "UnderlayPlacement", 4 } },                  0, 5 },
+    { "a placement below them",                                   { { "UnderlayPlacement", -1 } },                 0, 5 },
     // with either of the two keys in the file the placement says nothing any more
-    { "a placement beside a size",                                { { "UnderlayPlacement", 3 }, { "UnderlaySize", 2 } }, 2, 4 },
+    { "a placement beside a size",                                { { "UnderlayPlacement", 0 }, { "UnderlaySize", 2 } }, 2, 5 },
     { "a placement beside a position",                            { { "UnderlayPlacement", 1 }, { "UnderlayPosition", 6 } }, 0, 6 },
     { "a placement beside both",                                  { { "UnderlayPlacement", 3 }, { "UnderlaySize", 1 }, { "UnderlayPosition", 4 } }, 1, 4 },
-    { "a placement beside a size that is none",                   { { "UnderlayPlacement", 3 }, { "UnderlaySize", 9 } }, 0, 4 },
+    { "a placement beside a size that is none",                   { { "UnderlayPlacement", 0 }, { "UnderlaySize", 9 } }, 0, 5 },
   } ;
   for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
   {
@@ -2320,7 +2320,7 @@ TEST_GROUP (UnderlayFromKeys)
   CHECK (SameSettings (UnderlayFromKeys (all), want)) ;
   all ["UnderlayStrength"] = 101 ;
   all ["UnderlayLineFade"] = 11 ;
-  want.Strength = 25 ;
+  want.Strength = 50 ;
   want.LineFade = 2 ;
   CHECK_CONTEXT ("values outside their ranges: their defaults, the others kept (got %s)", Show (UnderlayFromKeys (all)).c_str ()) ;
   CHECK (SameSettings (UnderlayFromKeys (all), want)) ;
@@ -2343,20 +2343,20 @@ TEST_GROUP (UnderlayChangedKeys)
   s.Strength = 40 ;
   CHECK_CONTEXT ("the strength alone") ;
   CHECK_EQ (Show (UnderlayChangedKeys (old, s)), std::string ("UnderlayStrength=40")) ;
-  s.Panes = upBoth ;
+  s.Panes = upEditor ;
   s.Line = 0 ;
   s.MinContrast = 10 ;
   s.HideRenderWindow = 1 ;
   s.LineFade = 0 ;
   CHECK_CONTEXT ("each setting under its key") ;
-  CHECK_EQ (Show (UnderlayChangedKeys (old, s)), std::string ("Underlay=3 UnderlayHideRenderWindow=1 UnderlayLine=0 UnderlayLineFade=0 "
+  CHECK_EQ (Show (UnderlayChangedKeys (old, s)), std::string ("Underlay=1 UnderlayHideRenderWindow=1 UnderlayLine=0 UnderlayLineFade=0 "
                                                               "UnderlayMinContrast=10 UnderlayStrength=40")) ;
   // the size and the position are written together: as soon as one of them is in the file, the placement that a file may
   // still hold from an earlier version says nothing any more
   s = old ;
   s.Size = (int) UnderlaySize::Actual ;
   CHECK_CONTEXT ("another size: the position with it") ;
-  CHECK_EQ (Show (UnderlayChangedKeys (old, s)), std::string ("UnderlayPosition=4 UnderlaySize=2")) ;
+  CHECK_EQ (Show (UnderlayChangedKeys (old, s)), std::string ("UnderlayPosition=5 UnderlaySize=2")) ;
   s = old ;
   s.Position = upoBottomLeft ;
   CHECK_CONTEXT ("another position: the size with it") ;

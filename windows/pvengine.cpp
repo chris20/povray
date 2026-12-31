@@ -2868,6 +2868,15 @@ void render_stopped (void)
                    true) ;
   }
 
+  // the first time that the picture is behind the text, where it is unless the user says otherwise: say how to do that
+  if (!UnattendedStart () && !was_insert_render && UnderlayPictureSeen ())
+    FeatureNotify ("PictureBehindText",
+                   "POV-Ray - Picture Behind the Text",
+                   ("The picture of a render is shown behind the text, while it is rendered and afterwards.\n\n"
+                   "To make it weaker or stronger, to put it elsewhere, or to switch it off, use " + CommandPath (CM_UNDERLAYSETTINGS) + ".").c_str (),
+                   "Render Window Menu",
+                   true) ;
+
   // HDR: the first time a picture was shown in it, and the first bright picture shown in it
   hdr_render_ended () ;
 

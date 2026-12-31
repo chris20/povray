@@ -139,6 +139,10 @@ bool UnderlayHidesRenderWindow (void) ;
 // (the visible editor window) belongs to the job in hand (UnderlayJobHas, with the session's files read as they are
 // now) and the editor shows the picture.
 bool UnderlayPictureOnShow (void) ;
+
+// after a render: whether its picture can be seen behind the text now
+bool UnderlayPictureSeen (void) ;
+
 // the main window's timer (every 250 ms): the status line's text about an earlier picture is put up again when
 // something cleared it, and taken down when it no longer applies; and the small window's line of text follows
 void UnderlayStatusTick (void) ;

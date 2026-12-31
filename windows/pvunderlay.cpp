@@ -712,7 +712,7 @@ int UnderlayMaxStrength (COLORREF Text, COLORREF Back, double MinContrast)
 
 UnderlaySettings UnderlayDefaults (void)
 {
-  UnderlaySettings s = { upOff, 25, (int) UnderlaySize::Fit, upoMiddle, 75, 30, 0, 2 } ;
+  UnderlaySettings s = { upBoth, 50, (int) UnderlaySize::Fit, upoRight, 75, 30, 0, 2 } ;
   return (s) ;
 }
 
@@ -775,12 +775,18 @@ UnderlaySettings UnderlayFromKeys (const UnderlayKeys &Keys)
   {
     switch (placement->second)
     {
+      case 0 :
+           s.Position = upoMiddle ;
+           break ;
+
       case 1 :
            s.Size = (int) UnderlaySize::Fill ;
+           s.Position = upoMiddle ;
            break ;
 
       case 2 :
            s.Size = (int) UnderlaySize::Actual ;
+           s.Position = upoMiddle ;
            break ;
 
       case 3 :

@@ -1550,6 +1550,11 @@ void UnderlayStatusTick (void)
   UnderlayWindowTick () ;
 }
 
+bool UnderlayPictureSeen (void)
+{
+  return (PictureValid && Settings.Strength > 0 && UnderlayPictureOnShow ()) ;
+}
+
 UnderlaySight UnderlaySightNow (void)
 {
   UnderlaySight sight ;

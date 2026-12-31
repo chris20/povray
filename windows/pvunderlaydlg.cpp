@@ -398,8 +398,8 @@ void RestoreDefaults (void)
 {
   // (the question is asked for the small window; the main window has to wait for the answer as well)
   bool waits = EnableWindow (main_window, FALSE) != FALSE ;
-  int answer = MessageBox (Window, "Set everything in this window back to its default?\n\nThe picture is not shown behind "
-                           "the text then, until you choose it again.", WindowTitle, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) ;
+  int answer = MessageBox (Window, "Set everything in this window back to its default?\n\nThe picture is shown behind the text of "
+                           "the editor and of the messages then.", WindowTitle, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) ;
   if (!waits)
     EnableWindow (main_window, TRUE) ;
   if (answer == IDYES && Window != NULL)

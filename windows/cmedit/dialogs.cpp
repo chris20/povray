@@ -41,6 +41,7 @@
 #include "eventhandlers.h"
 #include "editorinterface.h"
 #include "dialogs.h"
+#include "..\pvcommands.h"
 #include "..\pvedit.h"
 
 extern int              AutoReload ;
@@ -148,7 +149,7 @@ INT_PTR CALLBACK FileChangedDialogProc (HWND hDlg, UINT message, WPARAM wParam, 
 {
   int                   width ;
   int                   diff ;
-  char                  str [_MAX_FNAME + 64] ;
+  std::string           str ;
   RECT                  rect ;
   HWND                  hText ;
   const CCodeMax        *e ;
@@ -160,10 +161,11 @@ INT_PTR CALLBACK FileChangedDialogProc (HWND hDlg, UINT message, WPARAM wParam, 
          e = (const CCodeMax *) lParam ;
          if (e->m_FileMissing)
            SetWindowText (hDlg, "File is missing") ;
-         sprintf (str, e->m_FileMissing ? "File '%s' was removed or cannot be read" : "File '%s' has been modified", e->m_Tag.ShortName) ;
-         SetDlgItemText (hDlg, IDC_MESSAGE, str) ;
+         str = std::string ("File '") + e->m_Tag.ShortName +
+               (e->m_FileMissing ? "' was removed or cannot be read. Save its text?" : "' has been modified. Save the changes?") ;
+         SetDlgItemText (hDlg, IDC_MESSAGE, str.c_str ()) ;
          hText = GetDlgItem (hDlg, IDC_MESSAGE) ;
-         width = GetTextWidth (hText, str) ;
+         width = GetTextWidth (hText, str.c_str ()) ;
          if (width == 0)
            return (false) ;
          GetClientRect (hText, &rect) ;
@@ -246,11 +248,11 @@ INT_PTR CALLBACK ReloadFileDialogProc (HWND hDlg, UINT message, WPARAM wParam, L
          CCodeMax::SaveDialogActive = true ;
          question = (const TReloadQuestion *) lParam ;
          hText = GetDlgItem (hDlg, IDC_MESSAGE) ;
-         lines [0] = std::string ("File '") + question->FileName + "' has changed on disk." ;
+         lines [0] = std::string ("File '") + question->FileName + "' has changed on disk: another program has written to it." ;
          if (question->Modified)
            lines [1] = "The text in the editor has changes that are not saved. Reloading the file discards them." ;
-         lines [2] = "This file was modified outside POVWIN. Should it be reloaded ?" ;
-         lines [3] = "(See the help file for more information about this feature and how to control it.)" ;
+         lines [2] = "Should the file be reloaded?" ;
+         lines [3] = "(Whether POV-Ray asks, reloads such files at once, or never does, is set under " + povwin::CommandPath (CM_PREFSSAVING) + ".)" ;
          for (int i = 0 ; i < 4 ; i++)
          {
            width = max (width, GetTextWidth (hText, lines [i].c_str ())) ;
@@ -327,7 +329,8 @@ INT_PTR CALLBACK SaveBeforeRenderDialogProc (HWND hDlg, UINT message, WPARAM wPa
   int                   diff ;
   int                   retval ;
   int                   checkWidth ;
-  char                  str [_MAX_FNAME + 64] ;
+  char                  tick [128] ;
+  std::string           str ;
   RECT                  rect ;
   HWND                  hText ;
   HWND                  hCheck ;
@@ -336,8 +339,8 @@ INT_PTR CALLBACK SaveBeforeRenderDialogProc (HWND hDlg, UINT message, WPARAM wPa
   {
     case WM_INITDIALOG :
          hCheck = GetDlgItem (hDlg, IDC_CHECKBOX) ;
-         GetWindowText (hCheck, str, sizeof (str) - 1) ;
-         width = GetTextWidth (hCheck, str) ;
+         GetWindowText (hCheck, tick, sizeof (tick)) ;
+         width = GetTextWidth (hCheck, tick) ;
          if (width == 0)
          {
            GetWindowRect (hDlg, &rect) ;
@@ -349,10 +352,10 @@ INT_PTR CALLBACK SaveBeforeRenderDialogProc (HWND hDlg, UINT message, WPARAM wPa
          GetClientRect (hDlg, &rect) ;
          NudgeChildWindow (hDlg, IDC_CHECKBOX, (rect.right - checkWidth) / 2) ;
 
-         sprintf (str, "File '%s' has been changed - save ?", (LPCSTR) lParam) ;
-         SetDlgItemText (hDlg, IDC_MESSAGE, str) ;
+         str = std::string ("File '") + (LPCSTR) lParam + "' has changes that are not saved. Save it before the render?" ;
+         SetDlgItemText (hDlg, IDC_MESSAGE, str.c_str ()) ;
          hText = GetDlgItem (hDlg, IDC_MESSAGE) ;
-         width = GetTextWidth (hText, str) ;
+         width = GetTextWidth (hText, str.c_str ()) ;
          if (width == 0)
            return (false) ;
          GetClientRect (hText, &rect) ;

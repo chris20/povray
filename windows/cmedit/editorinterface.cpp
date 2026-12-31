@@ -611,6 +611,21 @@ void ResetWindowList (void)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+static bool LastIsSeparator (HMENU hMenu)
+{
+  MENUITEMINFO          info = { sizeof (info), MIIM_FTYPE } ;
+
+  // (not GetMenuState: for a sub-menu it gives the number of its entries where it has MF_SEPARATOR for others)
+  return (GetMenuItemInfo (hMenu, GetMenuItemCount (hMenu) - 1, TRUE, &info) && (info.fType & MFT_SEPARATOR) != 0) ;
+}
+
+// a line between two entries: not at the beginning of a menu, and no two in a row
+static void AppendSeparator (HMENU hMenu)
+{
+  if (GetMenuItemCount (hMenu) > 0 && !LastIsSeparator (hMenu))
+    AppendMenu (hMenu, MF_SEPARATOR, 0, 0) ;
+}
+
 void BuildDirList (HMENU hMenu, CStdString Path)
 {
   int                   count ;
@@ -662,7 +677,7 @@ void BuildDirList (HMENU hMenu, CStdString Path)
         EnableMenuItem (hMenu, GetMenuItemCount (hMenu) - 1, MF_BYPOSITION | MF_GRAYED) ;
     }
     else
-      AppendMenu (hMenu, MF_SEPARATOR, 0, 0) ;
+      AppendSeparator (hMenu) ;
   }
   newpath = Path + "\\*.txt" ;
   sl.Clear () ;
@@ -688,8 +703,10 @@ void BuildDirList (HMENU hMenu, CStdString Path)
       InsertMenuItems.AppendItem (Path + "\\" + GetFileNameNoExt (sl [i])) ;
     }
     else
-      AppendMenu (hMenu, MF_SEPARATOR, 0, 0) ;
+      AppendSeparator (hMenu) ;
   }
+  if (LastIsSeparator (hMenu))
+    DeleteMenu (hMenu, GetMenuItemCount (hMenu) - 1, MF_BYPOSITION) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------

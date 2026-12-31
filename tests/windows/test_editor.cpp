@@ -1240,6 +1240,36 @@ TEST_GROUP (EditorIncludeFile)
   SetBuiltinFiles (NULL) ;
 }
 
+// The Insert menu: a file named "-" is a line between two others. None stands at the beginning or at the end of a menu, and no two in a row.
+
+TEST_GROUP (EditorInsertSeparators)
+{
+  TempTree    tree ;
+
+  hMainMenu = povwin::MakeMenuBar () ;
+  HMENU       menu = povwin::FindMenu (hMainMenu, CM_MENUINSERT) ;
+  const int   others = GetMenuItemCount (menu) - 1 ;    // the entries below the list, which is one gray line so far
+
+  tree.Folder ("10 - First") ;
+  for (const char *name : { "05 - -", "10 - A", "15 - -", "16 - ----------", "20 - B", "95 - -" })
+    tree.File (std::string ("10 - First\\") + name + ".txt") ;
+  tree.Folder ("20 - Lines") ;
+  tree.File ("20 - Lines\\10 - -.txt") ;
+  for (const char *name : { "05 - -.txt", "10 - One.txt", "95 - -.txt" })
+    tree.File (name) ;
+  InsertPath = tree.Name ("").substr (0, tree.Name ("").size () - 1).c_str () ;
+  BuildInsertMenu () ;
+  CHECK_EQ (MenuTexts (menu, others), std::string ("First(A,,B),Lines(),,One")) ;
+  CHECK_EQ (InsertMenuItems.ItemCount (), 3) ;
+  CHECK_EQ ((int) GetMenuItemID (menu, 3), CM_FIRSTINSERTMENUITEM + 2) ;
+  CHECK ((GetMenuState (menu, 0, MF_BYPOSITION) & MF_GRAYED) == 0) ;
+  CHECK ((GetMenuState (menu, 1, MF_BYPOSITION) & MF_GRAYED) != 0) ;     // nothing is in it
+
+  InsertMenuItems.Clear () ;
+  DestroyMenu (hMainMenu) ;
+  hMainMenu = NULL ;
+}
+
 // The files that are open at the end, and what the next start makes of the list.
 
 TEST_GROUP (EditorOpenFilesList)

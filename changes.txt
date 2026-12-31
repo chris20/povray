@@ -2299,6 +2299,8 @@ Miscellaneous:
     open. Until now that happened whenever a file in its folder was added,
     removed or renamed.
 
+  - POV-Ray for Windows: no sub-menu of "Insert" ends with a line any more.
+
   - On Unix, a mistake in an INI file or on the command line stopped the
     program without saying what it was. The message is now shown, for an INI
     file with its name and the line.

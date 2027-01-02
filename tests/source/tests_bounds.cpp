@@ -1095,6 +1095,31 @@ BOOST_AUTO_TEST_SUITE( Bounds )
         BOOST_CHECK_EQUAL(both.Differences(Render(start + everywhere + ball, kBSP)), 0);
     }
 
+    // Every point is inside a fractal whose size is not a number. One of them is asked about while the bounding is made, and for that the iterations need
+    // memory: as much as the fractal with the most of them, which nobody knows before the scene has been parsed.
+
+    BOOST_AUTO_TEST_CASE( FractalsWithoutLimits )
+    {
+        const std::string start = "camera { location <0.3, 0.2, -12> look_at <0.3, 0.2, 0> angle 40 }\n#default { finish { emission 1 ambient 0 diffuse 0 } }\n"
+                                  "#declare N = pow(-1, 0.95);\n#for (I, 0, 5) sphere { <I - 2, 0.2, 2>, 0.4 pigment { rgb <0.25, I/5, 1> } } #end\n";
+        for (const char *what : { "julia_fractal { <N, 0.2, 0.3, 0> }", "julia_fractal { <0.1, 0.2, N, 0> max_iteration 50 }", "julia_fractal { <0.1, 0.2, 0.3, N> cube }",
+                                  "julia_fractal { <N, 0.2, 0.3, 0> inverse }", "union { julia_fractal { <N, 0.2, 0.3, 0> } sphere { y, 0.5 } pigment { rgb 1 } }",
+                                  "julia_fractal { <-0.083, 0, -0.83, -0.025> max_iteration 8 pigment { rgb 1 } } julia_fractal { <N, 0.2, 0.3, 0> max_iteration 300 }" })
+            for (int threads : { 1, 4 })
+                BOOST_TEST_CONTEXT(what << ", " << threads << " threads")
+                {
+                    const Picture all = Render(start + what, kSlabs, threads);
+                    BOOST_CHECK_EQUAL(all.Differences(Render(start + what, kUnbounded, threads)), 0);
+                    BOOST_CHECK_EQUAL(all.Differences(Render(start + what, kBSP, threads)), 0);
+                }
+        // As it is everywhere, a ball of the same glass does not bend the light.
+        const std::string glass = " pigment { rgbt 1 } finish { emission 0 } interior { ior 1.5 } }\n", everywhere = "julia_fractal { <N, 0.2, 0.3, 0>" + glass, ball = "sphere { <0.3, 0.2, -5>, 1" + glass;
+        const Picture without = Render(start, kUnbounded);
+        BOOST_CHECK_GT(without.Differences(Render(start + ball, kUnbounded)), 10);
+        for (Method method : { kUnbounded, kBSP })
+            BOOST_CHECK_EQUAL(without.Differences(Render(start + everywhere + ball, method)), 0);
+    }
+
     // changes.txt: "With BSP bounding (`+BM2`), light is no longer bent wrongly if the camera is inside an object that is itself inside a plane"
 
     BOOST_AUTO_TEST_CASE( CameraInABallUnderWater )

@@ -122,7 +122,7 @@
 !define MYCOPYRIGHT  "Copyright(c) 2050-2051 Acme Space Blasters. Inc."
 !define MYEXEPREFIX  "lasray"
 !define MYSCENEEXT   "pov"
-!define MYHELPURL    "https://wiki.povray.org/content/Documentation:Contents"
+!define MYHELPURL    "https://www.povray.org/documentation/help/?page=Documentation:Contents"
 ###################################################################################################
 
 RequestExecutionLevel highest

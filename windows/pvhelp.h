@@ -49,7 +49,11 @@ namespace povwin
 // Where the help file is, if there is one.
 void SetHelpFile (const std::string &Name) ;
 
-// Shows what the help has about a word; about which words it has something says HelpPage (). F1 asks for the same word from then on.
+// What the program tells the site about itself, if it asks for help there (HelpAsker in pvhelppages.h). Version is this program's, without what
+// tells its builds apart; Before is the version that was used before it. Either of the last two can be empty.
+void SetHelpAsker (const std::string &Version, const std::string &Build, const std::string &Before) ;
+
+// Shows what the help has about a word; about which words it has something says FindHelp (). F1 asks for the same word from then on.
 void ShowHelp (const std::string &Word) ;
 
 void ShowHelpContents (void) ;

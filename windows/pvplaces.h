@@ -165,6 +165,12 @@ std::string RepointToolsText (const std::string& text, size_t *changed = NULL) ;
 // case and the two slashes are the same.
 bool InsideFolder (const std::string& folder, const std::string& dir) ;
 
+// The version that was here before this one, from the texts that the versions have left in the settings ("VersionNo64",
+// "BetaVersionNo64" and so on: each writes its own there at its end). It is the newest of them that is not `now`, and of
+// two with the same numbers the first. What a text has behind the version itself is left out, so that
+// "3.8.0-beta.2+msvc14.win64" gives "3.8.0-beta.2" and "3.7.0.msvc10.win64" gives "3.7.0". Empty if there is none.
+std::string VersionBefore (const std::vector<std::string>& stored, const std::string& now) ;
+
 // A source's name as words, for the question: "v3.8-beta" and "3.8-beta" give "3.8 beta", "v3.7" gives "3.7". A name
 // that is not of that form is returned as it is.
 std::string VersionLabel (const std::string& name) ;

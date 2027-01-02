@@ -400,6 +400,8 @@ char                    PovMessageWinClass [] = CLASSNAMEPREFIX "MessageWinClass
 // only NULL when nothing was taken over. The editor may bring its own settings from that key once (pvedit.cpp).
 const char              *TakenOverVersions [2] = { NULL, NULL } ;
 std::vector<std::string> TakenOverFolders ;           // that version's folders, as its registry key names them
+std::string             VersionBeforeThis ;
+static std::string      OlderSettingsFile ;         // the nearest settings of an earlier version, if this start has found some, taken over or not
 
 bool handle_main_command (WPARAM wParam, LPARAM lParam) ;
 static void update_pane_edit_menu (void) ;
@@ -1460,6 +1462,9 @@ static bool set_up_places (void)
       strcpy (UserSettingsRoot, root.substr (0, cut + 1).c_str ()) ;
   }
 
+  if (!places.sources.empty ())
+    OlderSettingsFile = places.sources [0].dir + "pvengine.ini" ;
+
   // the question comes before the folder is made: once the folder is there, it is not due again
   int chosen = places.askTakeOver ? ask_take_over (places) : -1 ;
 
@@ -1537,6 +1542,37 @@ static bool set_up_places (void)
   // once more (WinMain's first lines did it), now that the settings folder and with it the install time are known
   GenerateDumpMeta (false) ;
   return (true) ;
+}
+
+// The version that was used before this one: the newest that has left its name in the settings, or in the older ones that
+// this start has found. When this version ends for the first time it writes its own name there, and what it found beside it.
+static std::string version_before_this (void)
+{
+  static const char * const names [] = { VERSIONVAL, "BetaVersionNo64", "VersionNo64", "BetaVersionNo32", "VersionNo32" } ;
+  std::vector<std::string>  stored ;
+  std::string               before ;
+  char                      text [128] ;
+
+  if (newVersion)
+  {
+    for (const char *name : names)
+    {
+      GetHKCU ("General", name, "", text, sizeof (text)) ;
+      stored.push_back (text) ;
+      if (!OlderSettingsFile.empty ())
+      {
+        GetPrivateProfileString ("General", name, "", text, sizeof (text), OlderSettingsFile.c_str ()) ;
+        stored.push_back (text) ;
+      }
+    }
+    before = VersionBefore (stored, POV_RAY_SOURCE_VERSION) ;
+  }
+  if (before.empty ())
+  {
+    GetHKCU ("General", "PreviousVersion", "", text, sizeof (text)) ;
+    before = VersionBefore (std::vector<std::string> (1, text), POV_RAY_SOURCE_VERSION) ;
+  }
+  return (before) ;
 }
 
 // the list of changes is part of the program, as a resource. this makes it available under the same kind of name as the
@@ -5928,6 +5964,12 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     *s = '\0';
   if (strcmp (str, POV_RAY_SOURCE_VERSION) != 0)
     newVersion = true ;
+  VersionBeforeThis = version_before_this () ;
+#ifdef POV_BUILD_IDENTIFIER
+  SetHelpAsker (POV_RAY_SOURCE_VERSION, POV_BUILD_IDENTIFIER, VersionBeforeThis) ;
+#else
+  SetHelpAsker (POV_RAY_SOURCE_VERSION, "", VersionBeforeThis) ;
+#endif
 
   // what a new version does once, it does when somebody has started it to work with it. a start that renders something
   // from the command line, or runs the demo or the benchmark, leaves it for the next one.

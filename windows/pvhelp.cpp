@@ -50,6 +50,7 @@ const DWORD             HeldDown = 1000 ;           // in milliseconds: how soon
 
 std::string             HelpFile ;
 std::string             HelpWord ;
+HelpAsker               Asker ;
 
 // Topics that the index of the help file doesn't have: where they are in it.
 const struct
@@ -101,6 +102,13 @@ void SetHelpFile (const std::string &Name)
   HelpFile = Name ;
 }
 
+void SetHelpAsker (const std::string &Version, const std::string &Build, const std::string &Before)
+{
+  Asker.Version = Version ;
+  Asker.Build = Build ;
+  Asker.Before = Before ;
+}
+
 void SetHelpWord (const std::string &Word)
 {
   HelpWord = Word ;
@@ -117,7 +125,7 @@ void ShowHelpOnThatWord (void)
   if (HaveHelpFile ())
     ShowInHelpFile (NULL, HelpWord) ;
   else
-    OpenPage (HelpPage (HelpWord)) ;
+    OpenPage (HelpAddress (HelpWord, Asker)) ;
 }
 
 void ShowHelpContents (void)
@@ -125,7 +133,7 @@ void ShowHelpContents (void)
   if (HaveHelpFile ())
     HtmlHelpA (NULL, HelpFile.c_str (), HH_DISPLAY_TOC, 0) ;
   else
-    OpenPage (HelpPage ("")) ;
+    OpenPage (HelpAddress ("", Asker)) ;
 }
 
 bool ShowInHelpFile (HWND Owner, const std::string &Word)

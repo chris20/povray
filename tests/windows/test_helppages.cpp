@@ -2,7 +2,7 @@
 ///
 /// @file tests/windows/test_helppages.cpp
 ///
-/// Unit tests for the pages of the wiki that explain a word (windows/pvhelppages.cpp).
+/// Unit tests for the pages of the wiki that explain a word, and for the address that asks for them (windows/pvhelppages.cpp).
 ///
 /// @copyright
 /// @parblock
@@ -52,8 +52,16 @@ using namespace povwin ;
 namespace
 {
 
-const std::string       Site = "https://wiki.povray.org/content/" ;
-const std::string       Contents = Site + "Documentation:Contents" ;
+const std::string       Site = "https://www.povray.org/documentation/help/" ;
+const std::string       Contents = "Documentation:Contents" ;
+
+// the page about a word and the place on it, as the table writes the two
+std::string PageOf (const std::string &Word)
+{
+  const HelpSubject     found = FindHelp (Word) ;
+
+  return (found.Place.empty () ? found.Page : found.Page + "#" + found.Place) ;
+}
 
 std::vector<std::string> SplitAt (const std::string &Text, char Mark)
 {
@@ -118,17 +126,59 @@ TEST_GROUP (HelpPageOfAWord)
   for (const auto &c : cases)
   {
     CHECK_CONTEXT ("%s", c.Word) ;
-    CHECK_EQ (HelpPage (c.Word), Site + c.Page) ;
+    CHECK_EQ (PageOf (c.Word), std::string (c.Page)) ;
   }
+
+  // the word itself is as the table has it, whatever somebody has typed: so it is always the same one for the site
+  CHECK_EQ (FindHelp ("TORUS").Topic, std::string ("torus")) ;
+  CHECK_EQ (FindHelp ("#fopen").Topic, std::string ("fopen")) ;
+  CHECK_EQ (FindHelp ("Output_File_Name").Topic, std::string ("output_file_name")) ;
+  CHECK_EQ (FindHelp ("field_render").Topic, std::string ("Field_Render")) ;
+  CHECK_EQ (FindHelp ("Width").Topic, std::string ("Width")) ;
+  CHECK_EQ (FindHelp ("width").Topic, std::string ("width")) ;
+  CHECK_EQ (FindHelp ("file queue").Topic, std::string ("File Queue")) ;
+  CHECK_EQ (FindHelp ("My_Thing;Render Window Menu;sounds").Topic, std::string ("Render Window Menu")) ;
+}
+
+TEST_GROUP (HelpAddressTellsWhoAsks)
+{
+  const HelpAsker       asker = { "3.8.0-beta.3", "20270103.1200.a1b2c3d4.msvc14.win64", "3.8.0-beta.2" } ;
+  const std::string     who = "&version=3.8.0-beta.3&build=20270103.1200.a1b2c3d4.msvc14.win64&previous=3.8.0-beta.2" ;
+
+  // all of a page
+  CHECK_EQ (HelpAddress ("torus", asker), Site + "?topic=torus&page=Reference:Torus" + who) ;
+  // a part of one. It stands there twice: a server never sees what follows the #, and the browser takes that part along to wherever it is sent
+  CHECK_EQ (HelpAddress ("repeat", asker), Site + "?topic=repeat&page=Reference:Warp&section=Repeat_Warp" + who + "#Repeat_Warp") ;
+  // the words by which the program asks for help about its own parts have spaces
+  CHECK_EQ (HelpAddress ("File Queue", asker), Site + "?topic=File%20Queue&page=Documentation:Windows_Section_5.2&section=File_Queue_dialog" + who + "#File_Queue_dialog") ;
+  // a name that has a sign with a meaning of its own in an address
+  CHECK_EQ (HelpAddress ("aa_level", asker), Site + "?topic=aa_level&page=Reference:Sampling_Parameters_%26_Methods" + who) ;
+  // what only tells the browser to look for the word is no part of the page
+  CHECK_EQ (HelpAddress ("Round_Box", asker), Site + "?topic=Round_Box&page=Reference:Shapes.inc" + who + "#:~:text=Round_Box") ;
+  CHECK_EQ (HelpAddress ("f_wood", asker), Site + "?topic=f_wood&page=Reference:Functions.inc&section=Pattern_functions" + who + "#Pattern_functions:~:text=f_wood") ;
+
+  // nothing of what somebody has written goes into an address
+  for (const char *word : { "", "My_Texture", "a&version=1", "#", "%41" })
+  {
+    CHECK_CONTEXT ("%s", word) ;
+    CHECK_EQ (HelpAddress (word, asker), Site + "?page=Documentation:Contents" + who) ;
+  }
+
+  // what isn't known about the program is left out
+  CHECK_EQ (HelpAddress ("torus", { "3.8.0-beta.3", "", "" }), Site + "?topic=torus&page=Reference:Torus&version=3.8.0-beta.3") ;
+  CHECK_EQ (HelpAddress ("torus", { "3.8.0-beta.3", "msvc14.win64", "" }), Site + "?topic=torus&page=Reference:Torus&version=3.8.0-beta.3&build=msvc14.win64") ;
+  CHECK_EQ (HelpAddress ("torus", { "3.8.0-beta.3", "", "3.7.0" }), Site + "?topic=torus&page=Reference:Torus&version=3.8.0-beta.3&previous=3.7.0") ;
+  // and nothing in it can end its value or begin another one
+  CHECK_EQ (HelpAddress ("torus", { "3.8&a=b", "x+y #z", "100%\xE4" }), Site + "?topic=torus&page=Reference:Torus&version=3.8%26a%3Db&build=x%2By%20%23z&previous=100%25%E4") ;
 }
 
 TEST_GROUP (HelpPageOfAnUnknownWord)
 {
-  // (nothing of what somebody has written goes into an address)
   for (const char *word : { "", ";", " ", "#", "My_Texture", "toru", "torus_", "a b", "%41", "../Main_Page", "Rendering", "Menu", "*", "3" })
   {
     CHECK_CONTEXT ("%s", word) ;
-    CHECK_EQ (HelpPage (word), Contents) ;
+    CHECK_EQ (PageOf (word), Contents) ;
+    CHECK_EQ (FindHelp (word).Topic, std::string ()) ;
   }
 }
 
@@ -159,10 +209,10 @@ TEST_GROUP (HelpPagesOfTheProgram)
   {
     CHECK_CONTEXT ("%s", word.c_str ()) ;
     CHECK (!word.empty ()) ;
-    CHECK (HelpPage (word).size () > Site.size () && HelpPage (word) != Contents) ;
+    CHECK (!FindHelp (word).Topic.empty () && PageOf (word) != Contents) ;
   }
-  CHECK_EQ (HelpPage ("Scene Description Language"), Site + "Documentation:Reference_Table_of_Contents") ;
-  CHECK_EQ (HelpPage ("welcome"), Site + "Documentation:Windows_Table_of_Contents") ;
+  CHECK_EQ (PageOf ("Scene Description Language"), std::string ("Documentation:Reference_Table_of_Contents")) ;
+  CHECK_EQ (PageOf ("welcome"), std::string ("Documentation:Windows_Table_of_Contents")) ;
 }
 
 TEST_GROUP (HelpPlacesAreWellFormed)
@@ -191,7 +241,8 @@ TEST_GROUP (HelpPlacesAreWellFormed)
         here.replace (star, 1, word) ;
       CHECK_CONTEXT ("%s, word %s", page.c_str (), word.c_str ()) ;
       CHECK (!word.empty ()) ;
-      CHECK (_stricmp (HelpPage (word).c_str (), (Site + here).c_str ()) == 0) ;
+      CHECK (_stricmp (PageOf (word).c_str (), here.c_str ()) == 0) ;
+      CHECK_EQ (FindHelp (word).Topic, word) ;
       words++ ;
     }
   }

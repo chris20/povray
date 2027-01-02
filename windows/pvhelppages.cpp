@@ -2,7 +2,7 @@
 ///
 /// @file windows/pvhelppages.cpp
 ///
-/// Which page of the wiki explains a word: the help of a program that has no help file.
+/// Which page of the wiki explains a word, and the address that asks for it: the help of a program that has no help file.
 ///
 /// @copyright
 /// @parblock
@@ -45,7 +45,7 @@ namespace
 {
 
 // (the one place where the address stands)
-const char      Site [] = "https://wiki.povray.org/content/" ;
+const char      Site [] = "https://www.povray.org/documentation/help/" ;
 const char      ContentsPage [] = "Documentation:Contents" ;
 
 // The words by which the program asks for help about its own parts: they are what the index of the help file calls them.
@@ -102,21 +102,34 @@ std::string PageFor (const HelpPlace &Place, std::string Word)
   return (page.replace (star, 1, Word)) ;
 }
 
-// empty if there is none
-std::string PageAbout (std::string Word)
+// The subject of a word that the table has, with the page and the place on it apart.
+HelpSubject Subject (const std::string &Topic, const std::string &Page)
 {
-  std::string   page ;
+  const size_t          hash = Page.find ('#') ;
+  HelpSubject           found ;
+
+  found.Topic = Topic ;
+  found.Page = Page.substr (0, hash) ;
+  if (hash != std::string::npos)
+    found.Place = Page.substr (hash + 1) ;
+  return (found) ;
+}
+
+// without a page if there is none
+HelpSubject SubjectOf (std::string Word)
+{
+  HelpSubject   found ;
 
   Word.erase (0, Word.find_first_not_of (' ')) ;
   Word.erase (Word.find_last_not_of (' ') + 1) ;
   for (const auto &own : OwnWords)
     if (_stricmp (own.Word, Word.c_str ()) == 0)
-      return (own.Page) ;
+      return (Subject (own.Word, own.Page)) ;
 
   if (!Word.empty () && Word [0] == '#')
     Word.erase (0, 1) ;
   if (Word.empty ())
-    return ("") ;
+    return (found) ;
   for (size_t i = 0 ; i < HelpPlaceCount ; i++)
   {
     for (const char *at = HelpPlaces [i].Words ; *at != '\0' ; at += strspn (at, " "))
@@ -124,30 +137,74 @@ std::string PageAbout (std::string Word)
       const std::string word (at, strcspn (at, " ")) ;
 
       if (word == Word)
-        return (PageFor (HelpPlaces [i], word)) ;
-      if (page.empty () && _stricmp (word.c_str (), Word.c_str ()) == 0)
-        page = PageFor (HelpPlaces [i], word) ;                                 // (unless there is one that is spelled like this)
+        return (Subject (word, PageFor (HelpPlaces [i], word))) ;
+      if (found.Page.empty () && _stricmp (word.c_str (), Word.c_str ()) == 0)
+        found = Subject (word, PageFor (HelpPlaces [i], word)) ;                // (unless there is one that is spelled like this)
       at += word.size () ;
     }
   }
-  return (page) ;
+  return (found) ;
+}
+
+// One more value of an address, unless it is empty. Every sign that could mean something there is written with its number.
+void AddValue (std::string *Address, const char *Name, const std::string &Value)
+{
+  static const char     plain [] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~" ;
+  static const char     digits [] = "0123456789ABCDEF" ;
+
+  if (Value.empty ())
+    return ;
+  *Address += Address->find ('?') == std::string::npos ? '?' : '&' ;
+  *Address += Name ;
+  *Address += '=' ;
+  for (const char c : Value)
+  {
+    if (c != '\0' && strchr (plain, c) != NULL)
+      *Address += c ;
+    else
+    {
+      *Address += '%' ;
+      *Address += digits [(unsigned char) c >> 4] ;
+      *Address += digits [(unsigned char) c & 15] ;
+    }
+  }
 }
 
 }
 // end of the anonymous namespace
 
-std::string HelpPage (const std::string &Words)
+HelpSubject FindHelp (const std::string &Words)
 {
   for (size_t at = 0, end ; at <= Words.size () ; at = end + 1)
   {
     end = Words.find (';', at) ;
     if (end == std::string::npos)
       end = Words.size () ;
-    const std::string page = PageAbout (Words.substr (at, end - at)) ;
-    if (!page.empty ())
-      return (Site + page) ;
+    const HelpSubject found = SubjectOf (Words.substr (at, end - at)) ;
+    if (!found.Page.empty ())
+      return (found) ;
   }
-  return (std::string (Site) + ContentsPage) ;
+  return (Subject ("", ContentsPage)) ;
+}
+
+std::string HelpAddress (const std::string &Words, const HelpAsker &Asker)
+{
+  const HelpSubject     found = FindHelp (Words) ;
+  const std::string     section = found.Place.substr (0, found.Place.find (":~:")) ;         // (without what only tells the browser to look for the word)
+  std::string           address = Site ;
+
+  AddValue (&address, "topic", found.Topic) ;
+  address += (found.Topic.empty () ? "?page=" : "&page=") + found.Page ;                    // (the table has both of them as an address needs them)
+  if (!section.empty ())
+    address += "&section=" + section ;
+  AddValue (&address, "version", Asker.Version) ;
+  AddValue (&address, "build", Asker.Build) ;
+  AddValue (&address, "previous", Asker.Before) ;
+  // The place once more, for the browser: a server doesn't get to see this part, and if it only sends the browser on to the page, the browser
+  // takes it along.
+  if (!found.Place.empty ())
+    address += "#" + found.Place ;
+  return (address) ;
 }
 
 // Made from the wiki's page "Reference: Keywords", which says where each keyword and option is explained, and from the marks for the index in

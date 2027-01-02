@@ -36,6 +36,7 @@
 
 #include "pvplaces.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 
@@ -360,6 +361,45 @@ bool InsideFolder (const std::string& folder, const std::string& dir)
   std::string   outer = Folder (dir) ;
 
   return (!outer.empty () && inner.size () >= outer.size () && _strnicmp (inner.c_str (), outer.c_str (), outer.size ()) == 0) ;
+}
+
+std::string VersionBefore (const std::vector<std::string>& stored, const std::string& now)
+{
+  enum { kNumbers = 4 } ;                           // "3.8.0", and "3.8.0.1" for a patch of it
+  std::string           before ;
+  int                   beforeNumbers [kNumbers] = { } ;
+
+  for (const std::string& text : stored)
+  {
+    static const char   letters [] = "0123456789.ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" ;
+    int                 numbers [kNumbers] = { } ;
+    int                 count = 0 ;
+    size_t              at = 0 ;
+
+    // the numbers: "3.7.0", and not the point behind them
+    while (count < kNumbers && at < text.size () && text [at] >= '0' && text [at] <= '9')
+    {
+      for ( ; at < text.size () && text [at] >= '0' && text [at] <= '9' ; at++)
+        numbers [count] = numbers [count] < 100000 ? numbers [count] * 10 + (text [at] - '0') : numbers [count] ;
+      if (++count < kNumbers && at + 1 < text.size () && text [at] == '.' && text [at + 1] >= '0' && text [at + 1] <= '9')
+        at++ ;
+      else
+        break ;
+    }
+    if (count < 2)
+      continue ;
+    // and what comes before its release: "-beta.2"
+    if (at + 1 < text.size () && text [at] == '-' && text [at + 1] != '\0' && strchr (letters, text [at + 1]) != NULL)
+      for (at++ ; at < text.size () && text [at] != '\0' && strchr (letters, text [at]) != NULL ; at++)
+        ;
+    const std::string   version = text.substr (0, at) ;
+    if (version != now && (before.empty () || std::lexicographical_compare (beforeNumbers, beforeNumbers + kNumbers, numbers, numbers + kNumbers)))
+    {
+      before = version ;
+      std::copy (numbers, numbers + kNumbers, beforeNumbers) ;
+    }
+  }
+  return (before) ;
 }
 
 std::string VersionLabel (const std::string& name)

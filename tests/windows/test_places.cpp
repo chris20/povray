@@ -948,6 +948,52 @@ TEST_GROUP (PlacesVersionLabel)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Which version was here before this one: from what each version has left in the settings file.
+
+TEST_GROUP (PlacesVersionBefore)
+{
+  static const struct
+  {
+    const char                  *Name ;
+    std::vector<std::string>    Stored ;
+    const char                  *Now ;
+    const char                  *Before ;
+  } cases [] =
+  {
+    { "nothing is stored",                      { },                                                                                  "3.8.0-beta.3", "" },
+    { "no entry has a text",                    { "", "", "" },                                                                       "3.8.0-beta.3", "" },
+    { "3.7",                                    { "", "3.7.0.msvc10.win64" },                                                         "3.8.0-beta.3", "3.7.0" },
+    { "a patch of 3.7",                         { "3.7.0.msvc10.win64", "3.7.0.8.msvc14.win64" },                                     "3.8.0-beta.3", "3.7.0.8" },
+    { "a beta of 3.7.1",                        { "3.7.1-beta.3+av123.msvc14.win64" },                                                "3.8.0-beta.3", "3.7.1-beta.3" },
+    { "beta 1",                                 { "3.8.0-beta.1+msvc14.win64" },                                                      "3.8.0-beta.3", "3.8.0-beta.1" },
+    { "beta 2",                                 { "3.8.0-beta.2+msvc14.win64" },                                                      "3.8.0-beta.3", "3.8.0-beta.2" },
+    { "beta 2, built by somebody else",         { "3.8.0-beta.2.unofficial+msvc14.win64" },                                           "3.8.0-beta.3", "3.8.0-beta.2.unofficial" },
+    { "a build between two releases",           { "3.8.0-dev.unofficial+20261231.0855.934d1bd7.modified.msvc14.win64" },              "3.8.0-beta.3", "3.8.0-dev.unofficial" },
+    // settings that came from 3.7 to a beta have both: the beta was the later one
+    { "beta 2 after 3.7",                       { "3.8.0-beta.2+msvc14.win64", "3.7.0.msvc10.win64" },                                "3.8.0-beta.3", "3.8.0-beta.2" },
+    { "the same, in the final version",         { "3.7.0.msvc10.win64", "3.8.0-beta.4+msvc14.win64" },                                "3.8.0",        "3.8.0-beta.4" },
+    // another build of this very version is not before it
+    { "this version and 3.7",                   { "3.8.0-beta.3+20270103.1200.a1b2c3d4.msvc14.win64", "3.7.0.msvc10.win64" },         "3.8.0-beta.3", "3.7.0" },
+    { "this version alone",                     { "3.8.0-beta.3+msvc14.win32" },                                                      "3.8.0-beta.3", "" },
+    // of two with the same numbers it is the first: the caller asks for this program's own entry before the others
+    { "3.8.1 after 3.8.0 and its beta",         { "3.8.0+msvc14.win64", "3.8.0-beta.4+msvc14.win64" },                                "3.8.1",        "3.8.0" },
+    { "a patch of the final version",           { "3.8.0+msvc14.win64" },                                                             "3.8.0.1",      "3.8.0" },
+    { "that patch itself",                      { "3.8.0.1+msvc14.win32" },                                                           "3.8.0.1",      "" },
+    { "the numbers are compared as numbers",    { "3.9.0", "3.10.0" },                                                                "3.11.0",       "3.10.0" },
+    { "somebody went back to an older one",     { "3.8.0-beta.4+msvc14.win64" },                                                      "3.8.0-beta.3", "3.8.0-beta.4" },
+    { "what is no version",                     { "[unknown]", "v3.7", "3", "x3.7.0", " 3.7.0" },                                     "3.8.0-beta.3", "" },
+    { "a version with something behind it",     { "3.8.0-beta.2 & more", "3.7.0;" },                                                  "3.8.0-beta.3", "3.8.0-beta.2" },
+    { "a hyphen with nothing behind it",        { "3.8.0-" },                                                                         "3.8.0-beta.3", "3.8.0" },
+  } ;
+
+  for (const auto &c : cases)
+  {
+    CHECK_CONTEXT ("%s", c.Name) ;
+    CHECK_EQ (VersionBefore (c.Stored, c.Now), std::string (c.Before)) ;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // A whole settings file after its folder was copied: every value that names something inside the old folder is
 // re-pointed, and nothing else in the text changes.
 

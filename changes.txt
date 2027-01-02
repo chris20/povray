@@ -227,10 +227,13 @@ Changed Behaviour
     would change it are grey, and a key for one of them says why it does
     nothing.
 
-  - POV-Ray for Windows: the help is on the wiki now, and the help file
+  - POV-Ray for Windows: the help is on the web now, and the help file
     (povray.chm) no longer comes with the program. F1 and all other ways to
-    ask for help show the page about that word in your browser, on
-    https://wiki.povray.org. F1 knows the keywords and options, and those
+    ask for help show the page about that word in your browser. They go
+    through https://www.povray.org/documentation/help/, so that the site can
+    lead each version to the pages that fit it. The address tells it the
+    word, the version and build of the program and, if it is known, the
+    version you used before. F1 knows the keywords and options, and those
     macros and functions of the include files that are described there. Any
     other word opens the table of contents, and isn't part of the address.
 

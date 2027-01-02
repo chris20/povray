@@ -782,6 +782,8 @@ void write_INI_settings (bool noreset)
   PutHKCU("General", "LastQueuePath", lastQueuePath) ;
   if (!newVersionPending)
     PutHKCU("General", VERSIONVAL, POV_RAY_VERSION) ;
+  if (!VersionBeforeThis.empty ())
+    PutHKCU("General", "PreviousVersion", VersionBeforeThis.c_str ()) ;
   PutHKCU("Sounds", "RenderCompleteSoundEnabled", render_complete_sound_enabled) ;
   PutHKCU("Sounds", "ParseErrorSoundEnabled", parse_error_sound_enabled) ;
   PutHKCU("Sounds", "RenderErrorSoundEnabled", render_error_sound_enabled) ;

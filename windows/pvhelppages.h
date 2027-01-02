@@ -43,11 +43,35 @@
 namespace povwin
 {
 
-// The address of the page about a word: a keyword of the scene language (with or without the # of a directive), an option of an INI file, a
-// macro or function of an include file, or one of the words by which the program asks for help about its own parts. Upper and lower case
-// are the same, unless there is a page for each. Of several words with a semicolon between them, as HTML Help takes them, it is the first
-// one that has a page. If there is none, it is the contents page: a word that isn't known never becomes part of an address.
-std::string HelpPage (const std::string &Words) ;
+// What the help has about a word.
+struct HelpSubject
+{
+  std::string   Topic ;                             // the word as the table has it; empty if the table doesn't have it
+  std::string   Page ;                              // the wiki's page about it, written as in an address: "Reference:Warp"
+  std::string   Place ;                             // where on that page, as an address has it behind its "#": "Repeat_Warp"; empty for all of it
+} ;
+
+// A word is a keyword of the scene language (with or without the # of a directive), an option of an INI file, a macro or function of an
+// include file, or one of the words by which the program asks for help about its own parts. Upper and lower case are the same, unless there
+// is a page for each. Of several words with a semicolon between them, as HTML Help takes them, it is the first one that has a page. If there
+// is none, it is the contents page, without a topic: a word that isn't known never becomes part of an address.
+HelpSubject FindHelp (const std::string &Words) ;
+
+// What the program says about itself when it asks for help. What is empty is left out of the address.
+struct HelpAsker
+{
+  std::string   Version ;                           // "3.8.0-beta.3"
+  std::string   Build ;                             // which build of it: "20270103.1200.a1b2c3d4.msvc14.win64"
+  std::string   Before ;                            // the version that was used before this one: "3.8.0-beta.2"
+} ;
+
+// The address to open for a word. It is one place on POV-Ray's own site, which knows where the help is. So the pages can be moved or written
+// anew for a later version, and the site can still lead each older program to what fits it. These names are an agreement with the site: a
+// program that somebody has goes on using them.
+//   topic      the word, if it is known
+//   page       the wiki's page about it, and section the part of it
+//   version, build, previous       what HelpAsker says
+std::string HelpAddress (const std::string &Words, const HelpAsker &Asker) ;
 
 // A place in the wiki, and the words that it explains, with a space between them. A * in it stands for the word.
 struct HelpPlace

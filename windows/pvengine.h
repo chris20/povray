@@ -277,6 +277,7 @@ extern bool             SettingsDirGiven;       // /INIDIR
 extern char             UserSettingsRoot[];     // <user folder>\.povray\ when the settings are in it, else empty
 extern const char       *TakenOverVersions[];   // the earlier version whose settings were taken over at this start, then NULL
 extern std::vector<std::string> TakenOverFolders; // that version's folders, as its registry key names them
+extern std::string      VersionBeforeThis;      // the version that was used before this one, such as "3.8.0-beta.2"; empty if none is known
 extern char             FontPath[];
 extern char             status_buffer [1024] ;
 extern HINSTANCE        hInstance;

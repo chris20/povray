@@ -17,6 +17,11 @@ This directory contains the source code (or relevant subsets thereof) of all the
     contrary, on most platforms it is highly recommended to use up-to-date versions
     of the libraries instead.
 
+@attention
+    The Windows version is built with these libraries and ships with their licenses,
+    in `distribution/platform-specific/windows/Help/third-party-licenses.txt`. When
+    a library is added, updated or removed here, that file must be changed as well.
+
 Originally dating back to pre-Internet times when obtaining 3rd party libraries
 was non-trivial for everyone, the only reason for this directory's continued
 existence are platforms that still have no well-established integrated

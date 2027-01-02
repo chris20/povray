@@ -35,9 +35,15 @@
 ///
 //******************************************************************************
 
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
 #include <limits>
 #include <system_error>
 #include <vector>
+
+#include <fcntl.h>
+#include <io.h>
 
 #include <windows.h>
 #include <winioctl.h>
@@ -101,6 +107,12 @@ namespace vfePlatform
       m_WriteFiles.clear();
     }
     vfeSession::Clear(Notify);
+  }
+
+  vfeWinSession::FilenameSet vfeWinSession::CopyReadFiles(void) const
+  {
+    boost::mutex::scoped_lock lock(m_FilesMutex);
+    return m_ReadFiles;
   }
 
   //////////////////////////////////////////////////////////////
@@ -243,7 +255,35 @@ namespace vfePlatform
   }
 
   /////////////////////////////////////////////////////////////////////////
-  // names are converted as for opening files (see vfeFOpen() in vfe.cpp)
+  // fopen() lets nobody else rename or delete the file for as long as it is
+  // open, which an editor does when it saves; a parse can take minutes.
+  FILE *vfeWinSession::OpenFile(const UCS2String& name, const char *mode) const
+  {
+    const bool binary = (strcmp (mode, "rb") == 0);
+    if (!binary && strcmp (mode, "r") != 0)
+      return vfeSession::OpenFile (name, mode);
+
+    HANDLE h = CreateFileA (UCS2toASCIIString (name).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+    {
+      DWORD err = GetLastError();
+      errno = ((err == ERROR_ACCESS_DENIED) || (err == ERROR_SHARING_VIOLATION) || (err == ERROR_LOCK_VIOLATION)) ? EACCES : ENOENT;
+      return nullptr;
+    }
+    int fd = _open_osfhandle (reinterpret_cast<intptr_t>(h), _O_RDONLY | (binary ? _O_BINARY : _O_TEXT));
+    if (fd == -1)
+    {
+      CloseHandle (h);
+      return nullptr;
+    }
+    FILE *file = _fdopen (fd, mode);
+    if (file == nullptr)
+      _close (fd);
+    return file;
+  }
+
+  /////////////////////////////////////////////////////////////////////////
+  // names are converted as for opening files (see OpenFile())
   bool vfeWinSession::ListDirectory(const UCS2String& dir, vector<UCS2String>& names) const
   {
     names.clear();
@@ -482,6 +522,14 @@ namespace vfePlatform
     return result;
   }
 
+  void vfeWinSession::SetPaths (const IOPathVector& readPaths, const IOPathVector& writePaths, const IOPathVector& excludedPaths)
+  {
+    boost::mutex::scoped_lock lock(m_PathsMutex);
+    m_ReadPaths = readPaths;
+    m_WritePaths = writePaths;
+    m_ExcludedPaths = excludedPaths;
+  }
+
   /////////////////////////////////////////////////////////////////////////
   // returns true if opening the given file in the specified mode is to
   // be permitted. it is allowed to ask the user, so this method could
@@ -496,13 +544,22 @@ namespace vfePlatform
     char longbuf[_MAX_PATH];
     char *s;
     bool returnOK = false;
+    IOPathVector readPaths, writePaths, excludedPaths;
+
+    {
+      // the lists can be replaced at any moment; what is decided here is decided by one set of them
+      boost::mutex::scoped_lock lock(m_PathsMutex);
+      readPaths = GetReadPaths();
+      writePaths = GetWritePaths();
+      excludedPaths = GetExcludedPaths();
+    }
 
     // if no paths are set we assume that the IO restrictions feature isn't being used
-    if (GetExcludedPaths().empty() && GetReadPaths().empty() && GetWritePaths().empty())
+    if (excludedPaths.empty() && readPaths.empty() && writePaths.empty())
       returnOK = true;
 
     // if it's a read and there are no read paths set, we assume all reads are allowed
-    if (isWrite == false && GetReadPaths().empty() == true)
+    if (isWrite == false && readPaths.empty() == true)
       returnOK = true;
 
     int n = GetFullPathName (UCS2toASCIIString(file()).c_str(), sizeof (buf), buf, &s);
@@ -522,7 +579,7 @@ namespace vfePlatform
       // we store the filename before doing anything else, since this may be used elsewhere
       // note that we convert it to lower case first
       _strlwr(longbuf);
-      // more than one thread can be here at once (see m_FilesMutex)
+      // more than one thread can be here at once, and the UI thread may be taking a copy (CopyReadFiles)
       boost::mutex::scoped_lock lock(m_FilesMutex);
       if (isWrite)
         m_WriteFiles.insert(longbuf);
@@ -558,7 +615,7 @@ namespace vfePlatform
     if (isWrite)
     {
       // we do special-case hard-coded exclusion test(s) here
-      for (IOPathVector::const_iterator it = GetExcludedPaths().begin(); it != GetExcludedPaths().end(); it++)
+      for (IOPathVector::const_iterator it = excludedPaths.begin(); it != excludedPaths.end(); it++)
       {
         if (TestPath(it->GetPath(), fullPath, it->IsRecursive()))
         {
@@ -570,7 +627,7 @@ namespace vfePlatform
     else
     {
       // it's a read
-      for (IOPathVector::const_iterator it = GetReadPaths().begin(); it != GetReadPaths().end(); it++)
+      for (IOPathVector::const_iterator it = readPaths.begin(); it != readPaths.end(); it++)
         if (TestPath(it->GetPath(), fullPath, it->IsRecursive()))
           return (true) ;
 
@@ -578,7 +635,7 @@ namespace vfePlatform
       // so we check the write specs below instead of giving an error here.
     }
 
-    for (IOPathVector::const_iterator it = GetWritePaths().begin(); it != GetWritePaths().end(); it++)
+    for (IOPathVector::const_iterator it = writePaths.begin(); it != writePaths.end(); it++)
       if (TestPath(it->GetPath(), fullPath, it->IsRecursive()))
         return (true) ;
 

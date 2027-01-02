@@ -57,9 +57,8 @@ Changed Behaviour
   - POV-Ray for Windows: with `/EXIT`, the program now also exits when the
     render could not be started (e.g. due to an invalid option or a missing
     file); previously it stayed open. The process exit code is now 0 if the
-    render succeeded and non-zero otherwise (it used to be 0 always), no
-    message box is shown for a render that fails to start, and the internal
-    editor is not loaded.
+    render succeeded and non-zero otherwise (it used to be 0 always), and no
+    message box is shown for a render that fails to start.
 
   - POV-Ray for Windows: this list is now part of the program, and the first
     time a new version is started, the editor shows the list of that version.
@@ -67,7 +66,7 @@ Changed Behaviour
     POV-Ray folder in `Documents`, which for a beta could be those of v3.7.
     Like the standard include files that are built in, the list has a name of
     its own, `<builtin>/changes.txt`. It cannot be changed, but it can be
-    saved under another name. `Changes in This Version` in the Help menu
+    saved under another name. `What's New in This Version` in the Help menu
     opens it at any time.
 
     A file named on the command line, as by a double-click on a scene, is now
@@ -81,9 +80,166 @@ Changed Behaviour
     that followed. The files themselves are left alone. `revision.txt`, which
     is no longer kept up to date, is not installed any more.
 
-  - POV-Ray for Windows: a new version leaves the colours of the message
-    window and its background as the user has set them. Until now each new
-    version set them back to fixed values at its first start.
+  - POV-Ray for Windows: the editor is new, and it is part of the program. The
+    editor DLL and its separate download are gone, and `/EDITDLLPATH` does
+    nothing any more. The editor is always there: the setting that switched it
+    off is gone too. What it can do that the old one could not is listed under
+    New Features. The files that were open, the recent files and the settings
+    of an earlier version are taken over at the first start.
+
+  - POV-Ray for Windows: all keys, also those of the main window, can be
+    changed in the Preferences. There are three sets to start from: the
+    classic keys of POV-Ray, a standard set with the keys that other Windows
+    programs use, and the keys of Notepad++. Who had an earlier version is
+    asked once which to use; keys that were changed in the old editor are
+    taken over. New in all sets: `F5` starts a render and `Shift+F5` stops it.
+    `Alt+G` still does both.
+
+  - POV-Ray for Windows: a choice made in a menu or a dialog is saved at once,
+    and not at the end of the program, so it is not lost if the program is
+    ended by force. `Save Settings on Exit` is gone. Before a settings file is
+    changed for the first time on a day, a copy of it is put into the folder
+    `backups` beside it; the last 14 are kept.
+
+  - POV-Ray for Windows: the message window is new. Its text can be selected
+    and copied, wraps to the width of the window and can be searched. A render
+    is a block that can be closed; so are its warnings, its statistics and the
+    frames of an animation. Values and switches stand out by their colour. A
+    double click on a warning or an error goes to the line in the editor. The
+    messages of earlier renders stay, so `Preserve Messages` is gone, and so
+    is the picture in the background.
+
+  - POV-Ray for Windows: the messages under the text stay open after an error,
+    so that they can be read, until the next render that goes well. After such
+    a render they close again, unless you have opened them yourself; until now
+    they closed then too. `Esc` closes them at any time.
+
+  - POV-Ray for Windows: the render window opens beside the main window and
+    stays beside it when that is moved. The page `Render Window` of the
+    Preferences has the other choices, among them the one of before (where it
+    was last).
+
+  - POV-Ray for Windows: the window of a render that is larger than the screen
+    ends above the taskbar, and no longer behind it. If only the width or only
+    the height of the picture is too large, the window has just the scroll bar
+    for that.
+
+  - POV-Ray for Windows: all of the main window is seen when the program
+    starts, with the status line above the taskbar, at the first start too. It
+    is no larger than the screen when its place comes from a larger one. A
+    window that Windows has put at an edge of the screen is exactly there
+    again.
+
+  - POV-Ray for Windows: dragging with the mouse in the render window moves
+    the window. To select a part of the picture hold `Shift`. The page `Render
+    Window` of the Preferences can bring back the way it was.
+
+  - POV-Ray for Windows: what is typed while the render window is in front no
+    longer goes into the text of the scene. `Esc` leads back to the editor,
+    and the keys of the program, such as `F5`, work there as everywhere.
+
+  - POV-Ray for Windows: the render window no longer takes the keyboard when a
+    render starts, so that you can go on typing in the editor. "Give it the
+    keyboard when it opens", on the same page, brings the old way back. It is
+    off at first, also for those who had it on.
+
+  - POV-Ray for Windows: files dropped on the main window have three choices
+    (`Options`, `Opening and Saving`): they are opened in the editor, are
+    rendered at once, or go to the file queue. Only scenes (`.pov`) and INI
+    files are rendered or queued; any other file is opened in the editor.
+    "At once" no longer depends on whether the queue starts by itself.
+
+  - POV-Ray for Windows: a file queue that has been stopped waits until it is
+    started again. Until now the next file started a moment after a render had
+    been stopped.
+
+  - POV-Ray for Windows: "On Completion", the message or the exit, now comes
+    after the last file of the queue and not after the first. Before the exit
+    the program asks about texts that have not been saved, as whenever it is
+    closed; until now their changes were lost. It does not exit while files
+    wait in a queue that is only rendered when it is told to. The setting is
+    `When a picture is finished` on the page `When a Render Ends` of the
+    Preferences.
+
+  - POV-Ray for Windows: a scene that you render from the Explorer (or with
+    `/RENDER` on the command line) while the program renders another one goes
+    into the file queue, and is rendered after it. Until now nothing happened.
+
+  - POV-Ray for Windows: a size chosen from the list on the toolbar is used
+    even if the options beside the list name another one. The options that set
+    the same are taken out, and the status line says which.
+
+  - POV-Ray for Windows: a start with `/EXIT`, `/DEMO` or `/BENCHMARK` shows
+    no tip or question that waits for a click, leaves the settings as it found
+    them, and renders only what its command line names. (`/DEMO` still says
+    when it has finished.) It does so also while POV-Ray is open already; with
+    `Keep Single Instance` it used to end with a message and without a render.
+    The exit code now tells a failed demo or benchmark from a good one, as it
+    already did for a render with `/EXIT`, and it also says so when POV-Ray
+    was closed before the render had finished.
+
+  - POV-Ray for Windows: `Duty Cycle` and `Tip of the Day` are gone from the
+    menus. Neither had done anything for many years.
+
+  - POV-Ray for Windows: Windows 8 or later is needed. Windows 7 is no longer
+    supported.
+
+  - POV-Ray for Windows: the installer needs a 64-bit version of Windows. On a
+    32-bit one it says so and ends. The setup for the editor is gone, as the
+    editor is part of the program now.
+
+  - POV-Ray for Windows: the menus have a new order and plainer names. The
+    menu bar is the same on every tab and during a render, and what cannot be
+    used at the moment is grey. `Start Rendering` and `Stop Rendering` are two
+    entries. The status line says what an entry does, and `F1` on an open menu
+    shows the page of the help about it, so the entries `Help On This Menu`
+    are gone. The right-click menus use the same words. What was only a
+    setting in the menus is in the Preferences now.
+
+  - POV-Ray for Windows: all settings are in one window, `Options`,
+    `Preferences ...`, with a page for each subject. It stays open beside the
+    program, and a change counts at once. The windows for the sounds, the
+    number of threads, the time between automatic saves and the place of the
+    render window are gone; their commands open the page with the setting.
+
+  - POV-Ray for Windows: `Split Left/Right`, `Split Top/Bottom` and `Permit
+    Read/Write in Current Directory` are gone from the menus. The editor has no
+    split view any more, and the permission never had an effect.
+
+  - POV-Ray for Windows: in a new installation, the entries that `pvtools.ini`
+    adds to the `Tools` menu have names that say what they are for. The names
+    can have up to 99 characters; until now they were cut after 31. A list
+    that is there already is not changed.
+
+  - POV-Ray for Windows: the settings are kept in the folder
+    `.povray\3.8-beta` in the user's folder, no longer in `Documents`, and the
+    registry is only read. The first start asks once whether to take over the
+    settings of an earlier version, and leaves the old folder as it is.
+    `/INIDIR` with a folder still comes first.
+
+  - POV-Ray for Windows: `povray.ini`, `quickres.ini`, `pvtools.ini` and
+    `user-keywords.txt` are no longer installed into `Documents`. The program
+    puts them into a new settings folder itself and never writes over the
+    user's own. In the commands of the Tools menu `%I` is the settings folder,
+    and the tools that come with the program use it.
+
+  - POV-Ray for Windows: in a text that cannot be changed, the commands that
+    would change it are grey, and a key for one of them says why it does
+    nothing.
+
+  - POV-Ray for Windows: the help is on the web now, and the help file
+    (povray.chm) no longer comes with the program. F1 and all other ways to
+    ask for help show the page about that word in your browser. They go
+    through https://www.povray.org/documentation/help/, so that the site can
+    lead each version to the pages that fit it. The address tells it the
+    word, the version and build of the program and, if it is known, the
+    version you used before. F1 knows the keywords and options, and those
+    macros and functions of the include files that are described there. Any
+    other word opens the table of contents, and isn't part of the address.
+    If you have the help somewhere else, put its address into pvengine.ini in
+    your settings folder, in the section [General]: for instance
+    HelpAddress=http://localhost:8000/ or HelpAddress=C:\help\start.html. A
+    page on your computer finds the same values in its address.
 
   - POV-Ray for Windows: the About box no longer opens by itself every 14
     days. It waited for a click, also in front of a render started from the
@@ -138,8 +294,7 @@ Changed Behaviour
     scene it renders as its own source file. On Windows, a drive-relative name
     such as `K:map.ph` is now refused like all other drive-relative paths.
 
-    As the restrictions are checked only when the file is opened, a refused
-    save fails the render only after the photons have been shot. The file
+    A refused save stops the render before any photon is shot. The file
     format is unchanged, but an empty file now fails to load, and a file
     holding surface photons only (an older format) now loads.
 
@@ -546,6 +701,189 @@ New Features
   - On Unix, the environment variable `POVINI` can name a file with any
     extension or none. With `/dev/null`, no settings file is read. A pipe is
     refused, as in `POVINI=<(echo Width=100)`.
+
+  - POV-Ray for Windows: the new editor marks the brace that belongs to the
+    one at the caret, all places of a selected word, the line of the caret,
+    and what has been changed since the file was opened. It can show line
+    numbers and guides for the indentation, fold blocks, wrap long lines, and
+    select a rectangle. The text of an error stands beside the line it is
+    about. There are commands to comment lines in and out, to move, copy, join
+    and sort them, and many more; all of them can be given a key and be
+    recorded in a macro. Tabs are put in another order by dragging them. A
+    text is printed in colours that can be read on white paper, also if the
+    window is dark.
+
+  - POV-Ray for Windows: the include files that are built into the program can
+    be read in the editor: `File`, `Open Built-in Include File ...` lists
+    them, and what is typed above the list narrows it. `Open` in the
+    right-click menu of an `#include` finds the file that a render would use,
+    the built-in one too, and a message about a built-in file leads to its
+    line. Such a file cannot be changed, but it can be saved under another
+    name.
+
+  - POV-Ray for Windows: the Preferences have a field above the list of pages
+    that finds a setting by words, also by words that mean the same or that an
+    earlier version used. `Help`, `Find a Command or Setting ...`
+    (`Ctrl+Shift+P`, or `Ctrl+Shift+A` with the keys of Notepad++) finds the
+    commands of the menus too, shows their keys, and does what is chosen.
+
+  - POV-Ray for Windows: the colours and the styles of the editor can be saved
+    in a file and loaded from one, on the page `Fonts and Colors` of the
+    Preferences, so that they can be passed on or kept for later. The settings
+    file of the editor itself (`pvedit.ini`), of another computer for example,
+    can be loaded too: only its colours and styles are taken.
+
+  - POV-Ray for Windows: the folders for include files that `povray.ini`
+    names can be seen and changed in the Preferences (`Include Folders`), and
+    so can the folders where scenes may write or read besides their own
+    (`Scene Permissions`). A folder that is not there is marked, and so is a
+    line of the file that would stop every render.
+
+  - POV-Ray for Windows: the number of threads that is chosen in the
+    Preferences is kept for the next start. The minimize button can leave only
+    the icon beside the clock, and that icon comes back when the taskbar has
+    been started again. Notices that were switched off can be shown again.
+
+  - POV-Ray for Windows: the picture of a render is shown behind the text of
+    the editor and of the message pane, while it is rendered and afterwards.
+    It is on from the start, and a message says so the first time. `View`,
+    `Picture Behind the Text` opens a small window that stays there while you
+    work and render. It says where the picture is shown (in the editor, among
+    the messages, in both or not at all) and sets its size (`Fit`, `Fill` or
+    `Actual Size`), its position (nine places), its strength and the rest;
+    every change shows at once and is kept. The text stays readable over any
+    picture: what would be too bright behind a light text, or too dark behind a
+    dark one, is shown weaker, and the colours of comments, numbers and strings
+    are made lighter or darker where they need it. One line in the window says
+    why no picture is seen, or why parts of it are weaker. While `F9` is held
+    down, the whole picture is shown in place of the text.
+
+  - POV-Ray for Windows: what the program tells you after a render the first
+    time (where the output file is, the picture behind the text, how to choose
+    the sounds) comes in one message instead of several, and it comes once,
+    unless you take its tick away. It waits while you type and, with files in
+    the queue, until the last one is rendered. After an error no such message
+    comes.
+
+  - POV-Ray for Windows: OpenEXR, Radiance HDR and PNG pictures can be shown in
+    a window of their own, with `Open Picture ...` in the `File` menu or by
+    dropping the file on the main window. On a monitor in HDR mode they are
+    shown in HDR. The brightness can be changed from the window's right-click
+    menu or with the keys `B` and `D`. The title shows the values of the pixel
+    under the mouse. The picture of the last render is kept meanwhile, and its
+    window comes back when the opened picture is closed. The file is not
+    changed.
+
+  - POV-Ray for Windows: every render window has a zoom: `Ctrl` with the mouse
+    wheel, with `+` and with `-`. The window grows and shrinks with the
+    picture, and what is under the mouse stays there. `Ctrl+0` is the
+    picture's own size. A window that was made smaller than the picture shows
+    a part of it, and the zoom enlarges that part. The wheel alone and the
+    arrow keys scroll. The title shows the zoom when it is not 100%.
+
+  - POV-Ray for Windows: `Render`, `Continue an Unfinished Render` goes on
+    where a render of the scene in front was stopped. If the picture is
+    finished already, or the unfinished one has another size, nothing is
+    rendered and nothing is lost: a message says why. The same is looked at
+    when `+C` is among the options; until now a picture of another size came
+    out wrong. The commands of a render, such as `Post_Scene_Command`, are
+    run also when all of its pictures are finished.
+
+  - POV-Ray for Windows: `Render`, `Size and Quality` shows each size of the
+    list on the toolbar once, and `Smooth Edges` switches antialiasing on and
+    off for it. Sizes of your own in `quickres.ini` are shown too, also when
+    the file is changed while the program runs.
+
+  - POV-Ray for Windows: after `Render`, `Select Area to Render`, the next
+    drag in the render window marks the part of the picture to render. `Esc`
+    ends it.
+
+  - POV-Ray for Windows: `File`, `Open Sample Scene ...` opens one of the
+    scenes that came with the program. `Show This File in Folder`, `Copy Path
+    of This File` and `Show Last Picture in Folder` are there too, and a
+    folder opens in the program that Windows has been told to use for folders.
+
+  - POV-Ray for Windows: on a monitor in HDR mode the render window shows its
+    picture in high dynamic range while it is rendered. White is as bright as
+    white in other programs, and what is brighter than white in the scene is
+    brighter on the screen. Files, copies and real-time renders are included;
+    the saved picture is the same as before.
+
+  - POV-Ray for Windows: a scene can use the picture of a camera again, with
+    the name `sys ":vidcap:"`, also in a real-time render. This has to be
+    allowed first. A scene that wants to use the camera while it may not makes
+    the program ask: allow it this time, always, or not. After a yes the scene
+    is rendered again. A render started with `/EXIT` is not asked about and
+    fails.
+
+  - POV-Ray for Windows: a real-time render (`+RTR`) shows the newest frame
+    that is ready and stops when it is told to. Until now all frames were kept
+    until they had been shown, which took more and more memory, and the
+    picture went on moving for up to a minute after a stop. It always shows the
+    render window, also when that is kept hidden while the picture is behind
+    the text.
+
+  - POV-Ray for Windows: the render window of a small real-time render opens at
+    200%, if it then takes no more than half of the screen across and down. Any
+    other opens with the picture at its own size, as before. `Zoom=300` in the
+    section `[RTR]` of `pvengine.ini` opens all real-time renders at 300%, for
+    example, and `Zoom=100` at their own size; 0 leaves it to the program.
+
+  - There are two sample scenes for real-time rendering, in the folder
+    `scenes/realtime`: `afterglow`, made for POV-Ray by Codex, a mirror at a
+    lake that shows you in it, by way of your camera (or a still picture, with
+    `Declare=Live=0`), and `flight`, a flight around a cluster of mirrored
+    spheres. The `povray.ini` beside each of them switches real-time rendering
+    on. POV-Ray for Windows has `afterglow` open at its first start. On other
+    systems it needs `Declare=Live=0`, as POV-Ray can't use a camera there yet.
+
+  - POV-Ray for Windows: the window `File Queue` stays open beside the main
+    window, shows the queue while it is rendered, and takes files that are
+    dropped on it. `Start the Queue` starts a queue that waits.
+
+  - POV-Ray for Windows: the window `Picture Settings` in the `Render` menu has
+    fields for the size of the picture, smooth edges, the file's type, folder
+    and name, a part of the picture, and an animation. They show what the INI
+    files and the line of options say together. The line of options stands
+    below them and is still what counts: a change in a field writes the option
+    into the line, and what is typed into the line shows in the fields. `Alt+C`
+    leads to the line on the toolbar, as before, and to the one in this window
+    if the toolbar is hidden.
+
+  - POV-Ray for Windows: `Render` on a tab without a scene says what you can
+    do. With an INI file that names no scene it said that the render options
+    could not be set, and with a new text that had never been saved that the
+    input file could not be opened.
+
+  - POV-Ray for Windows: if the picture of a render is to go into a folder
+    where scenes may not write, the program asks before the render whether the
+    folder is to be allowed, instead of failing at the end of the parsing. A
+    yes counts from then on, for this folder alone. Nothing is offered for the
+    folders of Windows and of programs, for the user's own folder, and for
+    network names (`\\server\folder`); these can be allowed in the settings.
+
+  - POV-Ray for Windows: the button on the taskbar shows how far a render is,
+    and of an animation the whole. It is yellow while the render is paused. If
+    a render fails while you are in another program, the button is red until
+    you come back.
+
+  - POV-Ray for Windows: when Windows is shut down while a render runs or a
+    text is not saved, the screen on which Windows waits says so. POV-Ray's
+    own question is on the desktop behind it: `Cancel` leads back there.
+
+  - POV-Ray for Windows: the program and the installer are sharp on a screen
+    with a scale of more than 100%, and the program follows when it is moved
+    to a monitor with another scale.
+
+  - POV-Ray for Windows: with `/INIDIR` and a folder, all settings are read
+    from and written to that folder, and the registry is left alone. A new
+    version or a second set of settings can be tried in this way without
+    touching the first.
+
+  - POV-Ray for Windows: every command that opens a folder now opens it in
+    the file manager that is set as the default, such as Directory Opus, and
+    not always in Explorer. The same goes for a tool in `pvtools.ini` that
+    uses `$S`: a file or folder opens as with a double click.
 
   - File names in INI files can contain environment variables, as `$NAME` or
     `${NAME}`, on Windows also as `%NAME%`, and start with `~/` for the user's
@@ -1919,11 +2257,12 @@ Miscellaneous:
     made the running copy write past the end of a buffer. Such a name is now
     refused with a message.
 
-  - POV-Ray for Windows: the "No Shellout Wait" option (Render menu,
-    Animation) works again. With it on, a shell-out program is started and
-    left to run, and the render goes on at once; a return action then sees a
-    result of zero, so that a plain action is never taken and a negated one
-    always. Since version 3.7 the option could be ticked but had no effect.
+  - POV-Ray for Windows: the option "No Shellout Wait" works again; it is
+    "Do not wait for them" on the page `Rendering` of the Preferences now.
+    With it on, a shell-out program is started and left to run, and the render
+    goes on at once; a return action then sees a result of zero, so that a
+    plain action is never taken and a negated one always. Since version 3.7
+    the option could be ticked but had no effect.
 
   - Windows: a shell-out program is again given its command line as written,
     as up to version 3.6. Its parameters arrive in order as its arguments, and
@@ -1952,6 +2291,162 @@ Miscellaneous:
     render goes on. To run a script, name the program that runs it, and give
     it the script as its first parameter.
 
+  - POV-Ray for Windows: a preset, a section of the INI file whose sections
+    are in the list on the toolbar, can now have a name of up to 253
+    characters. A name of more than 62 characters was cut, so that the render
+    did not find the section, and the end of a very long one took the place of
+    the render options that the user had typed.
+
+  - POV-Ray for Windows: with "Auto-Reload" set to "Always", a file that
+    another program had changed was loaded again each time POV-Ray came to the
+    front, and what had been typed since was lost. It is loaded once now, and
+    the caret and the bookmarks stay at their text, also if lines were added
+    or removed above it. A text with changes that are not saved is never
+    replaced without a question. The other way round, the saving that the
+    program does by itself no longer writes over what another program has put
+    into the file meanwhile. A text whose file has been removed counts as not
+    saved, so that closing it is asked about.
+
+  - POV-Ray for Windows: the editor remembers the bookmarks of a file, as it
+    does the place where the file was left: for the next start, and for the
+    next time the file is opened.
+
+  - POV-Ray for Windows: "Save As", and the first "Save" of a new file, could
+    replace an existing file without asking, if the name was typed without an
+    ending or had letters that Windows' code page lacks: a name with a Greek
+    Omega replaced the file with an O in that place. The program still cannot
+    use such a name, but says so. If another file was opened in the meantime,
+    by a double click on it, "Save As" wrote the text of that one.
+
+  - POV-Ray for Windows: "Save As" keeps a backup copy (.bak) of a file that
+    it replaces, as "Save" does, if backup copies are switched on. Until now
+    that file was lost, and the next "Save" gave the name of its backup to a
+    copy of the new text.
+
+  - POV-Ray for Windows: a scene and its include files can be saved while they
+    are being parsed. A file that the render has opened already is read to its
+    end as it was; one that it opens after that is read as you saved it. Until
+    now nothing was saved before the parse was over, and two messages said so.
+    The same goes for a file that another program has open but lets others
+    change. If a file cannot be saved, because the disk is full for instance,
+    it keeps what it had, and one message says so and why; when the program
+    saves by itself, a note on the status line does, once.
+
+  - POV-Ray for Windows: a file of 2 GB or more is refused by the editor with
+    a message that says so, and that it can be rendered without being opened.
+    A file for which there is not enough memory is refused as well. Until now
+    the program ended then, or the editor showed an empty text in its place,
+    which the next "Save" would have written over the file.
+
+  - POV-Ray for Windows: "Open" with the name of a new file asked whether to
+    create it, and then did nothing. Where several files were opened at once,
+    one that could not be opened kept the ones after it from opening. A file
+    whose name was too long could end the program.
+
+  - POV-Ray for Windows: a file opened with "Open with" in the Explorer goes to
+    the program that runs already at once. Until now a notice came first, and
+    the file waited behind it. This works with `/INIDIR` before the file's
+    name, too.
+
+  - POV-Ray for Windows: "Prevent Sleep" had no effect: Windows refused the
+    request, so the computer could go to sleep during a render.
+
+  - POV-Ray for Windows: after `Run Demo` and `Cancel`, no scene could be
+    rendered until the program was started again. The same could happen after a
+    demo, a benchmark or the pictures of the Insert menu had failed to start.
+    The demo did not start at all for a user whose folder has an apostrophe in
+    its name.
+
+  - POV-Ray for Windows: in the commands of the Tools menu (`pvtools.ini`),
+    `%2` gave `povray` instead of the name of the scene. A command line of 252
+    characters or more was cut short, and so was every one started after it.
+
+  - POV-Ray for Windows: the file queue no longer stands still while its window
+    is open, and the list that is kept for the next start is always the one
+    that is shown.
+
+  - POV-Ray for Windows: the result of the benchmark on one thread said that it
+    had used all threads of the computer.
+
+  - POV-Ray for Windows: a line of text that a scene writes with `#debug`, and
+    that begins with 15 or more hyphens, is shown. Until now the messages had
+    a rule in its place.
+
+  - POV-Ray for Windows: the time and the speed of a render were wrong once
+    the program had been running for 25 days. The tooltip of the speed on the
+    status line said "per second", also where it is per minute or per hour.
+
+  - POV-Ray for Windows: the progress bar on the toolbar was cut off at its
+    right end, so it looked full before the picture was done.
+
+  - POV-Ray for Windows: a part of the picture that was marked in the render
+    window is rendered up to the edge of its frame. The last column and the
+    last row used to be missing.
+
+  - POV-Ray for Windows: the render window goes on showing its picture when it
+    is moved to a monitor with another scale, or when the scale is changed.
+
+  - POV-Ray for Windows: whether the render window stays in front of the main
+    window counts at once for the window that is open. Until now it counted
+    for the next one, and a picture of the same size does not open another.
+
+  - POV-Ray for Windows: a scene finds the fonts of Windows also if the
+    program's own include folder is not to be searched. Until now both hung on
+    the same setting.
+
+  - POV-Ray for Windows: a render window that has been closed stays closed for
+    the rest of an animation, and does not come back when the size of the main
+    window changes.
+
+  - POV-Ray for Windows: in an animation, the program could go on using memory
+    that it had already given back, if the render window was painted or the
+    mouse moved over it just as the next frame began.
+
+  - POV-Ray for Windows: a picture of about 26,754 x 26,754 pixels or more is
+    rendered without a render window, because Windows cannot draw it, and the
+    message pane says so. Until now such a render could end the program.
+
+  - POV-Ray for Windows: the window with the license did not react to `Esc` and
+    its close button, and its text had `&lt;` and `&gt;` for angle brackets.
+
+  - POV-Ray for Windows: the question that comes when an include file is to be
+    rendered cut off the end of its text, and its `Help` button did nothing. It
+    has a button `Don't Render` as well now, which does what `Esc` does. The
+    `Help` button of the window that `Run Demo` opens did nothing either.
+
+  - POV-Ray for Windows: with `Restrict Read And Write` and `/INIDIR`, no scene
+    could be rendered if the settings folder had a `povray.ini`: the program
+    was not allowed to read it.
+
+  - POV-Ray for Windows: when the permissions for scenes were changed while a
+    render ran, that render could use any file for a moment. The new rules now
+    take the place of the old ones in one step.
+
+  - POV-Ray for Windows: installing a version again replaced the user's own
+    `povray.ini`, `quickres.ini`, `pvtools.ini` and `user-keywords.txt`, and
+    deleted the settings of the editor.
+
+  - POV-Ray for Windows: the program asked for `colors.inc` at its start if the
+    include files were not installed, although they are built in.
+
+  - POV-Ray for Windows: the menu of a file's tab did nothing where Windows
+    opens menus to the left, as on many computers with a pen or a touch
+    screen. After "Close All But This" the tabs could not be moved.
+
+  - POV-Ray for Windows: the tip over a file's tab showed only the last 79
+    characters of a long path. It shows the whole path now, on several lines if
+    it is very long.
+
+  - POV-Ray for Windows: a file with a comma in its name could not be opened
+    from "Older Files". The margins of a printed page were 3 percent too
+    narrow where they are set in millimetres.
+
+  - POV-Ray for Windows: the Insert menu is no longer built anew while it is
+    open. Until now that happened whenever a file in its folder was added,
+    removed or renamed.
+
+  - POV-Ray for Windows: no sub-menu of "Insert" ends with a line any more.
+
   - On Unix, a mistake in an INI file or on the command line stopped the
     program without saying what it was. The message is now shown, for an INI
     file with its name and the line.
@@ -1977,6 +2472,9 @@ Other Noteworthy
 ----------------
 
   - The Windows source now builds with the Visual Studio 2022 (v143) toolset.
+
+  - POV-Ray for Windows: the licenses of the libraries that the program
+    contains are installed with it, in `Help\third-party-licenses.txt`.
 
   - The Unix source can be configured for Emscripten builds.
 

@@ -2,7 +2,7 @@
 ///
 /// @file windows/cmedit/dialogs.cpp
 ///
-/// This file is part of the CodeMax editor support code.
+/// This file is part of the editor's code.
 ///
 /// @author Christopher J. Cason
 ///
@@ -36,11 +36,12 @@
 //******************************************************************************
 
 #include "cmedit.h"
-#include "ccodemax.h"
+#include "cscintilla.h"
 #include "settings.h"
 #include "eventhandlers.h"
 #include "editorinterface.h"
 #include "dialogs.h"
+#include "..\pvcommands.h"
 #include "..\pvedit.h"
 
 extern int              AutoReload ;
@@ -72,10 +73,12 @@ extern EditConfigStruct EditConfig ;
 
 typedef struct
 {
-  unsigned short        max ;
-  unsigned short        min ;
-  unsigned int          initial ;
   LPCSTR                caption ;
+  LPCSTR                label ;                     // what the number stands for; the range is added to it
+  int                   min ;
+  int                   max ;
+  int                   initial ;
+  bool                  nearest ;                   // a number outside of the range is taken for the nearest one in it
 } EnterValueParams ;
 
 SIZE *GetTextExtent (HWND hWnd, LPCSTR text)
@@ -148,18 +151,23 @@ INT_PTR CALLBACK FileChangedDialogProc (HWND hDlg, UINT message, WPARAM wParam, 
 {
   int                   width ;
   int                   diff ;
-  char                  str [_MAX_FNAME + 64] ;
+  std::string           str ;
   RECT                  rect ;
   HWND                  hText ;
+  const CCodeMax        *e ;
 
   switch (message)
   {
     case WM_INITDIALOG :
          CCodeMax::SaveDialogActive = true ;
-         sprintf (str, "File '%s' has been modified", (LPCSTR) lParam) ;
-         SetDlgItemText (hDlg, IDC_MESSAGE, str) ;
+         e = (const CCodeMax *) lParam ;
+         if (e->m_FileMissing)
+           SetWindowText (hDlg, "File is missing") ;
+         str = std::string ("File '") + e->m_Tag.ShortName +
+               (e->m_FileMissing ? "' was removed or cannot be read. Save its text?" : "' has been modified. Save the changes?") ;
+         SetDlgItemText (hDlg, IDC_MESSAGE, str.c_str ()) ;
          hText = GetDlgItem (hDlg, IDC_MESSAGE) ;
-         width = GetTextWidth (hText, str) ;
+         width = GetTextWidth (hText, str.c_str ()) ;
          if (width == 0)
            return (false) ;
          GetClientRect (hText, &rect) ;
@@ -208,46 +216,59 @@ INT_PTR CALLBACK FileChangedDialogProc (HWND hDlg, UINT message, WPARAM wParam, 
   return (false) ;
 }
 
-int ShowFileChangedDialog (char *FileName, bool HasSaveAll)
+int ShowFileChangedDialog (const CCodeMax *e, bool HasSaveAll)
 {
   int                   idDialog ;
 
   idDialog = HasSaveAll ? IDD_SAVEALLMODIFIED : IDD_SAVEMODIFIED ;
-  return (DialogBoxParam (hInstance,
-                          MAKEINTRESOURCE (idDialog),
-                          hMainWindow,
-                          (DLGPROC) FileChangedDialogProc,
-                          (LPARAM) FileName)) ;
+  return ((int) DialogBoxParam (hInstance,
+                                MAKEINTRESOURCE (idDialog),
+                                hMainWindow,
+                                (DLGPROC) FileChangedDialogProc,
+                                (LPARAM) e)) ;
 }
+
+struct TReloadQuestion
+{
+  const char            *FileName ;
+  bool                  Modified ;                  // the text in the editor has changes that are not saved
+} ;
 
 INT_PTR CALLBACK ReloadFileDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
-  int                   width, width1, width2, width3 ;
+  int                   width = 0 ;
   int                   diff ;
-  char                  str [_MAX_FNAME + 64] ;
+  std::string           lines [4] ;                 // as many as IDC_MESSAGE has room for
+  std::string           str ;
   RECT                  rect ;
   HWND                  hText ;
-  SIZE                  extent ;
+  const TReloadQuestion *question ;
 
   switch (message)
   {
     case WM_INITDIALOG :
          CCodeMax::SaveDialogActive = true ;
+         question = (const TReloadQuestion *) lParam ;
          hText = GetDlgItem (hDlg, IDC_MESSAGE) ;
-         sprintf (str, "File '%s' has changed on disk.", (LPCSTR) lParam) ;
-         extent = *GetTextExtent (hText, str) ;
-         width1 = extent.cx ;
-         width2 = GetTextWidth (hText, "This file was modified outside POVWIN. Should it be reloaded ?") ;
-         width3 = GetTextWidth (hText, "(See the help file for more information about this feature and how to control it.)") ;
-         width = max (width3, max (width1, width2)) ;
+         lines [0] = std::string ("File '") + question->FileName + "' has changed on disk: another program has written to it." ;
+         if (question->Modified)
+           lines [1] = "The text in the editor has changes that are not saved. Reloading the file discards them." ;
+         lines [2] = "Should the file be reloaded?" ;
+         lines [3] = "(Whether POV-Ray asks, reloads such files at once, or never does, is set under " + povwin::CommandPath (CM_PREFSSAVING) + ".)" ;
+         for (int i = 0 ; i < 4 ; i++)
+         {
+           width = max (width, GetTextWidth (hText, lines [i].c_str ())) ;
+           str += (i > 0 ? "\n" : "") + lines [i] ;
+         }
+         SetDlgItemText (hDlg, IDC_MESSAGE, str.c_str ()) ;
+         if (question->Modified)
+         {
+           // Enter must not throw work away
+           SendMessage (hDlg, DM_SETDEFID, IDDISCARD, 0) ;
+           SetFocus (GetDlgItem (hDlg, IDDISCARD)) ;
+         }
 
          GetClientRect (hText, &rect) ;
-         if (rect.bottom >= extent.cy * 4)
-           strcat (str, "\n") ;
-
-         strcat (str, "\nThis file was modified outside POVWIN. Should it be reloaded ?\n(See the help file for more information about this feature and how to control it.)") ;
-         SetDlgItemText (hDlg, IDC_MESSAGE, str) ;
-
          if (width == 0)
            return (false) ;
          if (rect.right >= width + 10)
@@ -293,13 +314,15 @@ INT_PTR CALLBACK ReloadFileDialogProc (HWND hDlg, UINT message, WPARAM wParam, L
   return (false) ;
 }
 
-int ShowReloadDialog (char *FileName)
+int ShowReloadDialog (const char *FileName, bool Modified)
 {
-  return (DialogBoxParam (hInstance,
-                          MAKEINTRESOURCE (IDD_RELOADFILE),
-                          hMainWindow,
-                          (DLGPROC) ReloadFileDialogProc,
-                          (LPARAM) FileName)) ;
+  TReloadQuestion       question = { FileName, Modified } ;
+
+  return ((int) DialogBoxParam (hInstance,
+                                MAKEINTRESOURCE (IDD_RELOADFILE),
+                                hMainWindow,
+                                (DLGPROC) ReloadFileDialogProc,
+                                (LPARAM) &question)) ;
 }
 
 INT_PTR CALLBACK SaveBeforeRenderDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
@@ -308,7 +331,8 @@ INT_PTR CALLBACK SaveBeforeRenderDialogProc (HWND hDlg, UINT message, WPARAM wPa
   int                   diff ;
   int                   retval ;
   int                   checkWidth ;
-  char                  str [_MAX_FNAME + 64] ;
+  char                  tick [128] ;
+  std::string           str ;
   RECT                  rect ;
   HWND                  hText ;
   HWND                  hCheck ;
@@ -317,8 +341,8 @@ INT_PTR CALLBACK SaveBeforeRenderDialogProc (HWND hDlg, UINT message, WPARAM wPa
   {
     case WM_INITDIALOG :
          hCheck = GetDlgItem (hDlg, IDC_CHECKBOX) ;
-         GetWindowText (hCheck, str, sizeof (str) - 1) ;
-         width = GetTextWidth (hCheck, str) ;
+         GetWindowText (hCheck, tick, sizeof (tick)) ;
+         width = GetTextWidth (hCheck, tick) ;
          if (width == 0)
          {
            GetWindowRect (hDlg, &rect) ;
@@ -330,10 +354,10 @@ INT_PTR CALLBACK SaveBeforeRenderDialogProc (HWND hDlg, UINT message, WPARAM wPa
          GetClientRect (hDlg, &rect) ;
          NudgeChildWindow (hDlg, IDC_CHECKBOX, (rect.right - checkWidth) / 2) ;
 
-         sprintf (str, "File '%s' has been changed - save ?", (LPCSTR) lParam) ;
-         SetDlgItemText (hDlg, IDC_MESSAGE, str) ;
+         str = std::string ("File '") + (LPCSTR) lParam + "' has changes that are not saved. Save it before the render?" ;
+         SetDlgItemText (hDlg, IDC_MESSAGE, str.c_str ()) ;
          hText = GetDlgItem (hDlg, IDC_MESSAGE) ;
-         width = GetTextWidth (hText, str) ;
+         width = GetTextWidth (hText, str.c_str ()) ;
          if (width == 0)
            return (false) ;
          GetClientRect (hText, &rect) ;
@@ -375,42 +399,51 @@ INT_PTR CALLBACK SaveBeforeRenderDialogProc (HWND hDlg, UINT message, WPARAM wPa
 
 int ShowSaveBeforeRenderDialog (char *FileName)
 {
-  return (DialogBoxParam (hInstance,
-                          MAKEINTRESOURCE (IDD_SAVEBEFORERENDER),
-                          hMainWindow,
-                          (DLGPROC) SaveBeforeRenderDialogProc,
-                          (LPARAM) FileName)) ;
+  return ((int) DialogBoxParam (hInstance,
+                                MAKEINTRESOURCE (IDD_SAVEBEFORERENDER),
+                                hMainWindow,
+                                (DLGPROC) SaveBeforeRenderDialogProc,
+                                (LPARAM) FileName)) ;
+}
+
+static std::string RangeText (const EnterValueParams *p)
+{
+  return (std::to_string (p->min) + " to " + std::to_string (p->max)) ;
 }
 
 INT_PTR CALLBACK EnterValueDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
-  int                   retval ;
-  int                   rc ;
-  HWND                  hSpin ;
-  EnterValueParams      *p ;
+  int                   value ;
+  BOOL                  good ;
+  const EnterValueParams *p = (const EnterValueParams *) GetWindowLongPtr (hDlg, DWLP_USER) ;
 
   switch (message)
   {
     case WM_INITDIALOG :
-         p = (EnterValueParams *) lParam ;
-         hSpin = GetDlgItem (hDlg, IDC_SPIN) ;
-         SendMessage (hSpin, UDM_SETRANGE, 0, (LPARAM) MAKELONG (p->max, p->min)) ;
-         SendMessage (hSpin, UDM_SETPOS, 0, (LPARAM) p->initial) ;
+         p = (const EnterValueParams *) lParam ;
+         SetWindowLongPtr (hDlg, DWLP_USER, lParam) ;
          SetWindowText (hDlg, p->caption) ;
-         return (false) ;
+         SetDlgItemText (hDlg, IDC_MESSAGE, (std::string (p->label) + " (" + RangeText (p) + "):").c_str ()) ;
+         // (the messages without a 32 take 16 bits, and a file can have more lines than those count)
+         SendDlgItemMessage (hDlg, IDC_SPIN, UDM_SETRANGE32, p->min, p->max) ;
+         SendDlgItemMessage (hDlg, IDC_SPIN, UDM_SETPOS32, 0, p->initial) ;
+         SendDlgItemMessage (hDlg, IDC_EDIT, EM_LIMITTEXT, 9, 0) ;
+         return (true) ;
 
     case WM_COMMAND :
          switch (LOWORD (wParam))
          {
            case IDOK :
-                retval = GetDlgItemInt (hDlg, IDC_EDIT, &rc, FALSE) ;
-                if (!rc)
-                {
-                  MessageBox (hDlg, "Invalid input value", "Invalid value", MB_OK | MB_ICONEXCLAMATION) ;
-                  SetFocus (GetDlgItem (hDlg, IDC_EDIT)) ;
-                }
+                value = (int) GetDlgItemInt (hDlg, IDC_EDIT, &good, FALSE) ;
+                if (good && p->nearest)
+                  value = max (p->min, min (value, p->max)) ;
+                if (good && value >= p->min && value <= p->max)
+                  EndDialog (hDlg, value) ;
                 else
-                  EndDialog (hDlg, retval) ;
+                {
+                  MessageBox (hDlg, ("Please type a number from " + RangeText (p) + ".").c_str (), p->caption, MB_OK | MB_ICONEXCLAMATION) ;
+                  SendMessage (hDlg, WM_NEXTDLGCTL, (WPARAM) GetDlgItem (hDlg, IDC_EDIT), TRUE) ;
+                }
                 return (true) ;
 
            case IDCANCEL :
@@ -422,20 +455,24 @@ INT_PTR CALLBACK EnterValueDialogProc (HWND hDlg, UINT message, WPARAM wParam, L
   return (false) ;
 }
 
-int ShowEnterValueDialog (char *caption, unsigned short min, unsigned short max, unsigned int initial)
+// the number that was entered, -1 for none
+int ShowEnterValueDialog (LPCSTR Caption, LPCSTR Label, int Min, int Max, int Initial, bool Nearest)
 {
-  EnterValueParams      params ;
+  int                   result ;
+  EnterValueParams      params = { Caption, Label, Min, Max, Initial, Nearest } ;
 
-  params.max = max ;
-  params.min = min ;
-  params.initial = initial ;
-  params.caption = caption ;
-  return (DialogBoxParam (hInstance,
-                          MAKEINTRESOURCE (IDD_ENTERVALUE),
-                          hMainWindow,
-                          (DLGPROC) EnterValueDialogProc,
-                          (LPARAM) &params)) ;
+  result = (int) DialogBoxParam (hInstance,
+                                 MAKEINTRESOURCE (IDD_ENTERVALUE),
+                                 hMainWindow,
+                                 (DLGPROC) EnterValueDialogProc,
+                                 (LPARAM) &params) ;
+  // a dialog that goes with its owner, because the program ends, returns 0
+  return (IsWindow (hMainWindow) ? result : -1) ;
 }
+
+// the size of the letters on paper, as the Preferences have it: 0 is the size that they have in the editor
+static const int    MaxPointSize = 72 ;
+static const char   PointSizeRange [] = "The point size can be from 0 to 72. With 0 the letters are as large as in the editor." ;
 
 UINT_PTR CALLBACK PageSetupHook (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
@@ -445,7 +482,7 @@ UINT_PTR CALLBACK PageSetupHook (HWND hDlg, UINT message, WPARAM wParam, LPARAM 
   switch (message)
   {
     case WM_INITDIALOG :
-         SendDlgItemMessage (hDlg, IDC_SPIN, UDM_SETRANGE, 0, (LPARAM) MAKELONG (72, 4)) ;
+         SendDlgItemMessage (hDlg, IDC_SPIN, UDM_SETRANGE, 0, (LPARAM) MAKELONG (MaxPointSize, 0)) ;
          SendDlgItemMessage (hDlg, IDC_SPIN, UDM_SETPOS, 0, (LPARAM) PrintPointSize) ;
          SendDlgItemMessage (hDlg, IDC_SPIN2, UDM_SETRANGE, 0, (LPARAM) MAKELONG (999, 0)) ;
          SendDlgItemMessage (hDlg, IDC_SPIN3, UDM_SETRANGE, 0, (LPARAM) MAKELONG (999, 0)) ;
@@ -464,9 +501,9 @@ UINT_PTR CALLBACK PageSetupHook (HWND hDlg, UINT message, WPARAM wParam, LPARAM 
          {
            case IDOK :
                 pointsize = GetDlgItemInt (hDlg, IDC_POINTSIZE, &rc, FALSE) ;
-                if (!rc || pointsize < 4 || pointsize > 72)
+                if (!rc || pointsize < 0 || pointsize > MaxPointSize)
                 {
-                  MessageBox (hDlg, "Valid range is 4 to 72", "Invalid point size", MB_OK | MB_ICONEXCLAMATION) ;
+                  MessageBox (hDlg, PointSizeRange, "Invalid point size", MB_OK | MB_ICONEXCLAMATION) ;
                   SetFocus (GetDlgItem (hDlg, IDC_POINTSIZE)) ;
                   return (1) ;
                 }
@@ -500,7 +537,7 @@ UINT_PTR CALLBACK PrintHook (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPar
   switch (message)
   {
     case WM_INITDIALOG :
-         SendDlgItemMessage (hDlg, IDC_SPIN, UDM_SETRANGE, 0, (LPARAM) MAKELONG (72, 4)) ;
+         SendDlgItemMessage (hDlg, IDC_SPIN, UDM_SETRANGE, 0, (LPARAM) MAKELONG (MaxPointSize, 0)) ;
          SendDlgItemMessage (hDlg, IDC_SPIN, UDM_SETPOS, 0, (LPARAM) PrintPointSize) ;
          CheckDlgButton (hDlg, IDC_USECOLOR, PrintUseColor ? BST_CHECKED : BST_UNCHECKED) ;
          CheckDlgButton (hDlg, IDC_USEFANCYTEXT, PrintUseFancyText ? BST_CHECKED : BST_UNCHECKED) ;
@@ -515,9 +552,9 @@ UINT_PTR CALLBACK PrintHook (HWND hDlg, UINT message, WPARAM wParam, LPARAM lPar
          {
            case IDOK :
                 pointsize = GetDlgItemInt (hDlg, IDC_POINTSIZE, &rc, FALSE) ;
-                if (!rc || pointsize < 4 || pointsize > 72)
+                if (!rc || pointsize < 0 || pointsize > MaxPointSize)
                 {
-                  MessageBox (hDlg, "Valid range is 4 to 72", "Invalid point size", MB_OK | MB_ICONEXCLAMATION) ;
+                  MessageBox (hDlg, PointSizeRange, "Invalid point size", MB_OK | MB_ICONEXCLAMATION) ;
                   SetFocus (GetDlgItem (hDlg, IDC_POINTSIZE)) ;
                   return (1) ;
                 }

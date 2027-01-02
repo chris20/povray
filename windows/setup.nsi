@@ -4,8 +4,8 @@
 #
 # This file contains the NSIS setup script for the Windows version of POV-Ray.
 #
-# Compiling this file requires the Nullsoft Scriptable Install System. It has only been tested with
-# NSIS v2.46.
+# Compiling this file requires the Nullsoft Scriptable Install System, version 3.0 or later. It has been
+# tested with NSIS v3.13.
 #
 # Before compiling please read "Customization Notes" below. Once you have set up your distribution
 # tree and updated the variable definitions in this file, you may execute "makensis setup.nsi" to
@@ -122,7 +122,7 @@
 !define MYCOPYRIGHT  "Copyright(c) 2050-2051 Acme Space Blasters. Inc."
 !define MYEXEPREFIX  "lasray"
 !define MYSCENEEXT   "pov"
-!define MYHELPFILE   "povray.chm"
+!define MYHELPURL    "https://www.povray.org/documentation/help/?page=Documentation:Contents"
 ###################################################################################################
 
 RequestExecutionLevel highest
@@ -190,6 +190,9 @@ OutFile "${MYPRODUCT}.${VERSIONSTR}-setup.exe"
 InstallDir $BinDir
 CRCCheck on
 XPStyle on
+# Windows would otherwise enlarge the windows of the installer like a picture, and blur them, on a screen
+# with a scale of more than 100%
+ManifestDPIAware true
 ShowInstDetails show
 VIProductVersion ${MYVER}.${MYSUBVER}
 VIAddVersionKey ProductName "${MYPRODUCT}"
@@ -236,7 +239,7 @@ Section -post SEC0002
     SetOutPath "$SMPROGRAMS\$StartMenuGroup"
     CreateShortcut "$SMPROGRAMS\$StartMenuGroup\${MYPRODUCT}.lnk" "$BinDir\bin\$TargetEXE"
     CreateShortcut "$SMPROGRAMS\$StartMenuGroup\License.lnk" "$BinDir\agpl-3.0.txt"
-    CreateShortcut "$SMPROGRAMS\$StartMenuGroup\Documentation.lnk" "$BinDir\help\${MYHELPFILE}"
+    WriteINIStr "$SMPROGRAMS\$StartMenuGroup\Documentation.url" "InternetShortcut" "URL" "${MYHELPURL}"
     CreateShortcut "$SMPROGRAMS\$StartMenuGroup\Release Notes.lnk" "$DocDir\changes.txt"
     CreateShortcut "$SMPROGRAMS\$StartMenuGroup\Sample Scenes.lnk" "$DocDir\Scenes"
     CreateShortcut "$SMPROGRAMS\$StartMenuGroup\Scene Previews.lnk" "$DocDir\Scenes\index.htm"
@@ -470,6 +473,7 @@ Section -un.post UNSEC0002
     Delete "$SMPROGRAMS\$StartMenuGroup\${MYPRODUCT}.lnk"
     Delete "$SMPROGRAMS\$StartMenuGroup\License.lnk"
     Delete "$SMPROGRAMS\$StartMenuGroup\Documentation.lnk"
+    Delete "$SMPROGRAMS\$StartMenuGroup\Documentation.url"
     Delete "$SMPROGRAMS\$StartMenuGroup\Release Notes.lnk"
     Delete "$SMPROGRAMS\$StartMenuGroup\Change List.lnk"
     Delete "$SMPROGRAMS\$StartMenuGroup\Sample Scenes.lnk"

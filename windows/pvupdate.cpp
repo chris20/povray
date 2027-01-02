@@ -4,6 +4,12 @@
 ///
 /// This module implements update checking routines.
 ///
+/// Only official releases ask the server whether there is a newer version. All
+/// other builds are made without this code (see POV_RAY_HAS_UPDATE_CHECK in
+/// source/backend/povray.h). The file is in the public source all the same, so
+/// that anybody can see what the program sends, and that it is no more than we
+/// say.
+///
 /// @author Christopher J. Cason
 ///
 /// @copyright
@@ -47,6 +53,9 @@
 // this must be the last file included
 #include "syspovdebug.h"
 
+// (one private header has the code for the update check and for crash reports, so this file is needed with either)
+#if POV_RAY_HAS_UPDATE_CHECK || POV_RAY_HAS_CRASHDUMP_UPLOAD
+
 #pragma comment(lib, "wininet")
 
 #define HTTPFLAGS       INTERNET_FLAG_NO_UI | INTERNET_FLAG_NO_COOKIES | INTERNET_FLAG_PRAGMA_NOCACHE | INTERNET_FLAG_NO_CACHE_WRITE | INTERNET_FLAG_RELOAD
@@ -72,25 +81,6 @@ using std::string;
 namespace povwin
 {
 
-static char *GetInstallTime (void)
-{
-  HKEY        key ;
-  DWORD       len ;
-  static char str [64] ;
-
-  len = sizeof (str) ;
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, "Software\\POV-Ray", 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    if (RegQueryValueEx (key, INSTALLTIMEKEY, 0, NULL, (BYTE *) str, &len) == ERROR_SUCCESS)
-    {
-      RegCloseKey (key) ;
-      return (str) ;
-    }
-    RegCloseKey (key) ;
-  }
-  return (NULL) ;
-}
-
 bool InternetConnected (void)
 {
   DWORD       flags ;
@@ -115,22 +105,13 @@ int IsUpdateAvailable (bool SendSysinfo, char *CurrentVersion, string& NewVersio
   DWORD                 len;
   DWORD                 header = 0 ;
   DWORD                 n ;
-  FILETIME              file_time ;
-  SYSTEMTIME            system_time ;
   SYSTEM_INFO           sysinfo ;
   OSVERSIONINFO         version_info ;
   MEMORYSTATUSEX        mem_status ;
 
   if (!InternetConnected ())
     return (-1) ;
-  if ((InstalledOn = GetInstallTime ()) == NULL)
-  {
-    GetSystemTime (&system_time) ;
-    if (SystemTimeToFileTime (&system_time, &file_time))
-      reg_printf (true, "Software\\POV-Ray", INSTALLTIMEKEY, "%I64u", ((__int64) file_time.dwHighDateTime << 32) | file_time.dwLowDateTime) ;
-    if ((InstalledOn = GetInstallTime ()) == NULL)
-      InstalledOn = "Unknown" ;
-  }
+  InstalledOn = GetInstallTime () ;
   sprintf (user_agent, "POVWIN %s", CurrentVersion) ;
   HINTERNET iHandle = InternetOpen (user_agent, INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0) ;
   if (iHandle == NULL)
@@ -258,3 +239,5 @@ int IsUpdateAvailable (bool SendSysinfo, char *CurrentVersion, string& NewVersio
 }
 
 } // end of namespace povwin
+
+#endif // POV_RAY_HAS_UPDATE_CHECK || POV_RAY_HAS_CRASHDUMP_UPLOAD

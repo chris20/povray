@@ -56,9 +56,20 @@
 
 #include "pvengine.h"
 #include "pvedit.h"
+#include "pvdpi.h"
+#include <climits>
 #include "resource.h"
+#include "renderpos.h"
+#include "pvpermitted.h"
+#include "pvpermittedlist.h"
+#include "pvqueue.h"
+#include "pvsections.h"
+#include "pvtoolcmd.h"
+#include "pvdialog.h"
+#include "pvunderlaygui.h"
 #include "pvguiext.h"
 #include "base/version_build.h"
+#include "pvcommands.h"
 #include "backend/povray.h"
 
 #ifdef RTR_SUPPORT
@@ -75,35 +86,30 @@ using std::map;
 using std::endl;
 
 extern int                                  alert_sound ;
-extern int                                  message_xchar ;
-extern int                                  message_ychar ;
+extern int                                  listbox_xchar ;
 extern int                                  renderwin_left ;
 extern int                                  renderwin_top ;
 extern int                                  io_restrictions ;
 extern int                                  bandWidths [8] ;
+extern int                                  main_dpi ;
 extern int                                  screen_origin_x ;
 extern int                                  screen_origin_y ;
 extern int                                  virtual_screen_width ;
 extern int                                  virtual_screen_height ;
 extern int                                  renderwin_transparency ;
-extern char                                 message_font_name [256] ;
 extern char                                 ourPath [_MAX_PATH] ;
 extern char                                 helpPath [_MAX_PATH] ;
 extern char                                 lastRenderName [_MAX_PATH] ;
-extern char                                 lastBitmapName [_MAX_PATH] ;
 extern char                                 lastRenderPath [_MAX_PATH] ;
-extern char                                 lastBitmapPath [_MAX_PATH] ;
 extern char                                 lastQueuePath [_MAX_PATH] ;
 extern char                                 lastSecondaryIniFilePath [_MAX_PATH] ;
 extern char                                 SecondaryRenderIniFileName [_MAX_PATH] ;
-extern char                                 SecondaryRenderIniFileSection [64] ;
-extern char                                 background_file [_MAX_PATH ] ;
+extern char                                 SecondaryRenderIniFileSection [SectionNameSize] ;
 extern char                                 tool_commands [MAX_TOOLCMD] [MAX_TOOLCMDTEXT] ;
 extern char                                 tool_help [MAX_TOOLCMD] [MAX_TOOLHELPTEXT] ;
 extern char                                 source_file_name [_MAX_PATH] ;
 extern char                                 ToolIniFileName [_MAX_PATH] ;
 extern char                                 command_line [_MAX_PATH * 3] ;
-extern char                                 queued_files [MAX_QUEUE] [_MAX_PATH] ;
 extern char                                 RegionStr [] ;
 extern char                                 engineHelpPath [_MAX_PATH] ;
 extern char                                 render_complete_sound [_MAX_PATH] ;
@@ -114,19 +120,23 @@ extern void                                 *CurrentEditor ;
 extern bool                                 render_complete_sound_enabled ;
 extern bool                                 parse_error_sound_enabled  ;
 extern bool                                 render_error_sound_enabled ;
-extern bool                                 keep_messages ;
 extern bool                                 alert_on_completion ;
-extern bool                                 save_settings ;
 extern bool                                 running_demo ;
-extern bool                                 fast_scroll ;
 extern bool                                 MakeRenderwinActive ;
 extern bool                                 renderwin_destroyed ;
 extern bool                                 no_shellout_wait ;
-extern bool                                 tile_background ;
 extern bool                                 debugging ;
-extern bool                                 no_palette_warn ;
 extern bool                                 HideRenderWithMain ;
 extern bool                                 RenderwinIsChild ;
+extern int                                  RenderwinPlacement ;
+extern int                                  RenderwinSide ;
+extern int                                  RenderwinGap ;
+extern int                                  RenderwinShift ;
+extern int                                  RenderwinFollow ;
+extern bool                                 RenderwinDragSelects ;
+extern int                                  RenderwinHdr ;
+extern int                                  RenderwinHdrLimit ;
+extern bool                                 RenderwinPositionStored ;
 extern bool                                 IsW95UserInterface ;
 extern bool                                 use_16bit_editor ;
 extern bool                                 newVersionPending ;
@@ -135,35 +145,27 @@ extern bool                                 IsWin32 ;
 extern bool                                 one_instance ;
 extern bool                                 use_toolbar ;
 extern bool                                 use_tooltips ;
-extern bool                                 editors_enabled ;
 extern bool                                 expert_menus ;
-extern bool                                 drop_to_editor ;
+extern unsigned                             drop_choice ;
 extern bool                                 render_auto_close ;
 extern bool                                 ExtensionsEnabled ;
 extern bool                                 use_taskbar ;
-extern bool                                 allow_rw_source ;
 extern bool                                 no_shell_outs ;
-extern bool                                 hide_newuser_help ;
 extern bool                                 IsW98 ;
 extern bool                                 IsW2k ;
 extern bool                                 preserve_bitmap ;
 extern bool                                 check_new_version ;
 extern bool                                 check_news ;
 extern bool                                 send_system_info ;
-extern bool                                 homeInferred ;
 extern bool                                 AutoAppendPaths ;
 extern bool                                 PreventSleep;
-extern unsigned                             message_font_size ;
-extern unsigned                             message_font_weight ;
 extern unsigned                             screen_width ;
 extern unsigned                             screen_height ;
 extern unsigned                             screen_depth ;
 extern unsigned                             renderwin_8bits ;
 extern unsigned                             auto_render ;
-extern unsigned                             queued_file_count ;
 extern unsigned                             renderwin_flags ;
 extern unsigned                             render_priority ;
-extern unsigned                             Duty_Cycle ;
 extern unsigned                             on_completion ;
 extern unsigned                             window_count ;
 extern HWND                                 main_window ;
@@ -171,17 +173,12 @@ extern HWND                                 toolbar_window ;
 extern HWND                                 toolbar_cmdline ;
 extern HWND                                 toolbar_combobox ;
 extern HWND                                 rebar_window ;
-extern HMENU                                hMainMenu ;
-extern HMENU                                hToolsMenu ;
-extern COLORREF                             background_colour ;
-extern COLORREF                             text_colours[3] ;
-extern HH_AKLINK                            hh_aklink ;
+extern HMENU                                hMenuBar ;
 extern WINDOWPLACEMENT                      mainwin_placement ;
-extern CRITICAL_SECTION                     critical_section ;
 
-#define MAX_DIRSPEC 70
-char *WriteDirSpecs [MAX_DIRSPEC] ;
-char *ReadDirSpecs [MAX_DIRSPEC] ;
+#define MAX_DIRSPEC 70                          // the numbers of the entries go up to this
+std::vector<PermittedFolder> WriteFolders ;     // where scenes may write, as pvengine.ini says
+std::vector<PermittedFolder> ReadFolders ;
 
 typedef struct
 {
@@ -198,117 +195,44 @@ toggle_struct toggles [] =
 {
 // rval should be true if no special processing is required within handle_main_command
 //  ID                       VarPtr                         RVal AutoWrite  Section        Name                       DefVal
-  { CM_SAVE_SETTINGS,       (bool *) &save_settings,        false, true,  "General",       "SaveSettingsOnExit"      , true  },
-  { CM_PRESERVEMESSAGES,    (bool *) &keep_messages,        true , true,  "Messages",      "KeepMessages"            , false },
   { CM_FORCE8BITS,          (bool *) &renderwin_8bits,      false, true,  "RenderWindow",  "Use8BitMode"             , false },
-  { CM_RENDERACTIVE,        (bool *) &MakeRenderwinActive,  true , true,  "RenderWindow",  "MakeActive"              , true  },
+  { CM_RENDERACTIVE,        (bool *) &MakeRenderwinActive,  true , true,  "RenderWindow",  "TakesKeyboard"           , false },
   { CM_RENDERABOVEMAIN,     (bool *) &RenderwinIsChild,     false, true,  "RenderWindow",  "KeepAboveMain"           , true  },
   { CM_RENDERHIDE,          (bool *) &HideRenderWithMain,   true , true,  "RenderWindow",  "HideWhenMainMinimized"   , true  },
   { CM_ALERT,               (bool *) &alert_on_completion,  true , true,  "Renderer",      "AlertOnCompletion"       , true  },
-  { CM_AUTORENDER,          (bool *) &auto_render,          true , true,  "Renderer",      "AutoRender"              , true  },
+  { CM_AUTORENDER,          (bool *) &auto_render,          false, true,  "Renderer",      "AutoRender"              , true  },
   { CM_PREVENTSLEEP,        (bool *) &PreventSleep,         true , true,  "Renderer",      "PreventSleep"            , true  },
   { CM_SHELLOUTWAIT,        (bool *) &no_shellout_wait,     true , true,  "Renderer",      "NoShelloutWait"          , false },
-  { CM_TILEDBACKGROUND,     (bool *) &tile_background,      false, true,  "General",       "TileBackground"          , false },
   { CM_SYSTEMNOACTIVE,      (bool *) &system_noactive,      true,  true,  "Renderer",      "SystemNoActive"          , false },
   { CM_SINGLEINSTANCE,      (bool *) &one_instance,         false, false, "General",       "OneInstance"             , true  },
   { CM_USETOOLBAR,          (bool *) &use_toolbar,          false, true,  "MainWindow",    "UseToolbar"              , true  },
   { CM_USETOOLTIPS,         (bool *) &use_tooltips,         true,  true,  "MainWindow",    "UseTooltips"             , true  },
   { CM_RENDERAUTOCLOSE,     (bool *) &render_auto_close,    true,  true,  "RenderWindow",  "AutoClose"               , false },
   { CM_USEEXTENSIONS,       (bool *) &ExtensionsEnabled,    true,  true,  "GUIExtensions", "UseExtensions"           , true  },
-  { CM_RW_SOURCE,           (bool *) &allow_rw_source,      true,  true,  "Scripting",     "ReadWriteSourceDir"      , true  },
   { CM_NO_SHELLOUTS,        (bool *) &no_shell_outs,        true,  true,  "Scripting",     "NoShellOuts"             , true  },
-  { CM_HIDENEWUSERHELP,     (bool *) &hide_newuser_help,    false, true,  "General",       "HideNewUserHelp"         , false },
   { CM_PRESERVERENDERBITMAP,(bool *) &preserve_bitmap,      true,  true,  "RenderWindow",  "PreserveBitmap"          , true  },
   { CM_CHECKNEWVERSION,     (bool *) &check_new_version,    true,  true,  "General",       "CheckNewVersion"         , true  },
   { CM_SENDSYSTEMINFO,      (bool *) &send_system_info,     true,  true,  "General",       "SendSystemInfo"          , true  },
   { -1,                     (bool *) NULL,                  false, true,  "",              ""                        , false }
 } ;
 
-#ifdef MAP_INI_TO_REGISTRY
-
-bool PutHKCU(const char *Section, const char *Name, const char *Value)
-{
-  char                  path[1024] = "Software\\" REGKEY "\\" REGVERKEY "\\Windows\\Engine\\";
-  HKEY                  hKey ;
-
-  strcat(path, Section);
-  if (RegCreateKeyEx(HKEY_CURRENT_USER, path, 0, "", REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hKey, NULL) != ERROR_SUCCESS)
-    return (false) ;
-  if (Value != NULL)
-    RegSetValueEx(hKey, Name, 0, REG_SZ, (BYTE *) Value, (DWORD) strlen(Value) + 1) ;
-  else
-    RegDeleteValue(hKey, Name);
-  RegCloseKey(hKey) ;
-  return true;
-}
-
-bool PutHKCU(const char *Section, const char *Name, const string& Value)
-{
-  return PutHKCU(Section, Name, Value.c_str());
-}
-
-bool PutHKCU(const char *Section, const char *Name, unsigned Value)
-{
-  char                  path[1024] = "Software\\" REGKEY "\\" REGVERKEY "\\Windows\\Engine\\";
-  HKEY                  hKey ;
-
-  strcat(path, Section);
-  if (RegCreateKeyEx (HKEY_CURRENT_USER, path, 0, "", REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hKey, NULL) != ERROR_SUCCESS)
-    return (false) ;
-  RegSetValueEx(hKey, Name, 0, REG_DWORD, (BYTE *) &Value, sizeof(DWORD)) ;
-  RegCloseKey(hKey);
-  return true;
-}
-
-unsigned GetHKCU(const char *Section, const char *Name, unsigned DefaultValue)
-{
-  char      path[1024] = "Software\\" REGKEY "\\" REGVERKEY "\\Windows\\Engine\\";
-  HKEY      key;
-  DWORD     type;
-  DWORD     len = sizeof(DWORD);
-  DWORD     result = DefaultValue;
-
-  strcat(path, Section);
-  if (RegOpenKeyEx(HKEY_CURRENT_USER, path, 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    if (RegQueryValueEx(key, Name, 0, &type, (BYTE *) &result, &len) != ERROR_SUCCESS || type != REG_DWORD)
-      result = DefaultValue;
-    RegCloseKey(key) ;
-  }
-  return result;
-}
-
-size_t GetHKCU(const char *Section, const char *Name, const char *DefaultValue, char *Buffer, unsigned MaxLength)
-{
-  char      path[1024] = "Software\\" REGKEY "\\" REGVERKEY "\\Windows\\Engine\\";
-  HKEY      key;
-  DWORD     type;
-  DWORD     len = MaxLength;
-
-  strcat(path, Section);
-  if (RegOpenKeyEx(HKEY_CURRENT_USER, path, 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    if (RegQueryValueEx(key, Name, 0, &type, (BYTE *) Buffer, &len) != ERROR_SUCCESS || type != REG_SZ)
-      strcpy(Buffer, DefaultValue);
-    RegCloseKey(key) ;
-  }
-  else
-    strcpy(Buffer, DefaultValue);
-  return strlen(Buffer);
-}
-
-#else // MAP_INI_TO_REGISTRY
+// GetHKCU and PutHKCU read and write pvengine.ini (the registry variant behind MAP_INI_TO_REGISTRY was dead code
+// and has been removed; the names stay to keep the change small). A value that cannot be written (the file
+// read-only, its folder gone) is said once per run in the message pane, as the editor does for its own files
+// (EditReportWriteFailure); the program goes on with the value in memory.
 
 bool PutHKCU(const char *section, const char *entry, const char *value)
 {
-  WritePrivateProfileString(section, entry, value, EngineIniFileName);
-  return true;
+  ::SettingsFileBackup (EngineIniFileName) ;        // the day's backup of pvengine.ini, before its first change
+  if (WritePrivateProfileString(section, entry, value, EngineIniFileName) != 0)
+    return true;
+  ::EditReportWriteFailure (EngineIniFileName) ;
+  return false;
 }
 
 bool PutHKCU(const char *section, const char *entry, const string& value)
 {
-  WritePrivateProfileString(section, entry, value.c_str(), EngineIniFileName);
-  return true;
+  return PutHKCU(section, entry, value.c_str());
 }
 
 bool PutHKCU(const char *section, const char *entry, unsigned int value)
@@ -316,8 +240,7 @@ bool PutHKCU(const char *section, const char *entry, unsigned int value)
   char        str [32] ;
 
   sprintf (str, "%u", value) ;
-  WritePrivateProfileString(section, entry, str, EngineIniFileName);
-  return true;
+  return PutHKCU(section, entry, str);
 }
 
 unsigned GetHKCU(const char *section, const char *name, unsigned defval)
@@ -330,7 +253,6 @@ size_t GetHKCU(const char *section, const char *name, const char *defval, char *
   return GetPrivateProfileString(section, name, defval, buffer, maxlen, EngineIniFileName);
 }
 
-#endif
 
 bool GetDontShowAgain (const char *Name)
 {
@@ -352,7 +274,27 @@ bool process_toggles (WPARAM wParam)
     {
       *t->varptr = !*t->varptr ;
       PVCheckMenuItem (t->id, *t->varptr ? MF_CHECKED : MF_UNCHECKED) ;
+      // a choice made in a menu is saved at once, as the Preferences dialog saves its own (OneInstance: by its handler)
+      if (t->autowrite)
+        PutHKCU(t->section, t->entry, *t->varptr) ;
       return (t->rval) ;
+    }
+  }
+  return (false) ;
+}
+
+// whether the setting that this command turns on and off is on, and whether it is at the first start; false: there is none
+bool toggle_state (unsigned id, bool *now, bool *first)
+{
+  toggle_struct         *t ;
+
+  for (t = toggles ; (int) t->id != -1 ; t++)
+  {
+    if (t->id == id)
+    {
+      *now = *t->varptr ;
+      *first = t->defval ;
+      return (true) ;
     }
   }
   return (false) ;
@@ -385,9 +327,9 @@ void write_toggles (void)
 
 bool fileExists (const char *filename)
 {
-  struct stat statBuf ;
+  struct _stat64 statBuf ;                          // (stat () fails for a file of 2 GB or more)
 
-  if ((stat (filename, &statBuf) != 0) || ((statBuf.st_mode & _S_IFREG) == 0))
+  if ((_stat64 (filename, &statBuf) != 0) || ((statBuf.st_mode & _S_IFREG) == 0))
     return (false) ;
   return (true) ;
 }
@@ -409,99 +351,299 @@ bool dirExists (const char *filename)
   return stat(filename, &statBuf) == 0 && (statBuf.st_mode & _S_IFDIR) != 0;
 }
 
-void read_dir_restriction (char *iniSection, char **store)
+// What an entry of the lists with permitted folders can begin with, in place of a folder
+std::vector<PermittedWord> PermittedWords (void)
 {
-  int         i ;
+  std::vector<PermittedWord> words = { { "%INSTALLDIR%", BinariesPath }, { "%PROFILEDIR%", DocumentsPath }, { "%FONTDIR%", FontPath } } ;
+  return (words) ;
+}
+
+static std::string current_folder (void)
+{
+  char        str [_MAX_PATH] ;
+  const DWORD length = GetCurrentDirectory (sizeof (str), str) ;
+
+  if (length == 0 || length >= sizeof (str))
+    return (std::string ()) ;
+  return (std::string (str) + (str [length - 1] == '\\' ? "" : "\\")) ;
+}
+
+// The folder in which the program was started: from there an entry is meant that does not say its whole way. (The settings are read before the
+// first render, which goes into the folder of its scene.)
+const std::string& FolderOfStart (void)
+{
+  static const std::string folder = current_folder () ;
+  return (folder) ;
+}
+
+static std::vector<PermittedFolder> read_permitted_section (const char *Section)
+{
+  std::vector<PermittedFolder> folders ;
   char        EntryName [16] ;
-  char        str1 [_MAX_PATH] ;
-  char        str2 [_MAX_PATH] ;
-  char        *s ;
+  char        text [_MAX_PATH + 64] ;           // (a name, and the mark behind it: without its end an entry would permit more)
 
   // we can afford to be generous with respect to errors here - if an entry
   // doesn't make it into the list, it won't reduce security, since the system
   // defaults to denying access.
-  for (i = 0 ; i < MAX_DIRSPEC - 1 ; i++)
+  for (int i = 0 ; i < MAX_DIRSPEC - 1 ; i++)
   {
     sprintf (EntryName, "%d", i) ;
-    GetHKCU(iniSection, EntryName, "", str1, sizeof (str1)) ;
-    if (str1 [0] == '\0')
-      continue ;
-    if (_strnicmp (str1, "%INSTALLDIR%", 12) == 0)
-    {
-      strcpy (str2, str1) ;
-      strcpy (str1, BinariesPath) ;
-      trimTrailingPathSeparator (str1) ;
-      strcat (str1, str2 + 12) ;
-    }
-    else if (_strnicmp (str1, "%PROFILEDIR%", 12) == 0)
-    {
-      strcpy (str2, str1) ;
-      strcpy (str1, DocumentsPath) ;
-      trimTrailingPathSeparator (str1) ;
-      strcat (str1, str2 + 12) ;
-    }
-    else if (_strnicmp (str1, "%FONTDIR%", 9) == 0)
-    {
-      strcpy (str2, str1 + 9) ;
-      strcpy (str1, FontPath) ;
-      trimTrailingPathSeparator (str1) ;
-      strcat (str1, str2) ;
-    }
-    appendPathSeparator (str1) ;
-    if (GetFullPathName (str1, sizeof (str2), str2, &s) == 0)
-      continue ;
-    _strupr (str2) ;
-    if ((s = (char *) malloc (strlen (str2) + 1)) == NULL)
-      continue ;
-    strcpy (s, str2) ;
-    *store++ = s ;
+    GetHKCU(Section, EntryName, "", text, sizeof (text)) ;
+    const std::string folder = PermittedMeaning (text, PermittedWords (), FolderOfStart ()) ;
+    if (!folder.empty ())
+      folders.push_back (PermittedFolder (folder, PermittedFolderOf (text).WithFolders)) ;
   }
+  return (folders) ;
+}
+
+void read_permitted_folders (void)
+{
+  ReadFolders = read_permitted_section ("Permitted Input Paths") ;
+  WriteFolders = read_permitted_section ("Permitted Output Paths") ;
 }
 
 void read_dir_restrictions (void)
 {
-  io_restrictions = GetHKCU("Scripting", "IO Restrictions", 1) ;
-  PVCheckMenuRadioItem (CM_IO_NO_RESTRICTIONS, CM_IO_RESTRICT_READWRITE, io_restrictions + CM_IO_NO_RESTRICTIONS) ;
-  read_dir_restriction ("Permitted Input Paths", ReadDirSpecs) ;
-  read_dir_restriction ("Permitted Output Paths", WriteDirSpecs) ;
+  // (a number that no level has counts as the strictest)
+  io_restrictions = GetHKCU("Scripting", "IO Restrictions", 1) <= 2 ? GetHKCU("Scripting", "IO Restrictions", 1) : 2 ;
+  read_permitted_folders () ;
 }
 
-void clear_dir_restrictions (void)
+// Whether the program may offer to permit this folder (pvpermitted.h), whichever way it is named.
+bool can_offer_folder (const char *Folder)
 {
-  for (char **dirspec = ReadDirSpecs ; *dirspec != NULL ; dirspec++)
-    free (*dirspec) ;
-  for (char **dirspec = WriteDirSpecs ; *dirspec != NULL ; dirspec++)
-    free (*dirspec) ;
-  memset (ReadDirSpecs, 0, sizeof (ReadDirSpecs)) ;
-  memset (WriteDirSpecs, 0, sizeof (WriteDirSpecs)) ;
+  char        program [_MAX_PATH] = "" ;
+  char        *s ;
+
+  GetModuleFileName (NULL, program, sizeof (program) - 1) ;
+  if ((s = findLastPathSeparator (program)) != NULL)
+    *s = '\0' ;
+  const std::vector<std::string> closed = FoldersOfPrograms () ;
+  const std::vector<std::string> alone = { FolderOfUser (), BinariesPath, program } ;
+  return (CanOfferFolder (Folder, closed, alone) && CanOfferFolder (FolderItLeadsTo (Folder), closed, alone)) ;
+}
+
+// From now on scenes may write into this folder, but not into those in it; the caller tells the session (SetupFrontend). False: there is no
+// room for one more, or no folder can have this name.
+bool permit_output_folder (const char *Folder)
+{
+  char        EntryName [16] ;
+  char        str [_MAX_PATH] ;
+  const std::string entry = PermittedText (PermittedFolder (Folder, false)) ;
+
+  for (int i = 0 ; i < MAX_DIRSPEC - 1 && !entry.empty () ; i++)
+  {
+    sprintf (EntryName, "%d", i) ;
+    GetHKCU("Permitted Output Paths", EntryName, "", str, sizeof (str)) ;
+    if (str [0] == '\0')
+    {
+      PutHKCU("Permitted Output Paths", EntryName, entry) ;
+      read_permitted_folders () ;
+      return (true) ;
+    }
+  }
+  return (false) ;
+}
+
+// window positions can be negative (a monitor left of or above the primary one). GetPrivateProfileInt
+// returns 0 for a negative value, and PutHKCU writes unsigned, so these two read and write signed values; a value
+// written by the old code as unsigned (4294967288) reads back as -8.
+static int GetINISigned (const char *section, const char *name, int defval)
+{
+  char        str [32] ;
+
+  GetHKCU(section, name, "", str, sizeof (str)) ;
+  if (str [0] == '\0')
+    return (defval) ;
+  return ((int) (unsigned) _strtoi64 (str, NULL, 10)) ;
+}
+
+static void PutINISigned (const char *section, const char *name, int value)
+{
+  char        str [32] ;
+
+  sprintf (str, "%d", value) ;
+  PutHKCU(section, name, str) ;
+}
+
+// the DPI the saved window geometry was measured at. DPICheck holds a copy of NormalPositionRight, so a
+// file rewritten since by an older (DPI-unaware) version, which does not know these keys, is recognised: its
+// values are then taken as 96-DPI values.
+int saved_geometry_dpi (void)
+{
+  int dpi = GetINISigned ("MainWindow", "DPI", 0) ;
+  if (dpi < 72 || dpi > 960)
+    return (96) ;
+  if (GetINISigned ("MainWindow", "DPICheck", INT_MIN) != GetINISigned ("MainWindow", "NormalPositionRight", -1))
+    return (96) ;
+  return (dpi) ;
+}
+
+// DPI-NOTE (not changed: testing it needs a second monitor): under Per Monitor v2 the saved values are
+// physical desktop coordinates, and `DPI` is the DPI of the monitor the window was on (main_dpi), but they are rescaled
+// here by the system DPI over that DPI. Right for a beta-2 file on one monitor (what this was written for). Wrong when
+// POV-Ray was closed on a monitor whose scale differs from the primary's, for example a 100% external screen beside a
+// 175% laptop panel: the next start multiplies the position by 1.75 and the window can open off-screen. Suggested fix:
+// rescale only a file from the DPI-unaware beta 2 (the DPICheck test fails or DPI is absent), and otherwise take the
+// position as it is and let SetWindowPlacement and WM_DPICHANGED size it. To measure: two monitors at different
+// scales; close POV-Ray on the secondary one; record [MainWindow] in pvengine.ini; start again and compare the window's
+// GetWindowRect with the saved rectangle, with and without the fix.
+static int rescale_geometry (int value, int to, int from, int sentinel)
+{
+  return (value == sentinel || to == from ? value : MulDiv (value, to, from)) ;
+}
+
+// The toolbar's presets when the settings folder has no quickres.ini (a new folder given with /INIDIR, say): a short
+// list with the names and values of the distribution's file. It is kept in a temporary file of this instance, so that
+// the rest of the program treats it as any preset file; that file's name is never written to pvengine.ini. The file has a
+// folder to itself: a render that may read in certain folders only has to be able to read it (see SetupFrontend), but
+// nothing else that is in the folder for temporary files.
+#define BUILTIN_PRESET(name, w, h)     "[" name "]\nWidth=" #w "\nHeight=" #h "\nAntialias=Off\n\n"
+#define BUILTIN_PRESET_AA(name, w, h)  "[" name "]\nWidth=" #w "\nHeight=" #h "\nAntialias=On\nAntialias_Threshold=0.3\n\n"
+
+static const char       BuiltinPresets [] =
+  BUILTIN_PRESET    ("320x240, No AA", 320, 240)            BUILTIN_PRESET_AA ("320x240, AA 0.3", 320, 240)
+  BUILTIN_PRESET    ("512x384, No AA", 512, 384)            BUILTIN_PRESET_AA ("512x384, AA 0.3", 512, 384)
+  BUILTIN_PRESET    ("640x480, No AA", 640, 480)            BUILTIN_PRESET_AA ("640x480, AA 0.3", 640, 480)
+  BUILTIN_PRESET    ("800x600, No AA", 800, 600)            BUILTIN_PRESET_AA ("800x600, AA 0.3", 800, 600)
+  BUILTIN_PRESET    ("1024x768, No AA", 1024, 768)          BUILTIN_PRESET_AA ("1024x768, AA 0.3", 1024, 768)
+  BUILTIN_PRESET    ("1280x720, 16:9 No AA", 1280, 720)     BUILTIN_PRESET_AA ("1280x720, 16:9, AA 0.3", 1280, 720)
+  BUILTIN_PRESET    ("1920x1080, 16:9, No AA", 1920, 1080)  BUILTIN_PRESET_AA ("1920x1080 16:9 AA 0.3", 1920, 1080) ;
+static char             BuiltinPresetsFileName [_MAX_PATH] ;
+
+// The file with the sizes that the settings name was not there at the start, perhaps because its drive was not, and the one of the settings
+// folder has taken its place. The settings keep the name until the user chooses another file or another size.
+static bool             SizesStandIn ;
+
+void SizeWasChosen (void)
+{
+  SizesStandIn = false ;
+}
+
+bool UsingBuiltinPresets (void)
+{
+  return (BuiltinPresetsFileName [0] != '\0' && _stricmp (SecondaryRenderIniFileName, BuiltinPresetsFileName) == 0) ;
+}
+
+static void UseBuiltinPresets (void)
+{
+  char                  path [_MAX_PATH] ;
+  FILE                  *f ;
+
+  if (BuiltinPresetsFileName [0] == '\0')
+  {
+    DWORD n = GetTempPath (sizeof (path) - 48, path) ;      // ends with a separator
+    if (n == 0 || n > sizeof (path) - 48)
+      return ;
+    n += sprintf (path + n, "pvengine-presets-%lu\\", (unsigned long) GetCurrentProcessId ()) ;
+    CreateDirectory (path, NULL) ;                          // (can be there: a program that was ended by force leaves it)
+    strcpy (path + n, "quickres.ini") ;
+    if ((f = fopen (path, "wt")) == NULL)
+    {
+      path [n] = '\0' ;
+      RemoveDirectory (path) ;
+      return ;
+    }
+    fputs (BuiltinPresets, f) ;
+    fclose (f) ;
+    strcpy (BuiltinPresetsFileName, path) ;
+  }
+  strcpy (SecondaryRenderIniFileName, BuiltinPresetsFileName) ;
+}
+
+std::string BuiltinPresetsFolder (void)
+{
+  const std::string     name = BuiltinPresetsFileName ;
+
+  return (name.substr (0, name.find_last_of ('\\') + 1)) ;
+}
+
+void RemoveBuiltinPresets (void)
+{
+  if (BuiltinPresetsFileName [0] != '\0')
+  {
+    _unlink (BuiltinPresetsFileName) ;
+    RemoveDirectory (BuiltinPresetsFolder ().c_str ()) ;
+  }
+  BuiltinPresetsFileName [0] = '\0' ;
+}
+
+// the keys of [RenderWindow] about the render shown under the text of a pane (which there are, and what they say, is in
+// pvunderlay.h; those of the small window with the settings are in pvunderlaydlg.cpp)
+UnderlayKeys ReadUnderlayKeys (const char * const *Names)
+{
+  UnderlayKeys keys ;
+
+  for (const char * const *name = Names ; *name != NULL ; name++)
+  {
+    int value = GetINISigned ("RenderWindow", *name, INT_MIN) ;
+    if (value != INT_MIN)
+      keys [*name] = value ;
+  }
+  return (keys) ;
+}
+
+void WriteUnderlayKeys (const UnderlayKeys &Keys)
+{
+  for (UnderlayKeys::const_iterator i = Keys.begin () ; i != Keys.end () ; ++i)
+    PutINISigned ("RenderWindow", i->first.c_str (), i->second) ;
 }
 
 void read_INI_settings (void)
 {
   char        str [_MAX_PATH] ;
+  int         savedDpi = saved_geometry_dpi () ;
+  int         dpi = DpiForSystem () ;
 
   mainwin_placement.showCmd = GetHKCU("MainWindow", "ShowCmd", SW_SHOWNORMAL) ;
-  mainwin_placement.ptMinPosition.x = GetHKCU("MainWindow", "MinPositionX", -1) ;
-  mainwin_placement.ptMinPosition.y = GetHKCU("MainWindow", "MinPositionY", -1) ;
-  mainwin_placement.ptMaxPosition.x = GetHKCU("MainWindow", "MaxPositionX", -1) ;
-  mainwin_placement.ptMaxPosition.y = GetHKCU("MainWindow", "MaxPositionY", -1) ;
-  mainwin_placement.rcNormalPosition.left = GetHKCU("MainWindow", "NormalPositionLeft", 128) ;
-  mainwin_placement.rcNormalPosition.top = GetHKCU("MainWindow", "NormalPositionTop", 128) ;
-  mainwin_placement.rcNormalPosition.right = GetHKCU("MainWindow", "NormalPositionRight", -1) ;
-  mainwin_placement.rcNormalPosition.bottom = GetHKCU("MainWindow", "NormalPositionBottom", -1) ;
-  renderwin_left = GetHKCU("RenderWindow", "NormalPositionX", 256) ;
-  renderwin_top = GetHKCU("RenderWindow", "NormalPositionY", 256) ;
+  mainwin_placement.ptMinPosition.x = GetINISigned("MainWindow", "MinPositionX", -1) ;
+  mainwin_placement.ptMinPosition.y = GetINISigned("MainWindow", "MinPositionY", -1) ;
+  mainwin_placement.ptMaxPosition.x = GetINISigned("MainWindow", "MaxPositionX", -1) ;
+  mainwin_placement.ptMaxPosition.y = GetINISigned("MainWindow", "MaxPositionY", -1) ;
+  mainwin_placement.rcNormalPosition.left = rescale_geometry (GetINISigned("MainWindow", "NormalPositionLeft", 128), dpi, savedDpi, -1) ;
+  mainwin_placement.rcNormalPosition.top = rescale_geometry (GetINISigned("MainWindow", "NormalPositionTop", 128), dpi, savedDpi, -1) ;
+  mainwin_placement.rcNormalPosition.right = rescale_geometry (GetINISigned("MainWindow", "NormalPositionRight", -1), dpi, savedDpi, -1) ;
+  mainwin_placement.rcNormalPosition.bottom = rescale_geometry (GetINISigned("MainWindow", "NormalPositionBottom", -1), dpi, savedDpi, -1) ;
+  renderwin_left = rescale_geometry (GetINISigned("RenderWindow", "NormalPositionX", 256), dpi, savedDpi, -1) ;
+  renderwin_top = rescale_geometry (GetINISigned("RenderWindow", "NormalPositionY", 256), dpi, savedDpi, -1) ;
+  RenderwinPositionStored = GetINISigned("RenderWindow", "NormalPositionX", INT_MIN) != INT_MIN ;
+  RenderwinPlacement = GetHKCU("RenderWindow", "Placement", rpBesideAtFirstRender) ;
+  if (RenderwinPlacement < rpBesideAtFirstRender || RenderwinPlacement > rpWhereLeft)
+    RenderwinPlacement = rpBesideAtFirstRender ;
+  RenderwinSide = GetHKCU("RenderWindow", "PlacementSide", rsMostRoom) ;
+  if (RenderwinSide < rsMostRoom || RenderwinSide > rsRight)
+    RenderwinSide = rsMostRoom ;
+  RenderwinGap = GetINISigned("RenderWindow", "PlacementGap", 0) ;
+  if (RenderwinGap < RenderOffsetMin || RenderwinGap > RenderOffsetMax)
+    RenderwinGap = 0 ;
+  RenderwinShift = GetINISigned("RenderWindow", "PlacementShift", 0) ;
+  if (RenderwinShift < RenderOffsetMin || RenderwinShift > RenderOffsetMax)
+    RenderwinShift = 0 ;
+  RenderwinDragSelects = GetHKCU("RenderWindow", "DragSelects", 0) != 0 ;
+  RenderwinFollow = GetHKCU("RenderWindow", "Follow", rfWhileMoving) ;
+  if (RenderwinFollow < rfWhileMoving || RenderwinFollow > rfNever)
+    RenderwinFollow = rfWhileMoving ;
+  // HDR in the render window (pvhdr.h): 1 Automatic (the default), 0 Off; highlights up to 2, 4 or 8 times white, or
+  // 0 the display's maximum (the default)
+  RenderwinHdr = GetHKCU("RenderWindow", "HDRDisplay", 1) == 0 ? 0 : 1 ;
+  RenderwinHdrLimit = GetHKCU("RenderWindow", "HDRHighlights", 0) ;
+  if (RenderwinHdrLimit != 2 && RenderwinHdrLimit != 4 && RenderwinHdrLimit != 8)
+    RenderwinHdrLimit = 0 ;
+  // the render shown under the text of the editor or the message pane (pvunderlaygui.cpp): off unless set
+  UnderlayLoad (UnderlayFromKeys (ReadUnderlayKeys (UnderlayKeyNames))) ;
   renderwin_flags = GetHKCU("RenderWindow", "Flags", 0) ;
   renderwin_transparency = GetHKCU("RenderWindow", "Transparency", 128) ;
-  GetHKCU("Messages", "Font", "Lucida Console", message_font_name, sizeof (message_font_name)) ;
-  message_font_size = GetHKCU("Messages", "FontSize", 8) ;
-  message_font_weight = GetHKCU("Messages", "FontWeight", FW_NORMAL) ;
-  fast_scroll = (GetHKCU("Messages", "FastScroll", false) != 0);
   alert_sound = GetHKCU("Renderer", "AlertSound", MB_ICONASTERISK) ;
+  // (without a number of its own, a render has the one it was given at the start: a thread for each processor)
+  if (GetHKCU("Renderer", "Threads", 0) >= 1 && GetHKCU("Renderer", "Threads", 0) <= 255)
+    ThreadCount = GetHKCU("Renderer", "Threads", 0) ;
+  // (a number that means nothing counts as the default)
   render_priority = GetHKCU("Renderer", "Priority", CM_RENDERPRIORITY_NORMAL) ;
-  Duty_Cycle = GetHKCU("Renderer", "DutyCycle", 9) ;
+  if (render_priority != CM_RENDERPRIORITY_BACKGROUND && render_priority != CM_RENDERPRIORITY_LOW && render_priority != CM_RENDERPRIORITY_HIGH)
+    render_priority = CM_RENDERPRIORITY_NORMAL ;
   on_completion = GetHKCU("Renderer", "Completion", CM_COMPLETION_NOTHING) ;
-  no_palette_warn = (GetHKCU("General", "NoPaletteWarn", false) != 0);
+  if (on_completion != CM_COMPLETION_MESSAGE && on_completion != CM_COMPLETION_EXIT)
+    on_completion = CM_COMPLETION_NOTHING ;
   GetHKCU("General", "SecondaryINISection", "[512x384, No AA]", SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)) ;
 
   // some paths change between betas; since the INI file is not created or removed
@@ -514,35 +656,31 @@ void read_INI_settings (void)
   GetHKCU("General", "LastQueuePath", "", lastQueuePath, sizeof (lastQueuePath)) ;
   if (!dirExists(lastQueuePath))
     lastQueuePath[0] = '\0';
-  GetHKCU("General", "LastBitmapName", "*.bmp", lastBitmapName, sizeof (lastBitmapName)) ;
-  if (strchr(lastBitmapName, '*') == NULL && !fileExists(lastBitmapName))
-    strcpy(lastBitmapName, "*.bmp");
-  GetHKCU("General", "LastBitmapPath", "", lastBitmapPath, sizeof (lastBitmapPath)) ;
-  if (!dirExists(lastBitmapPath))
-    lastBitmapPath[0] = '\0';
 
-  sprintf (str, "%sini", DocumentsPath) ;
+  sprintf (str, "%s", SettingsPath) ;
+  trimTrailingPathSeparator (str) ;
   GetHKCU("General", "LastINIPath", str, lastSecondaryIniFilePath, sizeof (lastSecondaryIniFilePath)) ;
   if (!dirExists (lastSecondaryIniFilePath))
     strcpy (lastSecondaryIniFilePath, str) ;
-  sprintf (str, "%sini\\quickres.ini", DocumentsPath) ;
+  sprintf (str, "%squickres.ini", SettingsPath) ;
   GetHKCU("General", "SecondaryINIFile", str, SecondaryRenderIniFileName, sizeof (SecondaryRenderIniFileName)) ;
+  SizesStandIn = SecondaryRenderIniFileName [0] != '\0' && _stricmp (SecondaryRenderIniFileName, str) != 0 && !fileExists (SecondaryRenderIniFileName) ;
   if (!fileExists (SecondaryRenderIniFileName))
     strcpy (SecondaryRenderIniFileName, str) ;
-  GetHKCU("General", "BackgroundFile", screen_depth > 8 ? "0" : "1", background_file, sizeof (background_file)) ;
+  // no quickres.ini in the settings folder either: the built-in presets
+  if (!fileExists (SecondaryRenderIniFileName))
+    UseBuiltinPresets () ;
 
-  text_colours[0] = GetHKCU("General", "TextColour", RGB (255, 255, 255)) ;
-  text_colours[1] = GetHKCU("General", "WarningColour", RGB (255, 255, 0)) ;
-  text_colours[2] = GetHKCU("General", "ErrorColour", RGB (0, 255, 255)) ;
-  background_colour = GetHKCU("General", "BackgroundColour", RGB (31, 0, 63)) ;
   if (!debugging)
     debugging = (GetHKCU("General", "Debug", 0) != 0);
-  drop_to_editor = (GetHKCU("General", "DropToEditor", 1) != 0);
-  editors_enabled = (GetHKCU("General", "UseEditors", 1) != 0);
+  drop_choice = GetHKCU("General", "DropToEditor", dcOpenInEditor) ;
+  if (drop_choice >= dcCount)
+    drop_choice = dcOpenInEditor ;
+  // [General] UseEditors is no longer read (the editor is always present); it is left in the file for older versions
   for (int i = 0 ; i < 6 ; i++)
   {
     sprintf (str, "Band%dWidth", i) ;
-    bandWidths [i] = GetHKCU("ToolBar", str, 0) ;
+    bandWidths [i] = rescale_geometry (GetINISigned("ToolBar", str, 0), dpi, savedDpi, 0) ;
   }
   read_toggles() ;
   read_dir_restrictions() ;
@@ -571,6 +709,7 @@ void read_INI_settings (void)
 #ifdef RTR_SUPPORT
   GetHKCU("RTR", "VideoSource", "", str, sizeof (str)) ;
   SetVideoSourceName(str);
+  SetVideoCaptureAllowed(GetHKCU("RTR", "AllowVideoCapture", 0) != 0) ;
 #endif
 }
 
@@ -579,6 +718,10 @@ void write_INI_settings (bool noreset)
   char                  *s ;
   char                  str [sizeof (command_line)] ;
   REBARBANDINFO         rebarInfo ;
+
+  // the state of the program is not written by an unattended start (/EXIT, /DEMO, /BENCHMARK)
+  if (UnattendedStart ())
+    return ;
 
   if (noreset)
     strcpy (str, command_line) ;
@@ -609,47 +752,58 @@ void write_INI_settings (bool noreset)
   }
 
   PutHKCU("MainWindow", "ShowCmd", mainwin_placement.showCmd) ;
-  PutHKCU("MainWindow", "NormalPositionLeft", mainwin_placement.rcNormalPosition.left) ;
-  PutHKCU("MainWindow", "NormalPositionTop", mainwin_placement.rcNormalPosition.top) ;
-  PutHKCU("MainWindow", "NormalPositionRight", mainwin_placement.rcNormalPosition.right) ;
-  PutHKCU("MainWindow", "NormalPositionBottom", mainwin_placement.rcNormalPosition.bottom) ;
-  PutHKCU("RenderWindow", "NormalPositionX", renderwin_left) ;
-  PutHKCU("RenderWindow", "NormalPositionY",  renderwin_top) ;
+  PutINISigned("MainWindow", "NormalPositionLeft", mainwin_placement.rcNormalPosition.left) ;
+  PutINISigned("MainWindow", "NormalPositionTop", mainwin_placement.rcNormalPosition.top) ;
+  PutINISigned("MainWindow", "NormalPositionRight", mainwin_placement.rcNormalPosition.right) ;
+  PutINISigned("MainWindow", "NormalPositionBottom", mainwin_placement.rcNormalPosition.bottom) ;
+  // the DPI these pixels belong to, and the check value that tells a later reader they are ours
+  // (DPI-NOTE: on a mixed-DPI desk this is the window's monitor's DPI, not the system DPI that
+  // read_INI_settings divides by; see the note above rescale_geometry)
+  PutINISigned("MainWindow", "DPI", main_dpi) ;
+  PutINISigned("MainWindow", "DPICheck", mainwin_placement.rcNormalPosition.right) ;
+  PutINISigned("RenderWindow", "NormalPositionX", renderwin_left) ;
+  PutINISigned("RenderWindow", "NormalPositionY",  renderwin_top) ;
   PutHKCU("RenderWindow", "Flags",  renderwin_flags) ;
+  PutHKCU("RenderWindow", "Placement", RenderwinPlacement) ;
+  PutHKCU("RenderWindow", "PlacementSide", RenderwinSide) ;
+  PutINISigned("RenderWindow", "PlacementGap", RenderwinGap) ;
+  PutINISigned("RenderWindow", "PlacementShift", RenderwinShift) ;
+  PutHKCU("RenderWindow", "Follow", RenderwinFollow) ;
+  PutHKCU("RenderWindow", "DragSelects", RenderwinDragSelects) ;
+  PutHKCU("RenderWindow", "HDRDisplay", RenderwinHdr) ;
+  PutHKCU("RenderWindow", "HDRHighlights", RenderwinHdrLimit) ;
   PutHKCU("RenderWindow", "Transparency",  renderwin_transparency) ;
-  PutHKCU("Messages", "FontSize", message_font_size) ;
-  PutHKCU("Messages", "FontWeight", message_font_weight) ;
   PutHKCU("Renderer", "AlertSound", alert_sound) ;
   PutHKCU("Renderer", "Completion", on_completion) ;
   PutHKCU("Renderer", "Priority", render_priority) ;
-  PutHKCU("Renderer", "DutyCycle", Duty_Cycle) ;
-  PutHKCU("General", "TextColour", text_colours[0]) ;
-  PutHKCU("General", "WarningColour", text_colours[1]) ;
-  PutHKCU("General", "ErrorColour", text_colours[2]) ;
-  PutHKCU("General", "BackgroundColour", background_colour) ;
-  PutHKCU("General", "DropToEditor", drop_to_editor) ;
-  PutHKCU("Messages", "Font", message_font_name) ;
+  PutHKCU("General", "DropToEditor", drop_choice) ;
   PutHKCU("General", "LastRenderName",  lastRenderName) ;
   PutHKCU("General", "LastRenderPath", lastRenderPath) ;
   PutHKCU("General", "LastQueuePath", lastQueuePath) ;
-  PutHKCU("General", "SecondaryINISection", SecondaryRenderIniFileSection) ;
   if (!newVersionPending)
     PutHKCU("General", VERSIONVAL, POV_RAY_VERSION) ;
+  if (!VersionBeforeThis.empty ())
+    PutHKCU("General", "PreviousVersion", VersionBeforeThis.c_str ()) ;
   PutHKCU("Sounds", "RenderCompleteSoundEnabled", render_complete_sound_enabled) ;
   PutHKCU("Sounds", "ParseErrorSoundEnabled", parse_error_sound_enabled) ;
   PutHKCU("Sounds", "RenderErrorSoundEnabled", render_error_sound_enabled) ;
-  PutHKCU("General", "LastBitmapName",  lastBitmapName) ;
-  PutHKCU("General", "LastBitmapPath", lastBitmapPath) ;
   PutHKCU("General", "LastINIPath", lastSecondaryIniFilePath) ;
-  PutHKCU("General", "SecondaryINIFile", SecondaryRenderIniFileName) ;
-  PutHKCU("General", "BackgroundFile", background_file) ;
-  PutHKCU("Sounds", "RenderCompleteSound", render_complete_sound) ;
-  PutHKCU("Sounds", "ParseErrorSound", parse_error_sound) ;
-  PutHKCU("Sounds", "RenderErrorSound", render_error_sound) ;
+  if (!SizesStandIn)
+  {
+    // the built-in presets' temporary file is this instance's own: the settings keep the folder's quickres.ini
+    sprintf (str, "%squickres.ini", SettingsPath) ;
+    PutHKCU("General", "SecondaryINIFile", UsingBuiltinPresets () ? str : SecondaryRenderIniFileName) ;
+    PutHKCU("General", "SecondaryINISection", SecondaryRenderIniFileSection) ;
+  }
+  // (The names of the sound files are stored when they are chosen, in the Preferences, and not here: if the one in the settings was not there
+  // at the start, perhaps because its drive was not, the program's own sound has been used since, and the user's choice stays.)
   write_toggles () ;
 
 #ifdef RTR_SUPPORT
   PutHKCU("RTR", "VideoSource", GetVideoSourceName().c_str()) ;
+  PutHKCU("RTR", "AllowVideoCapture", GetVideoCaptureAllowed() ? 1U : 0U) ;
+  // (read whenever such a window is made: it stays as it is in the file, where the line is to be found)
+  PutHKCU("RTR", "Zoom", GetHKCU("RTR", "Zoom", 0U)) ;
 #endif
 }
 
@@ -670,14 +824,14 @@ void cloneOldIni(string oldPath, string newPath)
   const regex               section("^\\[\\s*([^\\]]*)\\s*\\].*");
   const regex               entry("^([^=\\s]+)\\s*=.*");
   const regex               skipEntries("runcount|itsabouttime|commandline|lastinipath|secondaryinifile|version|backgroundfile|.*sound");
-  const regex               copiedSections("general|editor|tipoftheday|toolbar|mainwindow|renderwindow|messages|renderer|lastrender|dontshowagain|sounds");
+  const regex               copiedSections("general|editor|toolbar|mainwindow|renderwindow|messages|renderer|lastrender|dontshowagain|sounds");
   map<string, bool>         hadSection;
 
   line = oldPath + "ini\\pvengine.ini";
   std::ifstream inF(line.c_str());
   if (inF.bad())
     return;
-  line = newPath + "ini\\pvengine.ini";
+  line = newPath;
   ofstream outF(line.c_str());
   if (outF.bad())
     return;
@@ -741,7 +895,7 @@ void cloneOldIni(string oldPath, string newPath)
     if (inF.bad())
       return;
   }
-  line = newPath + "ini\\pvengine.ini";
+  line = newPath;
   std::ofstream outF(line.c_str());
   if (outF.bad())
   {
@@ -1049,21 +1203,17 @@ char *get_full_name (char *s)
   return (s) ;
 }
 
+// a render is about to start, or has ended: the menu bar and the toolbar follow
 void update_menu_for_render (bool rendering)
 {
+  RenderIsBegun (rendering) ;
   PVEnableMenuItem (CM_FILERENDER, MF_ENABLED) ;
   PVEnableMenuItem (CM_STOPRENDER, MF_ENABLED) ;
 
   if (rendering)
   {
-    PVModifyMenu (CM_FILERENDER, MF_STRING, CM_FILERENDER, "&Stop Rendering\tAlt+G") ;
     PVEnableMenuItem (CM_COMMANDLINE, MF_GRAYED) ;
-    PVEnableMenuItem (CM_RENDERINSERT, MF_GRAYED) ;
     PVEnableMenuItem (CM_SOURCEFILE, MF_GRAYED) ;
-    PVEnableMenuItem (CM_DEMO, MF_GRAYED) ;
-    PVEnableMenuItem (CM_BENCHMARK, MF_GRAYED) ;
-    PVEnableMenuItem (CM_FORCE8BITS, MF_GRAYED) ;
-    PVEnableMenuItem (CM_RENDERTHREADCOUNT, MF_GRAYED) ;
     SendMessage (toolbar_window, TB_CHECKBUTTON, (WPARAM) CM_RENDERSLEEP, 0L) ;
     SendMessage (toolbar_window, TB_HIDEBUTTON, (WPARAM) CM_FILERENDER, MAKELONG (1, 0)) ;
     SendMessage (toolbar_window, TB_HIDEBUTTON, (WPARAM) CM_STOPRENDER, MAKELONG (0, 0)) ;
@@ -1073,46 +1223,32 @@ void update_menu_for_render (bool rendering)
   {
     PVEnableMenuItem (CM_SOURCEFILE, MF_ENABLED) ;
     PVEnableMenuItem (CM_COMMANDLINE, MF_ENABLED) ;
-    PVEnableMenuItem (CM_RENDERINSERT, MF_ENABLED) ;
-    PVEnableMenuItem (CM_DEMO, MF_ENABLED) ;
-    PVEnableMenuItem (CM_BENCHMARK, MF_ENABLED) ;
-    PVModifyMenu (CM_FILERENDER, MF_STRING, CM_FILERENDER, "&Start Rendering\tAlt+G") ;
-    PVEnableMenuItem (CM_FORCE8BITS, MF_ENABLED) ;
     PVEnableMenuItem (CM_RENDERSLEEP, MF_GRAYED) ;
-    PVEnableMenuItem (CM_RENDERTHREADCOUNT, MF_ENABLED) ;
     SendMessage (toolbar_window, TB_CHECKBUTTON, (WPARAM) CM_RENDERSLEEP, 0L) ;
     SendMessage (toolbar_window, TB_HIDEBUTTON, (WPARAM) CM_FILERENDER, MAKELONG (0, 0)) ;
     SendMessage (toolbar_window, TB_HIDEBUTTON, (WPARAM) CM_STOPRENDER, MAKELONG (1, 0)) ;
     EnableWindow (toolbar_cmdline, true) ;
   }
-  DrawMenuBar (main_window) ;
 }
 
 void update_queue_status (bool write_files)
 {
   int         i ;
+  int         count = TheFileQueue.Count () ;
   char        str [64] ;
 
-  if (queued_file_count == 0)
-  {
-    PVModifyMenu (CM_CLEARQUEUE, MF_STRING, CM_CLEARQUEUE, "C&lear Queue (no entries)") ;
-    PVEnableMenuItem (CM_CLEARQUEUE, MF_GRAYED) ;
-  }
-  else
-  {
-    sprintf (str, "C&lear Queue (%d %s)", queued_file_count, queued_file_count == 1 ? "entry" : "entries") ;
-    PVModifyMenu (CM_CLEARQUEUE, MF_STRING, CM_CLEARQUEUE, str) ;
-    PVEnableMenuItem (CM_CLEARQUEUE, queued_file_count ? MF_ENABLED : MF_GRAYED) ;
-  }
   if (write_files)
   {
-    PutHKCU("FileQueue", "QueueCount", queued_file_count) ;
-    for (i = 0 ; i < MAX_QUEUE ; i++)
+    // the files, and nothing in the places of those that were there before
+    int before = (int) GetHKCU("FileQueue", "QueueCount", 0) ;
+    PutHKCU("FileQueue", "QueueCount", count) ;
+    for (i = 0 ; i < count || (i < before && i < FileQueue::MaxFiles) ; i++)
     {
       sprintf (str, "QueuedFile%d", i) ;
-      PutHKCU("FileQueue", str, i < queued_file_count ? queued_files [i] : NULL) ;
+      PutHKCU("FileQueue", str, i < count ? TheFileQueue.File (i).c_str () : (const char *) NULL) ;
     }
   }
+  FileQueueChanged () ;
 }
 
 void resize_listbox_dialog (HWND hDlg, int idLb, int chars)
@@ -1129,7 +1265,7 @@ void resize_listbox_dialog (HWND hDlg, int idLb, int chars)
   GetRelativeClientRect (hDlg, hLb, &lbRect) ;
   GetRelativeClientRect (hDlg, hBtn, &btnRect) ;
   GetWindowRect (hDlg, &dlgRect) ;
-  difference = message_xchar * (chars + 2) - (lbRect.right - lbRect.left) ;
+  difference = listbox_xchar * (chars + 2) - (lbRect.right - lbRect.left) ;
   lbRect.right += difference ;
   MoveWindow (hLb, lbRect.left, lbRect.top, lbRect.right - lbRect.left, lbRect.bottom - lbRect.top, true) ;
   btnRect.left += difference / 2 ;
@@ -1229,13 +1365,10 @@ void load_tool_menu (char *iniFilename)
   char        str [32] ;
   char        entry [256] ;
   char        *s ;
+  std::vector<MenuListEntry> entries ;
 
   memset (tool_commands, 0, sizeof (tool_commands)) ;
   memset (tool_help, 0, sizeof (tool_help)) ;
-
-  DeleteMenu (hToolsMenu, 1, MF_BYCOMMAND) ;
-  for (i = 0 ; i < MAX_TOOLCMD ; i++)
-    DeleteMenu (hToolsMenu, CM_FIRSTTOOL + i, MF_BYCOMMAND) ;
 
   for (i = count = 0 ; i < MAX_TOOLCMD ; i++)
   {
@@ -1263,14 +1396,12 @@ void load_tool_menu (char *iniFilename)
     s = entry ;
     while (*s == ' ')
       s++ ;
-    if (strlen (s) > 31)
+    if (strlen (s) >= MAX_TOOLNAMETEXT)
     {
       message_printf ("Tool menu entry %s is too long\n", str) ;
       continue ;
     }
-    if (count == 0)
-      AppendMenu (hToolsMenu, MF_SEPARATOR, 1, "-") ;
-    AppendMenu (hToolsMenu, MF_STRING, CM_FIRSTTOOL + count, s) ;
+    entries.push_back ({ s, CM_FIRSTTOOL + count, NULL, 0, 0 }) ;
 
     GetPrivateProfileString ("Help", str, "", entry, sizeof (entry) - 1, iniFilename) ;
     if (strlen (entry) == 0)
@@ -1288,104 +1419,72 @@ void load_tool_menu (char *iniFilename)
     }
     strcpy (tool_help [count++], s) ;
   }
+  SetMenuList (hMenuBar, CM_LISTTOOLS, entries) ;
   message_printf ("Loaded %d %s into Tool Menu.\n", count, count != 1 ? "tools" : "tool") ;
 }
 
-char *parse_tool_command (char *command)
+static std::string last_render_value (const char *Name)
 {
-  char                  *s ;
-  char                  ExternalStr [512] ;
-  static char           str [512] ;
+  char                  str [_MAX_PATH] ;
 
-  str [0] = '\0' ;
-  while (*command == ' ')
-    command++ ;
-  strcpy (ExternalStr, command) ;
-  ExternalParseToolCommand (ExternalStr) ;
-  if (strlen (ExternalStr))
-    command = ExternalStr ;
-  for (s = str ; *command ; command++)
-  {
-    if (strlen (str) >= sizeof (str) - _MAX_PATH)
-      break ;
-    if (*command == '%')
-    {
-      if (*++command == '%')
-      {
-        *s++ = *command ;
-        continue ;
-      }
-      switch (toupper (*command))
-      {
-        case 'I' :
-             s += sprintf (s, "%sini\\", DocumentsPath) ;
-             break ;
-
-        case 'T' :
-             s += sprintf (s, "%s", ToolIniFileName) ;
-             break ;
-
-        case 'H' :
-             s += sprintf (s, "%s", BinariesPath) ;
-             break ;
-
-        case 'P' :
-             s += sprintf (s, "%s", DocumentsPath) ;
-             break ;
-
-        case 'R' :
-             s += joinPath (s, lastRenderPath, lastRenderName) ;
-             break ;
-
-        case 'S' :
-             s += sprintf (s, "%s", source_file_name) ;
-             break ;
-
-        case 'N' :
-             s += sprintf (s, "%s", SecondaryRenderIniFileName) ;
-             break ;
-
-        case 'D' :
-             s += GetHKCU("LastRender", "CurrentDirectory", "", s, _MAX_PATH) ;
-             break ;
-
-        case '0' :
-             s += GetHKCU("LastRender", "SourceFile", "", s, _MAX_PATH) ;
-             break ;
-
-        case '1' :
-             s += GetHKCU("LastRender", "OutputFile", "", s, _MAX_PATH) ;
-             break ;
-
-        case '2' :
-             s += GetHKCU("LastRender", "SceneFile", "", s, _MAX_PATH) ;
-             break ;
-
-        case '4' :
-             s += GetHKCU("LastRender", "IniOutputFile", "", s, _MAX_PATH) ;
-             break ;
-      }
-      continue ;
-    }
-    if (s == str && isspace (*command))
-      continue ;
-    *s++ = *command ;
-  }
-  *s = '\0' ;
+  GetHKCU("LastRender", Name, "", str, sizeof (str)) ;
   return (str) ;
 }
 
-char *get_elapsed_time (int seconds)
+static std::string tool_command_value (char Letter)
 {
-  static char str [19] ;
+  char                  str [2 * _MAX_PATH] ;
 
-  str [0] = '\0' ;
-  sprintf (str, "%ud %02uh %02um %02us",
-           seconds / 86400,
-           seconds % 86400 / 3600,
-           seconds % 3600 / 60,
-           seconds % 60) ;
-  return (str) ;
+  switch (Letter)
+  {
+    case 'I' :
+         return (SettingsPath) ;
+
+    case 'T' :
+         return (ToolIniFileName) ;
+
+    case 'H' :
+         return (BinariesPath) ;
+
+    case 'P' :
+         return (DocumentsPath) ;
+
+    case 'R' :
+         joinPath (str, lastRenderPath, lastRenderName) ;
+         return (str) ;
+
+    case 'S' :
+         return (source_file_name) ;
+
+    case 'N' :
+         return (SecondaryRenderIniFileName) ;
+
+    case 'D' :
+         return (last_render_value ("CurrentDirectory")) ;
+
+    case '0' :
+         return (last_render_value ("SourceFile")) ;
+
+    case '1' :
+         return (last_render_value ("OutputFile")) ;
+
+    case '2' :
+         return (last_render_value ("SceneFile")) ;
+
+    case '4' :
+         return (last_render_value ("IniOutputFile")) ;
+  }
+  return ("") ;
+}
+
+std::string parse_tool_command (const char *command)
+{
+  char                  ExternalStr [512] ;
+
+  // a GUI extension may put another command in its place
+  strcpy (ExternalStr, command) ;
+  ExternalParseToolCommand (ExternalStr) ;
+  return (ToolCommandLine (ExternalStr [0] != '\0' ? ExternalStr : command, tool_command_value)) ;
 }
 
 char *clean (char *s)
@@ -1404,7 +1503,7 @@ char *clean (char *s)
 
 void extract_ini_sections (char *filename, HWND hwnd)
 {
-  char                  str [256] ;
+  char                  str [SectionNameSize] ;
   char                  *s1 ;
   char                  *s2 ;
   FILE                  *inF ;
@@ -1438,7 +1537,7 @@ void extract_ini_sections (char *filename, HWND hwnd)
 int select_combo_item_ex (HWND hwnd, char *s)
 {
   int         i ;
-  char        str [256] ;
+  char        str [SectionNameSize] ;
 
   if ((i = SendMessage (hwnd, CB_GETCOUNT, 0, 0)) < 0)
     return (i) ;
@@ -1506,44 +1605,6 @@ bool TaskBarDeleteIcon (HWND hwnd, UINT uID)
   tnid.uID = uID ;
 
   return (Shell_NotifyIcon (NIM_DELETE, &tnid) != 0) ;
-}
-
-bool ShowRestrictionMessage (char *Message, char *Dir)
-{
-  int         i ;
-  char        str [8192] ;
-
-  // the main window code will expect this to be already set up if it gets a WM_HELP
-  hh_aklink.pszKeywords = "I/O Restrictions" ;
-
-  if (Dir == NULL)
-  {
-    sprintf (str, "%s\nPress the HELP button to learn about I/O Restrictions.", Message) ;
-    MessageBox (main_window, str, "I/O Restriction Activated", MB_ICONERROR | MB_OK | MB_HELP) ;
-    return (false) ;
-  }
-
-  sprintf (str, "%s\n"
-                "Press OK to grant temporary read/write permission in that directory (and its subdirectories).\n"
-                "Press CANCEL to halt the render.\n\n"
-                "Press the HELP button to learn about I/O Restrictions.",
-                Message) ;
-
-  if (MessageBox (main_window, str, "I/O Restriction Activated", MB_ICONSTOP | MB_OKCANCEL | MB_HELP | MB_DEFBUTTON2) != IDOK)
-    return (false) ;
-
-  for (i = 0 ; i < MAX_DIRSPEC - 1 ; i++)
-    if (WriteDirSpecs [i] == NULL)
-      break ;
-  if (i == MAX_DIRSPEC - 1)
-  {
-    MessageBox (main_window, "Ran out of room to store directory grant permission", "I/O Restriction Error", MB_ICONERROR | MB_OK) ;
-    // return true anyhow
-    return (true) ;
-  }
-
-  WriteDirSpecs [i] = _strdup (Dir) ;
-  return (true) ;
 }
 
 }

@@ -44,6 +44,9 @@
 #include "pvengine.h"
 #include "resource.h"
 #include "pvdisplay.h"
+#include "pvpermitted.h"
+#include "cmedit\msgpane.h"
+#include "pvmsgmodel.h"
 
 // this must be the last file included
 #include "syspovdebug.h"
@@ -52,8 +55,8 @@ namespace povwin
 {
   bool                  ListenMode ;
   extern int            io_restrictions ;
-  extern char           *WriteDirSpecs [] ;
-  extern char           *ReadDirSpecs [] ;
+  extern std::vector<PermittedFolder> WriteFolders ;
+  extern std::vector<PermittedFolder> ReadFolders ;
   extern bool           first_frame ;
   extern bool           rendering_animation ;
   extern bool           preserve_bitmap ;
@@ -89,7 +92,7 @@ vfeDisplay *WinDisplayCreator (unsigned int width, unsigned int height, vfeSessi
   // by checking to see if the previous window (if any) had the same dimensions. if it
   // did then we effectively re-use it by taking over its resources. the actual instance
   // is however automatically destroyed once the global display shared pointer is reset.
-  WinDisplay *display = GetRenderWindow () ;
+  WinDisplay *display = GetLastRender () ;
   if (display != NULL && display->GetWidth() == width && display->GetHeight() == height)
   {
     WinDisplay *p ;
@@ -148,6 +151,25 @@ void CreateFrontend (void)
 }
 
 //////////////////////////////////////////////////////////////////////////////
+// FoldersClosedToScenes
+//
+// The settings folder in use (the restrictions themselves are kept there); the
+// folder under Documents where earlier versions keep theirs; and, when the
+// settings are in the user folder, all of .povray there (the other versions'
+// settings beside this one's).
+//////////////////////////////////////////////////////////////////////////////
+std::vector<std::string> FoldersClosedToScenes (void)
+{
+  std::vector<std::string> folders;
+
+  folders.push_back(SettingsPath);
+  folders.push_back(string(DocumentsPath) + "ini\\");
+  if (UserSettingsRoot [0] != '\0')
+    folders.push_back(UserSettingsRoot);
+  return folders;
+}
+
+//////////////////////////////////////////////////////////////////////////////
 // SetupFrontend
 //
 // This function loads the IO restriction paths into the session. It is called
@@ -159,29 +181,38 @@ void SetupFrontend (void)
   // 0: no restrictions
   // 1: restrict write
   // 2: restrict read/write
-  gSession->ClearPaths();
+  // (a render that runs goes by the new lists from here on)
+  IOPathVector readPaths, writePaths, excludedPaths;
+
   if (io_restrictions != 0)
   {
-    for (char **dirspec = WriteDirSpecs ; *dirspec != NULL ; dirspec++)
-      gSession->AddWritePath (string (*dirspec), true);
+    for (const PermittedFolder& entry : WriteFolders)
+      writePaths.push_back (IOPath (FolderAsCompared (entry.Folder), entry.WithFolders));
     if (io_restrictions > 1)
     {
-      gSession->AddReadPath(string(DocumentsPath), true);
-      gSession->AddReadPath(string(FontPath) + "\\", false);
-      for (char **dirspec = ReadDirSpecs ; *dirspec != NULL ; dirspec++)
-        gSession->AddReadPath (string (*dirspec), true);
+      readPaths.push_back (IOPath (FolderAsCompared (DocumentsPath), true));
+      // the settings folder itself, wherever it is: a render reads its INI files there (povray.ini, quickres.ini), and
+      // the restrictions hold for these as well
+      readPaths.push_back (IOPath (FolderAsCompared (SettingsPath), false));
+      readPaths.push_back (IOPath (FolderAsCompared (string(FontPath) + "\\"), false));
+      // without a quickres.ini the program brings a list of sizes along, which a render reads just the same
+      const std::string presets = BuiltinPresetsFolder ();
+      if (!presets.empty ())
+        readPaths.push_back (IOPath (FolderAsCompared (presets), false));
+      for (const PermittedFolder& entry : ReadFolders)
+        readPaths.push_back (IOPath (FolderAsCompared (entry.Folder), entry.WithFolders));
     }
 
     // allow write to the insert menu directory
     string str(DocumentsPath);
     str += "Insert Menu\\";
-    gSession->AddWritePath (str, true);
+    writePaths.push_back (IOPath (FolderAsCompared (str), true));
 
     // now add excluded write paths (e.g. the path containing the restrictions INI file)
-    str = DocumentsPath;
-    str += "ini\\";
-    gSession->AddExcludedPath(str, true);
+    for (const std::string& folder : FoldersClosedToScenes ())
+      excludedPaths.push_back (IOPath (FolderAsCompared (folder), true));
   }
+  gSession->SetPaths (readPaths, writePaths, excludedPaths);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -280,6 +311,9 @@ bool ProcessSession (int delay)
     rendering_animation = true;
   if ((flags & stAnimationFrameCompleted) != 0)
     first_frame = false;
+  // everything drained below reaches the message pane as one append
+  MessagePaneBeginBatch () ;
+  msgmodel_from_session (true) ;
   if ((flags & (stStatusMessage | stAnimationStatus)) != 0)
   {
     vfeSession::StatusMessage msg(*gSession) ;
@@ -288,12 +322,14 @@ bool ProcessSession (int delay)
       if (msg.m_Type == vfeSession::mGenericStatus)
       {
         strncpy (status_buffer, msg.m_Message.c_str(), sizeof (status_buffer) - 1);
+        // a real-time render's frame rate: the rate the render window shows is added
+        WinLegacyDisplay::FrameStatus (status_buffer, sizeof (status_buffer));
         if (delay_next_status == 0)
           delay_next_status = msg.m_Delay;
       }
       else if (msg.m_Type == vfeSession::mAnimationStatus)
       {
-        buffer_stream_message (mDivider, "-");
+        buffer_frame_message (msg.m_Frame, msg.m_TotalFrames);
         SetStatusPanelItemText (IDC_STATUS_DATA_FRAME, "%d/%d (#%d)", msg.m_Frame, msg.m_TotalFrames, msg.m_FrameId);
         sprintf (status_buffer, "Rendering frame %d of %d (#%d)", msg.m_Frame, msg.m_TotalFrames, msg.m_FrameId);
       }
@@ -308,8 +344,6 @@ bool ProcessSession (int delay)
   {
     int line;
     int col;
-    char str[32];
-    string errormsg;
     string message;
     string filename;
     vfeSession::MessageType type;
@@ -328,25 +362,10 @@ bool ProcessSession (int delay)
 
         case vfeSession::mWarning:
         case vfeSession::mPossibleError:
-             if (filename.empty() == false)
-             {
-               errormsg = "\"";
-               errormsg += filename + "\"";
-               if (line > 0)
-               {
-                 sprintf(str, "%u", line);
-                 errormsg += " line ";
-                 errormsg += str;
-               }
-               errormsg += ": " + message;
-               buffer_stream_message (mWarning, errormsg.c_str());
-             }
-             else
-               buffer_stream_message (mWarning, message.c_str());
+             buffer_item_message (mWarning, type == vfeSession::mWarning ? miWarning : miPossibleError, message, filename, line, col, false);
              break;
 
         case vfeSession::mError:
-             buffer_stream_message (mDivider, "-");
              if (ErrorMessage.empty())
              {
                ErrorMessage = message;
@@ -354,21 +373,7 @@ bool ProcessSession (int delay)
                ErrorCol = col;
                ErrorFilename = filename;
              }
-             if (filename.empty() == false)
-             {
-               errormsg = "\"";
-               errormsg += filename + "\"";
-               if (line > 0)
-               {
-                 sprintf(str, "%u", line);
-                 errormsg += " line ";
-                 errormsg += str;
-               }
-               errormsg += ": " + message;
-               buffer_stream_message (mFatal, errormsg.c_str());
-             }
-             else
-               buffer_stream_message (mFatal, message.c_str());
+             buffer_item_message (mFatal, miError, message, filename, line, col, true);
              break;
 
         case vfeSession::mDivider:
@@ -381,6 +386,8 @@ bool ProcessSession (int delay)
       }
     }
   }
+  msgmodel_from_session (false) ;
+  MessagePaneEndBatch () ;
   if ((flags & stBackendStateChanged) != 0)
   {
     State state = gSession->GetBackendState();
@@ -414,7 +421,7 @@ bool ShelloutsPermitted(void)
   return !no_shell_outs;
 }
 
-// Render > Animation > No Shellout Wait: a shell-out program is started and left to run
+// CM_SHELLOUTWAIT: a shell-out program is started and left to run
 // on its own, and the render goes on at once
 bool NoShelloutWait(void)
 {

@@ -220,7 +220,13 @@ jobs:
     - name: 'Sanity-Check Working Tree'
       uses: ./.github/actions/git_check_repo
 
-    # The unit tests are not part of any solution configuration, so they are built on their own;
+    # The unit tests of the Windows interface (editor, settings, render window) are built with the solution. The
+    # program shows no window, writes only below the temporary folder, and fails the step if a test fails.
+    - name: 'Run Unit Tests of the Interface'
+      shell: pwsh
+      run: windows/vs2015/bin64/povwintests64.exe
+
+    # The unit tests of the renderer are not part of any solution configuration, so they are built on their own;
     # the libraries they need are already up to date from the step above. The project runs the
     # tests after linking and fails the build if a test fails.
     - name: 'Build and Run Unit Tests'

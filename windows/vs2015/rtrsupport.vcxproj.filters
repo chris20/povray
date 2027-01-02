@@ -21,6 +21,12 @@
     <ClCompile Include="..\rtrsupport\vidcap.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\rtrsupport\vidcapctl.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\rtrsupport\vidcapdev.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\rtrsupport\vidcapimpl.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -30,6 +36,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\rtrsupport\rtrvidcap.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\rtrsupport\vidcapctl.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\rtrsupport\vidcapask.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

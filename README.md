@@ -71,8 +71,8 @@ making it difficult to obtain version-specific support or report bugs in a usefu
 
 POV-Ray should compile on any POSIX-compliant system with the required tools (please see
 [unix/README.md](unix/README.md) for build instructions),
-on Microsoft Windows systems that have Visual Studio 2015 Update 1 or later installed (targeting
-Vista or later, both 32 and 64-bit - be sure to see [windows/README.md](windows/README.md),
+on Microsoft Windows systems that have Visual Studio 2019 or later installed (targeting
+Windows 8 or later, both 32 and 64-bit - be sure to see [windows/README.md](windows/README.md),
 otherwise your build _will not work_), and also on Mac systems (console mode only, using
 an appropriately-modified version of the unix build - not currently provided by us).
 
@@ -111,10 +111,10 @@ integrate POV-Ray are welcome to contact us for support in doing so.
 Documentation
 --------------------------------------
 
-When built and installed via the means provided in the source tree, all versions
-of POV-Ray come with documentation. For the Unix build, this is in the form of a
-manpage giving basic usage, and full HTML-based documentation. For the Windows
-version, there is a HtmlHelp (.CHM) file provided.
+When built and installed via the means provided in the source tree, the Unix version
+of POV-Ray comes with documentation, in the form of a manpage giving basic usage, and
+full HTML-based documentation. The help of the Windows version is on the web: the
+program opens its pages in your browser.
 
 The official location for the online documentation is http://www.povray.org/documentation/.
 Further information, as well as online documentation for the current development

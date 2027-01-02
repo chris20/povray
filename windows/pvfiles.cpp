@@ -54,7 +54,7 @@
 namespace povwin
 {
 
-extern int              message_ychar ;
+extern int              listbox_ychar ;
 extern char             ourPath [] ;
 
 void fill_listbox (HWND hwnd)
@@ -129,6 +129,7 @@ INT_PTR CALLBACK PovLegalDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPA
          switch (LOWORD (wParam))
          {
            case IDOK :
+           case IDCANCEL :                  // Esc and the close button
 //              DeleteObject (hbr) ;
                 EndDialog (hDlg, true) ;
                 return (true) ;
@@ -141,7 +142,7 @@ INT_PTR CALLBACK PovLegalDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPA
          if (wParam == IDC_LISTBOX)
          {
            m = (MEASUREITEMSTRUCT *) lParam ;
-           m->itemHeight = message_ychar ;
+           m->itemHeight = listbox_ychar ;
            return (true) ;
          }
          else
@@ -161,6 +162,15 @@ INT_PTR CALLBACK PovLegalDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPA
   return (false) ;
 }
 
+// (nobody may be there to close a box in an unattended start: /DEMO)
+static void demo_failed (const char *Why)
+{
+  if (UnattendedStart ())
+    message_printf ("Cannot run demo: %s\n", Why) ;
+  else
+    PovMessageBox (Why, "Cannot run demo") ;
+}
+
 char *save_demo_file (char *s1, char *s2)
 {
   char        **p = povdemo_scene ;
@@ -173,14 +183,14 @@ char *save_demo_file (char *s1, char *s2)
   strcat (s2, "POVDEMO.$$2") ;
   if ((outF = fopen (s1, "wt")) == NULL)
   {
-    PovMessageBox ("Cannot create temporary file", "Cannot run demo") ;
+    demo_failed ("Cannot create temporary file") ;
     return (NULL) ;
   }
   while (*p)
   {
     if (fprintf (outF, "%s\n", *p++) == EOF)
     {
-      PovMessageBox ("Cannot write to temporary file", "Cannot run demo") ;
+      demo_failed ("Cannot write to temporary file") ;
       fclose (outF) ;
       _unlink (s1) ;
       return (NULL) ;
@@ -190,7 +200,7 @@ char *save_demo_file (char *s1, char *s2)
   p = povdemo_ini ;
   if ((outF = fopen (s2, "wt")) == NULL)
   {
-    PovMessageBox ("Cannot create temporary file", "Cannot run demo") ;
+    demo_failed ("Cannot create temporary file") ;
     _unlink (s1) ;
     return (NULL) ;
   }
@@ -198,7 +208,7 @@ char *save_demo_file (char *s1, char *s2)
   {
     if (fprintf (outF, "%s\n", *p++) == EOF)
     {
-      PovMessageBox ("Cannot write to temporary file", "Cannot run demo") ;
+      demo_failed ("Cannot write to temporary file") ;
       fclose (outF) ;
       _unlink (s1) ;
       _unlink (s2) ;

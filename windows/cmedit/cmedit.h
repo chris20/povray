@@ -2,7 +2,7 @@
 ///
 /// @file windows/cmedit/cmedit.h
 ///
-/// This file is part of the CodeMax editor support code.
+/// This file is part of the editor's code.
 ///
 /// @author Christopher J. Cason
 ///
@@ -41,7 +41,7 @@
 #include "windows.h"
 #include "commctrl.h"
 #include "tchar.h"
-#include "resource.h"
+#include "../resource.h"
 #include <deque>
 #include <vector>
 #include "stdstring.h"

@@ -38,6 +38,9 @@
 #ifndef PVGUIEXT_H_INCLUDED
 #define PVGUIEXT_H_INCLUDED
 
+#include <string>
+#include <vector>
+
 #include "frontend/display.h"
 
 #define MAX_GUI_EXT               32
@@ -74,7 +77,6 @@ typedef enum
 } msgtype ;
 #endif
 
-#define MAX_QUEUE       512
 #define OLD_MAX_QUEUE   128
 
 typedef struct
@@ -280,6 +282,9 @@ void LoadGUIExtensions (void) ;
 DWORD ExternalMenuSelect (WPARAM Code) ;
 char *ExternalMenuTip (WPARAM wParam) ;
 BOOL CheckGUIExtLoaded (const char *Name) ;
+
+struct LoadedExtension { std::string Name, Author, File ; } ;
+std::vector<LoadedExtension> LoadedExtensions (void) ;     // all of this start, in their order
 
 }
 

@@ -2,7 +2,7 @@
 ///
 /// @file windows/cmedit/editorinterface.cpp
 ///
-/// This file is part of the CodeMax editor support code.
+/// This file is part of the editor's code.
 ///
 /// @author Christopher J. Cason
 ///
@@ -36,17 +36,25 @@
 //******************************************************************************
 
 #include "cmedit.h"
-#include "ccodemax.h"
+#include "cscintilla.h"
 #include "settings.h"
 #include "menusupport.h"
 #include "eventhandlers.h"
 #include "editorinterface.h"
 #include "dialogs.h"
+#include "..\pvcommands.h"
 #include "..\pvedit.h"
-#include "povlangdef.h"
+#include "..\pvdpi.h"
+#include "..\pvfilename.h"
+#include "..\pvfolder.h"
+#include "..\pvunderlaygui.h"
+#include "msgpane.h"
+#include "keymap.h"
+#include "editcmds.h"
+#include "tabdrag.h"
+// povlangdef.h retired: LexPOV word lists are built by CScintilla::SetKeywordLists
 
 #include <windowsx.h>
-#include <cderr.h>
 #include <gdiplus.h>
 #include "sys/stat.h"
 
@@ -68,7 +76,7 @@ int                     EditorCount ;
 int                     TabIndex ;
 int                     NotifyBase ;
 int                     KeywordCount ;
-int                     ExpansionAnchorCol ;
+int                     ExpansionAnchorCol = -1 ;   // where the word begins that a keyword is offered for; -1: none
 int                     ExpansionAnchorLine ;
 int                     ExpansionIndex ;
 int                     ExpansionLastCol ;
@@ -78,10 +86,13 @@ int                     EditDragOffset ;
 int                     EditStartDragOffset ;
 int                     EditStartDragY ;
 bool                    MessagePaneVisible ;
+static bool             PaneIsTheRenders ;          // it was opened for a render, not by the user (ShowMessages)
 bool                    IgnoreNext ;
 bool                    ExpansionHasCompleteMatch ;
 bool                    AutoRenderSave ;
 bool                    EditPaneDragActive ;
+bool                    PaneShutWhileDragged ;      // the splitter is held below half the pane's least height
+bool                    PaneGivesWay ;              // no room for the pane and the editor both: hidden, still on
 bool                    HadSaveModified;
 bool                    WarnSaveModified = true;
 char                    *Keywords [MAX_KEYWORDS] ;
@@ -95,17 +106,7 @@ HWND                    hTabWindowTooltip;
 HWND                    hDividerWindow ;
 HWND                    hCurrentHintWindow ;
 HWND                    hCodeListWindow ;
-HMENU                   hMainMenu ;
-HMENU                   hPopupMenu ;
-HMENU                   hFileMenu ;
-HMENU                   hEditMenu ;
-HMENU                   hSearchMenu ;
-HMENU                   hTextMenu ;
-HMENU                   hEditorMenu ;
-HMENU                   hInsertMenu ;
-HMENU                   hOlderFilesMenu ;
-HMENU                   hWindowMenu ;
-HMENU                   hTabMenu;
+HMENU                   hMainMenu ;             // the menu bar of the main window (pvcommands.cpp)
 DWORD                   InsertThreadID ;
 HANDLE                  hInsertThread ;
 Bitmap                  *pCurrentHintBitmap;
@@ -120,10 +121,22 @@ CStdString              InsertPath ;
 CStdString              POVRayIniPath ;
 CStdString              IncludeFilename ;
 CStdString              CommandLine ;
+CStdString              EditIniDir ;            // the folder of the editor's own files (pvedit-keys.ini, ...)
+static int              EditDpi = 96 ;          // DPI of the tab window: the pixel constants below are 96-DPI sizes
+static HFONT            hTabFont ;
+
+static int Px (int Pixels)
+{
+  return (ScaleForDpi (Pixels, EditDpi)) ;
+}
+
+int EditCurrentDpi (void)
+{
+  return (EditDpi) ;
+}
 CStdStringList          RecentFiles ;
 CStdStringList          OlderFiles ;
 CStdStringList          InsertMenuItems ;
-OSVERSIONINFO           VersionInfo ;
 
 WNDPROC                 OldTabWndProc ;
 
@@ -133,19 +146,6 @@ extern bool             LastOverwrite ;
 extern bool             UndoAfterSave ;
 extern HINSTANCE        hInstance ;
 extern EditConfigStruct EditConfig ;
-
-enum
-{
-  cmOpenContainingFolder = 1,
-  cmCopyFilenameToClipboard,
-  cmSaveThisFile,
-  cmCloseThisFile,
-  cmCloseOtherFiles,
-  cmShiftTabLeft,
-  cmShiftTabRight
-};
-
-//------------------------------------------------------------------------------------------------------------------------
 
 void debug (char *format, ...)
 {
@@ -159,31 +159,6 @@ void debug (char *format, ...)
 
   OutputDebugString (str) ;
 #endif
-}
-
-//------------------------------------------------------------------------------------------------------------------------
-
-bool HaveWin98OrLater (void)
-{
-  if (VersionInfo.dwPlatformId != VER_PLATFORM_WIN32_WINDOWS)
-    return (false) ;
-  if (VersionInfo.dwMajorVersion < 4)
-    return (false) ;
-  if (VersionInfo.dwMajorVersion > 4)
-    return (true) ;
-  return (VersionInfo.dwMinorVersion > 0) ;
-}
-
-bool HaveWin2kOrLater (void)
-{
-  return (VersionInfo.dwPlatformId == VER_PLATFORM_WIN32_NT && VersionInfo.dwMajorVersion >= 5) ;
-}
-
-bool HaveWinXPOrLater (void)
-{
-  if (VersionInfo.dwPlatformId != VER_PLATFORM_WIN32_NT || VersionInfo.dwMajorVersion < 5)
-    return (false) ;
-  return (VersionInfo.dwMajorVersion > 5 || (VersionInfo.dwMajorVersion == 5 && VersionInfo.dwMinorVersion > 0)) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -214,6 +189,136 @@ void PutStatusMessage (const char *Message)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
+// Notices without a message box. Problems found in the editor's own files at start-up used to go to the status bar
+// only, where the rest of start-up overwrote them before anyone saw them.
+
+static std::string              NoticeStatus ;      // shown again while the status text is empty, until a key press
+static std::vector<std::string> NoticeLines ;       // for the message window, sent on the first timer tick
+static bool                     NoticeTimerRunning ;
+static std::vector<std::string> WriteFailures ;     // files already reported this run (full path, lower case)
+
+void EditMessageLine (const char *Text)
+{
+  if (hNotifyWindow != NULL && Text != NULL)
+    SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + NotifyEditorMessage, (LPARAM) Text) ;
+}
+
+static void FlushNoticeLines (void)
+{
+  for (size_t i = 0 ; i < NoticeLines.size () ; i++)
+    EditMessageLine (NoticeLines [i].c_str ()) ;
+  NoticeLines.clear () ;
+}
+
+// a line for the message window: now if start-up is over, else with the first timer tick (when the pane is there)
+void EditMessageLineLater (const char *Text)
+{
+  NoticeLines.push_back (Text) ;
+  if (NoticeTimerRunning)
+    FlushNoticeLines () ;
+}
+
+void EditNotice (const char *Status, const std::vector<std::string> &Details)
+{
+  NoticeStatus = Status ;
+  PutStatusMessage (Status) ;
+  NoticeLines.push_back (std::string ("Editor: ") + Status) ;
+  for (size_t i = 0 ; i < Details.size () && i < 50 ; i++)
+    NoticeLines.push_back ("  " + Details [i]) ;
+  if (Details.size () > 50)
+    NoticeLines.push_back ("  (and " + std::to_string (Details.size () - 50) + " more)") ;
+  if (NoticeTimerRunning)
+    FlushNoticeLines () ;                           // start-up is over: no need to wait for the banner
+}
+
+// Set by the host while an unattended start (/EXIT, /DEMO, /BENCHMARK) opens its files at start-up (the files of the
+// last session and those of /EDIT): a file that cannot be opened is a notice then, not a message box that would hold
+// the start until someone answers it. Files the user opens later are reported as usual.
+static bool                     QuietOpenErrors ;
+
+void EditQuietOpenErrors (bool Quiet)
+{
+  QuietOpenErrors = Quiet ;
+}
+
+void EditNoticeKeyPressed (void)
+{
+  NoticeStatus.clear () ;
+}
+
+void EditNoticeTimer (void)
+{
+  NoticeTimerRunning = true ;
+  FlushNoticeLines () ;
+  if (NoticeStatus.empty () || hStatusWindow == NULL)
+    return ;
+  if (LOWORD (SendMessage (hStatusWindow, SB_GETTEXTLENGTH, StatusMessage, 0)) == 0)
+    PutStatusMessage (NoticeStatus.c_str ()) ;      // something cleared it: the notice has not been read yet
+}
+
+static CStdString WhatIsNotSaved (const char *File)
+{
+  CStdString name = GetBaseName (File) ;
+  if (name.CompareNoCase ("pvedit-keys.ini") == 0)
+    return ("key bindings") ;
+  if (name.CompareNoCase ("pvedit-macros.ini") == 0)
+    return ("macros") ;
+  if (name.CompareNoCase ("pvengine.ini") == 0)
+    return ("settings") ;
+  return ("editor settings") ;
+}
+
+bool EditReportWriteFailure (const char *File)
+{
+  CStdString full = GetFullPath (File) ;
+  full.ToLower () ;
+  for (size_t i = 0 ; i < WriteFailures.size () ; i++)
+    if (WriteFailures [i] == (LPCSTR) full)
+      return (false) ;                              // once per file per run
+  WriteFailures.push_back ((LPCSTR) full) ;
+  CStdString status = GetBaseName (File) + " cannot be written (read-only?): " + WhatIsNotSaved (File) + " are not being saved" ;
+  std::vector<std::string> details ;
+  details.push_back (std::string ("File: ") + (LPCSTR) GetFullPath (File)) ;
+  details.push_back ("Changes made in this session are kept until POV-Ray closes. Make the file writable to keep them.") ;
+  EditNotice (status, details) ;
+  return (true) ;
+}
+
+void EditResetWriteFailures (void)
+{
+  WriteFailures.clear () ;
+  NoticeStatus.clear () ;
+  NoticeLines.clear () ;
+}
+
+bool EditFileWritable (const char *File)
+{
+  DWORD attributes = GetFileAttributes (File) ;
+  if (attributes == INVALID_FILE_ATTRIBUTES)
+    return (true) ;                                 // not there yet: made when first needed
+  if ((attributes & FILE_ATTRIBUTE_READONLY) != 0)
+    return (false) ;
+  // opening for writing and closing again changes neither the contents nor the time stamp
+  HANDLE h = CreateFile (File, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL) ;
+  if (h == INVALID_HANDLE_VALUE)
+    return (GetLastError () != ERROR_ACCESS_DENIED) ;
+  CloseHandle (h) ;
+  return (true) ;
+}
+
+void EditCheckSettingsFilesWritable (void)
+{
+  const char *files [] = { EDIT_INI_NAME, "pvedit-keys.ini", "pvedit-macros.ini" } ;
+
+  for (int i = 0 ; i < 3 ; i++)
+  {
+    CStdString file = EditIniFile (files [i]) ;
+    if (!EditFileWritable (file))
+      EditReportWriteFailure (file) ;
+  }
+}
+
+//------------------------------------------------------------------------------------------------------------------------
 
 void SetStatusLine (void)
 {
@@ -223,7 +328,7 @@ void SetStatusLine (void)
   if (Editor != NULL)
   {
     SendMessage (hStatusWindow, SB_SETTEXT, StatusIns, (LPARAM) (Editor->IsOvertypeMode () ? "\tOvr" : "\tIns")) ;
-    SendMessage (hStatusWindow, SB_SETTEXT, StatusModified, (LPARAM) (Editor->IsModified () ? "\tMod" : "")) ;
+    SendMessage (hStatusWindow, SB_SETTEXT, StatusModified, (LPARAM) (Editor->HasUnsavedText () ? "\tMod" : "")) ;
     Editor->GetSel (&range, false) ;
     sprintf (str, "\tL: %d", range.End.Line + 1) ;
     SendMessage (hStatusWindow, SB_SETTEXT, StatusLine, (LPARAM) str) ;
@@ -239,7 +344,27 @@ void SetStatusLine (void)
   }
 }
 
+// the text in front has to be saved now, or no longer: the status line, and the title and "Save" of the main window
+static void ShowModified (void)
+{
+  bool                  unsaved = Editor->HasUnsavedText () ;
+
+  SendMessage (hStatusWindow, SB_SETTEXT, StatusModified, (LPARAM) (unsaved ? "\tMod" : "")) ;
+  SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + NotifyModifiedChange, unsaved) ;
+}
+
 //------------------------------------------------------------------------------------------------------------------------
+
+std::string SystemMessage (DWORD Error)
+{
+  char                  text [512] = "" ;
+
+  FormatMessage (FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, Error, MAKELANGID (LANG_ENGLISH, SUBLANG_ENGLISH_US), text,
+                 sizeof (text), NULL) ;
+  std::string           str (text) ;
+  str.erase (str.find_last_not_of (" \r\n") + 1) ;
+  return (str.empty () ? "Windows gives " + std::to_string (Error) + " as the reason." : str) ;
+}
 
 void ShowErrorMessage (CStdString Title, const char *Msg, int ErrorCode)
 {
@@ -272,11 +397,11 @@ void ShowErrorMessage (CStdString Title, const char *Msg, int ErrorCode)
 
 //------------------------------------------------------------------------------------------------------------------------
 
-int GetFileLength (LPCSTR FileName)
+long long GetFileLength (LPCSTR FileName)
 {
-  struct stat st ;
+  struct _stat64 st ;                               // (stat () fails for a file of 2 GB or more)
 
-  return (stat (FileName, &st) == 0 ? st.st_size : -1) ;
+  return (_stat64 (FileName, &st) == 0 ? st.st_size : -1) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -335,12 +460,23 @@ CStdString GetFileExt (LPCSTR str)
 
 //------------------------------------------------------------------------------------------------------------------------
 
-// whether a name is that of a file which is built into the program, such as <builtin>/changes.txt. no such file is on disk
-// (Windows allows no '<' in a file name), and the name is not relative to anything.
-bool IsBuiltinName (LPCSTR FileName)
+bool ContainsWords (CStdString Text, CStdString Words)
 {
-  return (strncmp (FileName, "<builtin>/", 10) == 0) ;
+  Text.MakeLower () ;
+  Words.MakeLower () ;
+  for (size_t start = 0 ; start < Words.size () ; )
+  {
+    size_t end = Words.find (' ', start) ;
+    if (end == std::string::npos)
+      end = Words.size () ;
+    if (Text.find (Words.substr (start, end - start)) == std::string::npos)
+      return (false) ;
+    start = end + 1 ;
+  }
+  return (true) ;
 }
+
+//------------------------------------------------------------------------------------------------------------------------
 
 CStdString GetFullPath (LPCSTR str)
 {
@@ -349,12 +485,19 @@ CStdString GetFullPath (LPCSTR str)
 
   if (IsBuiltinName (str))
     return (str) ;
-  if (GetFullPathName (str, _MAX_PATH, path, &filename))
+  // for a name that does not fit it returns the length that is needed
+  DWORD length = GetFullPathName (str, sizeof (path), path, &filename) ;
+  if (length > 0 && length < sizeof (path))
     return (path) ;
   return (str) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
+
+CStdString EditIniFile (const char *Name)
+{
+  return (FixPath (EditIniDir + Name)) ;
+}
 
 CStdString FixPath (CStdString Name)
 {
@@ -384,13 +527,13 @@ CStdString UnquotePath (CStdString Name)
 
 //------------------------------------------------------------------------------------------------------------------------
 // simple function to get the FILETIME for the underlying file on disk.
-// If there is no file, then this function will set the time to 'zero'.
+// If there is no file, or if it is built into the program, then this function will set the time to 'zero'.
 void GetFileTimeFromDisk (LPCSTR FileName, FILETIME& time)
 {
   HANDLE      hFile ;
 
   time.dwLowDateTime = time.dwHighDateTime = 0 ;
-  if (FileName [0] != '\0')
+  if (FileName [0] != '\0' && !IsBuiltinName (FileName))
   {
     hFile = CreateFile (FileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL) ;
     if (hFile != INVALID_HANDLE_VALUE)
@@ -405,9 +548,15 @@ void GetFileTimeFromDisk (LPCSTR FileName, FILETIME& time)
 
 bool FileExists (LPCSTR FileName)
 {
-  struct stat st ;
+  struct _stat64 st ;
 
-  return (stat (FileName, &st) == 0 && (st.st_mode & _S_IFREG) != 0) ;
+  if (IsBuiltinName (FileName))
+  {
+    std::string name (FileName) ;
+    std::string text ;
+    return (ReadBuiltinFile (name, text)) ;
+  }
+  return (_stat64 (FileName, &st) == 0 && (st.st_mode & _S_IFREG) != 0) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -462,6 +611,21 @@ void ResetWindowList (void)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+static bool LastIsSeparator (HMENU hMenu)
+{
+  MENUITEMINFO          info = { sizeof (info), MIIM_FTYPE } ;
+
+  // (not GetMenuState: for a sub-menu it gives the number of its entries where it has MF_SEPARATOR for others)
+  return (GetMenuItemInfo (hMenu, GetMenuItemCount (hMenu) - 1, TRUE, &info) && (info.fType & MFT_SEPARATOR) != 0) ;
+}
+
+// a line between two entries: not at the beginning of a menu, and no two in a row
+static void AppendSeparator (HMENU hMenu)
+{
+  if (GetMenuItemCount (hMenu) > 0 && !LastIsSeparator (hMenu))
+    AppendMenu (hMenu, MF_SEPARATOR, 0, 0) ;
+}
+
 void BuildDirList (HMENU hMenu, CStdString Path)
 {
   int                   count ;
@@ -513,7 +677,7 @@ void BuildDirList (HMENU hMenu, CStdString Path)
         EnableMenuItem (hMenu, GetMenuItemCount (hMenu) - 1, MF_BYPOSITION | MF_GRAYED) ;
     }
     else
-      AppendMenu (hMenu, MF_SEPARATOR, 0, 0) ;
+      AppendSeparator (hMenu) ;
   }
   newpath = Path + "\\*.txt" ;
   sl.Clear () ;
@@ -539,15 +703,49 @@ void BuildDirList (HMENU hMenu, CStdString Path)
       InsertMenuItems.AppendItem (Path + "\\" + GetFileNameNoExt (sl [i])) ;
     }
     else
-      AppendMenu (hMenu, MF_SEPARATOR, 0, 0) ;
+      AppendSeparator (hMenu) ;
   }
+  if (LastIsSeparator (hMenu))
+    DeleteMenu (hMenu, GetMenuItemCount (hMenu) - 1, MF_BYPOSITION) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+
+// the pieces of scene text in the folder "Insert Menu", and its sub-folders, put into the menu Insert
+void BuildInsertMenu (void)
+{
+  HMENU       found = CreatePopupMenu () ;
+
+  InsertMenuItems.Clear () ;
+  BuildDirList (found, InsertPath) ;
+  povwin::SetMenuList (hMainMenu, CM_LISTINSERT, povwin::TakeMenuEntries (found)) ;
+}
+
+volatile LONG InsertMenuStale ;
+
+static bool MenuIsOpen (void)
+{
+  GUITHREADINFO         info ;
+
+  info.cbSize = sizeof (info) ;
+  return (GetGUIThreadInfo (GetCurrentThreadId (), &info) != 0 &&
+          (info.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE)) != 0) ;
+}
+
+bool RefreshInsertMenu (void)
+{
+  // not under the hand of a user who is about to choose an entry: it stays noted until the menu is closed
+  if (InsertMenuStale == 0 || MenuIsOpen ())
+    return (false) ;
+  InterlockedExchange (&InsertMenuStale, 0) ;       // before the folder is read: what changes meanwhile is noted again
+  BuildInsertMenu () ;
+  return (true) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
 
 DWORD InsertThread (LPDWORD lpdwParam)
 {
-  int         index ;
   HANDLE      handle ;
 
   // The Windows API documentation -claims- that if this function fails it
@@ -574,13 +772,8 @@ DWORD InsertThread (LPDWORD lpdwParam)
       Sleep (10000) ;
       continue ;
     }
-    InsertMenuItems.Clear () ;
-    index = GetMenuItemID (hInsertMenu, 0) == CM_INSERTMENUHELP ? 3 : 2 ;
-    // should consider sending a WM_CANCELMODE message here.
-    while (DeleteMenu (hInsertMenu, index, MF_BYPOSITION) != 0)
-      { /* do nothing */ }
-
-    BuildDirList (hInsertMenu, InsertPath) ;
+    // the menu belongs to the program's own thread, which builds it again
+    InterlockedExchange (&InsertMenuStale, 1) ;
     Sleep (5000) ;
   }
   FindCloseChangeNotification (handle) ;
@@ -589,29 +782,63 @@ DWORD InsertThread (LPDWORD lpdwParam)
 
 //------------------------------------------------------------------------------------------------------------------------
 
-void MakeFileNames (EditTagStruct *t, LPCSTR str)
+bool MakeFileNames (EditTagStruct *t, LPCSTR str)
 {
   char        path [_MAX_PATH] ;
   char        *filename ;
+  DWORD       length = GetFullPathName (str, sizeof (path), path, &filename) ;
 
-  if (GetFullPathName (str, _MAX_PATH, path, &filename))
-  {
-    if (filename == NULL)
-    {
-      t->LongName[0] = '\0';
-      t->ShortName[0] = '\0';
-    }
-    else
-    {
-      strcpy (t->LongName, path) ;
-      strcpy (t->ShortName, filename) ;
-    }
-  }
-  else
+  if (length >= sizeof (path) || (length == 0 && strlen (str) >= sizeof (t->LongName)))
+    return (false) ;
+  if (length == 0)
   {
     strcpy (t->LongName, str) ;
     strcpy (t->ShortName, GetBaseName (str)) ;
   }
+  else if (filename == NULL)
+  {
+    t->LongName[0] = '\0';
+    t->ShortName[0] = '\0';
+  }
+  else
+  {
+    strcpy (t->LongName, path) ;
+    strcpy (t->ShortName, filename) ;
+  }
+  return (true) ;
+}
+
+std::string NameTooLongText (LPCSTR Name)
+{
+  std::string name = GetBaseName (Name) ;
+
+  if (name.size () > 60)
+    name = name.substr (0, 57) + "..." ;
+  return ("The name '" + name + "' is too long: with its folder it can have at most " + std::to_string (_MAX_PATH - 1) + " characters.") ;
+}
+
+std::string FileTooLargeText (LPCSTR Name)
+{
+  return ("File '" + std::string (GetBaseName (Name)) + "' is too large for the editor, which opens files of up to 2 GB. To render it without opening it use " +
+          povwin::CommandPath (CM_SOURCEFILE) + ".") ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+
+TSaveName FinishSaveName (const std::string &Typed, int Filter, std::string &Name)
+{
+  static const char * const endings [] = { ".pov", ".pov", ".inc", ".ini", ".txt" } ;    // the filters of AskFileName; the last one, all files, has none
+  bool        added = false ;
+
+  Name = Typed.substr (0, Typed.find_last_not_of ('.') + 1) ;
+  if (Name == Typed && GetFileExt (Typed.c_str ()) == "" && Filter >= 1 && Filter <= (int) (sizeof (endings) / sizeof (endings [0])))
+  {
+    Name += endings [Filter - 1] ;
+    added = true ;
+  }
+  if (Name.size () >= _MAX_PATH)
+    return (snTooLong) ;
+  return (added && FileExists (Name.c_str ()) ? snAsk : snSave) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -640,15 +867,41 @@ CCodeMax *FindEditor (LPCSTR FileName)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+// why a file is not opened: in the status line while the program starts, otherwise in a box
+static void SayNotOpened (const std::string &Text)
+{
+  if (QuietOpenErrors)
+    EditNotice (Text.c_str (), std::vector<std::string> ()) ;
+  else
+    ShowMessage (Text.c_str (), MB_ICONEXCLAMATION) ;
+}
+
+// the bookmarks that a file had when it was closed, if it is among the recent or the older ones
+static CStdString LeftBookmarks (LPCSTR FileName)
+{
+  for (CStdStringList *list : { &RecentFiles, &OlderFiles })
+    for (int i = 0 ; i < list->ItemCount () ; i++)
+      if (GetField ((*list) [i], 0).CompareNoCase (FileName) == 0)
+        return (GetField ((*list) [i], 7)) ;
+  return ("") ;
+}
+
+// Opens a file, or a new one without a name (FileName is NULL), in a tab of its own. If it is open, its tab comes to the
+// front and NULL is returned. IgnoreMissing: a name on the disk that has no file yet is a new file, and it is said if there
+// is no built-in file of this name or if the name is too long; otherwise NULL is returned for all of them.
 CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool IgnoreMissing)
 {
   int                   lastError ;
+  bool                  builtin = FileName != NULL && IsBuiltinName (FileName) ;
+  std::string           builtinName ;
+  std::string           builtinText ;
   CCodeMax              *c ;
   CStdString            fullname ;
-  struct stat           st ;
   EditTagStruct         tag ;
 
   debug ("CreateNewEditor: '%s', RO=%d, Show=%d, IgnoreMissing=%d\n", FileName, ReadOnly, Show, IgnoreMissing) ;
+  if (hTabWindow == NULL)
+    return (NULL) ;
   if (FileName != NULL)
   {
     if (strlen(FileName) == 0)
@@ -662,35 +915,71 @@ CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool 
       SelectFile (fullname) ;
       return (NULL) ;
     }
-    MakeFileNames (&tag, FileName) ;
-    if (!IgnoreMissing && !FileExists (tag.LongName))
-      return (NULL) ;
+    if (builtin)
+    {
+      builtinName = FileName ;
+      if (!ReadBuiltinFile (builtinName, builtinText))
+      {
+        if (IgnoreMissing)
+          SayNotOpened ("This version of POV-Ray has no built-in text file '" + std::string (GetBaseName (FileName)) + "'.") ;
+        return (NULL) ;
+      }
+      strcpy (tag.LongName, builtinName.c_str ()) ;
+      strcpy (tag.ShortName, GetBaseName (builtinName.c_str ())) ;
+    }
+    else
+    {
+      if (!MakeFileNames (&tag, FileName))
+      {
+        if (IgnoreMissing)
+          SayNotOpened (NameTooLongText (FileName)) ;
+        return (NULL) ;
+      }
+      if (!IgnoreMissing && !FileExists (tag.LongName))
+        return (NULL) ;
+    }
   }
   if (EditorCount == MAX_EDITORS)
   {
-    ShowMessage ("Maximum number of editing sessions reached", MB_ICONEXCLAMATION) ;
+    SayNotOpened ((FileName != NULL ? "'" + std::string (GetBaseName (FileName)) + "' has not been opened" : std::string ("There is no new file")) +
+                  ": there are " + std::to_string (MAX_EDITORS) + " files open, which is as many as there can be. Please close one first.") ;
     return (NULL) ;
   }
 
   c = new CCodeMax (hTabWindow) ;
-  c->SetReadOnly (ReadOnly) ;
+  c->SetReadOnly (ReadOnly || builtin) ;
   c->EnableGlobalProps (false) ;
 
   if (FileName != NULL)
   {
     c->m_Tag = tag ;
-    if (c->OpenFile (c->m_Tag.LongName) != CODEMAX_SUCCESS)
+    if (builtin)
+      c->LoadText (builtinText) ;
+    else if (c->OpenFile (c->m_Tag.LongName) != CODEMAX_SUCCESS)
     {
       lastError = GetLastError () ;
+      if (lastError == ERROR_FILE_TOO_LARGE)
+      {
+        SayNotOpened (FileTooLargeText (c->m_Tag.ShortName)) ;
+        delete c ;
+        return (NULL) ;
+      }
       // CodeMax doesn't seem to like opening zero-length files.
       // so we check for ERROR_FILE_INVALID for a file with length 0
       // it's OK if that's the case
-      if (lastError != ERROR_FILE_INVALID || stat (c->m_Tag.LongName, &st) != 0 || st.st_size > 0)
+      if (lastError != ERROR_FILE_INVALID || GetFileLength (c->m_Tag.LongName) != 0)
       {
         // file not found is OK, too
         if (lastError != ERROR_FILE_NOT_FOUND)
         {
-          ShowErrorMessage (c->m_Tag.ShortName, "Failed to open file", lastError) ;
+          if (QuietOpenErrors)
+          {
+            std::vector<std::string> details (1, std::string ("File: ") + c->m_Tag.LongName) ;
+            details.push_back ("Windows error " + std::to_string (lastError)) ;
+            EditNotice ((std::string ("Failed to open file '") + c->m_Tag.ShortName + "'").c_str (), details) ;
+          }
+          else
+            ShowErrorMessage (c->m_Tag.ShortName, "Failed to open file", lastError) ;
           delete c ;
           return (NULL) ;
         }
@@ -705,11 +994,14 @@ CCodeMax *CreateNewEditor (const char *FileName, bool ReadOnly, bool Show, bool 
   }
   else
     strcpy (c->m_Tag.ShortName, "Untitled") ;
+  c->UnderlayFileNamed () ;
   c->SetLanguageBasedOnFileType () ;
   c->m_Index = EditorCount++ ;
   Editors [c->m_Index] = c ;
   c->SetupEditor (&EditConfig, false, EditorCount == 1) ;
   c->GetConfigFromInstance (&EditConfig) ;
+  if (FileName != NULL)
+    c->SetBookmarks (LeftBookmarks (c->m_Tag.LongName)) ;
 
   InsertTab (c->m_Tag.ShortName) ;
 
@@ -731,14 +1023,23 @@ void ShowMessagePane (void)
   SetWindowPosition () ;
   if (TabCtrl_GetCurSel (hTabWindow) > 0)
   {
-    ShowWindow (hMessageWindow, MessagePaneVisible ? SW_SHOWNOACTIVATE : SW_HIDE) ;
-    ShowWindow (hDividerWindow, MessagePaneVisible ? SW_SHOW : SW_HIDE) ;
+    bool shown = MessagePaneVisible && !PaneGivesWay ;
+    ShowWindow (hMessageWindow, shown ? SW_SHOWNOACTIVATE : SW_HIDE) ;
+    ShowWindow (hDividerWindow, shown ? SW_SHOW : SW_HIDE) ;
   }
   else
   {
     ShowWindow (hMessageWindow, SW_SHOW) ;
     ShowWindow (hDividerWindow, SW_HIDE) ;
   }
+}
+
+// The user opens or closes the pane; as they leave it, it stays (ShowMessages).
+void ToggleMessagePane (void)
+{
+  MessagePaneVisible = !MessagePaneVisible ;
+  PaneIsTheRenders = false ;
+  ShowMessagePane () ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -761,6 +1062,7 @@ void InsertTab (LPCSTR title)
     MoveWindow (hMessageWindow, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
     for (int i = 0 ; i < EditorCount ; i++)
       MoveWindow (Editors [i]->m_hWnd, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
+    povwin::UnderlayPanesMoved () ;
   }
 }
 
@@ -781,6 +1083,7 @@ void DeleteTab (int index)
     MoveWindow (hMessageWindow, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
     for (int i = 0 ; i < EditorCount ; i++)
       MoveWindow (Editors [i]->m_hWnd, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
+    povwin::UnderlayPanesMoved () ;
   }
 }
 
@@ -798,7 +1101,7 @@ void TabIndexChanged (void)
   }
   if (TabIndex)
   {
-    ShowWindow (hMessageWindow, MessagePaneVisible ? SW_SHOWNOACTIVATE : SW_HIDE) ;
+    ShowWindow (hMessageWindow, MessagePaneVisible && !PaneGivesWay ? SW_SHOWNOACTIVATE : SW_HIDE) ;
     Editor = Editors [TabIndex - 1] ;
     ShowWindow (Editor->m_hWnd, SW_SHOW) ;
     BringWindowToTop (Editor->m_hWnd) ;
@@ -830,6 +1133,7 @@ void TabIndexChanged (void)
     UpdateWindowList(MessageWinTitle);
   }
 
+  MacroEditorChanged (Editor) ;                     // a recording stops when its tab is left
   ShowMessagePane () ;
   SetStatusLine () ;
   SetMenuState () ;
@@ -837,6 +1141,16 @@ void TabIndexChanged (void)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
+
+// the folder of pvengine.ini, where the editor's own settings files are too; called before CreateTabWindow.
+// NoEarlierInstallation: nothing is taken over from an earlier version's registry settings. MayCreate: false in an
+// unattended start, which makes neither the folder nor a settings file in it.
+extern "C" void SetSettingsFolder (const char *Folder, bool NoEarlierInstallation, bool MayCreate)
+{
+  EditSettingsFolder = Folder ;
+  EditNoEarlierInstallation = NoEarlierInstallation ;
+  EditMayCreate = MayCreate ;
+}
 
 HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char *pBinariesPath, const char *pDocumentsPath)
 {
@@ -847,18 +1161,19 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
 
   debug ("CreateTabWindow: %p %p %s %s\n", hMainWindow, hStatusWindow, pBinariesPath, pDocumentsPath) ;
 
-  CMRegisterControl () ;
+  CScintilla::Initialise (hInstance) ;
 
   hMainWindow = MainWindowHandle ;
+  hMainMenu = GetMenu (hMainWindow) ;
   hStatusWindow = StatusWindowHandle ;
   BinariesPath = pBinariesPath ;
   DocumentsPath = pDocumentsPath ;
 
-  VersionInfo.dwOSVersionInfoSize = sizeof (OSVERSIONINFO) ;
-  GetVersionEx (&VersionInfo) ;
-
   InsertPath = FixPath (DocumentsPath + "Insert Menu") ;
-  POVRayIniPath = FixPath (DocumentsPath + "ini\\povray.ini") ;
+  if (EditSettingsFolder.IsEmpty ())
+    EditSettingsFolder = DocumentsPath + "ini\\" ;
+  POVRayIniPath = FixPath (EditSettingsFolder + "povray.ini") ;
+  EditIniDir = FixPath (EditSettingsFolder) ;     // beside pvengine.ini (SetSettingsFolder)
 
   icex.dwSize = sizeof (INITCOMMONCONTROLSEX) ;
   icex.dwICC = ICC_WIN95_CLASSES ;
@@ -878,40 +1193,28 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
                                hInstance,
                                NULL) ;
   hTabWindowTooltip = (HWND) SendMessage(hTabWindow, TCM_GETTOOLTIPS, 0, 0);
+  // (a tip has more than one line only if it has a largest width, whatever that is; and it would leave out every & of a path)
+  SendMessage (hTabWindowTooltip, TTM_SETMAXTIPWIDTH, 0, SHRT_MAX) ;
+  SetWindowLongPtr (hTabWindowTooltip, GWL_STYLE, GetWindowLongPtr (hTabWindowTooltip, GWL_STYLE) | TTS_NOPREFIX) ;
   InsertTab ("Messages") ;
   TabIndex = 0 ;
   ResetWindowList();
 
-  ncm.cbSize = sizeof (NONCLIENTMETRICS) ;
-  if (SystemParametersInfo (SPI_GETNONCLIENTMETRICS, sizeof (NONCLIENTMETRICS), (void *) &ncm, 0) != 0)
+  EditDpi = DpiForWindowOrSystem (hTabWindow) ;
+  if (NonClientMetricsForDpi (&ncm, EditDpi))
   {
     // set the tab font to the same as that used for the status bar
-    HFONT hfont = CreateFontIndirect (&ncm.lfStatusFont) ;
-    if (hfont != NULL)
-      SendMessage (hTabWindow, WM_SETFONT, (WPARAM) hfont, FALSE) ;
+    if ((hTabFont = CreateFontIndirect (&ncm.lfStatusFont)) != NULL)
+      SendMessage (hTabWindow, WM_SETFONT, (WPARAM) hTabFont, FALSE) ;
   }
 
   OldTabWndProc = (WNDPROC) SetWindowLongPtr (hTabWindow, GWLP_WNDPROC, (LONG_PTR) TabWndProc) ;
 
-  hPopupMenu = GetSubMenu (LoadMenu (hInstance, "POPUPMENU"), 0) ;
-  hMainMenu = LoadMenu (hInstance, "MAINMENU") ;
-  hFileMenu = GetSubMenu (hMainMenu, 0) ;
-  hEditMenu = GetSubMenu (hMainMenu, 1) ;
-  hSearchMenu = GetSubMenu (hMainMenu, 2) ;
-  hTextMenu = GetSubMenu (hMainMenu, 3) ;
-  hEditorMenu = GetSubMenu (hMainMenu, 4) ;
-  hInsertMenu = GetSubMenu (hMainMenu, 5) ;
-  hWindowMenu = GetSubMenu (hMainMenu, 6) ;
-  hOlderFilesMenu = GetSubMenu (hFileMenu, 17) ;
-
-  hTabMenu = CreatePopupMenu();
-  AppendMenu(hTabMenu, MF_STRING, cmOpenContainingFolder, "Open Containing &Folder");
-  AppendMenu(hTabMenu, MF_STRING, cmCopyFilenameToClipboard, "&Copy Filename to Clipboard");
-  AppendMenu(hTabMenu, MF_STRING, cmSaveThisFile, "&Save This File");
-  AppendMenu(hTabMenu, MF_STRING, cmCloseThisFile, "Close &This File");
-  AppendMenu(hTabMenu, MF_STRING, cmCloseOtherFiles, "Close &All But This");
-  AppendMenu(hTabMenu, MF_STRING, cmShiftTabLeft, "Shift Tab &Left");
-  AppendMenu(hTabMenu, MF_STRING, cmShiftTabRight, "Shift Tab &Right");
+  // before the first editor is created (its constructor installs the key map). The letters of the menu bar are the
+  // Alt + letter keys that the Keyboard page warns about.
+  KeymapSetMenuBar (MenuBarMnemonics (hMainMenu)) ;
+  KeymapStartup () ;                                // the key set; on a first start, perhaps the old editor's keys
+  MacrosLoad () ;
 
   CCodeMax::RegisterCommand (CM_SAVE, "Save", "Save the current file") ;
   CCodeMax::RegisterCommand (CM_SAVEAS, "SaveAs", "Save the current file under a different file name") ;
@@ -923,12 +1226,12 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
   CCodeMax::RegisterCommand (CM_CLOSECURRENTFILE, "CloseFile", "Closes the current editor window, prompting for save if need be") ;
   CCodeMax::RegisterCommand (CM_CLOSEALLFILES, "CloseAllFiles", "Closes all editor windows, prompting for save as needed") ;
   CCodeMax::RegisterCommand (CM_CLOSEALLBUTTHIS, "CloseAllButThis", "Closes all editor windows other than the current one, prompting for save as needed") ;
-  CCodeMax::RegisterCommand (CM_SHIFTLEFT, "ShiftTabLeft", "Shifts the current tab window towards the start of the tab list") ;
-  CCodeMax::RegisterCommand (CM_SHIFTRIGHT, "ShiftTabRight", "Shifts the current tab window towards the end of the tab list") ;
+  CCodeMax::RegisterCommand (CM_SHIFTLEFT, "MoveTabLeft", "Moves the current tab one place towards the start of the tab list") ;
+  CCodeMax::RegisterCommand (CM_SHIFTRIGHT, "MoveTabRight", "Moves the current tab one place towards the end of the tab list") ;
   CCodeMax::RegisterCommand (CM_PRINT, "Print", "Displays the 'Print File' dialog") ;
   CCodeMax::RegisterCommand (CM_PAGESETUP, "PageSetup", "Displays the 'Page Setup' dialog") ;
 
-  BuildDirList (hInsertMenu, InsertPath) ;
+  BuildInsertMenu () ;
 
   hInsertThread = CreateThread (NULL, 32768, (LPTHREAD_START_ROUTINE) InsertThread, NULL, 0, &InsertThreadID) ;
 
@@ -972,20 +1275,13 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
                                    0,
                                    0,
                                    rect.right,
-                                   4,
+                                   Px (4),
                                    hTabWindow,
                                    NULL,
                                    hInstance,
                                    NULL) ;
 
   return (hTabWindow) ;
-}
-
-//------------------------------------------------------------------------------------------------------------------------
-
-DWORD GetDLLVersion (void)
-{
-  return (EDITDLLVERSION) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -997,6 +1293,18 @@ int CompareKeywords (const void *p1, const void *p2)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+// The least room under an editor for the message pane and its splitter: five lines of the pane's text
+static int PaneLeast (void)
+{
+  return (MessagePaneLinesHeight (5) + Px (4)) ;
+}
+
+// the editor's least height beside the pane: the pane gives way first
+static int EditorLeast (void)
+{
+  return (Px (64)) ;
+}
+
 void SetWindowPosition (void)
 {
   RECT        rect ;
@@ -1004,36 +1312,63 @@ void SetWindowPosition (void)
   ShowWindow (hTabWindow, SW_SHOW) ;
   GetClientRect (hTabWindow, &rect) ;
   TabCtrl_AdjustRect (hTabWindow, FALSE, &rect) ;
+  bool gaveWay = PaneGivesWay ;
+  PaneGivesWay = false ;
   if (TabCtrl_GetCurSel (hTabWindow) > 0 && MessagePaneVisible)
   {
-    if (EditDragOffset > rect.bottom - 64)
-      EditDragOffset = rect.bottom - 64 ;
-    if (EditDragOffset < 32)
+    // If shown at all, the pane is at least five lines high (a height stored smaller becomes that). With no room for it
+    // and the editor both, it gives way: hidden, but still on, it comes back when there is room again.
+    int least = PaneLeast () ;
+    if (!PaneShutWhileDragged && EditDragOffset < least)
+      EditDragOffset = least ;
+    if (EditDragOffset > rect.bottom - EditorLeast ())
+      EditDragOffset = rect.bottom - EditorLeast () ;
+    if (PaneShutWhileDragged || EditDragOffset < least)
     {
-      EditDragOffset = 32 ;
-      MessagePaneVisible = false ;
-      MoveWindow (hMessageWindow, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
+      PaneGivesWay = !PaneShutWhileDragged ;
       ShowWindow (hMessageWindow, SW_HIDE) ;
-      ShowWindow (hDividerWindow, SW_HIDE) ;
-      if (EditPaneDragActive)
+      if (PaneShutWhileDragged)
       {
-        EditPaneDragActive = false ;
-        EditDragOffset = EditStartDragOffset ;
-        ReleaseCapture () ;
+        // the splitter at the bottom, still held, the pane shut: let go here and it stays shut
+        rect.bottom -= Px (4) ;
+        MoveWindow (hDividerWindow, rect.left, rect.bottom, rect.right - rect.left, Px (4), TRUE) ;
       }
+      else
+        ShowWindow (hDividerWindow, SW_HIDE) ;
     }
     else
     {
       rect.bottom -= EditDragOffset ;
-      MoveWindow (hMessageWindow, rect.left, rect.bottom + 4, rect.right - rect.left, EditDragOffset - 4, TRUE) ;
-      MoveWindow (hDividerWindow, rect.left, rect.bottom, rect.right - rect.left, 4, TRUE) ;
+      MoveWindow (hMessageWindow, rect.left, rect.bottom + Px (4), rect.right - rect.left, EditDragOffset - Px (4), TRUE) ;
+      MoveWindow (hDividerWindow, rect.left, rect.bottom, rect.right - rect.left, Px (4), TRUE) ;
+      if (gaveWay)
+      {
+        ShowWindow (hMessageWindow, SW_SHOWNOACTIVATE) ;
+        ShowWindow (hDividerWindow, SW_SHOW) ;
+      }
     }
   }
   else
     MoveWindow (hMessageWindow, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
   for (int i = 0 ; i < EditorCount ; i++)
     MoveWindow (Editors [i]->m_hWnd, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
+  // the render shown under the text stays where it is: its place is the room the text would have with no pane
+  povwin::UnderlayPanesMoved () ;
   SetStatusLine () ;
+}
+
+// How much taller a file window would be with no message pane under the file windows (editorinterface.h): worked out
+// from where the windows are, so that it holds whatever moved them
+int EditUnderlayRoom (HWND Window)
+{
+  RECT        room ;
+  RECT        window ;
+
+  if (hTabWindow == NULL || Window == NULL || !GetClientRect (hTabWindow, &room) || !GetWindowRect (Window, &window))
+    return (0) ;
+  TabCtrl_AdjustRect (hTabWindow, FALSE, &room) ;
+  MapWindowPoints (NULL, hTabWindow, (POINT *) &window, 2) ;
+  return (room.bottom > window.bottom ? room.bottom - window.bottom : 0) ;
 }
 
 void SetWindowPosition (int x, int y, int w, int h)
@@ -1058,28 +1393,100 @@ void SetMessageWindow (HWND MsgWindow)
   MoveWindow (hMessageWindow, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE) ;
 }
 
+// The window's DPI changed (Per Monitor v2).
+// Scintilla rescales its own text (it receives WM_DPICHANGED_AFTERPARENT); only our pixel sizes are redone here.
+extern "C" void EditorDpiChanged (int Dpi)
+{
+  NONCLIENTMETRICS ncm ;
+
+  if (Dpi <= 0 || hTabWindow == NULL)
+    return ;
+  int old = EditDpi ;
+  EditDpi = Dpi ;
+  if (NonClientMetricsForDpi (&ncm, Dpi))
+  {
+    HFONT font = CreateFontIndirect (&ncm.lfStatusFont) ;
+    if (font != NULL)
+    {
+      SendMessage (hTabWindow, WM_SETFONT, (WPARAM) font, TRUE) ;
+      if (hTabFont != NULL)
+        DeleteObject (hTabFont) ;
+      hTabFont = font ;
+    }
+  }
+  // the message pane keeps its height in 96-DPI terms
+  EditDragOffset = MulDiv (EditDragOffset, Dpi, old) ;
+  EditStartDragOffset = MulDiv (EditStartDragOffset, Dpi, old) ;
+  for (int i = 0 ; i < EditorCount ; i++)
+    Editors [i]->SetMarginDpi (Dpi) ;
+  SetWindowPosition () ;
+}
+
+extern "C" void ForwardToEditors (UINT message, WPARAM wParam, LPARAM lParam)
+{
+  // Scintilla asks its container to pass these on (ScintillaDoc, "Notifications" / WM_SETTINGCHANGE)
+  for (int i = 0 ; i < EditorCount ; i++)
+    SendMessage (Editors [i]->m_hWnd, message, wParam, lParam) ;
+}
+
+// The editor's settings live in pvedit.ini beside pvengine.ini. The registry key POV-Edit is only read, once, when
+// the file does not exist yet (MigrateEditorSettings), so earlier versions keep their own settings. An unattended
+// start (no EditMayCreate) makes no file: without one the editor runs on its defaults, with no file open.
 void RestoreState (int RestoreFiles)
 {
   debug ("RestoreState: %d\n", RestoreFiles) ;
 
-  CRegDef *r = new CRegDef ("Software\\" REGKEY "\\" REGVERKEY "\\POV-Edit") ;
-  GetSettings (r, &EditConfig, RestoreFiles != 0) ;
-  delete r ;
+  CStdString file = EditIniFile (EDIT_INI_NAME) ;
+  EditNoRestore = RestoreFiles == 0 ;               // a run that restores no files leaves [Open Files] alone at exit
+  if (GetFileAttributes (file) == INVALID_FILE_ATTRIBUTES && EditMayCreate)
+  {
+    CreateDirectory ((LPCSTR) EditIniDir, NULL) ;
+    CStdString from = MigrateEditorSettings (file) ;
+    debug ("RestoreState: %s created from %s\n", (LPCSTR) file, from.IsEmpty () ? "the defaults" : (LPCSTR) from) ;
+  }
+  CEditIni ini (file, "Editor") ;
+  GetSettings (&ini, &EditConfig, RestoreFiles != 0) ;
 
   TabIndexChanged () ;
   MakeRecentMenus () ;
   MakeOlderMenus () ;
   SetMenuShortcuts () ;
   SetStatusLine () ;
+  if (EditMayCreate)
+    EditCheckSettingsFilesWritable () ;            // say so now if a settings file cannot be written
 }
 
 void SaveState (void)
 {
   debug ("SaveState\n") ;
+  if (hTabWindow == NULL)
+    return ;                                        // it was written before the windows went; now every value would be 0
 
-  CRegDef *r = new CRegDef ("Software\\" REGKEY "\\" REGVERKEY "\\POV-Edit") ;
-  PutSettings (r, &EditConfig) ;
-  delete r ;
+  CEditIni ini (EditIniFile (EDIT_INI_NAME), "Editor") ;
+  PutSettings (&ini, &EditConfig) ;
+}
+
+// pvedit.ini was saved from the editor: read it again and apply it to every open editor (the open-file list is not
+// reopened, and the current tab stays as it is)
+void ReloadEditorSettings (void)
+{
+  CEditIni ini (EditIniFile (EDIT_INI_NAME), "Editor") ;
+  GetSettings (&ini, &EditConfig, false) ;
+  CCodeMax::SetFindReplaceMRUList (EditConfig.FindMRUList, true) ;
+  CCodeMax::SetFindReplaceMRUList (EditConfig.ReplaceMRUList, false) ;
+  for (int i = 0 ; i < EditorCount ; i++)
+    Editors [i]->SetupEditor (&EditConfig, true, false) ;
+  MakeRecentMenus () ;
+  MakeOlderMenus () ;
+  SetMenuShortcuts () ;
+  if (hTabWindow != NULL)
+    SetWindowPosition () ;
+  MessageLookChanged () ;                           // [Messages], the scheme and the font, as saved
+}
+
+bool EditIniIsSettingsFile (const char *Path)
+{
+  return (_stricmp (GetFullPath (Path), GetFullPath (EditIniFile (EDIT_INI_NAME))) == 0) ;
 }
 
 bool SelectFile (const char *FileName)
@@ -1098,95 +1505,99 @@ bool SelectFile (const char *FileName)
   return (true) ;
 }
 
-// shows a text that is built into the program in a tab of its own, under the name of a built-in file (<builtin>/...). it can
-// be read, searched and saved under another name, but not changed. a tab that has this text already comes to the front.
-bool ShowBuiltinText (const char *Name, const char *Text)
+// shows a file that is built into the program, in a tab of its own. it can be read, searched and saved under another name,
+// but not changed. a tab that has this file already comes to the front. false if there is no such file.
+bool ShowBuiltinFile (const char *Name)
 {
-  CCodeMax    *c ;
-  TCITEM      item ;
-
-  debug ("ShowBuiltinText: %s\n", Name) ;
+  debug ("ShowBuiltinFile: %s\n", Name) ;
   if (hMainWindow == NULL || hTabWindow == NULL)
     return (false) ;
-  if (SelectFile (Name))
-    return (true) ;
-  if (!IsBuiltinName (Name) || strlen (Name) >= _MAX_PATH)
-    return (false) ;
-  if ((c = CreateNewEditor (NULL, false, false, false)) == NULL)
-    return (false) ;
-
-  strcpy (c->m_Tag.LongName, Name) ;
-  strcpy (c->m_Tag.ShortName, strrchr (Name, '/') + 1) ;
-  c->UpdateFileTime () ;
-  c->SetLanguageBasedOnFileType () ;
-  c->SetText (Text) ;
-  c->ClearUndoBuffer () ;
-  c->SetModified (false) ;
-  c->SetReadOnly (true) ;
-
-  item.mask = TCIF_TEXT ;
-  item.dwState = item.dwStateMask = 0 ;
-  item.pszText = c->m_Tag.ShortName ;
-  TabCtrl_SetItem (hTabWindow, c->m_Index + 1, &item) ;
-  TabCtrl_SetCurSel (hTabWindow, c->m_Index + 1) ;
-  TabIndexChanged () ;
-  return (true) ;
+  return (SelectFile (Name) || CreateNewEditor (Name, false, true, false) != NULL) ;
 }
 
+TReloadStep ReloadStep (int Setting, const FILETIME &Known, const FILETIME &OnDisk, bool Modified)
+{
+  if (Setting == 0 || CompareFileTime (&Known, &OnDisk) == 0)
+    return (rlNothing) ;
+  if (OnDisk.dwLowDateTime == 0 && OnDisk.dwHighDateTime == 0)
+    return (rlMissing) ;
+  return (Modified || Setting == 1 ? rlAsk : rlReload) ;
+}
+
+static bool             ReloadLater ;               // the program came to the front while a question about a file was open
+
+// Whether another program is just writing the file of a text: it is there, but it cannot be read. If it can, Time is its time.
+static bool IsBeingWritten (const CCodeMax *e, FILETIME &Time)
+{
+  GetFileTimeFromDisk (e->m_Tag.LongName, Time) ;
+  return (Time.dwLowDateTime == 0 && Time.dwHighDateTime == 0 && !IsBuiltinName (e->m_Tag.LongName) && FileExists (e->m_Tag.LongName)) ;
+}
+
+// whether one of the files that another program was writing can be read now
+static bool IsWrittenNow (void)
+{
+  FILETIME              time ;
+
+  for (int i = 0 ; i < EditorCount ; i++)
+    if (Editors [i]->m_BeingWritten && !IsBeingWritten (Editors [i], time))
+      return (true) ;
+  return (false) ;
+}
+
+// The program has come to the front: have other programs changed the files that are open here?
 void CheckReload (void)
 {
-  bool                  cancel = false ;
+  bool                  ask = true ;
   CCodeMax              *e ;
-  CStdString            str ;
+  FILETIME              time ;
+  TReloadStep           step ;
   static bool           active = false ;
 
-  if (active)
+  // A question about a file has to have its answer first: the end of another one would say that none is open any more
+  // (SaveDialogActive), and what may not happen meanwhile could. The timer looks again.
+  ReloadLater = AutoReload != 0 && (active || CCodeMax::SaveDialogActive) ;
+  if (AutoReload == 0 || ReloadLater)
     return ;
   active = true ;
-  if (AutoReload != 0)
+  for (int i = 0 ; i < EditorCount ; i++)
   {
-    if (AutoReload == 2)
+    e = Editors [i] ;
+    e->m_BeingWritten = IsBeingWritten (e, time) ;
+    if (e->m_BeingWritten)
+      continue ;
+    step = ReloadStep (AutoReload, e->m_Tag.TimeSaved, time, e->IsModified ()) ;
+    if (step == rlAsk)
     {
-      // always
-      for (int i = 0 ; i < EditorCount ; i++)
+      // "Ignore All" ends the questions. the files that need none are still loaded
+      if (ask)
       {
-        e = Editors [i] ;
-        if (!e->IsCodeUpToDate (false))
-          e->OpenFile (e->m_Tag.LongName) ;
-      }
-    }
-    else
-    {
-      // ask
-      for (int i = 0 ; i < EditorCount ; i++)
-      {
-        e = Editors [i] ;
-        if (!e->IsCodeUpToDate (false))
+        switch (ShowReloadDialog (e->m_Tag.ShortName, e->IsModified ()))
         {
-          if (!cancel)
-          {
-            switch (ShowReloadDialog (e->m_Tag.ShortName))
-            {
-              case IDRELOAD :
-                   e->OpenFile (e->m_Tag.LongName) ;
-                   break ;
+          case IDRELOAD :
+               step = rlReload ;
+               break ;
 
-              case IDDISCARD :
-                   break ;
+          case IDDISCARD :
+               break ;
 
-              case IDCANCEL :
-                   cancel = true ;
-                   break ;
-
-              default :
-                   cancel = true ;
-                   break ;
-            }
-          }
-          e->UpdateFileTime () ;
+          default :
+               ask = false ;
+               break ;
         }
       }
+      if (step == rlAsk)
+        e->m_Tag.TimeSaved = time ;                 // not wanted: this state of the file is not asked about again
     }
+    if (step == rlReload && !e->ReloadFile ())
+      step = rlMissing ;
+    if ((step == rlMissing) == e->m_FileMissing)
+      continue ;
+    e->m_FileMissing = step == rlMissing ;
+    if (e->m_FileMissing)
+      EditNotice ((std::string ("File '") + e->m_Tag.ShortName + "' was removed or cannot be read. The editor keeps its text.").c_str (),
+                  std::vector<std::string> (1, e->m_Tag.LongName)) ;
+    if (e == Editor)
+      ShowModified () ;
   }
   active = false ;
 }
@@ -1203,28 +1614,88 @@ bool ShowParseError (char *FileName, char *Message, int Line, int Col)
       isthis = true ;
   if (!isthis)
   {
-    if (!IsMenuItemChecked (CM_AUTOLOADERRORFILE))
+    if (!AutoLoadErrorFile)
       return (false) ;
     if (!SelectFile (FileName))
       if (CreateNewEditor (FileName, false, true, false) == NULL)
         return (false) ;
   }
-  Editor->SetLineNo (Line) ;
-  Editor->SetColNo (Col) ;
-  Editor->SetErrorLine (Line) ;
+  Editor->SetErrorLine (Line, Message) ;            // the message beside the line as well
+  Editor->GoToPlace (Line, Col) ;
   PutStatusMessage (Message) ;
-  ShowMessages (false) ;
   return (true) ;
+}
+
+// From the message pane (a double-click on a warning, say): open the file if it is not open, whatever Auto-Load Error
+// File says, and put the caret at the line and column, with no error marker. The message pane stays: from the
+// Messages tab it becomes the small pane under the editor.
+bool GotoFilePosition (const char *FileName, int Line, int Col)
+{
+  debug ("GotoFilePosition: '%s', %d, %d\n", FileName, Line, Col) ;
+  if (hMainWindow == NULL || hTabWindow == NULL || FileName == NULL || *FileName == '\0')
+    return (false) ;
+  bool fromMessages = TabCtrl_GetCurSel (hTabWindow) == 0 ;
+  CStdString fullname = GetFullPath (CStdString (FileName)) ;
+  if (fromMessages || Editor == NULL || _stricmp (Editor->m_Tag.LongName, fullname) != 0)
+  {
+    if (!SelectFile (fullname))
+    {
+      if (!FileExists (fullname))
+      {
+        PutStatusMessage (CStdString ("File '") + fullname + "' not found") ;
+        return (false) ;
+      }
+      // reports a file it cannot open
+      if (CreateNewEditor (fullname, false, true, false) == NULL)
+        return (false) ;
+    }
+  }
+  if (Editor == NULL)
+    return (false) ;
+  if (fromMessages && !MessagePaneVisible)
+  {
+    MessagePaneVisible = PaneIsTheRenders = true ;  // for what a render had to say
+    ShowMessagePane () ;
+  }
+  if (Line > 0)
+    Editor->GoToPlace (Line, Col) ;
+  if (CanFocus (Editor->m_hWnd))
+    SetFocus (Editor->m_hWnd) ;
+  return (true) ;
+}
+
+// Opens the files that the "Open" dialog returned: one name with its folder, or a folder and names in it, each with a NUL
+// at the end (First: where the first name begins). For a name without a file the dialog has asked whether to make it: it
+// gets a tab for a new file. Returns how many tabs were opened.
+int OpenChosenFiles (const char *Names, int First)
+{
+  CStdString            fileName ;
+  int                   count = 0 ;
+
+  InitialDir = Names ;
+  if (First == 0 || Names [First - 1] != '\0')
+    InitialDir = GetFilePath (InitialDir) ;
+  for (const char *s = Names + First ; *s != '\0' ; s += strlen (s) + 1)
+  {
+    fileName = InitialDir + "\\" + s ;
+    if (FindEditorIndex (fileName) != -1)
+      SelectFile (fileName) ;
+    else if (CreateNewEditor (fileName, false, false, true) != NULL)
+    {
+      AddToRecent (EncodeFilename(fileName)) ;
+      count++ ;
+    }
+    else if (EditorCount == MAX_EDITORS)
+      break ;                                       // it has been said that there is no room for more
+  }
+  return (count) ;
 }
 
 bool BrowseFile (bool CreateNewWindow)
 {
   int                   ok = 0 ;
-  char                  *s ;
-  CStdString            fileName ;
   OPENFILENAME          ofn ;
   char                  szFile [32768] = "" ;   // the most an ANSI file dialog can return
-  static char           lastDir [_MAX_PATH] ;
 
   debug ("BrowseFile: %d\n", CreateNewWindow) ;
   if (hMainWindow == NULL || hTabWindow == NULL)
@@ -1248,31 +1719,8 @@ bool BrowseFile (bool CreateNewWindow)
   ofn.Flags = OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR | OFN_EXTENSIONDIFFERENT ;
   ofn.Flags |= OFN_CREATEPROMPT | OFN_ALLOWMULTISELECT | OFN_EXPLORER ;
 
-  if (GetOpenFileName ((struct tagOFNA *) &ofn) != 0)
-  {
-    s = szFile + ofn.nFileOffset ;
-    InitialDir = szFile ;
-    if (!ofn.nFileOffset || szFile [ofn.nFileOffset - 1])
-      InitialDir = GetFilePath (InitialDir) ;
-    strcpy (lastDir, InitialDir) ;
-    while (*s)
-    {
-      fileName = InitialDir + "\\" + s ;
-      // skip up to and over the next '\0'
-      while (*s++) ;
-      if (FindEditorIndex (fileName) != -1)
-      {
-        SelectFile (fileName) ;
-        continue ;
-      }
-      if (CreateNewEditor (fileName, false, false, false) == NULL)
-        break ;
-      AddToRecent (EncodeFilename(fileName)) ;
-      ok++ ;
-    }
-  }
-  else if (CommDlgExtendedError () == FNERR_BUFFERTOOSMALL)
-    ShowMessage ("Too many files were selected to open in one go.\n\nPlease select fewer files at a time.", MB_ICONEXCLAMATION) ;
+  if (povwin::ChooseOpenName (&ofn))
+    ok = OpenChosenFiles (szFile, ofn.nFileOffset) ;
   if (ok)
   {
     TabCtrl_SetCurSel (hTabWindow, EditorCount) ;
@@ -1324,6 +1772,16 @@ bool ExternalLoadFile (char *ParamString)
   return (true) ;
 }
 
+// Takes the editor at index out of the list, and its tab out of the strip. The tab in front keeps its file; if that is
+// the file which goes (Editor is NULL then), the caller chooses another.
+static void RemoveEditor (int index)
+{
+  EditorListRemove (Editors, EditorCount, index) ;
+  DeleteTab (index + 1) ;
+  if (Editor != NULL)
+    TabIndex = Editor->m_Index + 1 ;
+}
+
 bool CloseAll (CCodeMax *except /* = NULL */)
 {
   bool                  saveAll = false ;
@@ -1342,7 +1800,7 @@ bool CloseAll (CCodeMax *except /* = NULL */)
     e = Editors [i] ;
     if (e == except)
       continue;
-    if (e->IsModified ())
+    if (e->HasUnsavedText ())
     {
       discard = false ;
       if (!saveAll)
@@ -1352,7 +1810,7 @@ bool CloseAll (CCodeMax *except /* = NULL */)
           PlaySound ("SystemQuestion", NULL, SND_ASYNC | SND_ALIAS | SND_NOWAIT) ;
           soundPlayed = true ;
         }
-        switch (ShowFileChangedDialog (e->m_Tag.ShortName, true))
+        switch (ShowFileChangedDialog (e, true))
         {
           case IDSAVEALL :
                saveAll = true ;
@@ -1388,8 +1846,7 @@ bool CloseAll (CCodeMax *except /* = NULL */)
     if (e == Editor)
       Editor = NULL ;
     delete e ;
-    memcpy (Editors + i, Editors + i + 1, (--EditorCount - i) * sizeof (e)) ;
-    DeleteTab (i + 1) ;
+    RemoveEditor (i) ;
   }
   if (Editor == NULL)
   {
@@ -1399,28 +1856,79 @@ bool CloseAll (CCodeMax *except /* = NULL */)
   return (!cancel) ;
 }
 
+// the tab at index moves one place left or right (the tab context menu, Window > Move Tab Left / Right)
 void ShiftTab(bool left, int index)
 {
-  int substitute = left ? index - 1 : index + 1;
-  CCodeMax *e = Editors[index - 1];
-  TCITEM item;
+  MoveEditorTab (index, left ? index - 1 : index + 1) ;
+}
 
-  if (index < 1 || index > EditorCount || substitute < 1 || substitute > EditorCount)
-    return;
-  item.mask = TCIF_TEXT ;
-  item.pszText = Editors[substitute - 1]->m_Tag.ShortName;
-  TabCtrl_SetItem (hTabWindow, index, &item) ;
-  item.pszText = Editors[index - 1]->m_Tag.ShortName;
-  TabCtrl_SetItem (hTabWindow, substitute, &item) ;
-  Editors[index - 1] = Editors[substitute - 1];
-  Editors[index - 1]->m_Index = index - 1;
-  Editors[substitute - 1] = e;
-  Editors[substitute - 1]->m_Index = substitute - 1;
-  if (Editor == Editors[index - 1] || Editor == Editors[substitute - 1])
+// The one place that reorders the file tabs (dragging, Move Tab Left / Right, the tab menu). Every list keyed by tab
+// position moves together:
+//   - Editors [] and each editor's m_Index (tab i + 1 shows Editors [i]);
+//   - the tab items' text (TCIF_TEXT, the file's short name; the tab control has no images or item data here);
+//   - the current tab (TabIndex and the control's selection follow the current editor; the editor shown, its
+//     modified flag, read-only state and macro recording belong to the editor and move with it);
+//   - the tooltips, which TTN_GETDISPINFO reads from Editors [idFrom - 1] when they are shown;
+//   - [Open Files] in pvedit.ini, written from Editors [] in order with CurrentTab at exit (PutSettings).
+// Not keyed by position, so untouched: the Window menu (WindowList, most recently used first, by file name), the
+// recent and older file lists (by file name), Move Tab Left / Right's greying (from m_Index at each SetMenuState).
+bool MoveEditorTab (int FromTab, int ToTab)
+{
+  int                       count = EditorCount + 1 ;
+  std::vector<CCodeMax *>   tabs (count) ;
+  TCITEM                    item ;
+
+  if (hTabWindow == NULL || !TabMoveValid (count, 1, FromTab, ToTab))
+    return (false) ;
+  tabs [0] = NULL ;                                 // the Messages tab: fixed
+  for (int i = 0 ; i < EditorCount ; i++)
+    tabs [i + 1] = Editors [i] ;
+  TabModelMove (&tabs [0], count, 1, FromTab, ToTab) ;
+  for (int i = 0 ; i < EditorCount ; i++)
   {
-    TabCtrl_SetCurSel (hTabWindow, TabIndex = substitute) ;
-    TabIndexChanged () ;
+    Editors [i] = tabs [i + 1] ;
+    Editors [i]->m_Index = i ;
   }
+  int rows = TabCtrl_GetRowCount (hTabWindow) ;
+  for (int t = FromTab < ToTab ? FromTab : ToTab ; t <= (FromTab < ToTab ? ToTab : FromTab) ; t++)
+  {
+    item.mask = TCIF_TEXT ;
+    item.pszText = Editors [t - 1]->m_Tag.ShortName ;
+    TabCtrl_SetItem (hTabWindow, t, &item) ;
+  }
+  TabIndex = Editor != NULL ? Editor->m_Index + 1 : 0 ;
+  TabCtrl_SetCurSel (hTabWindow, TabIndex) ;
+  if (TabCtrl_GetRowCount (hTabWindow) != rows)
+    SetWindowPosition () ;                          // with tabs in rows, other widths can need another row
+  SetMenuState () ;
+  return (true) ;
+}
+
+// the file tabs in as many rows as they need (TCS_MULTILINE, as before), or in one row that scrolls with the
+// control's arrows. Window > Tabs in Several Rows; [Editor] MultiLineTabs in pvedit.ini.
+static bool MultiLineTabs = true ;
+
+bool GetMultiLineTabs (void)
+{
+  return (MultiLineTabs) ;
+}
+
+void SetMultiLineTabs (bool MultiLine)
+{
+  MultiLineTabs = MultiLine ;
+  if (hTabWindow == NULL)
+    return ;
+  LONG_PTR style = GetWindowLongPtr (hTabWindow, GWL_STYLE) ;
+  LONG_PTR want = MultiLine ? (style | TCS_MULTILINE) : (style & ~(LONG_PTR) TCS_MULTILINE) ;
+  if (want == style)
+    return ;
+  SetWindowLongPtr (hTabWindow, GWL_STYLE, want) ;
+  SetWindowPos (hTabWindow, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED) ;
+  RECT r ;
+  GetClientRect (hTabWindow, &r) ;
+  SendMessage (hTabWindow, WM_SIZE, SIZE_RESTORED, MAKELPARAM (r.right, r.bottom)) ;   // the control lays its tabs out again
+  SetWindowPosition () ;
+  InvalidateRect (hTabWindow, NULL, TRUE) ;
 }
 
 bool CloseFile (int index)
@@ -1437,10 +1945,10 @@ bool CloseFile (int index)
 
   UpdateRecent () ;
   e = Editors [index] ;
-  if (e->IsModified ())
+  if (e->HasUnsavedText ())
   {
     PlaySound ("SystemQuestion", NULL, SND_ASYNC | SND_ALIAS | SND_NOWAIT) ;
-    switch (ShowFileChangedDialog (e->m_Tag.ShortName, false))
+    switch (ShowFileChangedDialog (e, false))
     {
       case IDSAVE :
       case IDSAVEALL :
@@ -1462,10 +1970,7 @@ bool CloseFile (int index)
   RemoveFromWindowList(e->m_Tag.LongName);
   if (e == Editor)
     Editor = NULL ;
-  memcpy (Editors + index, Editors + index + 1, (--EditorCount - index) * sizeof (CCodeMax *)) ;
-  for (int i = 0 ; i < EditorCount ; i++)
-    Editors [i]->m_Index = i ;
-  DeleteTab (index + 1) ;
+  RemoveEditor (index) ;
   if (Editor == NULL)
   {
     TabCtrl_SetCurSel (hTabWindow, TabIndex = index + 1) ;
@@ -1494,10 +1999,10 @@ bool CloseFile (char *FileName)
   if (index == -1)
     return (false) ;
   e = Editors [index] ;
-  if (e->IsModified ())
+  if (e->HasUnsavedText ())
   {
     PlaySound ("SystemQuestion", NULL, SND_ASYNC | SND_ALIAS | SND_NOWAIT) ;
-    switch (ShowFileChangedDialog (e->m_Tag.ShortName, false))
+    switch (ShowFileChangedDialog (e, false))
     {
       case IDSAVE :
       case IDSAVEALL :
@@ -1519,10 +2024,7 @@ bool CloseFile (char *FileName)
   RemoveFromWindowList(e->m_Tag.LongName);
   if (e == Editor)
     Editor = NULL ;
-  memcpy (Editors + index, Editors + index + 1, (--EditorCount - index) * sizeof (CCodeMax *)) ;
-  for (int i = 0 ; i < EditorCount ; i++)
-    Editors [i]->m_Index = i ;
-  DeleteTab (index + 1) ;
+  RemoveEditor (index) ;
   TabCtrl_SetCurSel (hTabWindow, TabIndex = index + 1) ;
   TabIndexChanged () ;
   delete e ;
@@ -1566,13 +2068,15 @@ DWORD GetFlags (void)
 
   if (Editor != NULL)
   {
-    if (Editor->IsModified ())
+    if (Editor->m_Tag.LongName [0] != '\0')
+      flags |= EDIT_HAS_NAME ;
+    if (Editor->HasUnsavedText ())
       flags |= EDIT_CURRENT_MODIFIED ;
     if (Editor->CanUndo ())
       flags |= EDIT_CAN_UNDO ;
     if (Editor->CanRedo ())
       flags |= EDIT_CAN_REDO ;
-    if (!Editor->IsReadOnly () && Editor->m_Tag.LongName != "")
+    if (!Editor->IsReadOnly () && Editor->m_Tag.LongName [0] != '\0')
       flags |= EDIT_CAN_WRITE ;
     if (EditPaneDragActive)
       flags |= EDIT_DRAG_ACTIVE ;
@@ -1581,7 +2085,7 @@ DWORD GetFlags (void)
     flags |= EDIT_MSG_SELECTED ;
   for (int i = 0 ; i < EditorCount ; i++)
   {
-    if (Editors [i]->IsModified ())
+    if (Editors [i]->HasUnsavedText ())
     {
       flags |= EDIT_ANY_MODIFIED ;
       break ;
@@ -1606,12 +2110,28 @@ char *GetFilename (void)
   return (str) ;
 }
 
-bool SaveAllFiles (bool IncludeUntitled)
+// Whether another program has changed the file since it was read or saved here. A file that is gone has not been changed:
+// its text is nowhere else, so it may be saved.
+static bool ChangedElsewhere (const CCodeMax *e, FILETIME *Time)
+{
+  GetFileTimeFromDisk (e->m_Tag.LongName, *Time) ;
+  return ((Time->dwLowDateTime != 0 || Time->dwHighDateTime != 0) && CompareFileTime (Time, &e->m_Tag.TimeSaved) != 0) ;
+}
+
+// Saves the files that have changed; true if there were any. Asked: by the user, who is then asked for the names that are
+// missing. Otherwise, when another program comes to the front or by the timer, files without a name are left alone, and so
+// are those that another program has changed as well: CheckReload asks about them. A file that was removed, and whose text has
+// no changes, comes back only if the user asks, and only if there is no other one of its name by now. A file that cannot be written gets
+// a box only if the user asks; otherwise that is said without one, once until it can be written again.
+bool SaveAllFiles (bool Asked)
 {
   bool                  callUR = true ;
   bool                  triedSave = false;
+  std::string           why ;
   CCodeMax              *e ;
   TSaveType             result ;
+  FILETIME              time ;
+  std::vector<std::pair<CCodeMax *, std::string>> notSaved ;
   static bool           active = false ;
 
   if (active || CCodeMax::SaveDialogActive)
@@ -1622,14 +2142,32 @@ bool SaveAllFiles (bool IncludeUntitled)
   {
     e = Editors [i] ;
     if (e->m_Tag.LongName [0] == '\0')
-      if (!IncludeUntitled)
+      if (!Asked)
         continue ;
-    if (e->IsModified ())
+    if (e->IsModified () || (Asked && e->m_FileMissing && !FileExists (e->m_Tag.LongName)))
     {
+      if (!Asked && ChangedElsewhere (e, &time))
+      {
+        if (CompareFileTime (&time, &e->m_TimeNotSaved) != 0)
+          notSaved.push_back ({ e, "" }) ;          // said once for each change
+        e->m_TimeNotSaved = time ;
+        continue ;
+      }
       if (callUR)
       {
         UpdateRecent () ;
         callUR = false ;
+      }
+      if (!Asked)
+      {
+        if (e->SaveEditorFile (&why) == stSaved)
+          triedSave = true ;
+        else if (!e->m_SaysNotSaved)
+        {
+          e->m_SaysNotSaved = true ;
+          notSaved.push_back ({ e, why }) ;
+        }
+        continue ;
       }
       triedSave = true;
       while ((result = e->TrySave (true)) == stRetry) ;
@@ -1639,8 +2177,25 @@ bool SaveAllFiles (bool IncludeUntitled)
   }
   if (triedSave)
     SetStatusLine () ;
+  for (const std::pair<CCodeMax *, std::string> &n : notSaved)
+  {
+    std::vector<std::string> details (1, n.first->m_Tag.LongName) ;
+    if (!n.second.empty ())
+      details.push_back (n.second) ;
+    EditNotice ((std::string ("File '") + n.first->m_Tag.ShortName + "' was not saved: " +
+                 (n.second.empty () ? "another program has changed it" : "it cannot be written now") + ". The editor keeps your text.").c_str (), details) ;
+  }
   active = false ;
   return (triedSave) ;
+}
+
+bool UnsavedFiles (std::vector<std::string> *Names)
+{
+  Names->clear () ;
+  for (int i = 0 ; i < EditorCount ; i++)
+    if (Editors [i]->HasUnsavedText ())
+      Names->push_back (Editors [i]->m_Tag.ShortName) ;
+  return (CCodeMax::SaveDialogActive) ;
 }
 
 bool CanClose (bool AllFiles)
@@ -1660,7 +2215,7 @@ bool CanClose (bool AllFiles)
   {
     for (int i = 0 ; i < EditorCount ; i++, e++)
     {
-      if ((*e)->IsModified ())
+      if ((*e)->HasUnsavedText ())
       {
         if (!saveAll)
         {
@@ -1669,7 +2224,7 @@ bool CanClose (bool AllFiles)
             PlaySound ("SystemQuestion", NULL, SND_ASYNC | SND_ALIAS | SND_NOWAIT) ;
             soundPlayed = true ;
           }
-          switch (ShowFileChangedDialog ((*e)->m_Tag.ShortName, true))
+          switch (ShowFileChangedDialog (*e, true))
           {
             case IDSAVE :
                  break ;
@@ -1696,9 +2251,9 @@ bool CanClose (bool AllFiles)
   }
   else
   {
-    if (Editor != NULL && Editor->IsModified ())
+    if (Editor != NULL && Editor->HasUnsavedText ())
     {
-      switch (ShowFileChangedDialog (Editor->m_Tag.ShortName, false))
+      switch (ShowFileChangedDialog (Editor, false))
       {
         case IDSAVE :
         case IDSAVEALL :
@@ -1780,52 +2335,20 @@ bool SaveModified (char *FileName)
   return (true) ;
 }
 
+// A render starts, or it could not be started (on); or it is done and went well. If the setting asks for it the pane under the
+// text is opened for the render, and it is closed again when the render went well, unless the user has opened it. After an error
+// nobody calls this: the pane stays, for that is when the messages are read, until the next render that goes well.
 // return true if the caller should show the message window themselves
 bool ShowMessages (bool on)
 {
   debug ("ShowMessages: %d\n", on) ;
-  if (!IsMenuItemChecked (CM_SHOWPARSEMESSAGES))
+  if (!ShowParseMessages)
     return (false) ;
-  MessagePaneVisible = on ;
+  if (on != MessagePaneVisible && (on || PaneIsTheRenders))
+    MessagePaneVisible = PaneIsTheRenders = on ;
   if (Editor != NULL)
     ShowMessagePane () ;
   return (Editor == NULL) ;
-}
-
-// not currently used
-void DispatchMenuId (DWORD id)
-{
-  debug ("DispatchMenuId: %u\n", id) ;
-}
-
-HMENU GetMenuHandle (int which)
-{
-  switch (which)
-  {
-    case GetFileMenu :
-         return (hFileMenu) ;
-
-    case GetEditMenu :
-         return (hEditMenu) ;
-
-    case GetSearchMenu :
-         return (hSearchMenu) ;
-
-    case GetTextMenu :
-         return (hTextMenu) ;
-
-    case GetInsertMenu :
-         return (hInsertMenu) ;
-
-    case GetOptionsMenu :
-         return (hEditorMenu) ;
-
-    case GetWindowMenu :
-         return (hWindowMenu) ;
-
-    default :
-         return (NULL) ;
-  }
 }
 
 void SetNotifyBase (HWND WindowHandle, int MessageBase)
@@ -1859,50 +2382,6 @@ void SetTabFocus (void)
     return ;
   if (IsWindowVisible (hMainWindow))
     SetFocus (Editor != NULL ? Editor->m_hWnd : hMessageWindow) ;
-}
-
-void AddNewuserHelp (HMENU hMenu, UINT id, bool hasSeparator)
-{
-  if (GetMenuItemID (hMenu, 0) != id)
-  {
-    if (hasSeparator)
-      InsertMenu (hMenu, 0, MF_BYPOSITION | MF_SEPARATOR, 0, NULL) ;
-    InsertMenu (hMenu, 0, MF_BYPOSITION, id, "&Help On This Menu") ;
-  }
-}
-
-void RemoveNewuserHelp (HMENU hMenu, UINT id, bool hasSeparator)
-{
-  if (GetMenuItemID (hMenu, 0) == id)
-  {
-    DeleteMenu (hMenu, 0, MF_BYPOSITION) ;
-    if (hasSeparator)
-      DeleteMenu (hMenu, 0, MF_BYPOSITION) ;
-  }
-}
-
-void ShowNewuserHelp (bool Visible)
-{
-  if (Visible)
-  {
-    AddNewuserHelp (hFileMenu, CM_FILEMENUHELP, true) ;
-    AddNewuserHelp (hEditMenu, CM_EDITMENUHELP, true) ;
-    AddNewuserHelp (hSearchMenu, CM_SEARCHMENUHELP, true) ;
-    AddNewuserHelp (hTextMenu, CM_TEXTMENUHELP, true) ;
-    AddNewuserHelp (hEditorMenu, CM_EDITORMENUHELP, true) ;
-    AddNewuserHelp (hInsertMenu, CM_INSERTMENUHELP, false) ;
-    AddNewuserHelp (hWindowMenu, CM_WINDOWMENUHELP, true) ;
-  }
-  else
-  {
-    RemoveNewuserHelp (hFileMenu, CM_FILEMENUHELP, true) ;
-    RemoveNewuserHelp (hEditMenu, CM_EDITMENUHELP, true) ;
-    RemoveNewuserHelp (hSearchMenu, CM_SEARCHMENUHELP, true) ;
-    RemoveNewuserHelp (hTextMenu, CM_TEXTMENUHELP, true) ;
-    RemoveNewuserHelp (hEditorMenu, CM_EDITORMENUHELP, true) ;
-    RemoveNewuserHelp (hInsertMenu, CM_INSERTMENUHELP, false) ;
-    RemoveNewuserHelp (hWindowMenu, CM_WINDOWMENUHELP, true) ;
-  }
 }
 
 const char **GetWindowList(void)
@@ -1958,43 +2437,6 @@ void SelectClosestItem (HWND hWnd, LPCSTR Item)
 
 //------------------------------------------------------------------------------------------------------------------------
 
-void ActionSelection (CCodeMax *e, LPCSTR Text)
-{
-  int           col = e->GetColNo () - 1 ;
-  CodemaxRange  range ;
-  CStdString    ln = e->GetLine (e->GetLineNo ()) ;
-  const char    *line = ln ;
-  const char    *s = line + col ;
-
-  range.Start.Line = range.End.Line = e->GetLineNo () - 1 ;
-  if (isalnum (*s) || *s == '_')
-  {
-    // we seem to be within a word
-    while (s-- > line)
-      if (!(isalnum (*s) || *s == '_'))
-        break ;
-    range.Start.Col = (int) (++s - line) ;
-    while (*++s)
-      if (!(isalnum (*s) || *s == '_'))
-        break ;
-    range.End.Col = (int) (s - line) ;
-  }
-  else
-  {
-    // it's either a space or the end of the line.
-    range.End.Col = col ;
-    while (s-- > line)
-      if (!(isalnum (*s) || *s == '_'))
-        break ;
-    range.Start.Col = (int) (++s - line) ;
-  }
-
-  e->ReplaceText (Text, &range) ;
-  e->SetCaretPos (range.Start.Line + 1, range.Start.Col + (int) strlen (Text) + 1) ;
-}
-
-//------------------------------------------------------------------------------------------------------------------------
-
 int KeywordMatches (LPCSTR Text)
 {
   int         matches = 0 ;
@@ -2014,26 +2456,6 @@ bool CompleteMatch (LPCSTR Text)
   return (false) ;
 }
 
-bool SingleKeywordMatch (CCodeMax *e, LPCSTR Text)
-{
-  int         matches = 0 ;
-  int         index ;
-  int         len = (int) strlen (Text) ;
-
-  for (int i = 0 ; i < KeywordCount ; i++)
-  {
-    if (strncmp (Keywords [i], Text, len) == 0)
-    {
-      matches++ ;
-      index = i ;
-    }
-  }
-  if (matches != 1)
-    return (false) ;
-  ActionSelection (e, Keywords [index]) ;
-  return (true) ;
-}
-
 bool KeywordExpansion (CCodeMax *e, bool Reverse, bool OverlayCommand)
 {
   int           col = e->GetColNo () - 1 ;
@@ -2047,15 +2469,13 @@ bool KeywordExpansion (CCodeMax *e, bool Reverse, bool OverlayCommand)
       return (false) ;
   }
 
-  CStdString ln = e->GetLine (e->GetLineNo ()) ;
-  const char *line = ln ;
-
   if (ExpansionAnchorCol == -1)
   {
-    const char *s = line + col ;
-    if (isalnum (*s) || *s == '_')
+    CStdString  text = e->GetLine (e->GetLineNo ()) ;
+    int         start = WordStartBefore (text, col) ;
+    if (start < 0)
     {
-      // we are potentially in the middle of an existing keyword or identifier - bail out.
+      // no word ends at the caret, or we are in the middle of an existing keyword or identifier - bail out.
       if (!OverlayCommand)
       {
         FlashWindow (hMainWindow, TRUE) ;
@@ -2063,18 +2483,11 @@ bool KeywordExpansion (CCodeMax *e, bool Reverse, bool OverlayCommand)
       }
       return (false) ;
     }
-    while (s-- > line)
-      if (!(isalnum (*s) || *s == '_'))
-        break ;
-    ExpansionWord = ++s ;
-    if (OverlayCommand)
-      if (s == line + col)
-        return (false) ;
-    ExpansionAnchorCol = (int) (s - line) ;
+    ExpansionAnchorCol = start ;
     ExpansionAnchorLine = e->GetLineNo () - 1 ;
     ExpansionLastCol = col ;
     ExpansionIndex = -1 ;
-    ExpansionWord = ExpansionWord.Left (col - ExpansionAnchorCol) ;
+    ExpansionWord = text.Mid (start, col - start) ;
     ExpansionHasCompleteMatch = CompleteMatch (ExpansionWord) ;
     if (ExpansionHasCompleteMatch)
     {
@@ -2091,7 +2504,7 @@ bool KeywordExpansion (CCodeMax *e, bool Reverse, bool OverlayCommand)
   range.Start.Col = ExpansionAnchorCol ;
   range.End.Col = col ;
 
-  line = ExpansionWord ;
+  const char *line = ExpansionWord ;
   int len = (int) strlen (line) ;
   int total = KeywordMatches (line) ;
   if (total == 0)
@@ -2306,17 +2719,40 @@ bool CopyTextToClipboard(CStdString str)
 
 //------------------------------------------------------------------------------------------------------------------------
 
+// the right-click menu of a tab: it is for the file of that tab, not for the one in front
+HMENU TabClickMenu (int Tab)
+{
+  CCodeMax    *e = Editors [Tab - 1] ;
+  HMENU       menu = povwin::ClickMenuNow (CM_CLICKTAB) ;
+  const bool  onDisk = IsOnDisk (e) ;
+  const bool  asking = CCodeMax::SaveDialogActive ;
+
+  povwin::SetClickEntry (menu, CM_SAVE, !asking && e->HasUnsavedText ()) ;
+  povwin::SetClickEntry (menu, CM_CLOSEFILE, !asking) ;
+  povwin::SetClickEntry (menu, CM_CLOSEALLBUTTHIS, !asking && EditorCount > 1) ;
+  povwin::SetClickEntry (menu, CM_SHOWFILEINFOLDER, onDisk) ;
+  povwin::SetClickEntry (menu, CM_COPYFILEPATH, onDisk) ;
+  povwin::SetClickEntry (menu, CM_SHIFTLEFT, Tab > 1) ;
+  povwin::SetClickEntry (menu, CM_SHIFTRIGHT, Tab < EditorCount) ;
+  return (menu) ;
+}
+
 bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD *rVal)
 {
-  char                  str [1024] ;
   NMHDR                 *nmh ;
   TSaveType             result;
   static int            count ;
+  bool                  second ;
 
   switch (message)
   {
     case WM_TIMER :
-         if (count++ % 4 != 3)
+         EditNoticeTimer () ;                       // a kept notice, and lines for the message window
+         RefreshInsertMenu () ;                     // if its folder has changed
+         second = count++ % 4 == 3 ;
+         if ((ReloadLater || (second && IsWrittenNow ())) && !CCodeMax::SaveDialogActive && (hMainWindow == NULL || IsWindowEnabled (hMainWindow)))
+           CheckReload () ;
+         if (!second)
            break ;
          if (AutoSaveDelay != 0)
          {
@@ -2347,59 +2783,46 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
                     POINT p = {GET_X_LPARAM(pos), GET_Y_LPARAM(pos)};
                     ScreenToClient(hTabWindow, &p);
                     TCHITTESTINFO ht = {p, 0};
-                    int tab = SendMessage(hTabWindow, TCM_HITTEST, 0, (LPARAM) &ht);
+                    int tab = (int) SendMessage(hTabWindow, TCM_HITTEST, 0, (LPARAM) &ht);
                     if (tab > 0 && tab < EditorCount + 1)
                     {
                       CCodeMax *e = Editors[tab - 1];
-                      CStdString str;
-                      EnableMenuItem (hTabMenu, cmOpenContainingFolder, MF_BYCOMMAND | (IsBuiltinName (e->m_Tag.LongName) ? MF_DISABLED : MF_ENABLED)) ;
-                      EnableMenuItem (hTabMenu, cmSaveThisFile, MF_BYCOMMAND | (e->IsModified() ? MF_ENABLED : MF_DISABLED)) ;
-                      EnableMenuItem (hTabMenu, cmCloseThisFile, MF_BYCOMMAND | (CCodeMax::SaveDialogActive ? MF_DISABLED : MF_ENABLED)) ;
-                      EnableMenuItem (hTabMenu, cmCloseOtherFiles, MF_BYCOMMAND | (CCodeMax::SaveDialogActive || EditorCount < 2 ? MF_DISABLED : MF_ENABLED)) ;
-                      EnableMenuItem (hTabMenu, cmShiftTabLeft, MF_BYCOMMAND | (tab == 1 ? MF_DISABLED : MF_ENABLED)) ;
-                      EnableMenuItem (hTabMenu, cmShiftTabRight, MF_BYCOMMAND | (tab == EditorCount ? MF_DISABLED : MF_ENABLED)) ;
-                      int id = TrackPopupMenuEx(hTabMenu,
-                                                GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD,
-                                                GET_X_LPARAM(pos),
-                                                GET_Y_LPARAM(pos),
-                                                hTabWindow,
-                                                NULL) ;
-                      switch(id)
+                      POINT at = {GET_X_LPARAM(pos), GET_Y_LPARAM(pos)};
+                      switch(povwin::TrackClickMenu (TabClickMenu (tab), at, hMainWindow))
                       {
                         case 0:
                           break;
 
-                        case cmOpenContainingFolder:
-                          str.Format("/select,%s", e->m_Tag.LongName);
-                          ShellExecute (NULL, NULL, "explorer.exe", str.c_str(), NULL, SW_SHOWNORMAL) ;
+                        case CM_SHOWFILEINFOLDER:
+                          povwin::ShowFileInFolder (hMainWindow, e->m_Tag.LongName) ;
                           break;
 
-                        case cmCopyFilenameToClipboard:
+                        case CM_COPYFILEPATH:
                           CopyTextToClipboard(e->m_Tag.LongName);
                           break;
 
-                        case cmSaveThisFile:
+                        case CM_SAVE:
                           if (!CCodeMax::SaveDialogActive)
                             while ((result = e->TrySave (false)) == stRetry) ;
                           break;
 
-                        case cmCloseThisFile:
+                        case CM_CLOSEFILE:
                           if (!CCodeMax::SaveDialogActive)
                             CloseFile(tab);
                           break;
 
-                        case cmCloseOtherFiles:
+                        case CM_CLOSEALLBUTTHIS:
                           if (!CCodeMax::SaveDialogActive)
                             CloseAll(e);
                           break;
 
-                        case cmShiftTabLeft:
+                        case CM_SHIFTLEFT:
                           if (tab > 1)
                             ShiftTab(true, tab);
                           break;
 
-                        case cmShiftTabRight:
-                          if (tab < EditorCount - 1)
+                        case CM_SHIFTRIGHT:
+                          if (tab < EditorCount)    // was EditorCount - 1, so the next-to-last tab could not move right
                             ShiftTab(false, tab);
                           break;
                       }
@@ -2431,51 +2854,34 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
              }
              CheckReload () ;
            }
-           else if (AutoReload)
+           else
            {
-             if (SaveAllFiles (false))
-               if (WarnSaveModified)
-                  HadSaveModified = true;
+             for (int i = 0 ; i < EditorCount ; i++)
+               Editors [i]->m_BeingWritten = false ;        // (looked at when the program comes back to the front)
+             if (AutoReload)
+               if (SaveAllFiles (false))
+                 if (WarnSaveModified)
+                    HadSaveModified = true;
            }
          }
          break ;
-
-    case HIDE_NEWUSER_HELP_MESSAGE :
-         ShowNewuserHelp (wParam == 0) ;
-         return (true) ;
 
     case WM_MENUSELECT :
          ClearBMPHint () ;
          if ((HIWORD (wParam) & MF_POPUP) == 0)
            if (LOWORD (wParam) >= CM_FIRSTINSERTMENUITEM && LOWORD (wParam) <= CM_LASTINSERTMENUITEM)
              ShowHint ((HMENU) lParam, LOWORD (wParam)) ;
-         if (LoadString (hInstance, wParam, str, sizeof (str)) != 0)
+         // the status line has the full path of a recent, older or open file (the menu may show its name shortened);
+         // what the other entries do, the main application says
+         if ((HIWORD (wParam) & MF_POPUP) == 0)
          {
-           *rVal = 0 ;
-           PutStatusMessage (str) ;
-           return (true) ;
-         }
-         // pass on to main application, which will clear the status bar if needed
-         break ;
-
-    case WM_INITMENU :
-         SetMenuState () ;
-         // pass on to main application
-         break ;
-
-    case WM_INITMENUPOPUP :
-         if ((HMENU) wParam == hPopupMenu ||
-             (HMENU) wParam == hFileMenu ||
-             (HMENU) wParam == hEditMenu ||
-             (HMENU) wParam == hSearchMenu ||
-             (HMENU) wParam == hEditorMenu ||
-             (HMENU) wParam == hTextMenu ||
-             (HMENU) wParam == hInsertMenu)
-         {
-           // it's one of ours, but for now we don't do anything since
-           // WM_INITMENU should have taken care of it.
-           *rVal = 0 ;
-           return (true) ;
+           CStdString path = MenuFilePath (LOWORD (wParam)) ;
+           if (!path.IsEmpty ())
+           {
+             *rVal = 0 ;
+             PutStatusMessage (path) ;
+             return (true) ;
+           }
          }
          break ;
   }
@@ -2484,9 +2890,7 @@ bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD
 
 void SetKeywords (LPCSTR SDLKeywordList, LPCSTR INIKeywordList)
 {
-  LangPOVRay.Keywords = SDLKeywordList ;
-  CCodeMax::RegisterLanguage ("POV-Ray", &LangPOVRay) ;
-  LangPOVRay.Keywords = NULL ;
+  CScintilla::SetKeywordLists (SDLKeywordList, INIKeywordList) ;
 
   char *str = _strdup (SDLKeywordList) ;
   char *s = strtok (str, "\n") ;
@@ -2499,25 +2903,55 @@ void SetKeywords (LPCSTR SDLKeywordList, LPCSTR INIKeywordList)
   // we don't free str - it's still being used.
   qsort (Keywords, KeywordCount, sizeof (char *), CompareKeywords) ;
 
-  LangINI.Keywords = INIKeywordList ;
-  CCodeMax::RegisterLanguage ("INI", &LangINI) ;
-  LangINI.Keywords = NULL ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
+
+void EditorPropertiesChanged (void)
+{
+  // the former CODEMAX_NOTIFY_PROPSCHANGE case, now called by CScintilla::ShowProperties
+  Editor->GetConfigFromInstance (&EditConfig) ;
+  for (int i = 0 ; i < EditorCount ; i++)
+    if (Editors [i] != Editor)
+      Editors [i]->SetupEditor (&EditConfig, true, false) ;
+  if (EditConfig.SelBoundsEnabled)
+    CursorBeyondEOL = false ;
+  SetMenuShortcuts () ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+
 
 LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
   int                           lastLine ;
   char                          str [256] ;
   NMHDR                         *nmh ;
-  LVITEM                        item ;
   CodemaxRange                  range ;
-  CodemaxKeydata                *keydata ;
-  CodemaxCodeListdata           *codelist ;
-  CodemaxRegisteredCommandData  *cmddata ;
+
+  // The program ends. A box may be open: it goes with its owner and answers 0, and what comes after it still runs. It finds
+  // no tabs then, so that it opens no file and writes no settings.
+  if (message == WM_NCDESTROY)
+    hTabWindow = NULL ;
 
   ClearBMPHint (message, wParam, lParam) ;
+
+  // a file tab can be dragged to a new place (tabdrag.cpp). A press that turns out to be a plain click is handed to
+  // the control afterwards, so it selects the tab as before; the Messages tab (tab 0) neither moves nor
+  // takes a dropped tab, and a press on it goes to the control at once.
+  if (message == WM_LBUTTONDOWN && !TabDragActive ())
+  {
+    POINT pt = { GET_X_LPARAM (lParam), GET_Y_LPARAM (lParam) } ;
+    TCHITTESTINFO ht = { pt, 0 } ;
+    int tab = TabCtrl_HitTest (hWnd, &ht) ;
+    if (tab >= 1 && tab <= EditorCount)
+    {
+      TabDragTrack (hWnd, tab, pt, 1, wParam, lParam) ;
+      return (0) ;
+    }
+  }
+  if (message == WM_CAPTURECHANGED)
+    TabDragCaptureChanged ((HWND) lParam) ;
 
   if (message == WM_MBUTTONUP && wParam == 0)
   {
@@ -2535,33 +2969,34 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
     }
   }
 
+  // A file's text leaving its saved state (typing, paste, undo, redo, replace; in the current file or another): the
+  // render shown under the text marks a picture whose render read the file as earlier (windows\pvunderlaygui.cpp)
+  if (message == WM_NOTIFY && ((NMHDR *) lParam)->code == SCN_SAVEPOINTLEFT)
+  {
+    for (int i = 0 ; i < EditorCount ; i++)
+      if (Editors [i]->m_hWnd == ((NMHDR *) lParam)->hwndFrom)
+        Editors [i]->UnderlayTextChanged () ;
+  }
+
   if (message == WM_NOTIFY)
   {
     nmh = (NMHDR *) lParam ;
-    if (nmh->hwndFrom == hTabWindowTooltip)
+    if (nmh->hwndFrom == hTabWindowTooltip && (nmh->code == TTN_GETDISPINFOA || nmh->code == TTN_GETDISPINFOW) && nmh->idFrom > 0 &&
+        nmh->idFrom < (unsigned int) EditorCount + 1)
     {
-      if (nmh->code == TTN_GETDISPINFOA)
-      {
-        NMTTDISPINFOA *ttdata = (NMTTDISPINFOA *) lParam ;
+      // the file's whole path (the tip reads it from here until it asks for the next one)
+      static std::wstring wide ;
+      static std::string narrow ;
 
-        if (nmh->idFrom > 0 && nmh->idFrom < (unsigned int) EditorCount + 1)
-        {
-          CStdString str(Editors[nmh->idFrom - 1]->m_Tag.LongName);
-          strcpy(ttdata->szText, str.Right(79).c_str());
-          return (true);
-        }
-      }
-      else if (nmh->code == TTN_GETDISPINFOW)
+      wide = PathInLines (WideText (Editors [nmh->idFrom - 1]->m_Tag.LongName), 120) ;
+      if (nmh->code == TTN_GETDISPINFOW)
+        ((NMTTDISPINFOW *) lParam)->lpszText = &wide [0] ;
+      else
       {
-        NMTTDISPINFOW *ttdata = (NMTTDISPINFOW *) lParam ;
-
-        if (nmh->idFrom > 0 && nmh->idFrom < (unsigned int) EditorCount + 1)
-        {
-          CStdStringW str(Editors[nmh->idFrom - 1]->m_Tag.LongName);
-          wcscpy(ttdata->szText, str.Right(79).c_str());
-          return (true);
-        }
+        NameInCodePage (wide, narrow) ;
+        ((NMTTDISPINFOA *) lParam)->lpszText = &narrow [0] ;
       }
+      return (true) ;
     }
   }
 
@@ -2576,117 +3011,25 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
     {
       if (nmh->hwndFrom == Editor->m_hWnd)
       {
+        const SCNotification *scn = (const SCNotification *) lParam ;
         switch (nmh->code)
         {
-          case CODEMAX_NOTIFY_REGISTEREDCMD :
-            cmddata = (CodemaxRegisteredCommandData *) lParam ;
-               if (cmddata->Command >= CM_FIRST && cmddata->Command <= CM_LAST)
-               {
-                 // have to use PostMessage here as any command that could
-                 // close the current editor window can make codemax fairly
-                 // unhappy. (for that matter it's probably not advisable
-                 // to re-enter codemax even if we're not closing an editor).
-                 PostMessage (hMainWindow, WM_COMMAND, cmddata->Command, 0) ;
-                 return (true) ;
-               }
-               switch (cmddata->Command)
-               {
-                 case CMD_NEXT_KEYWORD :
-                      KeywordExpansion (Editor, false, false) ;
-                      break ;
-
-                 case CMD_PREV_KEYWORD :
-                      KeywordExpansion (Editor, true, false) ;
-                      break ;
-               }
-               return (true) ;
-
-          case CODEMAX_NOTIFY_CODELISTPOSTCREATE :
-               SelectClosestItem (hCodeListWindow, NULL) ;
-               return (true) ;
-
-          case CODEMAX_NOTIFY_OVERTYPECHANGE :
-               SendMessage (hStatusWindow, SB_SETTEXT, StatusIns, (LPARAM) (Editor->IsOvertypeMode () ? "\tOvr" : "\tIns")) ;
-               return (true) ;
-
-          case CODEMAX_NOTIFY_KEYDOWN :
-               keydata = (CodemaxKeydata *) lParam ;
-               if ((keydata->KeyModifier & ~CODEMAX_KEY_SHIFT) != 0)
-                 break ;
-               if (hCodeListWindow == NULL)
-                 if (EditConfig.TabKeywordExpansion && keydata->KeyCode == VK_TAB)
-                   return (IgnoreNext = KeywordExpansion (Editor, keydata->KeyModifier == CODEMAX_KEY_SHIFT, true)) ;
-               return (false) ;
-
-          case CODEMAX_NOTIFY_KEYPRESS :
-               if (IgnoreNext)
-               {
-                 IgnoreNext = false ;
-                 return (true) ;
-               }
-               keydata = (CodemaxKeydata *) lParam ;
-               if ((keydata->KeyModifier & ~CODEMAX_KEY_SHIFT) != 0)
-                 return (false) ;
-               if (hCodeListWindow != NULL && isprint (keydata->KeyCode))
-               {
-                 str [0] = (char) keydata->KeyCode ;
-                 str [1] = '\0' ;
-                 SelectClosestItem (hCodeListWindow, Editor->GetCurrentWord () + str) ;
-               }
-               return (false) ;
-
-          case CODEMAX_NOTIFY_CODELIST :
-               if (SingleKeywordMatch (Editor, Editor->GetCurrentWord ()))
-                 return (false) ;
-               codelist = (CodemaxCodeListdata *) lParam ;
-               memset (&item, 0, sizeof (item)) ;
-               item.mask = LVIF_TEXT ;
-               item.iItem = 0 ;
-               for (int i = 0 ; i < KeywordCount ; i++)
-               {
-                 item.pszText = Keywords [i] ;
-                 ListView_InsertItem (codelist->hListCtrl, &item) ;
-               }
-               SelectClosestItem (codelist->hListCtrl, Editor->GetCurrentWord ()) ;
-               hCodeListWindow = codelist->hListCtrl ;
-               IgnoreNext = true ;
-               return (true) ;
-
-          case CODEMAX_NOTIFY_CODELISTSELMADE :
-               codelist = (CodemaxCodeListdata *) lParam ;
-               ListView_GetItemText (codelist->hListCtrl, ListView_GetNextItem (codelist->hListCtrl, -1, LVIS_SELECTED), 0, str, sizeof (str)) ;
-               ActionSelection (Editor, str) ;
-               hCodeListWindow = NULL ;
-               return (false) ;
-
-          case CODEMAX_NOTIFY_CODELISTCANCEL :
-               hCodeListWindow = NULL ;
-               return (false) ;
-
-          case CODEMAX_NOTIFY_PROPSCHANGE :
-               Editor->GetConfigFromInstance (&EditConfig) ;
-               Editor->SetFontOwnership (false) ;
-               for (int i = 0 ; i < EditorCount ; i++)
-                 if (Editors [i] != Editor)
-                   Editors [i]->SetupEditor (&EditConfig, true, false) ;
-               CheckMenuItem (CM_CONSTRAINCARET, EditConfig.SelBoundsEnabled) ;
-               if (EditConfig.SelBoundsEnabled)
-               {
-                 CheckMenuItem (CM_CURSORBEYONDEOL, false) ;
-                 EnableMenuItem (CM_CURSORBEYONDEOL, false) ;
-               }
-               else
-                 EnableMenuItem (CM_CURSORBEYONDEOL, true) ;
-               SetMenuShortcuts () ;
-               return (true) ;
-
-          case CODEMAX_NOTIFY_MODIFIEDCHANGE :
+          case SCN_SAVEPOINTREACHED :
+          case SCN_SAVEPOINTLEFT :
+               // was CODEMAX_NOTIFY_MODIFIEDCHANGE
                Editor->ClearErrorLine () ;
-               SendMessage (hStatusWindow, SB_SETTEXT, StatusModified, (LPARAM) (Editor->IsModified () ? "\tMod" : "")) ;
-               SendMessage (hNotifyWindow, WM_COMMAND, NotifyBase + NotifyModifiedChange, Editor->IsModified ()) ;
+               ShowModified () ;
                return (true) ;
 
-          case CODEMAX_NOTIFY_SELCHANGE :
+          case SCN_UPDATEUI :
+               // brace highlight, occurrences and the line-number width see every update, the scroll-only ones too (occurrences are found in the visible lines only), so this is before the return
+               Editor->UpdateUI (scn->updated) ;
+               // was CODEMAX_NOTIFY_OVERTYPECHANGE and CODEMAX_NOTIFY_SELCHANGE
+               SendMessage (hStatusWindow, SB_SETTEXT, StatusIns, (LPARAM) (Editor->IsOvertypeMode () ? "\tOvr" : "\tIns")) ;
+               // typing, deleting, undo and paste move the caret but report only SC_UPDATE_CONTENT (Editor::InsertCharacter
+               // sets the selection directly); CodeMax's SELCHANGE fired for them too
+               if ((scn->updated & (SC_UPDATE_SELECTION | SC_UPDATE_CONTENT)) == 0)
+                 return (true) ;
                Editor->GetSel (&range, false) ;
                if (ExpansionAnchorCol != -1)
                  if (range.Start.Col != ExpansionLastCol || range.Start.Line != ExpansionAnchorLine)
@@ -2698,17 +3041,55 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
                SendMessage (hStatusWindow, SB_SETTEXT, StatusCol, (LPARAM) str) ;
                return (true) ;
 
-          case NM_RCLICK :
-               // should never get this as we intercept WM_CONTEXTMENU in the window procedure.
+          case SCN_MODIFYATTEMPTRO :
+               // something was typed into a text that cannot be changed
+               EditSayReadOnly () ;
+               return (true) ;
+
+          case SCN_CHARADDED :
+               // auto-indent, which CodeMax did inside the control
+               Editor->HandleNotify (scn, NULL) ;
+               return (true) ;
+
+          case SCN_MACRORECORD :
+               MacroRecordNotify (Editor, scn) ;
+               return (true) ;
+
+          case SCN_ZOOM :
+               // Ctrl + keypad plus / minus / divide, or Ctrl + mouse wheel: one zoom for every file
+               DisplayZoomChanged () ;
                return (true) ;
         }
       }
     }
   }
+  // any other notification from an editor (focus, painted, ...; and the non-current editors' ones) stops here: the tab
+  // control would forward it to the main window, which has no use for it
+  if (message == WM_NOTIFY && nmh->hwndFrom != hTabWindowTooltip && GetParent (nmh->hwndFrom) == hWnd)
+  {
+    char cls [16] ;
+    if (GetClassName (nmh->hwndFrom, cls, sizeof (cls)) > 0 && strcmp (cls, "Scintilla") == 0)
+      return (0) ;
+  }
   return (CallWindowProc (OldTabWndProc, hWnd, message, wParam, lParam)) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
+
+// the mouse's height on the screen, from a mouse message to the splitter (which moves while it is dragged)
+static int DragScreenY (HWND hWnd, LPARAM lParam)
+{
+  POINT pt = { GET_X_LPARAM (lParam), GET_Y_LPARAM (lParam) } ;
+  ClientToScreen (hWnd, &pt) ;
+  return (pt.y) ;
+}
+
+// the pane's least height changed (its font or zoom did): the layout follows if the pane is under an editor
+void MessagePaneLinesChanged (void)
+{
+  if (hTabWindow != NULL && TabCtrl_GetCurSel (hTabWindow) > 0 && MessagePaneVisible)
+    ShowMessagePane () ;
+}
 
 LRESULT CALLBACK DragPaneWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
@@ -2718,7 +3099,7 @@ LRESULT CALLBACK DragPaneWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM
          SetCapture (hWnd) ;
          EditPaneDragActive = true ;
          EditStartDragOffset = EditDragOffset ;
-         EditStartDragY = GET_Y_LPARAM (lParam) ;
+         EditStartDragY = DragScreenY (hWnd, lParam) ;
          return (0) ;
 
     case WM_LBUTTONUP :
@@ -2726,8 +3107,10 @@ LRESULT CALLBACK DragPaneWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM
            break ;
          ReleaseCapture () ;
          EditPaneDragActive = false ;
-         if (EditDragOffset < 32)
+         if (PaneShutWhileDragged)
          {
+           // let go below half the least height: the pane shuts, and opens again at the height it had
+           PaneShutWhileDragged = false ;
            EditDragOffset = EditStartDragOffset ;
            MessagePaneVisible = false ;
            ShowMessagePane () ;
@@ -2742,14 +3125,12 @@ LRESULT CALLBACK DragPaneWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM
     case WM_MOUSEMOVE :
          if (EditPaneDragActive)
          {
-           RECT rect ;
-           GetClientRect (hTabWindow, &rect) ;
-           TabCtrl_AdjustRect (hTabWindow, FALSE, &rect) ;
-           int delta = EditStartDragY - GET_Y_LPARAM (lParam) ;
-           if (EditDragOffset + delta < 0 || EditDragOffset + delta > rect.bottom - 64)
-             return (0) ;
-           EditDragOffset += delta ;
-           MoveWindow (hDividerWindow, rect.left, rect.bottom - EditDragOffset, rect.right - rect.left, 4, TRUE) ;
+           // Between shut and the least height there is nothing: below half of it the pane is shown shut, above it
+           // the pane is at least that high. The height follows the mouse in screen terms, as the splitter does not.
+           int least = PaneLeast () ;
+           int wanted = EditStartDragOffset + EditStartDragY - DragScreenY (hWnd, lParam) ;
+           PaneShutWhileDragged = wanted < least / 2 ;
+           EditDragOffset = wanted < least ? least : wanted ;
            SetWindowPosition () ;
          }
          return (0) ;

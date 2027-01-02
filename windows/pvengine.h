@@ -70,11 +70,11 @@
 
 #include <time.h>
 
-#define MAX_MESSAGE               1024
 #define MAX_ARGV                  256
 #define TOOLFILENAME              "PVTOOLS.INI"
 #define MAX_TOOLCMD               32
 #define MAX_TOOLCMDTEXT           128
+#define MAX_TOOLNAMETEXT          100
 #define MAX_TOOLHELPTEXT          128
 #define MIN_EDITOR_VERSION        100
 #define MAX_EDITOR_VERSION        199
@@ -116,15 +116,10 @@
 #ifdef _WIN64
   #define BINDIRNAME            "bin64"
   #define INSTALLTIMEKEY        "InstallTime64"
-  // NB: We're using the standard editor DLLs regardless of architecture optimization (e.g. AVX)
-  #define EDITDLLNAME           "cmedit64.dll"
-  #define EDITDLLNAME_DEBUG     "cmedit64d.dll"
   #define VERSIONVAL            POVWIN_BETA_PREFIX "VersionNo64"
 #else
   #define BINDIRNAME            "bin32"
   #define INSTALLTIMEKEY        "InstallTime32"
-  #define EDITDLLNAME           "cmedit32.dll"
-  #define EDITDLLNAME_DEBUG     "cmedit32d.dll"
   #define VERSIONVAL            POVWIN_BETA_PREFIX "VersionNo32"
 #endif
 
@@ -160,6 +155,10 @@
 #define RGBLTMAGENTA RGB(255,0,255)
 #define RGBLTCYAN    RGB(0,255,255)
 #define RGBWHITE     RGB(255,255,255)
+
+bool EditReportWriteFailure (const char *File) ;   // cmedit/editorinterface.cpp: said once per file per run
+void EditQuietOpenErrors (bool Quiet) ;            // cmedit/editorinterface.cpp: open errors as notices, not boxes
+extern "C" void SettingsFileBackup (const char *File) ;   // cmedit/settings.cpp: the daily backup of a settings file
 
 namespace povwin
 {
@@ -267,15 +266,18 @@ private:
   LPCRITICAL_SECTION m_CriticalSection ;
 };
 
-inline int MulDivNoRound (int value, int mul_by, int div_by)
-{
-  return ((int) ((__int64) value * mul_by / div_by)) ;
-}
-
 extern int              delay_next_status ;
+extern unsigned         ThreadCount ;           // that render
+extern unsigned         NumberOfCPUs ;
 extern char             EngineIniFileName[];
 extern char             BinariesPath[];
 extern char             DocumentsPath[];
+extern char             SettingsPath[];         // pvengine.ini's folder, with a separator at the end
+extern bool             SettingsDirGiven;       // /INIDIR
+extern char             UserSettingsRoot[];     // <user folder>\.povray\ when the settings are in it, else empty
+extern const char       *TakenOverVersions[];   // the earlier version whose settings were taken over at this start, then NULL
+extern std::vector<std::string> TakenOverFolders; // that version's folders, as its registry key names them
+extern std::string      VersionBeforeThis;      // the version that was used before this one, such as "3.8.0-beta.2"; empty if none is known
 extern char             FontPath[];
 extern char             status_buffer [1024] ;
 extern HINSTANCE        hInstance;
@@ -285,19 +287,14 @@ void SetCaption (LPCSTR str) ;
 void debug_output (const char *format, ...) ;
 void PovMessageBox (const char *message, char *title, UINT icon = MB_ICONEXCLAMATION) ;
 int initialise_message_display (void) ;
-void erase_display_window (HDC hdc, int xoffset, int yoffset) ;
-void paint_display_window (HDC hdc) ;
 void buffer_message (msgtype message_type, const char *s, bool addLF = false) ;
 void buffer_stream_message (msgtype message_type, const char *s) ;
 void clear_messages (bool print = true) ;
-int update_message_display (lftype lf) ;
 void message_printf (const char *format, ...) ;
 void wrapped_printf (const char *format, ...) ;
 void dump_pane_to_clipboard (void) ;
 bool copy_text_to_clipboard(const char *text);
 bool PutPrivateProfileInt (LPCSTR lpszSection, LPCSTR lpszEntry, UINT uiValue, LPCSTR lpszFilename) ;
-void get_logfont (HDC hdc, LOGFONT *lf) ;
-int create_message_font (HDC hdc, LOGFONT *lf) ;
 void status_printf (int nSection, const char *format, ...) ;
 void SetupExplorerDialog (HWND win) ;
 char *findFirstPathSeparator (char *s) ;
@@ -309,7 +306,7 @@ void validatePath (char *s) ;
 int joinPath (char *out, const char *path, const char *name) ;
 void UpdateTabbedWindow (int current, bool force) ;
 void CalculateClientWindows (bool redraw) ;
-bool start_rendering (bool ignore_source_file) ;
+bool start_rendering (bool ignore_source_file, bool go_on = false) ;
 bool HaveWin95 (void) ;
 void render_stopped (void) ;
 void cancel_render (void) ;
@@ -317,7 +314,7 @@ void SetStatusPanelItemText (int id, LPCSTR format, ...) ;
 bool handle_main_command (WPARAM wParam, LPARAM lParam) ;
 char *file_open (HWND hWnd) ;
 bool OkToStopRendering (void);
-bool reg_printf (bool useHKCU, char *keyName, char *valName, char *format, ...);
+bool UnattendedStart (void) ;           // started with /EXIT, /DEMO or /BENCHMARK: settings left as found, no message box
 static inline bool isPathSeparator (char c) { return (c == '\\' || c == '/'); }
 
 // file PVMISC.C
@@ -326,7 +323,11 @@ FileType get_file_type (const char *filename) ;
 bool is_non_primary_file(const char *filename) ;
 void read_INI_settings (void) ;
 void write_INI_settings (bool noreset = false) ;
-void cloneOldIni(const std::string oldPath, const std::string newPath);
+void SizeWasChosen (void) ;              // by the user: it is stored, also if the file with the sizes that the settings name was not there
+bool UsingBuiltinPresets (void) ;        // no quickres.ini in the settings folder: the built-in presets are in use
+std::string BuiltinPresetsFolder (void) ;     // where they are, with a separator at the end; empty if they were never needed
+void RemoveBuiltinPresets (void) ;
+void cloneOldIni(const std::string oldPath, const std::string newIniFile);   // newIniFile: the pvengine.ini to write
 void update_menu_for_render (bool rendering) ;
 void update_queue_status (bool write_files) ;
 void draw_ordinary_listbox (DRAWITEMSTRUCT *d, bool fitpath) ;
@@ -338,9 +339,9 @@ int splitfn (const char *filename, char *path, char *name, char *ext) ;
 void splitpath (const char *filename, char *path, char *name) ;
 bool process_toggles (WPARAM wParam) ;
 void set_toggles (void) ;
+bool toggle_state (unsigned id, bool *now, bool *first) ;
 void load_tool_menu (char *iniFilename) ;
-char *parse_tool_command (char *command) ;
-char *get_elapsed_time (int seconds) ;
+std::string parse_tool_command (const char *command) ;
 void initialise_statusbar (bool isMaxiMiniMode) ;
 void calculate_statusbar (void) ;
 void paint_statusbar (int nSection) ;
@@ -360,7 +361,10 @@ bool fileExists (const char *filename) ;
 bool dirExists (const char *filename) ;
 bool GetDontShowAgain (const char *Name) ;
 void PutDontShowAgain (const char *Name, bool dontShow) ;
-void clear_dir_restrictions (void) ;
+void read_dir_restrictions (void) ;             // how far scenes are restricted, and the folders that they are permitted
+void read_permitted_folders (void) ;            // only the folders
+bool permit_output_folder (const char *Folder) ;
+bool can_offer_folder (const char *Folder) ;
 bool PutHKCU(const char *Section, const char *Name, const char *Value);
 bool PutHKCU(const char *Section, const char *Name, const std::string& Value);
 bool PutHKCU(const char *Section, const char *Name, unsigned Value);
@@ -380,26 +384,45 @@ void save_povlegal (void) ;
 bool PVEnableMenuItem (UINT idItem, UINT state) ;
 bool PVCheckMenuItem (UINT idItem, UINT state) ;
 bool PVCheckMenuRadioItem (UINT idFirst, UINT idLast, UINT idItem) ;
-bool PVModifyMenu (UINT idItem, UINT flags, UINT idNewItem, LPCSTR lpNewItem) ;
-bool PVDeleteMenuItem (UINT idItem) ;
 void init_menus (void) ;
-void setup_menus (bool have_editor) ;
-void clear_menu (HMENU hMenu) ;
-void build_main_menu (HMENU hMenu, bool have_editor) ;
-void build_editor_menu (HMENU hMenu) ;
-void set_newuser_menus (bool hide) ;
-void swap_renderwin_menu (void) ;
-int find_menuitem (HMENU hMenu, LPCSTR title) ;
+void MenuIsOpen (bool Open) ;
+void RenderIsBegun (bool Begun) ;
+void UpdateMenuBar (void) ;
+bool ProgramKey (MSG *Message) ;
+std::string LastPictureFile (void) ;
+void FillSizeList (void) ;
+void ChooseSize (int Entry) ;
+void ToggleSmoothEdges (void) ;
+void SelectArea (void) ;
+bool EndSelectArea (void) ;
+void ShowClickMenu (HMENU Menu, POINT Point) ;
+const char *ToolbarTip (int Id) ;
+const char *OpenMenuHelp (const HELPINFO *Info) ;
+#ifdef RTR_SUPPORT
+// a message from the video capture code (lParam: text from _strdup, freed by the handler)
+#define VIDEO_CAPTURE_NOTE_MESSAGE (WM_USER + 1055)
+// a render has failed because its scene may not use the camera: time to ask the user
+#define CAMERA_QUESTION_MESSAGE (WM_USER + 1056)
+const char *get_video_source_name (UINT id) ;
+#endif
 
 // file PVTEXT.C
 
-void write_wrapped_text (HDC hdc, RECT *rect, const char *text) ;
-void tip_of_the_day (HDC hdc, RECT *rect, char *text) ;
 void paint_statusbar (int nSection) ;
 void say_status_message (int section, const char *message) ;
 void handle_menu_select (WPARAM wParam, LPARAM lParam) ;
 char *clean_str (const char *s) ;
 HWND create_toolbar (HWND hwndParent) ;
+int toolbar_image_scale (int dpi) ;                 // whole-number enlargement of the toolbar pictures
+void apply_toolbar_dpi (int dpi) ;                  // toolbars and status panel for another DPI
+const int StatusPanelWidth = 200, StatusPanelHeight = 42 ;    // on the toolbar, at 96 DPI
+void size_status_panel (int dpi) ;
+void SetupStatusPanel (HWND hDlg) ;
+void OnMainDpiChanged (int dpi, const RECT *suggested) ;
+void initialise_list_font (void) ;
+void rebuild_list_font (void) ;
+void update_message_pane_style (void) ;
+void carry_over_message_font (void) ;
 HWND create_tabbed_window (HWND hwndParent) ;
 void initialise_tabbed_window (HWND hwnd) ;
 unsigned add_window_to_tab (HWND hwnd, void *editor, char *s) ;
@@ -407,9 +430,11 @@ void resize_windows (unsigned left, unsigned top, unsigned width, unsigned heigh
 unsigned get_tab_index (HWND hwnd, void *editor) ;
 char *preparse_commandline (char *s) ;
 char *preparse_instance_commandline (char *s) ;
+int preparse_settings_dir (char *s, char *Dir, size_t size) ;
+bool preparse_unattended (char *s) ;
+char *GetInstallTime (void) ;
 void add_edit_file (char *file);
 char *extract_file (char *filename, size_t size, char *s);
-int need_hscroll (void) ;
 HWND create_rebar (HWND hwndParent) ;
 HWND CreateStatusbar (HWND hwndParent) ;
 void ResizeStatusBar (HWND hwnd) ;
@@ -443,7 +468,6 @@ HBITMAP   FAR  DIBToBitmap (HDIB hDIB, HPALETTE hPal);
 DWORD     FAR  DIBWidth (LPSTR lpDIB);
 LPSTR     FAR  FindDIBBits (LPSTR lpDIB);
 HPALETTE  FAR  GetSystemPalette (void);
-HDIB      FAR  LoadDIB (LPSTR);
 bool      FAR  PaintBitmap (HDC, LPRECT, HBITMAP, LPRECT, HPALETTE);
 bool      FAR  PaintDIB (HDC, LPRECT, HDIB, LPRECT, HPALETTE);
 int       FAR  PalEntriesOnDevice (HDC hDC);
@@ -456,10 +480,12 @@ HANDLE         AllocRoomForDIB(BITMAPINFOHEADER bi, HBITMAP hBitmap);
 HBITMAP        lpDIBToBitmap(void *lpDIBHdr, HPALETTE hPal);
 HBITMAP        lpDIBToBitmapAndPalette(void *lpDIBHdr);
 
-// file PVUPDATE.CPP
+// file PVUPDATE.CPP (official.h, which pvengine.cpp includes with either of the two, calls these)
 
+#if POV_RAY_HAS_UPDATE_CHECK || POV_RAY_HAS_CRASHDUMP_UPLOAD
 bool InternetConnected(void);
 int IsUpdateAvailable (bool SendSysinfo, char *CurrentVersion, std::string& NewVersion, std::string& Info);
+#endif
 
 #ifdef DECLARE_TABLES
 

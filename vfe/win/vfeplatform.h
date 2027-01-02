@@ -111,6 +111,21 @@ namespace vfePlatform
       virtual void NotifyCriticalError(const char *message, const char *file, int line);
       virtual int RequestNewOutputPath(int CallCount, const string& Reason, const UCS2String& OldPath, UCS2String& NewPath);
       virtual bool TestAccessAllowed(const Path& file, bool isWrite) const;
+
+      ///////////////////////////////////////////////////////////////////////
+      // puts three new lists in the place of those that TestAccessAllowed goes
+      // by, all at once. a render asks TestAccessAllowed from threads of its
+      // own while the user can change the permissions, and lists that are empty
+      // for a moment (as with ClearPaths and a call for each folder after it)
+      // would allow everything.
+      void SetPaths(const IOPathVector& readPaths, const IOPathVector& writePaths, const IOPathVector& excludedPaths);
+
+      ///////////////////////////////////////////////////////////////////////
+      // a file that is only read is opened so that others can write to it, give
+      // it another name or delete it at the same time: the user can save a scene
+      // in an editor while it is being parsed.
+      virtual FILE *OpenFile(const UCS2String& name, const char *mode) const;
+
       virtual bool ListDirectory(const UCS2String& dir, vector<UCS2String>& names) const;
       virtual bool ImageOutputToStdoutSupported(void) const { return m_OptimizeForConsoleOutput; }
       virtual ShelloutProcessing *CreateShelloutProcessing(POVMS_Object& opts, const string& scene, unsigned int width, unsigned int height) { return new WinShelloutProcessing(opts, scene, width, height, this); }
@@ -126,8 +141,11 @@ namespace vfePlatform
       // adds to them from every thread that opens a file and from the worker
       // thread, under m_FilesMutex. GetReadFiles and GetWriteFiles return the
       // sets themselves and are only safe to use once the render has stopped.
+      // CopyReadFiles takes a copy of the read set under the lock, at any time
+      // and from any thread.
       const FilenameSet& GetReadFiles(void) const { return m_ReadFiles; }
       const FilenameSet& GetWriteFiles(void) const { return m_WriteFiles; }
+      FilenameSet CopyReadFiles(void) const;
 
     protected:
       virtual void GetFileAliases(const std::string& name, std::vector<std::string>& aliases) const;
@@ -168,6 +186,8 @@ namespace vfePlatform
       mutable FilenameSet m_WriteFiles;
       // guards m_ReadFiles and m_WriteFiles
       mutable boost::mutex m_FilesMutex;
+      // guards the lists of permitted and excluded paths (SetPaths)
+      mutable boost::mutex m_PathsMutex;
   } ;
 
   ///////////////////////////////////////////////////////////////////////

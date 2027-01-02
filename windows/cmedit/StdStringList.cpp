@@ -2,7 +2,7 @@
 ///
 /// @file windows/cmedit/StdStringList.cpp
 ///
-/// This file is part of the CodeMax editor support code.
+/// This file is part of the editor's code.
 ///
 /// @author Christopher J. Cason
 ///
@@ -36,7 +36,7 @@
 //******************************************************************************
 
 #include "cmedit.h"
-#include "ccodemax.h"
+#include "cscintilla.h"
 #include "settings.h"
 #include "menusupport.h"
 #include "eventhandlers.h"
@@ -56,9 +56,10 @@ bool CStdStringList::LoadFromFile (LPCSTR FileName)
   FILE        *f ;
 
   m_Items.clear () ;
-  int size = GetFileLength (FileName) ;
-  if (size == -1 || size > 1024 * 1024)
+  const long long length = GetFileLength (FileName) ;
+  if (length == -1 || length > 1024 * 1024)
     return (false) ;
+  const int size = (int) length ;
   if ((f = fopen (FileName, "rb")) == NULL)
     return (false) ;
   char *buffer = new char [size + 1] ;

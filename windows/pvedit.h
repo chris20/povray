@@ -40,8 +40,6 @@
 
 #include "povwin_version.h"
 
-#define EDITDLLVERSION            0x0302
-
 #define MAX_EDITORS               32
 
 #define EDIT_CAN_OPEN             0x01
@@ -53,6 +51,7 @@
 #define EDIT_CURRENT_MODIFIED     0x40
 #define EDIT_ANY_MODIFIED         0x80
 #define EDIT_DRAG_ACTIVE          0x100
+#define EDIT_HAS_NAME             0x200   // the file in front has a name: it is not an untitled text
 
 #define RENDER_MESSAGE            WM_USER + 1000
 #define CREATE_RENDERWIN_MESSAGE  WM_USER + 1005
@@ -62,7 +61,6 @@
 #define SHOW_MESSAGES_MESSAGE     WM_USER + 1025
 #define KEYWORD_LOOKUP_MESSAGE    WM_USER + 1030
 #define RENDERWIN_CLOSE_MESSAGE   WM_USER + 1035
-#define HIDE_NEWUSER_HELP_MESSAGE WM_USER + 1040
 #define COPY_COMMANDLINE_MESSAGE  WM_USER + 1045
 #define POVMS_QUEUE_MESSAGE       WM_USER + 1050
 #define TASKBAR_NOTIFY_MESSAGE    WM_USER + 1100 // reserved 1100-1199
@@ -74,20 +72,11 @@
 #define REGKEY                    "POV-Ray"
 #define REGVERKEY                 "v" POVWIN_DIR_VERSION_STRING
 
+struct MessagePaneStyle ;                           // cmedit\msgpane.h
+struct MessageHost ;                                // cmedit\msgsettings.h
+
 namespace povwin
 {
-
-enum
-{
-  GetFileMenu,
-  GetEditMenu,
-  GetSearchMenu,
-  GetTextMenu,
-  GetInsertMenu,
-  GetOptionsMenu,
-  GetAppearanceMenu,
-  GetWindowMenu
-} ;
 
 enum
 {
@@ -95,7 +84,8 @@ enum
   NotifyEditStateChange,
   NotifyModifiedChange,
   NotifyExitRequest,
-  NotifyFocusSaveModified
+  NotifyFocusSaveModified,
+  NotifyEditorMessage                     // lParam = const char *, one line for the message window
 } ;
 
 typedef enum
@@ -111,14 +101,13 @@ typedef enum
   StatusLast
 } StatusBarSection ;
 
-bool LoadEditorDLL (char *path, bool missingOK) ;
+void EditInitialise (HINSTANCE hInst) ;
 HWND InitialiseEditor (HWND ParentWindow, HWND StatusWindow, const char *BinariesPath, const char *DocumentsPath) ;
 void SetEditorPosition (int x, int y, int w, int h) ;
 void EditSetMessageWindow (HWND MessageWindow) ;
 void EditRestoreState (int RestoreFiles) ;
 void EditSaveState (void) ;
 bool EditSelectFile (char *FileName) ;
-bool EditCanShowBuiltinFile (void) ;
 bool EditShowBuiltinFile (const char *Path) ;
 bool EditBrowseFile (bool CreateNewWindow) ;
 bool EditOpenFile (char *FileName) ;
@@ -130,22 +119,37 @@ DWORD EditGetFlags (void) ;
 char *EditGetFilename (bool IncludeModifiedIndicator) ;
 void EditNextTab (bool Forward) ;
 bool EditCanClose (bool AllFiles) ;
+bool EditUnsavedFiles (std::vector<std::string> *Names) ;    // what it asks about; true: a window for the name of a file is open, so it says no
 bool EditSaveModified (char *FileName) ;
-bool EditEnabled (void) ;
-void EditSetState (bool on) ;
 bool EditShowMessages (bool on) ;
-void EditDispatchMenuId (DWORD id) ;
 void EditSetVisible (bool visible) ;
-HMENU EditGetMenu (int which) ;
 void EditUnload (void) ;
 void EditSetNotifyBase (HWND WindowHandle, int MessageBase) ;
 void EditUpdateMenus (HMENU MenuHandle) ;
 void EditContextHelp (void) ;
 void EditSetFocus (void) ;
 bool EditShowParseError (const char *FileName, const char *Message, int Line, int Col) ;
+bool EditGotoFilePosition (const char *FileName, int Line, int Col) ;
+int EditGetMessageMaxLines (void) ;
+void EditGetMessageLook (MessagePaneStyle *Style) ;
+void EditSetMessageHost (const MessageHost *Host) ;
+void EditSaveMessageBlocks (void) ;
+bool EditMessageOldFontPending (void) ;
+void EditCarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault) ;
+bool EditMessagePaneKey (UINT Vk) ;
+void EditMessagePaneFind (void) ;
+void EditMessagePaneFindNext (bool Reverse) ;
 bool EditPassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD *rVal) ;
 void EditSetKeywords (LPCSTR SDLKeywords, LPCSTR INIKeywords) ;
 const char **EditGetWindowList(void);
+void EditDpiChanged (int Dpi) ;
+void EditForwardMessage (UINT message, WPARAM wParam, LPARAM lParam) ;
+HACCEL EditGetAccelerators (void) ;                 // the main window's keys, from the editor's key map
+bool EditKeyIsTyped (UINT Vk) ;                     // a key that goes down types a character with AltGr, and is no command
+bool EditBesideKey (UINT Vk) ;                      // a key in a window beside the main one: true if it is one of the editor's
+                                                    // commands for files, searching, ..., which is posted (KeyBeside)
+const char *EditMenuKeyText (int Id) ;              // "Ctrl+S": the key that a menu shows for a command, "" if none
+void EditAskKeySet (void) ;                         // the first-start question about the key set, if it is due
 
 }
 

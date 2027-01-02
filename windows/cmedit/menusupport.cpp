@@ -2,7 +2,7 @@
 ///
 /// @file windows/cmedit/menusupport.cpp
 ///
-/// This file is part of the CodeMax editor support code.
+/// This file is part of the editor's code.
 ///
 /// @author Christopher J. Cason
 ///
@@ -36,12 +36,16 @@
 //******************************************************************************
 
 #include "cmedit.h"
-#include "ccodemax.h"
+#include "cscintilla.h"
 #include "settings.h"
 #include "menusupport.h"
 #include "eventhandlers.h"
 #include "editorinterface.h"
+#include "..\pvcommands.h"
 #include "..\pvedit.h"
+#include "keymap.h"
+#include "editcmds.h"
+#include "msgpane.h"
 
 extern int              EditorCount ;
 extern int              EditDragOffset ;
@@ -50,60 +54,109 @@ extern int              AutoReload ;
 extern bool             CreateBackups ;
 extern bool             LastOverwrite ;
 extern bool             UndoAfterSave ;
+extern EditConfigStruct EditConfig ;
 extern bool             MessagePaneVisible ;
 extern HWND             hMainWindow ;
 extern HMENU            hMainMenu ;
-extern HMENU            hPopupMenu ;
-extern HMENU            hFileMenu ;
-extern HMENU            hEditMenu ;
-extern HMENU            hSearchMenu ;
-extern HMENU            hTextMenu ;
-extern HMENU            hEditorMenu ;
-extern HMENU            hInsertMenu ;
-extern HMENU            hOlderFilesMenu ;
-extern HMENU            hWindowMenu ;
 extern CCodeMax         *Editor ;
 extern const char       *WindowList[MAX_EDITORS + 1];
+extern char             MessageWinTitle [] ;
 extern CStdStringList   RecentFiles ;
 extern CStdStringList   OlderFiles ;
 
 //------------------------------------------------------------------------------------------------------------------------
 
+// the most characters of a file name a menu shows; a longer one would make its menu as wide as the screen
+const int               MenuNameLimit = 48 ;
+
+// Shortened to at most Limit characters: the beginning and the end (with the extension) around Ellipsis. The text is
+// cut between whole characters (UTF-16 here, so never inside a character of the system code page, nor between the
+// halves of a surrogate pair).
+static std::wstring ShortenName (const std::wstring &Name, const std::wstring &Ellipsis, size_t Limit)
+{
+  if (Name.size () <= Limit)
+    return (Name) ;
+  size_t keep = Limit - Ellipsis.size () ;
+  size_t head = keep - keep / 2 ;
+  size_t from = Name.size () - keep / 2 ;
+  if (head > 0 && IS_HIGH_SURROGATE (Name [head - 1]))
+    head-- ;
+  if (from < Name.size () && IS_LOW_SURROGATE (Name [from]))
+    from++ ;
+  return (Name.substr (0, head) + Ellipsis + Name.substr (from)) ;
+}
+
+// A file name as a menu shows it: one longer than MenuNameLimit characters is shortened in the middle, with an
+// ellipsis character where the system code page has one and "..." where it has not; an ampersand is doubled, so that
+// it is not taken for a mnemonic. The menus are ANSI: the name is in the system code page.
+CStdString MenuFileName (const char *Name)
+{
+  CStdString  result ;
+  BOOL        lost = FALSE ;
+
+  if (Name == NULL || *Name == '\0')
+    return (result) ;
+  int wn = MultiByteToWideChar (CP_ACP, 0, Name, -1, NULL, 0) ;
+  if (wn <= 1)
+    return (result) ;
+  std::wstring wide (wn - 1, L'\0') ;
+  MultiByteToWideChar (CP_ACP, 0, Name, -1, &wide [0], wn) ;
+  std::wstring shown = ShortenName (wide, L"\x2026", MenuNameLimit) ;
+  if (shown != wide)
+  {
+    WideCharToMultiByte (CP_ACP, WC_NO_BEST_FIT_CHARS, L"\x2026", 1, NULL, 0, NULL, &lost) ;
+    if (lost)
+      shown = ShortenName (wide, L"...", MenuNameLimit) ;
+  }
+  int an = WideCharToMultiByte (CP_ACP, 0, shown.data (), (int) shown.size (), NULL, 0, NULL, NULL) ;
+  std::string ansi (an > 0 ? an : 0, '\0') ;
+  if (an > 0)
+    WideCharToMultiByte (CP_ACP, 0, shown.data (), (int) shown.size (), &ansi [0], an, NULL, NULL) ;
+  for (size_t i = 0 ; i < ansi.size () ; i++)
+  {
+    if (ansi [i] == '&')
+      result += '&' ;
+    result += ansi [i] ;
+  }
+  return (result) ;
+}
+
+// the full path of a recent, older or open file whose menu item is highlighted, for the status bar; empty if Id is
+// none of those
+CStdString MenuFilePath (DWORD Id)
+{
+  if (Id >= CM_FIRSTRECENTFILE && Id <= CM_LASTRECENTFILE && (int) (Id - CM_FIRSTRECENTFILE) < RecentFiles.ItemCount ())
+    return (DecodeFilename (GetField (RecentFiles [Id - CM_FIRSTRECENTFILE], 0))) ;
+  if (Id >= CM_FIRSTOLDERFILE && Id <= CM_LASTOLDERFILE && (int) (Id - CM_FIRSTOLDERFILE) < OlderFiles.ItemCount ())
+    return (DecodeFilename (GetField (OlderFiles [Id - CM_FIRSTOLDERFILE], 0))) ;
+  // the Messages entry is not a file
+  if (Id >= CM_FIRSTWINDOW && Id <= CM_LASTWINDOW && Id - CM_FIRSTWINDOW < MAX_EDITORS + 1 && WindowList [Id - CM_FIRSTWINDOW] != NULL &&
+      WindowList [Id - CM_FIRSTWINDOW] != MessageWinTitle)
+    return (WindowList [Id - CM_FIRSTWINDOW]) ;
+  return ("") ;
+}
+
 void MakeRecentMenus (void)
 {
-  int                count = RecentFiles.ItemCount () ;
-  int                index ;
-  CStdString         str ;
+  std::vector<povwin::MenuListEntry> entries ;
+  CStdString  str ;
 
-  while ((index = GetMenuItemCount (hFileMenu) - 1) > 0 && GetSubMenu (hFileMenu, index) != hOlderFilesMenu)
-    if (!DeleteMenu (hFileMenu, index, MF_BYPOSITION))
-      break ;
-  if (GetSubMenu (hFileMenu, index) == hOlderFilesMenu)
-    EnableMenuItem (hFileMenu, index, MF_BYPOSITION | (OlderFiles.ItemCount () ? MF_ENABLED : MF_GRAYED)) ;
-  if (count > 0)
+  for (int i = 0 ; i < RecentFiles.ItemCount () ; i++)
   {
-    AppendMenu (hFileMenu, MF_SEPARATOR, 0, 0) ;
-    for (int i = 0 ; i < count ; i++)
-    {
-      str.Format ("&%d. %s", i + 1, (LPCSTR) GetBaseName (GetField (RecentFiles [i], 0))) ;
-      AppendMenu (hFileMenu, MF_STRING, CM_FIRSTRECENTFILE + i, str) ;
-    }
+    str.Format ("&%d. %s", i + 1, (LPCSTR) MenuFileName (GetBaseName (DecodeFilename (GetField (RecentFiles [i], 0))))) ;
+    entries.push_back ({ (LPCSTR) str, CM_FIRSTRECENTFILE + i, NULL, 0, 0 }) ;
   }
+  povwin::SetMenuList (hMainMenu, CM_LISTRECENT, entries) ;
 }
 
 void MakeOlderMenus (void)
 {
-  int                count = OlderFiles.ItemCount () ;
-  CStdString         str ;
+  std::vector<povwin::MenuListEntry> entries ;
 
-  while (GetMenuItemCount (hOlderFilesMenu) > 0)
-    if (!DeleteMenu (hOlderFilesMenu, 0, MF_BYPOSITION))
-      break ;
-  for (int i = 0 ; i < count ; i++)
-  {
-    str = GetBaseName (GetField (OlderFiles [i], 0)) ;
-    AppendMenu (hOlderFilesMenu, MF_STRING, CM_FIRSTOLDERFILE + i, str) ;
-  }
+  for (int i = 0 ; i < OlderFiles.ItemCount () ; i++)
+    entries.push_back ({ (LPCSTR) MenuFileName (GetBaseName (DecodeFilename (GetField (OlderFiles [i], 0)))), CM_FIRSTOLDERFILE + i, NULL, 0, 0 }) ;
+  povwin::SetMenuList (hMainMenu, CM_LISTOLDER, entries) ;
+  EnableMenuItem (CM_MENUOLDERFILES, !entries.empty ()) ;
 }
 
 void AddToRecent (LPCTSTR FileName)
@@ -135,42 +188,12 @@ void AddToRecent (LPCTSTR FileName)
 
 void UpdateRecent (void)
 {
-  int                   count ;
   CCodeMax              *e ;
-  CStdString            str ;
 
-  count = RecentFiles.ItemCount () ;
-  for (int i = 0 ; i < count ; i++)
-  {
-    str = GetField (RecentFiles [i], 0) ;
-    if ((e = FindEditor (str)) == NULL)
-      continue ;
-    str.Format ("%s,%d,%d,%d,%d,%d,%d",
-                EncodeFilename(e->m_Tag.LongName).c_str(),
-                e->GetLineNo (),
-                e->GetColNo (),
-                e->GetTopLine (),
-                (int) e->GetLanguage (),
-                e->GetTabSize (),
-                (int) e->GetAutoIndent ()) ;
-    RecentFiles [i] = str ;
-  }
-  count = OlderFiles.ItemCount () ;
-  for (int i = 0 ; i < count ; i++)
-  {
-    str = GetField (OlderFiles [i], 0) ;
-    if ((e = FindEditor (str)) == NULL)
-      continue ;
-    str.Format ("%s,%d,%d,%d,%d,%d,%d",
-                EncodeFilename(e->m_Tag.LongName).c_str(),
-                e->GetLineNo (),
-                e->GetColNo (),
-                e->GetTopLine (),
-                (int) e->GetLanguage (),
-                e->GetTabSize (),
-                (int) e->GetAutoIndent ()) ;
-    OlderFiles [i] = str ;
-  }
+  for (CStdStringList *list : { &RecentFiles, &OlderFiles })
+    for (int i = 0 ; i < list->ItemCount () ; i++)
+      if ((e = FindEditor (GetField ((*list) [i], 0))) != NULL)
+        (*list) [i] = FileEntry (e) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -178,269 +201,149 @@ void UpdateRecent (void)
 void EnableMenuItem (DWORD id, bool state)
 {
   EnableMenuItem (hMainMenu, id, state ? MF_ENABLED : MF_GRAYED) ;
-  EnableMenuItem (hPopupMenu, id, state ? MF_ENABLED : MF_GRAYED) ;
-  EnableMenuItem (hWindowMenu, id, state ? MF_ENABLED : MF_GRAYED) ;
 }
 
 void CheckMenuItem (DWORD id, bool state)
 {
   CheckMenuItem (hMainMenu, id, state ? MF_CHECKED : MF_UNCHECKED) ;
-  CheckMenuItem (hPopupMenu, id, state ? MF_CHECKED : MF_UNCHECKED) ;
 }
 
-bool IsMenuItemChecked (DWORD id)
-{
-  int val = GetMenuState (hMainMenu, id, MF_BYCOMMAND) ;
-  if (val != -1)
-    return ((val & MF_CHECKED) != 0) ;
-  val = GetMenuState (hPopupMenu, id, MF_BYCOMMAND) ;
-  if (val != -1)
-    return ((val & MF_CHECKED) != 0) ;
-  return (false) ;
-}
-
-bool ToggleMenuItem (DWORD id)
-{
-  bool state = !IsMenuItemChecked (id) ;
-  CheckMenuItem (hMainMenu, id, state ? MF_CHECKED : MF_UNCHECKED) ;
-  CheckMenuItem (hPopupMenu, id, state ? MF_CHECKED : MF_UNCHECKED) ;
-  return (state) ;
-}
-
-void CheckMenuRadioItem (DWORD idItem, DWORD idFirst, DWORD idLast)
-{
-  CheckMenuRadioItem (hMainMenu, idFirst, idLast, idItem, MF_BYCOMMAND) ;
-  CheckMenuRadioItem (hPopupMenu, idFirst, idLast, idItem, MF_BYCOMMAND) ;
-}
-
-void SetMenuItemText (DWORD idItem, LPCSTR str)
-{
-  ModifyMenu (hMainMenu, idItem, MF_STRING, idItem, str) ;
-  ModifyMenu (hPopupMenu, idItem, MF_STRING, idItem, str) ;
-  ModifyMenu (hWindowMenu, idItem, MF_STRING, idItem, str) ;
-}
-
-CStdString GetMenuItemText (DWORD idItem)
-{
-  char                  str [256] ;
-  MENUITEMINFO          info ;
-
-  info.cbSize = sizeof (MENUITEMINFO) ;
-  info.fMask = MIIM_TYPE ;
-  info.dwTypeData = str ;
-  info.cch = sizeof (str) ;
-
-  if (GetMenuItemInfo (hMainMenu, idItem, false, &info))
-    return (str) ;
-  if (GetMenuItemInfo (hPopupMenu, idItem, false, &info))
-    return (str) ;
-  return ("") ;
-}
-
-//------------------------------------------------------------------------------------------------------------------------
-
-CStdString HotKeyString (WORD Command)
-{
-  int                   count ;
-  CodemaxHotkey         *hotkeys ;
-  CodemaxHotkey         lastKey ;
-  CodemaxHotkey         key ;
-  CStdString            str ;
-
-  if ((count = CCodeMax::GetHotKeysForCmd (Command, NULL)) == 0)
-    return (str) ;
-  hotkeys = new CodemaxHotkey [count] ;
-  CCodeMax::GetHotKeysForCmd (Command, hotkeys) ;
-  while (count--)
-  {
-    key = hotkeys [count] ;
-    if (str != "")
-    {
-      bool lastIsChar = lastKey.VirtKey1 >= '0' && lastKey.VirtKey1 <= 'Z' ;
-      bool thisIsChar = key.VirtKey1 >= '0' && key.VirtKey1 <= 'Z' ;
-      if (lastIsChar && !thisIsChar)
-        continue ;
-      if (lastIsChar && thisIsChar)
-        if (lastKey.VirtKey1 < key.VirtKey1)
-          continue ;
-    }
-    str = CCodeMax::GetHotKeyString (key) ;
-    lastKey = key ;
-  }
-  delete [] hotkeys ;
-  return (str) ;
-}
-
-//------------------------------------------------------------------------------------------------------------------------
-
-void SetMenuShortcut (DWORD idItem, WORD Command)
-{
-  int         pos ;
-  CStdString  text = GetMenuItemText (idItem) ;
-  CStdString  hks = HotKeyString (Command) ;
-
-  if ((pos = text.Find ("\t")) >= 0)
-    text = text.Left (pos) ;
-  if (hks != "")
-    text += "\t" + hks ;
-  SetMenuItemText (idItem, text) ;
-}
-
+// the keys behind the entries of the menu bar, from the key map
 void SetMenuShortcuts (void)
 {
-  SetMenuShortcut (CM_UNDO, CODEMAX_CMD_UNDO) ;
-  SetMenuShortcut (CM_REDO, CODEMAX_CMD_REDO) ;
-  SetMenuShortcut (CM_CUT, CODEMAX_CMD_CUT) ;
-  SetMenuShortcut (CM_COPY, CODEMAX_CMD_COPY) ;
-  SetMenuShortcut (CM_PASTE, CODEMAX_CMD_PASTE) ;
-  SetMenuShortcut (CM_DELETE, CODEMAX_CMD_DELETE) ;
-  SetMenuShortcut (CM_SELECTALL, CODEMAX_CMD_SELECTALL) ;
-  SetMenuShortcut (CM_FIND, CODEMAX_CMD_FIND) ;
-  SetMenuShortcut (CM_REPLACE, CODEMAX_CMD_FINDREPLACE) ;
-  SetMenuShortcut (CM_FINDNEXT, CODEMAX_CMD_FINDNEXT) ;
-  SetMenuShortcut (CM_MATCHBRACE, CODEMAX_CMD_GOTOMATCHBRACE) ;
-  SetMenuShortcut (CM_GOTOLINE, CODEMAX_CMD_GOTOLINE) ;
-  SetMenuShortcut (CM_PROPERTIES, CODEMAX_CMD_PROPERTIES) ;
-
-  SetMenuShortcut (CM_INDENTSELECTION, CODEMAX_CMD_INDENTSELECTION) ;
-  SetMenuShortcut (CM_INDENTSELECTIONPREVIOUS, CODEMAX_CMD_INDENTTOPREV) ;
-  SetMenuShortcut (CM_UNDENTSELECTION, CODEMAX_CMD_UNINDENTSELECTION) ;
-  SetMenuShortcut (CM_UPPERCASESELECTION, CODEMAX_CMD_UPPERCASESELECTION) ;
-  SetMenuShortcut (CM_LOWERCASESELECTION, CODEMAX_CMD_LOWERCASESELECTION) ;
-  SetMenuShortcut (CM_SPACESTOTABS, CODEMAX_CMD_TABIFYSELECTION) ;
-  SetMenuShortcut (CM_TABSTOSPACES, CODEMAX_CMD_UNTABIFYSELECTION) ;
-
-  SetMenuShortcut (CM_SHOWWHITESPACE, CODEMAX_CMD_TOGGLEWHITESPACEDISPLAY) ;
-  SetMenuShortcut (CM_SETREPEATCOUNT, CODEMAX_CMD_SETREPEATCOUNT) ;
-  SetMenuShortcut (CM_RECORDMACRO, CODEMAX_CMD_RECORDMACRO) ;
-  SetMenuShortcut (CM_PLAYMACRO1, CODEMAX_CMD_PLAYMACRO1) ;
-  SetMenuShortcut (CM_PLAYMACRO2, CODEMAX_CMD_PLAYMACRO2) ;
-  SetMenuShortcut (CM_PLAYMACRO3, CODEMAX_CMD_PLAYMACRO3) ;
-  SetMenuShortcut (CM_PLAYMACRO4, CODEMAX_CMD_PLAYMACRO4) ;
-  SetMenuShortcut (CM_PLAYMACRO5, CODEMAX_CMD_PLAYMACRO5) ;
-  SetMenuShortcut (CM_PLAYMACRO6, CODEMAX_CMD_PLAYMACRO6) ;
-  SetMenuShortcut (CM_PLAYMACRO7, CODEMAX_CMD_PLAYMACRO7) ;
-  SetMenuShortcut (CM_PLAYMACRO8, CODEMAX_CMD_PLAYMACRO8) ;
-  SetMenuShortcut (CM_PLAYMACRO9, CODEMAX_CMD_PLAYMACRO9) ;
-  SetMenuShortcut (CM_PLAYMACRO10, CODEMAX_CMD_PLAYMACRO10) ;
-  SetMenuShortcut (CM_CLEARALLBOOKMARKS, CODEMAX_CMD_BOOKMARKCLEARALL) ;
-  SetMenuShortcut (CM_FIRSTBOOKMARK, CODEMAX_CMD_BOOKMARKJUMPTOFIRST) ;
-  SetMenuShortcut (CM_LASTBOOKMARK, CODEMAX_CMD_BOOKMARKJUMPTOLAST) ;
-  SetMenuShortcut (CM_NEXTBOOKMARK, CODEMAX_CMD_BOOKMARKNEXT) ;
-  SetMenuShortcut (CM_PREVIOUSBOOKMARK, CODEMAX_CMD_BOOKMARKPREV) ;
-  SetMenuShortcut (CM_TOGGLEBOOKMARK, CODEMAX_CMD_BOOKMARKTOGGLE) ;
-
-  SetMenuShortcut (CM_SAVE, CM_SAVE) ;
-  SetMenuShortcut (CM_SAVEAS, CM_SAVEAS) ;
-  SetMenuShortcut (CM_SAVEALL, CM_SAVEALL) ;
-  SetMenuShortcut (CM_EXIT, CM_EXIT) ;
-  SetMenuShortcut (CM_SHOWMESSAGES, CM_SHOWMESSAGES) ;
-  SetMenuShortcut (CM_NEWFILE, CM_NEWFILE) ;
-  SetMenuShortcut (CM_OPENFILE, CM_OPENFILE) ;
-  SetMenuShortcut (CM_PRINT, CM_PRINT) ;
-  SetMenuShortcut (CM_PAGESETUP, CM_PAGESETUP) ;
-
-  SetMenuShortcut (CM_CLOSECURRENTFILE, CM_CLOSECURRENTFILE) ;
-  SetMenuShortcut (CM_CLOSEALLFILES, CM_CLOSEALLFILES) ;
-  SetMenuShortcut (CM_CLOSEALLBUTTHIS, CM_CLOSEALLBUTTHIS) ;
-  SetMenuShortcut (CM_SHIFTLEFT, CM_SHIFTLEFT) ;
-  SetMenuShortcut (CM_SHIFTRIGHT, CM_SHIFTRIGHT) ;
+  povwin::SetMenuKeys (hMainMenu, MenuKeyText) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
 
+// a new text has no place on the disk before it is saved, and a file that is built into the program has none at all
+bool IsOnDisk (const CScintilla *e)
+{
+  return (e->m_Tag.LongName [0] != '\0' && !IsBuiltinName (e->m_Tag.LongName)) ;
+}
+
+// What can be chosen in the entries of the menu bar that belong to the editor, and what is ticked. This is asked for when
+// a menu opens, and also when a key is pressed that stands for an entry of the bar: a gray entry makes its key dead.
 void SetMenuState (void)
 {
-  bool        canCut = Editor != NULL && Editor->CanCut () ;
+  const bool  text = Editor != NULL ;                           // a file is in front, not the messages
+  const bool  canCut = text && Editor->CanCut () ;
+  const bool  canOpen = EditorCount < MAX_EDITORS ;
+  const bool  bookmarks = text && Editor->Send (SCI_MARKERNEXT, 0, 1 << CScintilla::MarkerBookmark) >= 0 ;
+  // Copy, Find, Fold All ... act on the message pane while it has the keyboard, and on the Messages tab
+  const bool  pane = MessagePaneIsTarget () ;
+  const bool  messages = pane && !MessagePaneIsEmpty () ;
 
   debug ("SetMenuState\n") ;
-  EnableMenuItem (CM_OPENFILE, EditorCount < MAX_EDITORS) ;
-  EnableMenuItem (CM_UNDO, Editor != NULL && Editor->CanUndo ()) ;
-  EnableMenuItem (CM_REDO, Editor != NULL && Editor->CanRedo ()) ;
-  EnableMenuItem (CM_CUT, canCut) ;
-  EnableMenuItem (CM_COPY, Editor != NULL && Editor->CanCopy ()) ;
-  EnableMenuItem (CM_PASTE, Editor != NULL && Editor->CanPaste ()) ;
-  EnableMenuItem (CM_NEWFILE, EditorCount < MAX_EDITORS) ;
-  EnableMenuItem (CM_OPENFILE, EditorCount < MAX_EDITORS) ;
-  EnableMenuItem (CM_CLOSEFILE, Editor != NULL) ;
-  EnableMenuItem (CM_CLOSEALLFILES, EditorCount > 0) ;
-  EnableMenuItem (CM_CLOSEALLBUTTHIS, EditorCount > 1 && Editor != NULL) ;
-  EnableMenuItem (CM_SHIFTLEFT, Editor != NULL && Editor->m_Index > 0) ;
-  EnableMenuItem (CM_SHIFTRIGHT, Editor != NULL && Editor->m_Index < EditorCount - 1) ;
-  EnableMenuItem (CM_SAVE, Editor != NULL) ;
-  EnableMenuItem (CM_SAVEAS, Editor != NULL) ;
+
+  // File
+  EnableMenuItem (CM_NEWFILE, canOpen) ;
+  EnableMenuItem (CM_OPENFILE, canOpen) ;
+  EnableMenuItem (CM_OPENBUILTINFILE, canOpen) ;
+  EnableMenuItem (CM_SAVE, text) ;
+  EnableMenuItem (CM_SAVEAS, text) ;
   EnableMenuItem (CM_SAVEALL, EditorCount > 0) ;
-  EnableMenuItem (CM_PRINT, Editor != NULL) ;
-  EnableMenuItem (CM_UNDO, Editor != NULL && Editor->CanUndo ()) ;
-  EnableMenuItem (CM_REDO, Editor != NULL && Editor->CanRedo ()) ;
-  EnableMenuItem (CM_CUT, canCut) ;
-  EnableMenuItem (CM_DELETE, canCut) ;
-  EnableMenuItem (CM_COPY, Editor != NULL && Editor->CanCopy ()) ;
-  EnableMenuItem (CM_PASTE, Editor != NULL && Editor->CanPaste ()) ;
-  EnableMenuItem (CM_PLAYMACRO1, CCodeMax::GetMacro (0, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO2, CCodeMax::GetMacro (1, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO3, CCodeMax::GetMacro (2, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO4, CCodeMax::GetMacro (3, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO5, CCodeMax::GetMacro (4, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO6, CCodeMax::GetMacro (5, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO7, CCodeMax::GetMacro (6, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO8, CCodeMax::GetMacro (7, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO9, CCodeMax::GetMacro (8, NULL) > 0) ;
-  EnableMenuItem (CM_PLAYMACRO10, CCodeMax::GetMacro (9, NULL) > 0) ;
+  EnableMenuItem (CM_CLOSEFILE, text) ;
+  EnableMenuItem (CM_CLOSECURRENTFILE, text) ;
+  EnableMenuItem (CM_CLOSEALLFILES, EditorCount > 0) ;
+  EnableMenuItem (CM_PRINT, text) ;
+  EnableMenuItem (CM_SHOWFILEINFOLDER, text && IsOnDisk (Editor)) ;
+  EnableMenuItem (CM_COPYFILEPATH, text && IsOnDisk (Editor)) ;
 
-  EnableMenuItem (CM_SPLITHORIZONTALLY, Editor != NULL && Editor->IsHSplitterEnabled() && Editor->GetHSplitterPos() == 0) ;
-  EnableMenuItem (CM_SPLITVERTICALLY, Editor != NULL && Editor->IsVSplitterEnabled() && Editor->GetVSplitterPos() == 0) ;
-
+  // Edit
+  EnableMenuItem (CM_UNDO, !pane && text && Editor->CanUndo ()) ;
+  EnableMenuItem (CM_REDO, !pane && text && Editor->CanRedo ()) ;
+  EnableMenuItem (CM_CUT, !pane && canCut) ;
+  EnableMenuItem (CM_COPY, pane ? MessagePaneHasSelection () : text && Editor->CanCopy ()) ;
+  EnableMenuItem (CM_PASTE, !pane && text && Editor->CanPaste ()) ;
+  EnableMenuItem (CM_DELETE, !pane && canCut) ;
+  EnableMenuItem (CM_SELECTALL, pane ? messages : text) ;
   EnableMenuItem (CM_INDENTSELECTION, canCut) ;
-  EnableMenuItem (CM_INDENTSELECTIONPREVIOUS, canCut) ;
   EnableMenuItem (CM_UNDENTSELECTION, canCut) ;
+  EnableMenuItem (CM_INDENTSELECTIONPREVIOUS, canCut) ;
+  for (int id = CM_INDENTSTYLEFIRST ; id <= CM_INDENTSTYLELAST ; id++)
+  {
+    EnableMenuItem (id, text) ;
+    CheckMenuItem (id, text && id == CM_INDENTSTYLEFIRST + (int) Editor->GetAutoIndent ()) ;
+  }
+  EnableMenuItem (CM_SETTABSIZE, text) ;
+  EnableMenuItem (CM_TABSTOSPACES, canCut) ;
+  EnableMenuItem (CM_SPACESTOTABS, canCut) ;
   EnableMenuItem (CM_UPPERCASESELECTION, canCut) ;
   EnableMenuItem (CM_LOWERCASESELECTION, canCut) ;
-  EnableMenuItem (CM_SPACESTOTABS, canCut) ;
-  EnableMenuItem (CM_TABSTOSPACES, canCut) ;
 
-  CheckMenuItem (CM_SHOWWHITESPACE, Editor != NULL && Editor->IsWhitespaceDisplayEnabled ()) ;
-  CheckMenuItem (CM_UNDOAFTERSAVE, UndoAfterSave) ;
-  CheckMenuItem (CM_CREATEBACKUPS, CreateBackups) ;
+  // Search
+  EnableMenuItem (CM_FIND, pane ? messages : text) ;
+  EnableMenuItem (CM_REPLACE, text) ;
+  EnableMenuItem (CM_FINDNEXT, pane ? messages : text) ;
+  EnableMenuItem (CM_GOTOLINE, text) ;
+  EnableMenuItem (CM_MATCHBRACE, text) ;
+  EnableMenuItem (CM_TOGGLEBOOKMARK, text) ;
+  EnableMenuItem (CM_NEXTBOOKMARK, bookmarks) ;
+  EnableMenuItem (CM_PREVIOUSBOOKMARK, bookmarks) ;
+  EnableMenuItem (CM_FIRSTBOOKMARK, bookmarks) ;
+  EnableMenuItem (CM_LASTBOOKMARK, bookmarks) ;
+  EnableMenuItem (CM_CLEARALLBOOKMARKS, bookmarks) ;
 
-  SetMenuItemText (CM_SHOWMESSAGES, MessagePaneVisible ? "Hide Message &Window" : "Show Message &Window") ;
-  SetMenuShortcut (CM_SHOWMESSAGES, CM_SHOWMESSAGES) ;
+  // View: on the Messages tab the pane is all there is, so it can not be hidden there
+  EnableMenuItem (CM_SHOWMESSAGES, text) ;
+  CheckMenuItem (CM_SHOWMESSAGES, !text || MessagePaneVisible) ;
+  EnableMenuItem (CM_ZOOMIN, pane || text) ;
+  EnableMenuItem (CM_ZOOMOUT, pane || text) ;
+  EnableMenuItem (CM_ZOOMRESET, pane || text) ;
+  CheckMenuItem (CM_SHOWWHITESPACE, EditConfig.WhiteSpaceDisplay) ;
+  DisplayUpdateMenu () ;                            // the ticks of Word Wrap, Line Numbers ... (display.cpp)
 
-  if (Editor != NULL)
-  {
-    CheckMenuRadioItem (CM_INDENTSTYLEFIRST + (int) Editor->GetAutoIndent (), CM_INDENTSTYLEFIRST, CM_INDENTSTYLELAST) ;
-    CheckMenuRadioItem (CM_SCROLLFIRST + (int) Editor->GetScrollBars (), CM_SCROLLFIRST, CM_SCROLLLAST) ;
-  }
+  // Insert
+  povwin::EnableMenuList (hMainMenu, CM_LISTINSERT, text && !Editor->IsReadOnly ()) ;
 
-  CheckMenuRadioItem (CM_AUTORELOADFIRST + AutoReload, CM_AUTORELOADFIRST, CM_AUTORELOADLAST) ;
+  // Tools and Window
+  MacroUpdateMenu () ;                              // the macros, their names and the recording (macros.cpp)
+  EnableMenuItem (CM_NEXTWINDOW, EditorCount > 0) ; // (the Messages tab is one too)
+  EnableMenuItem (CM_PREVWINDOW, EditorCount > 0) ;
+  EnableMenuItem (CM_SHIFTLEFT, text && Editor->m_Index > 0) ;
+  EnableMenuItem (CM_SHIFTRIGHT, text && Editor->m_Index < EditorCount - 1) ;
+  EnableMenuItem (CM_CLOSEALLBUTTHIS, text && EditorCount > 1) ;
+  CheckMenuItem (CM_MULTILINETABS, GetMultiLineTabs ()) ;
+
+  // Help
+  EnableMenuItem (CM_CONTEXTHELP, text) ;
+
+  EditCmdUpdateMenu () ;                            // the newer edit commands (editcmds.cpp) ...
+  EnableMenuItem (CM_FINDPREVIOUS, pane ? messages : text) ;    // ... of which two act on the pane too
+  EnableMenuItem (CM_FOLDALL, pane ? messages : text && EditConfig.Display.FoldMargin) ;
+  EnableMenuItem (CM_UNFOLDALL, pane ? messages : text) ;
+
+  EnableMenuItem (CM_OPENFILEUNDERCURSOR, text && Editor->LocateIncludeFilename (Editor->GetLineNo (), Editor->GetColNo ()) != "") ;
+
+  // what changes the text is gray while it cannot be changed (the lists have looked for themselves)
+  if (text && Editor->IsReadOnly ())
+    for (int id : povwin::CommandsInBar ())
+      if (EditCmdChanges ((WORD) id))
+        EnableMenuItem (id, false) ;
+}
+
+// Whether the entry of the menu bar for this command can be chosen now. The main window is asked as if the menu opened, so
+// this holds for the program's own commands too.
+bool MenuCommandEnabled (WORD Id)
+{
+  SendMessage (hMainWindow, WM_INITMENU, (WPARAM) hMainMenu, 0) ;
+  UINT state = GetMenuState (hMainMenu, povwin::CommandInBar (Id), MF_BYCOMMAND) ;
+  return (state != (UINT) -1 && (state & (MF_GRAYED | MF_DISABLED)) == 0) ;
 }
 
 void UpdateWindowMenu (void)
 {
-  int             i;
-  char            str[_MAX_PATH];
-  const char      *s;
+  std::vector<povwin::MenuListEntry> entries ;
 
-  for (i = 0; i < MAX_EDITORS + 1; i++)
-    DeleteMenu (hWindowMenu, i + CM_FIRSTWINDOW, MF_BYCOMMAND) ;
-  for (i = 0; i < MAX_EDITORS + 1; i++)
+  for (int i = 0 ; i < MAX_EDITORS + 1 && WindowList [i] != NULL ; i++)
   {
-    if (WindowList[i] == NULL)
-      break;
-    if ((s = strrchr(WindowList[i], '\\')) == NULL)
-      s = WindowList[i];
-    else
-      s++;
-    if (i < 9)
-      sprintf(str, "&%d %s", i + 1, s);
-    else if (i == 9)
-      sprintf(str, "1&0 %s", s);
-    else
-      sprintf(str, "%d %s", i + 1, s);
-    AppendMenu(hWindowMenu, MF_STRING, i + CM_FIRSTWINDOW, str) ;
+    const char  *s = strrchr (WindowList [i], '\\') ;
+    std::string number = std::to_string (i + 1) ;
+    // the first ten have their number as letter, the tenth the 0
+    if (i < 10)
+      number.insert (number.size () - 1, "&") ;
+    entries.push_back ({ number + " " + (LPCSTR) MenuFileName (s == NULL ? WindowList [i] : s + 1), CM_FIRSTWINDOW + i, NULL, 0, 0 }) ;
   }
-  DrawMenuBar (hMainWindow) ;
+  povwin::SetMenuList (hMainMenu, CM_LISTTABS, entries) ;
 }
-
-//------------------------------------------------------------------------------------------------------------------------
-

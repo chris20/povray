@@ -82,17 +82,46 @@
 #include "pvengine.h"
 #include "resource.h"
 #include "pvdialog.h"
+#include "pvqueue.h"
+#include "pvoptline.h"
+#include "pvpicsettings.h"
+#include "pvsections.h"
 #include "pvguiext.h"
 #include "pvedit.h"
+#include "pvdpi.h"
+#include "pvfilename.h"
+#include "pvfolder.h"
+#include "pvhelp.h"
+#include "pvabout.h"
+#include "pvask.h"
+#include "pvplaces.h"
+#include "cmedit\msgpane.h"
+#include "pvmsgmodel.h"
 #include "backend/control/benchmark.h"
 #include "pvdisplay.h"
+#include "renderpos.h"
+#include "pvunderlaygui.h"
+#include "pvpicturewin.h"
 #include "pvstartupfiles.h"
+#include "pvcommands.h"
+#include "pvmenustate.h"
+#include "pvnotices.h"
+#include "pvshutdown.h"
+#include "pvtaskbar.h"
+#include "pvrendertime.h"
+#include "pvcontinue.h"
+#include "pvprefsdata.h"
+#include "pvfind.h"
 #include "base/builtinfiles.h"
 #include "base/version_build.h"
 #include "backend/povray.h"
 
 #ifdef RTR_SUPPORT
 #include "rtrsupport.h"
+#include "rtrvidcap.h"
+#include "vidcapask.h"
+#include "pvpermission.h"
+#include "pvpermitted.h"
 #endif
 
 #include "cpuid.h"
@@ -107,7 +136,6 @@
 #include "syspovdebug.h"
 
 typedef HRESULT (CALLBACK* DLLGETVERSIONPROC) (DLLVERSIONINFO *);
-typedef DWORD __stdcall shCopyType (HKEY, LPCTSTR, HKEY, DWORD) ;
 
 #ifndef SM_CMONITORS
 #define SM_XVIRTUALSCREEN       76
@@ -174,11 +202,8 @@ string                  ErrorFilename ;
 unsigned                ErrorLine ;
 unsigned                ErrorCol ;
 unsigned                render_priority = CM_RENDERPRIORITY_NORMAL ;
-unsigned                Duty_Cycle = 9 ;
 unsigned                renderwin_8bits ;
 
-extern int              renderwin_xoffset ;
-extern int              renderwin_yoffset ;
 extern int              renderwin_left ;
 extern int              renderwin_top ;
 extern char             PovLegacyRenderWinClass [] ;
@@ -206,6 +231,8 @@ int                     screen_origin_y ;
 int                     virtual_screen_width ;
 int                     virtual_screen_height ;
 int                     LastRenderPercentage ;
+static TaskbarButton    TheTaskbarButton ;          // the main window's
+static bool             render_failed_unseen ;      // and the user has been in another program since
 int                     renderwin_transparency ;
 int                     cb_expect_selchange ;
 char                    command_line [_MAX_PATH * 3] ;
@@ -215,19 +242,18 @@ char                    source_file_name [_MAX_PATH] ;
 char                    modulePath [_MAX_PATH] ;
 char                    engineHelpPath [_MAX_PATH] ;
 char                    lastRenderName [_MAX_PATH] ;
-char                    lastBitmapName [_MAX_PATH] ;
 char                    lastRenderPath [_MAX_PATH] ;
-char                    lastBitmapPath [_MAX_PATH] ;
 char                    lastQueuePath [_MAX_PATH] ;
 char                    lastSecondaryIniFilePath [_MAX_PATH] ;
 char                    DefaultRenderIniFileName [_MAX_PATH] ;
 char                    SecondaryRenderIniFileName [_MAX_PATH] ;
-char                    SecondaryRenderIniFileSection [64] ;
-char                    background_file [_MAX_PATH] ;
+char                    SecondaryRenderIniFileSection [SectionNameSize] ;
 char                    EngineIniFileName[_MAX_PATH] ;
 char                    BinariesPath [_MAX_PATH] ;
 char                    DocumentsPath [_MAX_PATH] ;
-char                    LastInferredHome [_MAX_PATH] ;
+char                    SettingsPath [_MAX_PATH] ;      // the folder of pvengine.ini and the other settings files
+bool                    SettingsDirGiven ;              // /INIDIR: SettingsPath was given on the command line
+char                    UserSettingsRoot [_MAX_PATH] ;  // <user folder>\.povray\ when the settings are in it, else empty
 char                    ToolIniFileName [_MAX_PATH] ;
 char                    tool_commands [MAX_TOOLCMD] [MAX_TOOLCMDTEXT] ;
 char                    tool_help [MAX_TOOLCMD] [MAX_TOOLHELPTEXT] ;
@@ -241,12 +267,10 @@ char                    render_complete_sound [_MAX_PATH] ;
 char                    parse_error_sound [_MAX_PATH] ;
 char                    render_error_sound [_MAX_PATH] ;
 char                    FontPath [_MAX_PATH] ;
-char                    *EditDLLPath ;
 bool                    render_complete_sound_enabled ;
 bool                    parse_error_sound_enabled  ;
 bool                    render_error_sound_enabled ;
 bool                    alert_on_completion ;
-bool                    save_settings ;
 bool                    IsW95UserInterface = true;
 bool                    IsW98 ;
 bool                    IsWNT ;
@@ -256,13 +280,11 @@ bool                    IsVista ;
 bool                    running_demo ;
 bool                    running_benchmark ;
 bool                    benchmark_multithread ;
-bool                    fast_scroll ;
 bool                    no_shellout_wait ;
-bool                    tile_background = false ;
 bool                    debugging ;
-bool                    no_palette_warn ;
 bool                    render_lock_up ;
 bool                    RenderwinIsChild = true ;
+static bool             MainSizeMove ;              // the user is moving or sizing the main window
 bool                    demo_mode ;
 bool                    benchmark_mode;
 bool                    ignore_auto_ini ;
@@ -273,10 +295,8 @@ bool                    one_instance = true ;
 bool                    run_renderer ;
 bool                    use_toolbar = true ;
 bool                    use_tooltips = true ;
-bool                    use_editors = true ;
-bool                    editors_enabled = true;
 bool                    resizing ;
-bool                    drop_to_editor ;
+unsigned                drop_choice = dcOpenInEditor ;      // what happens to a scene that is dropped on the window (dcXxx)
 bool                    restore_command_line ;
 bool                    render_requested ;
 bool                    render_auto_close ;
@@ -284,13 +304,10 @@ bool                    noexec ;
 bool                    ExtensionsEnabled = true ;
 bool                    use_taskbar = true ;
 bool                    main_window_hidden ;
-bool                    about_showing ;
 bool                    NoRestore ;
 bool                    IsComCtl5 = false ;
 bool                    IsComCtl6 = false ;
-bool                    allow_rw_source ;
 bool                    no_shell_outs = true ;
-bool                    hide_newuser_help ;
 bool                    info_render_complete = false ;
 bool                    no_status_output = false ;
 bool                    temp_render_region = false ;
@@ -302,9 +319,6 @@ bool                    first_frame = false ;
 bool                    check_new_version ;
 bool                    check_news ;
 bool                    send_system_info ;
-bool                    homeInferred = false ;
-bool                    editSettingsCopied = false ;
-bool                    FreshInstall = false;
 bool                    newVersionPending = false;      // this is the first start of a new version, but it has something to render
 bool                    output_to_file ;
 bool                    UpdateCheckDone = false ;
@@ -320,15 +334,11 @@ HWND                    toolbar_cmdline ;
 HWND                    tab_window ;
 HICON                   ourIcon ;
 HICON                   renderIcon ;
-HFONT                   about_font ;
 HANDLE                  hMainThread ;
 string                  InputFileName ;
-time_t                  SecondCountStart ;
 time_t                  quit ;
-HBITMAP                 hBmpBackground ;
 HBITMAP                 hBmpRendering ;
 HBITMAP                 hBmpIcon ;
-HBITMAP                 hBmpAbout ;
 __int64                 PerformanceFrequency ;
 __int64                 PerformanceCounter1 ;
 __int64                 PerformanceCounter2 ;
@@ -339,48 +349,37 @@ __int64                 UserTimeEnd ;
 __int64                 KernelTimeTotal ;
 __int64                 UserTimeTotal ;
 __int64                 CPUTimeTotal ;
-clock_t                 ClockTimeStart ;
-clock_t                 ClockTimeEnd ;
-clock_t                 ClockTimeTotal ;
-clock_t                 SleepTimeStart ;
-clock_t                 SleepTimeEnd ;
-clock_t                 SleepTimeTotal ;
+static RenderTime       TheRenderTime ;
+static long long        TimeTaken ;                 // by the render, in milliseconds, as it was shown last
 unsigned                class_registered = 0 ;
 unsigned                currentX = 0 ;
 unsigned                currentY = 0 ;
 unsigned                screen_width ;
 unsigned                screen_height ;
 unsigned                screen_depth ;
-unsigned                background_width ;
-unsigned                background_height ;
 unsigned                seconds = 0 ;
 unsigned                toolheight = 0 ;
 unsigned                statusheight = 0 ;
+int                     system_dpi = 96 ;       // the system DPI (96 while the process is DPI-unaware)
+int                     main_dpi = 96 ;         // the DPI the main window's own pixel sizes are scaled for
 unsigned                on_completion = CM_COMPLETION_NOTHING ;
 unsigned                window_count = 0 ;
 unsigned                ThreadCount = 2 ;
 unsigned                NumberOfCPUs ;
 HPALETTE                hPalApp ;
 HPALETTE                hPalBitmap ;
-COLORREF                background_colour ;
-COLORREF                text_colours [3] ;
-COLORREF                custom_colours [16] ;
-COLORREF                background_shade = RGB (1, 1, 1) ;
 HINSTANCE               hInstance ;
-HH_AKLINK               hh_aklink ;
 OSVERSIONINFO           version_info ;
 StatusPanelItem         StatusPanelItems [IDC_STATUS_ID_LAST + 1] ;
-CRITICAL_SECTION        critical_section ;
 
 // key is the name of an included file (all lower case).
 // content is the name of the most recent rendered file that caused it to be included.
 map<string, string>     IncludeToSourceMap;
 map<string, bool>       IncludeAlternateDecisionMap;
 
-char                    queued_files [MAX_QUEUE] [_MAX_PATH] ;
 char                    dir [_MAX_PATH] ;
-unsigned                queued_file_count = 0 ;
 unsigned                auto_render = true ;
+bool                    QueueDue ;                  // the timer asks the main loop to look whether a file of the queue can start
 unsigned                timer_id ;
 unsigned                timer_ticks;
 
@@ -393,83 +392,33 @@ HWND                    main_window ;
 HWND                    message_window ;
 WINDOWPLACEMENT         mainwin_placement ;
 
-char                    PovAboutWinClass [] = CLASSNAMEPREFIX "AboutWinClass" ;
-HWND                    about_window ;
-HWND                    about_buttons [3] ;
-WNDPROC                 about_button_wndproc ;
-unsigned                about_width ;
-unsigned                about_height ;
-HPALETTE                about_palette ;
-
 HWND                    statuspanel ;
 
 char                    PovMessageWinClass [] = CLASSNAMEPREFIX "MessageWinClass" ;
 
-#define NUM_ABOUT_LINKS 7
-RECT                    AboutLinks[NUM_ABOUT_LINKS] =
-                        {
-                          {  23,  14, 188,  87 },
-                          { 104, 397, 184, 409 },
-                          { 185, 397, 262, 409 },
-                          { 263, 397, 370, 409 },
-                          { 371, 397, 480, 409 },
-                          { 481, 397, 560, 409 },
-                          {  32, 411, 154, 423 }
-                        };
-char                    *AboutURLs[NUM_ABOUT_LINKS] =
-                        {
-                          "http://www.povray.org/",
-                          "http://www.digicert.com/",
-                          "http://ntplx.net/",
-                          "http://opensourcelaw.biz/",
-                          "http://www.perforce.com/",
-                          "http://softwarefreedom.org/",
-                          "http://softwarefreedom.org/"
-                        };
-
-const char              *CanInheritFromVersions[] =
-                        {
-#ifdef POVRAY_IS_BETA
-                          "v" POV_RAY_GENERATION,
-#endif
-                          "v3.7",
-                          "v3.6",
-                          NULL // end of list
-                        };
+// The registry key of the earlier version whose settings the user took over at this start ("v3.7", say), then NULL;
+// only NULL when nothing was taken over. The editor may bring its own settings from that key once (pvedit.cpp).
+const char              *TakenOverVersions [2] = { NULL, NULL } ;
+std::vector<std::string> TakenOverFolders ;           // that version's folders, as its registry key names them
+std::string             VersionBeforeThis ;
+static std::string      OlderSettingsFile ;         // the nearest settings of an earlier version, if this start has found some, taken over or not
 
 bool handle_main_command (WPARAM wParam, LPARAM lParam) ;
+static void update_pane_edit_menu (void) ;
 void SetStatusPanelItemText (int id, LPCSTR format, ...) ;
 void ShowAboutBox (void);
+static void ShowLicense (HWND owner) ;
 
-extern int              message_xchar ;
-extern int              message_ychar ;
-extern int              message_scroll_pos_x ;
-extern int              message_scroll_pos_y ;
-extern int              top_message_row ;
-extern int              message_count ;
-extern int              message_cols ;
-extern int              message_rows ;
 extern int              listbox_xchar ;
 extern int              listbox_ychar ;
 extern int              EditFileCount ;
 extern int              message_output_x ;
-extern char             message_font_name [256] ;
 extern char             *EditFiles [] ;
 extern bool             ListenMode ;
-extern bool             keep_messages ;
-extern bool             MenuBarDraw ;
 extern bool             TrackMem;
 extern __int64          PeakMem;
-extern unsigned         message_font_size ;
-extern unsigned         message_font_weight ;
-extern HFONT            message_font ;
 extern HFONT            tab_font ;
 extern HMENU            hMenuBar ;
-extern HMENU            hMainMenu ;
-extern HMENU            hPopupMenus ;
-extern HMENU            hVidcapMenu ;
-extern HACCEL           hAccelerators ;
-extern HINSTANCE        hLibPovEdit ;
 
 #define MAX_INSERT_MENU_SECTIONS  8192
 
@@ -480,25 +429,6 @@ typedef std::vector<int> InsMenuSecList;
 int                     InsertMenuSection;
 bool                    StartInsertRender;
 InsMenuSecList          InsertMenuSections;
-
-typedef struct
-{
-  WORD        wVirtkey ;
-  int         iMessage ;
-  WORD        wRequest ;
-} SCROLLKEYS ;
-
-SCROLLKEYS key2scroll [] =
-{
-  { VK_END,   WM_VSCROLL, SB_BOTTOM   },
-  { VK_PRIOR, WM_VSCROLL, SB_PAGEUP   },
-  { VK_NEXT,  WM_VSCROLL, SB_PAGEDOWN },
-  { VK_UP,    WM_VSCROLL, SB_LINEUP   },
-  { VK_DOWN,  WM_VSCROLL, SB_LINEDOWN },
-  { VK_LEFT,  WM_HSCROLL, SB_PAGEUP   },
-  { VK_RIGHT, WM_HSCROLL, SB_PAGEDOWN },
-  { -1,       -1,         -1          }
-} ;
 
 string StripFilePath (const string& str)
 {
@@ -689,71 +619,48 @@ __int64 GetCPUTime (bool Kernel = true, bool User = true)
   }
 }
 
-char *PPS_String (unsigned pixels, unsigned renderseconds)
+// with how many threads the benchmark runs: all of them, or one
+static unsigned benchmark_threads (void)
 {
-  static char str [128] ;
-
-  if (rendersleep)
-    return ("PAUSED") ;
-
-  if (renderseconds == 0)
-    return ("??? PPS") ;
-
-  if (pixels / renderseconds < 5)
-  {
-    if (pixels * 60 / renderseconds < 5)
-      sprintf (str, "%u PPH", pixels * 3600 / renderseconds) ;
-    else
-      sprintf (str, "%u PPM", pixels * 60 / renderseconds) ;
-  }
-  else
-    sprintf (str, "%u PPS", pixels / renderseconds) ;
-  return (str) ;
+  return (benchmark_mode || benchmark_multithread ? ThreadCount : 1) ;
 }
 
 void PrintRenderTimes (int Finished, int NormalCompletion)
 {
-  int         PixelsRendered = GetSession().GetPixelsRendered();
-  unsigned    STT = SleepTimeTotal ;
+  // (the session counts in an int, which comes out negative for a picture with more than 2,147,483,647 pixels)
+  const unsigned PixelsRendered = GetSession().GetPixelsRendered();
 
-  if (rendersleep)
+  if (rendersleep && Finished)
   {
-    SleepTimeEnd = clock () ;
-    if (Finished)
-    {
-      SleepTimeTotal += SleepTimeEnd - SleepTimeStart ;
-      STT = SleepTimeTotal ;
-      rendersleep = false ;
-    }
-    else
-      STT += SleepTimeEnd - SleepTimeStart ;
+    TheRenderTime.Resume () ;
+    rendersleep = false ;
   }
   KernelTimeEnd = GetCPUTime (true, false) ;
   UserTimeEnd = GetCPUTime (false, true) ;
   KernelTimeTotal = KernelTimeEnd - KernelTimeStart ;
   UserTimeTotal = UserTimeEnd - UserTimeStart ;
   CPUTimeTotal = UserTimeTotal + KernelTimeTotal ;
-  ClockTimeEnd = clock () ;
-  ClockTimeTotal = ClockTimeEnd - ClockTimeStart - STT ;
-  if (ClockTimeTotal >= CLOCKS_PER_SEC)
-    status_printf (StatusPPS, PPS_String (PixelsRendered, ClockTimeTotal / CLOCKS_PER_SEC)) ;
-  say_status_message (StatusRendertime, get_elapsed_time (ClockTimeTotal / CLOCKS_PER_SEC)) ;
+  TimeTaken = TheRenderTime.Taken () ;
+  const double elapsed = max (TimeTaken, 1LL) / 1000.0 ;
+  const double cputotal = CPUTimeTotal / 1000000.0 ;
+  if (TimeTaken >= 1000)
+    say_status_message (StatusPPS, rendersleep ? "PAUSED" : SpeedText (PixelsRendered, TimeTaken / 1000).c_str ()) ;
+  say_status_message (StatusRendertime, ElapsedText (TimeTaken / 1000).c_str ()) ;
   if (IsWNT != 0 && Finished != 0)
   {
     message_printf ("CPU time used: kernel %.02f seconds, user %.02f seconds, total %.02f seconds.\n",
                      KernelTimeTotal / 1000000.0, UserTimeTotal / 1000000.0, CPUTimeTotal / 1000000.0) ;
-    message_printf ("Elapsed time %.02f seconds", (double) ClockTimeTotal / CLOCKS_PER_SEC) ;
+    message_printf ("Elapsed time %.02f seconds", TimeTaken / 1000.0) ;
     if (NumberOfCPUs > 1 && ThreadCount > 1)
     {
-      POV_ULONG cputotal = CPUTimeTotal * CLOCKS_PER_SEC / 1000000 ;
-      if (cputotal > ClockTimeTotal * 10 / 9)
-        message_printf (", CPU vs elapsed time ratio %.02f", (double) cputotal / ClockTimeTotal) ;
+      if (cputotal > elapsed * 10 / 9)
+        message_printf (", CPU vs elapsed time ratio %.02f", cputotal / elapsed) ;
     }
     message_printf (".\n") ;
     if (PixelsRendered > 0 && CPUTimeTotal > 0 && NormalCompletion)
     {
       message_printf ("Render averaged %.02f PPS (%.02f PPS CPU time) over %u pixels.\n",
-        (double) PixelsRendered * CLOCKS_PER_SEC / ClockTimeTotal, (double) PixelsRendered * 1000000 / CPUTimeTotal, PixelsRendered) ;
+        PixelsRendered / elapsed, PixelsRendered / cputotal, PixelsRendered) ;
       message_printf ("----------------------------------------------------------------------------\n") ;
 #ifndef _DEBUG
       char str [2048] ;
@@ -762,16 +669,15 @@ void PrintRenderTimes (int Finished, int NormalCompletion)
         char *s = str;
         s += sprintf(str, "CPU time used: kernel %.02f seconds, user %.02f seconds, total %.02f seconds.\n",
           KernelTimeTotal / 1000000.0, UserTimeTotal / 1000000.0, CPUTimeTotal / 1000000.0) ;
-        s += sprintf(s, "Elapsed time %.02f seconds", (double) ClockTimeTotal / CLOCKS_PER_SEC) ;
+        s += sprintf(s, "Elapsed time %.02f seconds", TimeTaken / 1000.0) ;
         if (NumberOfCPUs > 1 && ThreadCount > 1)
         {
-          POV_ULONG cputotal = CPUTimeTotal * CLOCKS_PER_SEC / 1000000 ;
-          if (cputotal > ClockTimeTotal * 10 / 9)
-            s += sprintf(s, ", CPU vs elapsed time ratio %.02f", (double) cputotal / ClockTimeTotal) ;
+          if (cputotal > elapsed * 10 / 9)
+            s += sprintf(s, ", CPU vs elapsed time ratio %.02f", cputotal / elapsed) ;
         }
         s += sprintf(s, ".\n") ;
         s += sprintf (s, "Render averaged %.02f PPS (%.02f PPS CPU time) over %u pixels using %u thread(s).\n",
-          (double) PixelsRendered * CLOCKS_PER_SEC / ClockTimeTotal, (double) PixelsRendered * 1000000 / CPUTimeTotal, PixelsRendered, ThreadCount) ;
+          PixelsRendered / elapsed, PixelsRendered / cputotal, PixelsRendered, benchmark_threads ()) ;
         copy_text_to_clipboard(str);
         if (benchmark_mode)
         {
@@ -815,73 +721,26 @@ void PrintRenderTimes (int Finished, int NormalCompletion)
   }
 }
 
+// A render that has not been running for long is stopped without a question.
 bool OkToStopRendering (void)
 {
+  const long long       seconds = TheRenderTime.Taken () / 1000 ;
+
   if (GetSession().BackendFailed())
     return (true);
-  if (time (NULL) - SecondCountStart < CONFIRM_STOP_THRESHOLD)
+  if (seconds < CONFIRM_STOP_THRESHOLD)
     return (true) ;
   if (GetSession().GetRealTimeRaytracing() == true)
     return (true);
-  if (MessageBox (main_window, "You've been running this render for quite a while - really cancel ?", "Stop rendering ?", MB_ICONQUESTION | MB_YESNO) == IDYES)
-    return (true) ;
-  return (false) ;
+  return (MessageBox (main_window, ("This render has been running for " + TimeInWords (seconds) + ". Stop it?").c_str (), "Stop Rendering",
+                      MB_ICONQUESTION | MB_YESNO) == IDYES) ;
 }
 
-void menuhelp (UINT idCommand)
+// The program is to be closed while it renders.
+static bool ok_to_stop_and_close (void)
 {
-  switch (idCommand)
-  {
-    case CM_FILEMENUHELP :
-         hh_aklink.pszKeywords = "File Menu" ;
-         break ;
-
-    case CM_EDITMENUHELP :
-         hh_aklink.pszKeywords = "Edit Menu" ;
-         break ;
-
-    case CM_SEARCHMENUHELP :
-         hh_aklink.pszKeywords = "Search Menu" ;
-         break ;
-
-    case CM_TEXTMENUHELP :
-         hh_aklink.pszKeywords = "Text Menu" ;
-         break ;
-
-    case CM_EDITORMENUHELP :
-         hh_aklink.pszKeywords = "Editor Menu" ;
-         break ;
-
-    case CM_RENDERMENUHELP :
-         hh_aklink.pszKeywords = "Render Menu" ;
-         break ;
-
-    case CM_OPTIONSMENUHELP :
-         hh_aklink.pszKeywords = "Options Menu" ;
-         break ;
-
-    case CM_TOOLSMENUHELP :
-         hh_aklink.pszKeywords = "Tools Menu" ;
-         break ;
-
-    case CM_WINDOWMENUHELP :
-         hh_aklink.pszKeywords = "Window Menu" ;
-         break ;
-
-    case CM_RENDERWINMENUHELP :
-         hh_aklink.pszKeywords = "Render Window Menu" ;
-         break ;
-
-    case CM_MESSAGEWINMENUHELP :
-         hh_aklink.pszKeywords = "Message Window Menu" ;
-         break ;
-
-    default :
-         hh_aklink.pszKeywords = NULL ;
-         break ;
-  }
-  if (hh_aklink.pszKeywords != NULL)
-    HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+  return (MessageBox (main_window, "POV-Ray is still rendering. Stop the render and close POV-Ray?", "Stop Rendering",
+                      MB_ICONQUESTION | MB_YESNO) == IDYES) ;
 }
 
 // example taken from MSDN documentation
@@ -919,6 +778,8 @@ DWORD GetDllVersion (LPCTSTR lpszDllName)
 
 void getvars (ExternalVarStruct *v)
 {
+  int                   queued = TheFileQueue.Count () < OLD_MAX_QUEUE ? TheFileQueue.Count () : OLD_MAX_QUEUE ;
+
   strcpy (v->command_line, command_line) ;
   strcpy (v->source_file_name, source_file_name) ;
   strcpy (v->lastRenderName, lastRenderName) ;
@@ -927,14 +788,16 @@ void getvars (ExternalVarStruct *v)
   strcpy (v->lastSecondaryIniFilePath, lastSecondaryIniFilePath) ;
   strcpy (v->DefaultRenderIniFileName, DefaultRenderIniFileName) ;
   strcpy (v->SecondaryRenderIniFileName, SecondaryRenderIniFileName) ;
-  strcpy (v->SecondaryRenderIniFileSection, SecondaryRenderIniFileSection) ;
+  lstrcpyn (v->SecondaryRenderIniFileSection, SecondaryRenderIniFileSection, sizeof (v->SecondaryRenderIniFileSection)) ;      // (a smaller field)
   strcpy (v->ourPath, modulePath) ;
   strcpy (v->engineHelpPath, engineHelpPath) ;
   strcpy (v->rendererHelpPath, "") ;
   strcpy (v->BinariesPath, BinariesPath) ;
   strcpy (v->EngineIniFileName, EngineIniFileName) ;
   strcpy (v->ToolIniFileName, ToolIniFileName) ;
-  memcpy (v->queued_files, queued_files, sizeof (v->queued_files)) ;
+  memset (v->queued_files, 0, sizeof (v->queued_files)) ;
+  for (int i = 0 ; i < queued ; i++)
+    strncpy (v->queued_files [i], TheFileQueue.File (i).c_str (), sizeof (v->queued_files [i]) - 1) ;
   v->loadRerun = false ;
   v->continueRerun = false ;
   v->povray_return_code = povray_return_code ;
@@ -948,11 +811,11 @@ void getvars (ExternalVarStruct *v)
   v->use_threads = true ;
   v->use_toolbar = use_toolbar ;
   v->use_tooltips = use_tooltips ;
-  v->use_editors = use_editors ;
-  v->drop_to_editor = drop_to_editor ;
+  v->use_editors = TRUE ;           // the editor is always present; the field stays for the extension ABI
+  v->drop_to_editor = drop_choice == dcOpenInEditor ;
   v->rendersleep = rendersleep ;
   v->ExtensionsEnabled = ExtensionsEnabled ;
-  v->queued_file_count = queued_file_count > OLD_MAX_QUEUE ? OLD_MAX_QUEUE : queued_file_count ;
+  v->queued_file_count = queued ;
   v->auto_render = auto_render ;
 }
 
@@ -966,8 +829,15 @@ void setvars (ExternalVarStruct *v)
   strncpy (lastQueuePath, v->lastQueuePath, sizeof (lastQueuePath) - 1) ;
   strncpy (lastSecondaryIniFilePath, v->lastSecondaryIniFilePath, sizeof (lastSecondaryIniFilePath) - 1) ;
   strncpy (DefaultRenderIniFileName, v->DefaultRenderIniFileName, sizeof (DefaultRenderIniFileName) - 1) ;
+  if (strcmp (SecondaryRenderIniFileName, v->SecondaryRenderIniFileName) != 0)
+    SizeWasChosen () ;
   strncpy (SecondaryRenderIniFileName, v->SecondaryRenderIniFileName, sizeof (SecondaryRenderIniFileName) - 1) ;
-  strncpy (SecondaryRenderIniFileSection, v->SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection) - 1) ;
+  // the field has less room than a name can need: one that comes back as it was given stays whole
+  if (strncmp (SecondaryRenderIniFileSection, v->SecondaryRenderIniFileSection, sizeof (v->SecondaryRenderIniFileSection) - 1) != 0)
+  {
+    SizeWasChosen () ;
+    lstrcpyn (SecondaryRenderIniFileSection, v->SecondaryRenderIniFileSection, sizeof (v->SecondaryRenderIniFileSection)) ;
+  }
 }
 
 bool HaveWin95OrLater (void)
@@ -1034,51 +904,6 @@ void set_render_priority (unsigned priority)
          SetPriorityClass (GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS) ;
          break ;
   }
-}
-
-// we can't allow LoadBitmap to load our background bitmaps 'cause if we're running
-// a 256-colour mode, it will map the incoming resource to 16 colours ...
-// LoadImage () doesn't exist under Win32s, either. sigh.
-HBITMAP NonBogusLoadBitmap (HINSTANCE hInst, LPSTR lpszBitmap)
-{
-  void        *p ;
-  HRSRC       hres ;
-  HGLOBAL     hg ;
-  HBITMAP     hBitmap ;
-
-  if ((hres = FindResource (hInst, lpszBitmap, RT_BITMAP)) == NULL)
-    return (NULL) ;
-  if ((hg = LoadResource (hInst, hres)) == NULL)
-    return (NULL) ;
-  if ((p = LockResource (hg)) == NULL)
-  {
-    FreeResource (hg) ;
-    return (NULL) ;
-  }
-  hBitmap = lpDIBToBitmap (p, hPalApp) ;
-  FreeResource (hg) ;
-  return (hBitmap) ;
-}
-
-HBITMAP NonBogusLoadBitmapAndPalette (HINSTANCE hInst, LPSTR lpszBitmap)
-{
-  void        *p ;
-  HRSRC       hres ;
-  HGLOBAL     hg ;
-  HBITMAP     hBitmap ;
-
-  if ((hres = FindResource (hInst, lpszBitmap, RT_BITMAP)) == NULL)
-    return (NULL) ;
-  if ((hg = LoadResource (hInst, hres)) == NULL)
-    return (NULL) ;
-  if ((p = LockResource (hg)) == NULL)
-  {
-    FreeResource (hg) ;
-    return (NULL) ;
-  }
-  hBitmap = lpDIBToBitmapAndPalette (p) ;
-  FreeResource (hg) ;
-  return (hBitmap) ;
 }
 
 // finds fist separator character in a path
@@ -1160,7 +985,38 @@ int joinPath (char *out, const char *path, const char *name)
   return ((int) strlen (out)) ;
 }
 
-bool reg_printf (bool useHKCU, char *keyName, char *valName, char *format, ...)
+// set at the start of WinMain by preparse_unattended, before anything can show a message or write a setting; the
+// flags of preparse_commandline say the same from the time it has run
+static bool             UnattendedCommandLine = false ;
+
+// A start nobody is watching: /EXIT, /DEMO or /BENCHMARK on the command line. Such an instance writes none of the
+// program's state (the run counter, the window places, the last render, the mark that a render is running, the
+// editor's open files): it leaves the settings files as it found them, byte for byte. A choice made in its menus or
+// dialogs is still saved when it is made, as in any instance. It shows no message box that would wait for an answer
+// before something the user did in it, since a script that started it would wait for the click; it neither looks for
+// another instance to hand its command line to, nor is it found by a later start (find_instance).
+bool UnattendedStart (void)
+{
+  return (UnattendedCommandLine || exit_after_render || demo_mode || benchmark_mode) ;
+}
+
+// PutHKCU for a piece of the program's state, as opposed to a choice of the user's: nothing in an unattended start
+template <typename T> static bool PutStateHKCU (const char *section, const char *entry, T value)
+{
+  return (UnattendedStart () || PutHKCU (section, entry, value)) ;
+}
+
+// The program itself writes nothing into the registry. What it once kept there (the install time) is in the settings
+// folder's pvengine.ini, in the section [Registry], named "key\value" (Software\POV-Ray\InstallTime64). The registry is
+// only read, and with /INIDIR only for the install time of a settings folder that has none (GetInstallTime).
+static std::string registry_entry (const char *keyName, const char *valName)
+{
+  return (std::string (keyName) + "\\" + valName) ;
+}
+
+// Writes a value into the registry. Only /INSTALL does that (InstallSettings), at the user's own word, as an installer
+// would; nothing else may, which is why no other file can call this.
+static bool reg_printf (bool useHKCU, char *keyName, char *valName, char *format, ...)
 {
   char                  str [2048] ;
   HKEY                  hKey ;
@@ -1180,374 +1036,562 @@ bool reg_printf (bool useHKCU, char *keyName, char *valName, char *format, ...)
   return (false) ;
 }
 
-// conditional version of reg_printf
-bool cond_reg_printf (char *keyName, char *valName, char *format, ...)
-{
-  char                  str [2048] ;
-  DWORD                 len = sizeof (str) ;
-  HKEY                  hKey ;
-  va_list               arg_ptr ;
+// An instance's settings folder, as a window property of its main window: none without /INIDIR, else a hash of the
+// folder's full path in lower case. Instances find each other (Keep Single Instance) only when the two agree.
+// An unattended start's main window has UnattendedTag, which no instance looks for (a tag is 0 or odd): a file the
+// user opens while a script's render runs is not handed to an instance that is about to exit.
+static const char       SettingsDirProperty [] = "POV-Ray.SettingsFolder" ;
+static const DWORD      UnattendedTag = 2 ;
 
-  if (strlen (format) > sizeof (str) - 256)
+static DWORD settings_dir_tag (void)
+{
+  DWORD       hash = 2166136261u ;                  // FNV-1a
+
+  if (!SettingsDirGiven)
+    return (0) ;
+  for (const char *s = SettingsPath ; *s != '\0' ; s++)
+    hash = (hash ^ (unsigned char) tolower ((unsigned char) *s)) * 16777619u ;
+  return (hash | 1) ;
+}
+
+static BOOL CALLBACK find_instance_proc (HWND hwnd, LPARAM lParam)
+{
+  char        name [128] ;
+
+  if (GetClassName (hwnd, name, sizeof (name)) == 0 || strcmp (name, PovMainWinClass) != 0)
+    return (TRUE) ;
+  if ((DWORD) (ULONG_PTR) GetProp (hwnd, SettingsDirProperty) != settings_dir_tag ())
+    return (TRUE) ;
+  *(HWND *) lParam = hwnd ;
+  return (FALSE) ;
+}
+
+// the main window of another instance that uses the same settings folder, or NULL
+static HWND find_instance (void)
+{
+  HWND        hwnd = NULL ;
+
+  EnumWindows (find_instance_proc, (LPARAM) &hwnd) ;
+  return (hwnd) ;
+}
+
+// The name of a file for another program, which can have another current folder
+static std::string name_for_others (const char *Name)
+{
+  char                  full [_MAX_PATH * 4] ;      // (if it is too long for a file the other one says so)
+  const DWORD           n = IsBuiltinFilePath (ASCIItoUCS2String (Name)) ? 0 : GetFullPathName (Name, sizeof (full), full, NULL) ;
+
+  return (n == 0 || n >= sizeof (full) ? Name : full) ;
+}
+
+// Gives the program that is running a file, to be opened (EDIT_FILE) or rendered (RENDER_FILE). False: Windows does not let it have one from here,
+// which is so if it runs as administrator and this one does not.
+static bool hand_over_file (HWND Window, ULONG_PTR What, const char *Name)
+{
+  std::string           name = name_for_others (Name) ;
+  COPYDATASTRUCT        cd ;
+
+  cd.dwData = What ;
+  cd.cbData = (DWORD) name.size () + 1 ;
+  cd.lpData = &name [0] ;
+  SetLastError (ERROR_SUCCESS) ;
+  SendMessage (Window, WM_COPYDATA, 0, (LPARAM) &cd) ;
+  return (GetLastError () != ERROR_ACCESS_DENIED) ;
+}
+
+// /INIDIR: the folder made absolute, created if absent (with its parents) and tried for writing; false after a message.
+// Without mayCreate (an unattended start, which creates nothing) the folder is taken as it is found: it is neither made
+// nor written to, and one that is not there simply holds no settings.
+static bool set_settings_dir (const char *Dir, bool mayCreate)
+{
+  char        full [_MAX_PATH] ;
+  char        str [_MAX_PATH * 2] ;
+  char        *name ;
+
+  DWORD n = GetFullPathName (Dir, sizeof (full), full, &name) ;
+  // room for a separator and the longest name used in it ("pvedit-macros.ini", "themes\..."): 40 characters
+  if (n == 0 || n >= sizeof (full) - 40)
+  {
+    sprintf (str, "The folder following '/INIDIR' is too long (at most %u characters):\n\n%.*s", (unsigned) (sizeof (full) - 41), _MAX_PATH, Dir) ;
+    MessageBox (NULL, str, "Commandline processing error", MB_ICONSTOP) ;
     return (false) ;
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, keyName, 0, KEY_READ, &hKey) == ERROR_SUCCESS)
+  }
+  trimTrailingPathSeparator (full) ;
+  if (mayCreate)
   {
-    if (RegQueryValueEx (hKey, valName, 0, NULL, (BYTE *) str, &len) == ERROR_SUCCESS)
+    if (!dirExists (full))
+      SHCreateDirectoryEx (NULL, full, NULL) ;
+    HANDLE h = INVALID_HANDLE_VALUE ;
+    if (dirExists (full))
     {
-      RegCloseKey (hKey) ;
-      // it already exists - if it doesn't have zero length we don't update it
-      if (str [0])
-        return (true) ;
+      // a name of this process's own: instances started together must not trip over each other's file
+      sprintf (str, "%s\\pvengine-write-test-%lu.tmp", full, (unsigned long) GetCurrentProcessId ()) ;
+      h = CreateFile (str, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL) ;
     }
-    else
-      RegCloseKey (hKey) ;
-  }
-  if (RegCreateKeyEx (HKEY_CURRENT_USER, keyName, 0, "", REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hKey, NULL) == ERROR_SUCCESS)
-  {
-    va_start (arg_ptr, format) ;
-    vsprintf (str, format, arg_ptr) ;
-    va_end (arg_ptr) ;
-    RegSetValueEx (hKey, valName, 0, REG_SZ, (BYTE *) str, (int) strlen (str) + 1) ;
-    RegCloseKey (hKey) ;
-    return (true) ;
-  }
-  return (false) ;
-}
-
-static bool reg_dword (char *keyName, char *valName, DWORD value)
-{
-  HKEY                  hKey ;
-
-  if (RegCreateKeyEx (HKEY_CURRENT_USER, keyName, 0, "", REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hKey, NULL) == ERROR_SUCCESS)
-  {
-    RegSetValueEx (hKey, valName, 0, REG_DWORD, (BYTE *) &value, 4) ;
-    RegCloseKey (hKey) ;
-    return (true) ;
-  }
-  return (false) ;
-}
-
-char *GetInstallTime (void)
-{
-  HKEY        key ;
-  DWORD       len ;
-  static char str [64] ;
-
-  len = sizeof (str) ;
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, "Software\\" REGKEY, 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    if (RegQueryValueEx (key, INSTALLTIMEKEY, 0, NULL, (BYTE *) str, &len) == ERROR_SUCCESS)
+    if (h == INVALID_HANDLE_VALUE)
     {
-      RegCloseKey (key) ;
-      return (str) ;
-    }
-    RegCloseKey (key) ;
-  }
-  return (NULL) ;
-}
-
-bool checkRegKey (void)
-{
-  char        str [_MAX_PATH] ;
-  HKEY        key ;
-  DWORD       val;
-  DWORD       len = sizeof (str) ;
-  FILETIME    file_time ;
-  SYSTEMTIME  system_time ;
-
-  if (GetInstallTime () == NULL)
-  {
-    GetSystemTime (&system_time) ;
-    if (SystemTimeToFileTime (&system_time, &file_time))
-      reg_printf (true, "Software\\" REGKEY, INSTALLTIMEKEY, "%I64u", ((__int64) file_time.dwHighDateTime << 32) | file_time.dwLowDateTime) ;
-  }
-
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, "Software\\" REGKEY "\\" REGVERKEY "\\Windows", 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    if (RegQueryValueEx (key, "Home", 0, NULL, (BYTE *) str, &len) != 0)
-      str[0] = '\0';
-    if (str [0] == '\0')
-    {
-      RegCloseKey (key) ;
+      sprintf (str, "The settings folder given with '/INIDIR' cannot be created or written:\n\n%s\n\n"
+                    "POV-Ray for Windows does not start, so that it never uses other settings than those asked for.", full) ;
+      MessageBox (NULL, str, "Commandline processing error", MB_ICONSTOP) ;
       return (false) ;
     }
-    len = sizeof(val);
-    if (RegQueryValueEx (key, "FreshInstall", 0, NULL, (BYTE *) &val, &len) == 0)
-    {
-      FreshInstall = val != 0;
-      RegCloseKey (key) ;
-      if (FreshInstall && RegOpenKeyEx (HKEY_CURRENT_USER, "Software\\" REGKEY "\\" REGVERKEY "\\Windows", 0, KEY_READ | KEY_SET_VALUE, &key) == ERROR_SUCCESS)
-      {
-        RegDeleteValue(key, "FreshInstall");
-        RegCloseKey (key) ;
-      }
-    }
-    else
-      RegCloseKey (key) ;
+    CloseHandle (h) ;
   }
-  else
-    return (false) ;
-
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, "Software\\" REGKEY "\\CurrentVersion\\Windows", 0, KEY_READ | KEY_WRITE, &key) == ERROR_SUCCESS)
-  {
-    len = sizeof (str) ;
-    if (RegQueryValueEx (key, VERSIONVAL, 0, NULL, (BYTE *) str, &len) != 0 || strcmp (str, POV_RAY_SOURCE_VERSION) != 0)
-        RegSetValueEx (key, VERSIONVAL, 0, REG_SZ, (BYTE *) POV_RAY_SOURCE_VERSION, (int) strlen (POV_RAY_SOURCE_VERSION) + 1) ;
-    RegCloseKey (key) ;
-  }
-
-  return true;
-}
-
-bool getHome (void)
-{
-  HKEY        key ;
-  DWORD       len ;
-
-  if (debugging)
-    debug_output ("querying registry\n") ;
-  DocumentsPath [0] = BinariesPath [0] = '\0' ;
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, "Software\\" REGKEY "\\" REGVERKEY "\\Windows", 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    len = sizeof (LastInferredHome) ;
-    RegQueryValueEx (key, "LastInferredHome", 0, NULL, (BYTE *) LastInferredHome, &len) ;
-
-    len = sizeof (BinariesPath) ;
-    RegQueryValueEx (key, "Home", 0, NULL, (BYTE *) BinariesPath, &len) ;
-    if (debugging && BinariesPath[0] != '\0')
-      debug_output("Win32 getHome() succeeded (HKCU::Home), BinariesPath is '%s'\n", BinariesPath) ;
-
-    len = sizeof (DocumentsPath) ;
-    RegQueryValueEx (key, "DocPath", 0, NULL, (BYTE *) DocumentsPath, &len) ;
-    if (debugging && DocumentsPath[0] != '\0')
-      debug_output("Win32 getHome() succeeded (HKCU::DocPath), DocumentsPath is '%s'\n", DocumentsPath) ;
-
-    RegCloseKey (key) ;
-    return (BinariesPath[0] != '\0') ;
-  }
-  if (RegOpenKeyEx (HKEY_LOCAL_MACHINE, "Software\\" REGKEY "\\" REGVERKEY "\\Windows", 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    len = sizeof (BinariesPath) ;
-    RegQueryValueEx (key, "Home", 0, NULL, (BYTE *) BinariesPath, &len) ;
-    RegCloseKey (key) ;
-    if (debugging && BinariesPath[0] != '\0')
-      debug_output("Win32 getHome() succeeded (HKLM::Home), BinariesPath is '%s'\n", BinariesPath) ;
-    return (BinariesPath[0] != '\0') ;
-  }
-  return (false) ;
-}
-
-bool inferHome (void)
-{
-  char        exePath [_MAX_PATH] ;
-  char        *s ;
-
-  if (GetModuleFileName (NULL, exePath, _MAX_PATH) == 0)
-    return (false) ;
-
-  // find path component
-  if ((s = findLastPathSeparator (exePath)) == NULL)
-    return (false) ;
-  *s = '\0' ;
-
-  // now step up one directory
-  if ((s = findLastPathSeparator (exePath)) == NULL)
-    return (false) ;
-  *++s = '\0' ;
-
-  // now look for some standard directories
-  strcpy (s, "help") ;
-  if (!dirExists (exePath))
-  {
-    strcpy (s, "sounds") ;
-    if (!dirExists (exePath))
-    {
-      strcpy (s, "tiles") ;
-      if (!dirExists (exePath))
-        return (false) ;
-    }
-  }
-
-  *s = '\0' ;
-  strcpy (BinariesPath, exePath) ;
-  homeInferred = true ;
+  strcpy (SettingsPath, full) ;
+  appendPathSeparator (SettingsPath) ;
+  SettingsDirGiven = true ;
   return (true) ;
 }
 
-// a folder of another version, as its installer entered it: "Home" is the program's, "DocPath" the user's documents
-string getHome(const char* ver, const char* value = "Home")
+// One text value of the registry, read only: "" if the key or the value is not there, or the value is not text.
+static std::string registry_string (HKEY root, const char *keyName, const char *valName)
 {
-  char        str[_MAX_PATH];
+  char        str [_MAX_PATH * 2] ;
   HKEY        key ;
-  DWORD       len = sizeof(str);
+  DWORD       len = sizeof (str) - 1 ;
+  DWORD       type = 0 ;
 
-  std::string keyName = std::string("Software\\" REGKEY "\\") + ver + "\\Windows";
-
-  if (RegOpenKeyEx (HKEY_LOCAL_MACHINE, keyName.c_str(), 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    if (RegQueryValueEx (key, value, 0, NULL, (BYTE *) str, &len) == 0)
-    {
-      RegCloseKey (key) ;
-      appendPathSeparator(str);
-      return string(str);
-    }
-    RegCloseKey (key) ;
-  }
-  len = sizeof(str);
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, keyName.c_str(), 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    if (RegQueryValueEx (key, value, 0, NULL, (BYTE *) str, &len) == 0)
-    {
-      RegCloseKey (key) ;
-      appendPathSeparator(str);
-      return string(str);
-    }
-    RegCloseKey (key) ;
-  }
-  return string();
-}
-
-bool copyEditSettings(const char* ver)
-{
-  HKEY        hKeySrc ;
-  HKEY        hKeyDst ;
-  DWORD       result ;
-  HINSTANCE   hLib ;
-  shCopyType  *shCopyKey ;
-
-  if ((hLib = LoadLibrary ("shlwapi.dll")) == NULL)
-    return (false) ;
-  shCopyKey = (shCopyType *) GetProcAddress (hLib, "SHCopyKeyA") ;
-  if (shCopyKey == NULL)
-  {
-    FreeLibrary (hLib) ;
-    return (false) ;
-  }
-
-  std::string keyName = std::string("Software\\" REGKEY "\\") + ver;
-
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, keyName.c_str(), 0, KEY_READ, &hKeySrc) != ERROR_SUCCESS)
-  {
-    FreeLibrary (hLib) ;
-    return (false) ;
-  }
-
-  if (RegCreateKeyEx (HKEY_CURRENT_USER, "Software\\" REGKEY "\\" REGVERKEY "\\POV-Edit", 0, "", REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hKeyDst, NULL) != ERROR_SUCCESS)
-  {
-    RegCloseKey (hKeySrc) ;
-    FreeLibrary (hLib) ;
-    return (false) ;
-  }
-
-  result = shCopyKey (hKeySrc, "POV-Edit", hKeyDst, NULL) ;
-  RegCloseKey (hKeySrc) ;
-  RegCloseKey (hKeyDst) ;
-  FreeLibrary (hLib) ;
-
-  return (result == ERROR_SUCCESS) ;
-}
-
-bool checkEditKey (const char* ver)
-{
-  HKEY        key ;
-
-  std::string keyName = std::string("Software\\" REGKEY "\\") + ver + "\\POV-Edit";
-
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, keyName.c_str(), 0, KEY_READ, &key) == ERROR_SUCCESS)
-  {
-    RegCloseKey (key) ;
-    return (true) ;
-  }
-  return (false) ;
-}
-
-// takes the given files out of one of the lists that the editor keeps in the registry ("Open" or "Recent").
-// for the files that were open, the number of the tab in front is changed to match.
-static void cleanEditList (const char *list, int maxEntries, const std::vector<std::string>& unwanted)
-{
-  char                      name [32] ;
-  char                      value [2048] ;
-  DWORD                     type ;
-  DWORD                     len ;
-  DWORD                     currentTab = 0 ;
-  HKEY                      key ;
-  HKEY                      listKey ;
-  unsigned                  tab ;
-  const bool                isOpenList = strcmp (list, "Open") == 0 ;
-  std::vector<std::string>  entries ;
-
-  if (RegOpenKeyEx (HKEY_CURRENT_USER, "Software\\" REGKEY "\\" REGVERKEY "\\POV-Edit", 0, KEY_READ | KEY_WRITE, &key) != ERROR_SUCCESS)
-    return ;
-  if (RegOpenKeyEx (key, list, 0, KEY_READ | KEY_WRITE, &listKey) != ERROR_SUCCESS)
-  {
-    RegCloseKey (key) ;
-    return ;
-  }
-
-  for (int i = 0 ; i < maxEntries ; i++)
-  {
-    sprintf (name, "%s%d", list, i) ;
-    len = sizeof (value) - 1 ;
-    if (RegQueryValueEx (listKey, name, 0, &type, (BYTE *) value, &len) != ERROR_SUCCESS || type != REG_SZ)
-      len = 0 ;
-    value [len] = '\0' ;
-    entries.push_back (value) ;
-  }
-  len = sizeof (currentTab) ;
-  if (!isOpenList || RegQueryValueEx (key, "CurrentTab", 0, &type, (BYTE *) &currentTab, &len) != ERROR_SUCCESS || type != REG_DWORD)
-    currentTab = 0 ;
-
-  tab = currentTab ;
-  if (RemoveFromFileList (entries, unwanted, tab))
-  {
-    for (int i = 0 ; i < maxEntries ; i++)
-    {
-      sprintf (name, "%s%d", list, i) ;
-      if (i < (int) entries.size ())
-        RegSetValueEx (listKey, name, 0, REG_SZ, (const BYTE *) entries [i].c_str (), (DWORD) entries [i].size () + 1) ;
-      else
-        RegDeleteValue (listKey, name) ;
-    }
-    currentTab = tab ;
-    if (isOpenList)
-      RegSetValueEx (key, "CurrentTab", 0, REG_DWORD, (const BYTE *) &currentTab, sizeof (currentTab)) ;
-  }
-  RegCloseKey (listKey) ;
+  if (RegOpenKeyEx (root, keyName, 0, KEY_READ, &key) != ERROR_SUCCESS)
+    return (std::string ()) ;
+  LONG result = RegQueryValueEx (key, valName, 0, &type, (BYTE *) str, &len) ;
   RegCloseKey (key) ;
+  if (result != ERROR_SUCCESS || (type != REG_SZ && type != REG_EXPAND_SZ))
+    return (std::string ()) ;
+  str [len] = '\0' ;                                // a value may have been stored without its final zero
+  return (std::string (str)) ;
 }
 
-// takes the lists of changes that came with older versions out of the editor's lists of files. the editor's settings are
-// taken over from an older version, with the files that were open there, and its installer and the program itself had put
-// changes.txt and revision.txt among them; so without this they are opened again by every version that follows.
-static void dropOldChangeLists (void)
+// a value under one version's key ("v3.7"), the user's own entry before the machine's
+static std::string registry_version_string (const char *version, const char *valName)
 {
-  std::string               parent (DocumentsPath) ;
-  std::vector<std::string>  folders ;
-  std::vector<std::string>  files ;
+  std::string keyName = std::string ("Software\\" REGKEY "\\") + version + "\\Windows" ;
+  std::string value = registry_string (HKEY_CURRENT_USER, keyName.c_str (), valName) ;
 
-  // the documents folders of the versions stand side by side, unless the user chose otherwise. (ours ends with a separator)
-  parent.erase (parent.find_last_of ("\\/", parent.size () - 2) + 1) ;
+  if (value.empty ())
+    value = registry_string (HKEY_LOCAL_MACHINE, keyName.c_str (), valName) ;
+  return (value) ;
+}
 
-  for (const char **oldVer = CanInheritFromVersions ; *oldVer != NULL ; ++oldVer)
+static bool place_dir_exists (const std::string& name)
+{
+  DWORD attributes = GetFileAttributes (name.c_str ()) ;
+
+  return (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) ;
+}
+
+static bool place_file_exists (const std::string& name)
+{
+  DWORD attributes = GetFileAttributes (name.c_str ()) ;
+
+  return (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) ;
+}
+
+// a folder of the user's, as Windows has it: empty if there is none, or none that the program can name
+static std::string users_folder (int id)
+{
+  wchar_t     name [_MAX_PATH] ;
+
+  return (SHGetFolderPathW (NULL, id, NULL, SHGFP_TYPE_CURRENT, name) == S_OK ? NameToUse (name) : std::string ()) ;
+}
+
+// What this machine says about where things are, for ChoosePlaces (pvplaces.h) to decide from. The registry is only
+// read, and with /INIDIR not at all. Called when /INIDIR and the unattended flag are known.
+static void gather_place_facts (PlaceFacts& facts)
+{
+  // The versions whose settings can be taken over, nearest first. The betas of this generation kept theirs in
+  // Documents\POV-Ray\v<generation>-beta\ini, and those files are this program's own; then the two generations before.
+  static const char * const olderNames [] = { "v" POV_RAY_GENERATION "-beta", "v3.7", "v3.6" } ;
+  wchar_t     name [_MAX_PATH] ;
+  DWORD       n = GetModuleFileNameW (NULL, name, _MAX_PATH) ;
+  wchar_t     *s = n != 0 && n < _MAX_PATH ? wcsrchr (name, L'\\') : NULL ;
+
+  if (s != NULL)
+    facts.programDir = NameToUse (std::wstring (name, s)) ;
+  if (SettingsDirGiven)
+    facts.givenSettingsDir = SettingsPath ;
+  facts.userDir = users_folder (CSIDL_PROFILE) ;
+  if (facts.userDir.empty () && (n = GetEnvironmentVariableW (L"USERPROFILE", name, _MAX_PATH)) != 0 && n < _MAX_PATH)
+    facts.userDir = NameToUse (name) ;
+  facts.shellDocumentsDir = users_folder (CSIDL_MYDOCUMENTS) ;
+  if (!SettingsDirGiven)
   {
-    folders.push_back (parent + *oldVer + "\\") ;
-    folders.push_back (getHome (*oldVer, "DocPath")) ;
-    folders.push_back (getHome (*oldVer)) ;
+    facts.registryHome = registry_version_string (REGVERKEY, "Home") ;
+    facts.registryDocPath = registry_version_string (REGVERKEY, "DocPath") ;
+    for (size_t i = 0 ; i < sizeof (olderNames) / sizeof (olderNames [0]) ; i++)
+    {
+      OlderVersion older ;
+      older.name = olderNames [i] ;
+      older.home = registry_version_string (olderNames [i], "Home") ;
+      older.docPath = registry_version_string (olderNames [i], "DocPath") ;
+      older.sameGeneration = i == 0 ;
+      facts.older.push_back (older) ;
+    }
   }
-  for (size_t i = 0 ; i < folders.size () ; i++)
+  facts.unattended = UnattendedCommandLine ;
+  facts.dirExists = place_dir_exists ;
+  facts.fileExists = place_file_exists ;
+}
+
+// the registry's install time, of this build and of the other one (64 or 32 bit): "" where there is none
+static void registry_install_times (std::string& own, std::string& other)
+{
+#ifdef _WIN64
+  const char *otherName = "InstallTime32" ;
+#else
+  const char *otherName = "InstallTime64" ;
+#endif
+
+  own = registry_string (HKEY_CURRENT_USER, "Software\\" REGKEY, INSTALLTIMEKEY) ;
+  other = registry_string (HKEY_CURRENT_USER, "Software\\" REGKEY, otherName) ;
+}
+
+// The install time, which marks this user's update requests and crash reports: the settings folder's own, kept in its
+// pvengine.ini. A folder that has none takes the registry's, so that one user keeps one mark, or else the present time
+// (ChooseInstallTime in pvplaces.h), and keeps it from then on; an unattended start stores nothing. Before the settings
+// folder is known (the first lines of WinMain) the answer is the registry's or the present time. Never NULL.
+char *GetInstallTime (void)
+{
+  static char str [64] ;
+  char        now [32] ;
+  bool        known = EngineIniFileName [0] != '\0' ;
+  FILETIME    file_time ;
+  SYSTEMTIME  system_time ;
+  std::string own ;
+  std::string other ;
+  std::string entry = registry_entry ("Software\\" REGKEY, INSTALLTIMEKEY) ;
+
+  str [0] = '\0' ;
+  if (known)
+    GetPrivateProfileString ("Registry", entry.c_str (), "", str, sizeof (str), EngineIniFileName) ;
+  if (str [0] != '\0')
+    return (str) ;
+
+  registry_install_times (own, other) ;
+  GetSystemTime (&system_time) ;
+  bool haveNow = SystemTimeToFileTime (&system_time, &file_time) != 0 ;
+  if (haveNow)
+    sprintf (now, "%I64u", ((unsigned __int64) file_time.dwHighDateTime << 32) | file_time.dwLowDateTime) ;
+  else
+    strcpy (now, "Unknown") ;
+  InstallTime chosen = ChooseInstallTime ("", own, other, now) ;
+  strncpy (str, chosen.value.c_str (), sizeof (str) - 1) ;
+  str [sizeof (str) - 1] = '\0' ;
+  // kept in a pvengine.ini that is there: this never makes the file, whose first contents are set_up_places' to write
+  if (known && chosen.store && (haveNow || chosen.value != now) && !UnattendedStart () && fileExists (EngineIniFileName))
+    PutHKCU ("Registry", entry.c_str (), str) ;
+  return (str) ;
+}
+
+// a folder's name without its final separator
+static std::string without_separator (const std::string& folder)
+{
+  if (!folder.empty () && isPathSeparator (folder [folder.size () - 1]))
+    return (folder.substr (0, folder.size () - 1)) ;
+  return (folder) ;
+}
+
+// and with one: "" stays ""
+static std::string with_separator (const std::string& folder)
+{
+  return (folder.empty () || isPathSeparator (folder [folder.size () - 1]) ? folder : folder + "\\") ;
+}
+
+// Copies the files and sub-folders of one settings folder into another (both names end in a separator). The source is
+// only read. A file that is there already is left as it is, and a link to a folder elsewhere is not followed. Returns
+// the number of files and folders that could not be copied.
+static unsigned copy_settings_folder (const std::string& from, const std::string& to, int depth)
+{
+  WIN32_FIND_DATA       data ;
+  unsigned              failed = 0 ;
+
+  HANDLE find = FindFirstFile ((from + "*").c_str (), &data) ;
+  if (find == INVALID_HANDLE_VALUE)
+    return (1) ;
+  do
   {
-    if (folders [i].empty ())
+    std::string name = data.cFileName ;
+    if (name == "." || name == "..")
       continue ;
-    files.push_back (folders [i] + "changes.txt") ;
-    files.push_back (folders [i] + "revision.txt") ;
-  }
-  // our own: revision.txt is no longer kept up to date, nor installed, and the list of changes that is shown is the one
-  // in the program. what lies in the folder may be older.
-  files.push_back (std::string (DocumentsPath) + "changes.txt") ;
-  files.push_back (std::string (DocumentsPath) + "revision.txt") ;
+    if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+    {
+      if ((data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+        continue ;
+      if (depth >= 8 || (!CreateDirectory ((to + name).c_str (), NULL) && GetLastError () != ERROR_ALREADY_EXISTS))
+        failed++ ;
+      else
+        failed += copy_settings_folder (from + name + "\\", to + name + "\\", depth + 1) ;
+    }
+    else if (!CopyFile ((from + name).c_str (), (to + name).c_str (), TRUE) && GetLastError () != ERROR_FILE_EXISTS)
+      failed++ ;
+  } while (FindNextFile (find, &data)) ;
+  FindClose (find) ;
+  return (failed) ;
+}
 
-  cleanEditList ("Open", MAX_EDITORS, files) ;
-  cleanEditList ("Recent", 9, files) ;
+// Rewrites a settings file that was copied here, because of what it says about the folder it was copied from. Repoint: the
+// function that does it with the file's text (pvplaces.h), and counts. Returns the number of places changed; a file that is
+// not there, or cannot be read or written, is left as it is.
+static size_t repoint_settings_file (const std::string& file, const std::function<std::string (const std::string&, size_t *)>& repoint)
+{
+  std::string text ;
+  char        buffer [4096] ;
+  size_t      n ;
+  size_t      changed = 0 ;
+
+  FILE *f = fopen (file.c_str (), "rb") ;
+  if (f == NULL)
+    return (0) ;
+  while (text.size () < 16 * 1024 * 1024 && (n = fread (buffer, 1, sizeof (buffer), f)) > 0)
+    text.append (buffer, n) ;
+  bool whole = feof (f) != 0 ;
+  fclose (f) ;
+  if (!whole)
+    return (0) ;
+  std::string moved = repoint (text, &changed) ;
+  if (changed == 0 || (f = fopen (file.c_str (), "wb")) == NULL)
+    return (0) ;
+  bool written = fwrite (moved.data (), 1, moved.size (), f) == moved.size () ;
+  if (fclose (f) != 0)
+    written = false ;
+  return (written ? changed : 0) ;
+}
+
+// The question about an earlier version's settings (ChoosePlaces says when it is due, and what was found): asked once,
+// since after either answer the settings folder exists. Returns the index of the source to take over, or -1 for new
+// settings.
+static int ask_take_over (const Places& places)
+{
+  std::vector<AskChoice>  choices ;
+  AskChoice               choice ;
+  std::string             folder = without_separator (places.settings) ;
+  std::string             text ;
+
+  for (size_t i = 0 ; i < places.sources.size () ; i++)
+  {
+    choice.Text = "Take over the settings of POV-Ray " + VersionLabel (places.sources [i].name) ;
+    choice.Note = without_separator (places.sources [i].dir) ;
+    choices.push_back (choice) ;
+  }
+  choice.Text = "Start with new settings" ;
+  choice.Note = "Nothing is taken over." ;
+  choices.push_back (choice) ;
+
+  text = "This version of POV-Ray for Windows keeps its settings in a folder of its own, which does not exist yet:\n\n" + folder +
+         "\n\nSettings of an earlier version were found. They can be taken over into the new folder now. "
+         "The earlier version's own files stay as they are." ;
+  int chosen = AskChoices (NULL, hInstance, IDI_PVENGINE, "POV-Ray for Windows", "Take over your earlier settings?", text.c_str (), choices, 0) ;
+  if (chosen < 0)
+  {
+    // no task dialog on this system: a plain question about the nearest of them
+    text = "This version of POV-Ray for Windows keeps its settings in a folder of its own, which does not exist yet:\n\n" + folder +
+           "\n\nSettings of POV-Ray " + VersionLabel (places.sources [0].name) + " were found in\n\n" + without_separator (places.sources [0].dir) +
+           "\n\nTake them over into the new folder? They stay where they are as well. 'No' starts with new settings." ;
+    chosen = MessageBox (NULL, text.c_str (), "POV-Ray for Windows", MB_YESNO | MB_ICONQUESTION) == IDYES ? 0 : -1 ;
+  }
+  return (chosen >= 0 && (size_t) chosen < places.sources.size () ? chosen : -1) ;
+}
+
+// a text that is part of the program, as a resource; empty if it is not there
+static std::string text_resource (int Id)
+{
+  HRSRC                     resource = FindResource (hInstance, MAKEINTRESOURCE (Id), RT_RCDATA) ;
+  HGLOBAL                   handle = resource != NULL ? LoadResource (hInstance, resource) : NULL ;
+  const void                *data = handle != NULL ? LockResource (handle) : NULL ;
+
+  return (data != NULL ? std::string ((const char *) data, SizeofResource (hInstance, resource)) : std::string ()) ;
+}
+
+// One of the files that a settings folder starts with, beside the pvengine.ini that the program writes itself; one that is
+// there stays. Their texts are part of the program: so a new folder is complete without an installation, and what somebody
+// has changed in an older folder does not come back where new settings were asked for.
+static void write_starter_file (int Id, const char *Name)
+{
+  std::string               file = std::string (SettingsPath) + Name ;
+  std::string               text = text_resource (Id) ;
+  FILE                      *f ;
+
+  if (text.empty () || place_file_exists (file) || (f = fopen (file.c_str (), "wb")) == NULL)
+    return ;
+  text = WithWindowsLineEnds (text.data (), text.size ()) ;
+  bool written = fwrite (text.data (), 1, text.size (), f) == text.size () ;
+  if (fclose (f) != 0 || !written)
+    DeleteFile (file.c_str ()) ;                    // (a list of sizes that breaks off is worse than none)
+}
+
+// what the message pane says about the folders in use, and about the help if its address is set, once the pane exists (WinMain prints it at
+// the end of the start-up)
+static std::vector<std::string> PlaceNotes ;
+
+// Where the program's own files, the documents and the settings are (pvplaces.h has the rules), the question about an
+// earlier version's settings, and a new settings folder's first file. Called once, early in WinMain: /INIDIR and the
+// unattended flag are known, and nothing has read a setting yet. A missing registry entry never stops the program.
+// False, after a message, only if a folder's name is too long to be used.
+static bool set_up_places (void)
+{
+  static const char * const homeHow [] = { "found above the program", "from the registry", "the program's own folder" } ;
+  static const char * const settingsHow [] = { "given with /INIDIR", "in your user folder", "in the documents folder" } ;
+  static std::string  takenOver ;
+  PlaceFacts          facts ;
+
+  gather_place_facts (facts) ;
+#ifdef POVRAY_IS_BETA
+  Places places = ChoosePlaces (facts, POVWIN_DIR_VERSION_STRING, POV_RAY_GENERATION, true) ;
+#else
+  Places places = ChoosePlaces (facts, POVWIN_DIR_VERSION_STRING, POV_RAY_GENERATION, false) ;
+#endif
+
+  // room for a separator and the longest name used in a folder, as set_settings_dir has it
+  if (places.home.size () >= _MAX_PATH - 40 || places.documents.size () >= _MAX_PATH - 40 || places.settings.size () >= _MAX_PATH - 40)
+  {
+    if (!UnattendedStart ())
+      MessageBox (NULL, "The name of the program's folder, of the documents folder or of the settings folder is too long.\n\n"
+                        "POV-Ray for Windows does not start.", "Critical Error", MB_ICONSTOP) ;
+    return (false) ;
+  }
+  strcpy (BinariesPath, places.home.c_str ()) ;
+  strcpy (DocumentsPath, places.documents.c_str ()) ;
+  strcpy (SettingsPath, places.settings.c_str ()) ;
+  sprintf (ToolIniFileName, "%spvtools.ini", SettingsPath) ;
+  sprintf (EngineIniFileName, "%spvengine.ini", SettingsPath) ;
+  UserSettingsRoot [0] = '\0' ;
+  if (places.settingsFrom == kSettingsUser)
+  {
+    // <user folder>\.povray\, the folder above the settings folder
+    std::string root = without_separator (places.settings) ;
+    size_t cut = root.find_last_of ('\\') ;
+    if (cut != std::string::npos)
+      strcpy (UserSettingsRoot, root.substr (0, cut + 1).c_str ()) ;
+  }
+
+  if (!places.sources.empty ())
+    OlderSettingsFile = places.sources [0].dir + "pvengine.ini" ;
+
+  // the question comes before the folder is made: once the folder is there, it is not due again
+  int chosen = places.askTakeOver ? ask_take_over (places) : -1 ;
+
+  // an unattended start creates nothing (mayCreate is false then)
+  if (places.mayCreate)
+  {
+    if (places.documentsFrom == kDocsDefault && !place_dir_exists (without_separator (places.documents)))
+      SHCreateDirectoryEx (NULL, without_separator (places.documents).c_str (), NULL) ;
+    if (places.settingsFrom != kSettingsGiven && !place_dir_exists (without_separator (places.settings)))
+      SHCreateDirectoryEx (NULL, without_separator (places.settings).c_str (), NULL) ;
+  }
+
+  PlaceNotes.push_back (std::string ("Installation folder: ") + without_separator (places.home) + " (" + homeHow [places.homeFrom] + ")") ;
+  PlaceNotes.push_back (std::string ("Settings folder: ") + without_separator (places.settings) + " (" + settingsHow [places.settingsFrom] + ")") ;
+
+  if (!place_dir_exists (without_separator (places.settings)))
+  {
+    if (places.mayCreate)
+      PlaceNotes.push_back ("The settings folder could not be created: settings are not saved.") ;
+  }
+  else if (places.mayCreate && !place_file_exists (EngineIniFileName))
+  {
+    if (chosen >= 0)
+    {
+      const SettingsSource& source = places.sources [chosen] ;
+      const bool underIni = source.dir.size () > 4 && _stricmp (source.dir.c_str () + source.dir.size () - 4, "ini\\") == 0 ;
+      std::string note = "Settings taken over from " + without_separator (source.dir) + " (POV-Ray " + VersionLabel (source.name) + ")." ;
+
+      if (source.sameGeneration)
+      {
+        // this program's own files: the folder is copied whole, and what its files say about the old folder is re-pointed
+        unsigned failed = copy_settings_folder (source.dir, places.settings, 0) ;
+        auto repoint = [&] (const std::string& text, size_t *changed) { return (RepointSettingsText (text, source.dir, places.settings, changed)) ; } ;
+        repoint_settings_file (places.settings + "pvengine.ini", repoint) ;
+        repoint_settings_file (places.settings + "pvedit.ini", repoint) ;
+        if (underIni)
+          repoint_settings_file (places.settings + "pvtools.ini", RepointToolsText) ;
+        if (failed != 0)
+        {
+          char count [64] ;
+          sprintf (count, " %u of its files could not be copied.", failed) ;
+          note += count ;
+        }
+      }
+      else if (underIni)
+      {
+        // an earlier generation: what cloneOldIni brings from <folder>ini\pvengine.ini
+        cloneOldIni (source.dir.substr (0, source.dir.size () - 4), EngineIniFileName) ;
+      }
+      PlaceNotes.push_back (note) ;
+
+      // the editor may bring its own settings from that version's registry key, if it is a version that has one
+      for (size_t i = 0 ; i < facts.older.size () ; i++)
+      {
+        if (facts.older [i].name == source.name)
+        {
+          takenOver = source.name ;
+          TakenOverVersions [0] = takenOver.c_str () ;
+          TakenOverFolders.push_back (with_separator (facts.older [i].docPath)) ;
+          TakenOverFolders.push_back (with_separator (facts.older [i].home)) ;
+        }
+      }
+    }
+    if (!place_file_exists (EngineIniFileName))
+      cloneOldIni ("", EngineIniFileName) ;         // new settings: the default file
+    write_starter_file (ID_STARTER_POVRAY, "povray.ini") ;
+    write_starter_file (ID_STARTER_QUICKRES, "quickres.ini") ;
+    write_starter_file (ID_STARTER_KEYWORDS, "user-keywords.txt") ;
+  }
+  // the list of tools at any time, not only in a new folder: without it the Tools menu is empty, and nothing in the program
+  // tells how to fill it
+  if (places.mayCreate)
+    write_starter_file (ID_STARTER_TOOLS, "pvtools.ini") ;
+
+  // once more (WinMain's first lines did it), now that the settings folder and with it the install time are known
+  GenerateDumpMeta (false) ;
+  return (true) ;
+}
+
+// The help is on POV-Ray's own site, unless somebody has written another address into pvengine.ini. The program only reads that line. If it
+// put its own address there, a later version that has another one would still ask at the old one.
+static void read_help_address (void)
+{
+  char                  setting [2048] ;
+
+  if (GetHKCU ("General", "HelpAddress", "", setting, sizeof (setting)) == 0)
+    return ;
+  const std::string     address = SetHelpSite (setting) ;
+  if (!address.empty ())
+  {
+    PlaceNotes.push_back ("Help address: " + address + " (set in pvengine.ini)") ;
+    return ;
+  }
+  PlaceNotes.push_back (std::string ("HelpAddress in pvengine.ini can't be used: ") + setting) ;
+  PlaceNotes.push_back ("  It has to begin with http:// or https:// and have no #, or be the full path of a page (.html) on this computer.") ;
+}
+
+// The version that was used before this one: the newest that has left its name in the settings, or in the older ones that
+// this start has found. When this version ends for the first time it writes its own name there, and what it found beside it.
+static std::string version_before_this (void)
+{
+  static const char * const names [] = { VERSIONVAL, "BetaVersionNo64", "VersionNo64", "BetaVersionNo32", "VersionNo32" } ;
+  std::vector<std::string>  stored ;
+  std::string               before ;
+  char                      text [128] ;
+
+  if (newVersion)
+  {
+    for (const char *name : names)
+    {
+      GetHKCU ("General", name, "", text, sizeof (text)) ;
+      stored.push_back (text) ;
+      if (!OlderSettingsFile.empty ())
+      {
+        GetPrivateProfileString ("General", name, "", text, sizeof (text), OlderSettingsFile.c_str ()) ;
+        stored.push_back (text) ;
+      }
+    }
+    before = VersionBefore (stored, POV_RAY_SOURCE_VERSION) ;
+  }
+  if (before.empty ())
+  {
+    GetHKCU ("General", "PreviousVersion", "", text, sizeof (text)) ;
+    before = VersionBefore (std::vector<std::string> (1, text), POV_RAY_SOURCE_VERSION) ;
+  }
+  return (before) ;
 }
 
 // the list of changes is part of the program, as a resource. this makes it available under the same kind of name as the
@@ -1555,40 +1599,10 @@ static void dropOldChangeLists (void)
 static void registerChangesFile (void)
 {
   static std::string        text ;      // it has to stay in memory, and a resource has no zero at its end
-  HRSRC                     resource = FindResource (hInstance, MAKEINTRESOURCE (ID_CHANGES), RT_RCDATA) ;
-  HGLOBAL                   handle = resource != NULL ? LoadResource (hInstance, resource) : NULL ;
-  const void                *data = handle != NULL ? LockResource (handle) : NULL ;
 
-  if (data == NULL)
-    return ;
-  text.assign ((const char *) data, SizeofResource (hInstance, resource)) ;
-  RegisterBuiltinText ("changes.txt", text.c_str ()) ;
-}
-
-// called if either our registry entries don't seem to be set up, or if they do exist and
-// the FreshInstall option is set in the registry.
-bool CloneOptions (void)
-{
-  if (debugging)
-    debug_output("attempting to create registry entries\n") ;
-
-  // don't do this if we're being called as a result of the FreshInstall registry setting
-  if (!FreshInstall)
-  {
-    if (!reg_printf (true, "Software\\" REGKEY "\\" REGVERKEY "\\Windows", "Home", "%s", BinariesPath))
-      return (false) ;
-    if (!homeInferred)
-      reg_printf (true, "Software\\" REGKEY "\\CurrentVersion\\Windows", "Home", "%s", BinariesPath) ;
-  }
-
-  reg_printf (true, "Software\\" REGKEY "\\CurrentVersion\\Windows", VERSIONVAL, "%s", POV_RAY_SOURCE_VERSION) ;
-
-  cond_reg_printf ("Software\\" REGKEY "\\" REGVERKEY "\\POV-Edit\\Open",   "Open0",   "%sscenes\\advanced\\biscuit.pov,1,1,0,6,8,2", DocumentsPath) ;
-  cond_reg_printf ("Software\\" REGKEY "\\" REGVERKEY "\\POV-Edit\\Recent", "Recent0", "%sscenes\\advanced\\biscuit.pov,1,1,0,6,8,2", DocumentsPath) ;
-  cond_reg_printf ("Software\\" REGKEY "\\" REGVERKEY "\\POV-Edit\\Open",   "Open1",   "%sscenes\\advanced\\woodbox.pov,1,1,0,6,8,2", DocumentsPath) ;
-  cond_reg_printf ("Software\\" REGKEY "\\" REGVERKEY "\\POV-Edit\\Recent", "Recent1", "%sscenes\\advanced\\woodbox.pov,1,1,0,6,8,2", DocumentsPath) ;
-
-  return (true) ;
+  text = text_resource (ID_CHANGES) ;
+  if (!text.empty ())
+    RegisterBuiltinText ("changes.txt", text.c_str ()) ;
 }
 
 int parse_commandline (char *s)
@@ -1842,8 +1856,7 @@ LONG WINAPI ExceptionHandler(struct _EXCEPTION_POINTERS* ExceptionInfo)
     if ((s = WriteDump(ExceptionInfo, false, timestamp)) != NULL)
     {
       MessageBox (main_window, "The dump was successfully saved.", "POV-Ray for Windows", MB_OK) ;
-      sprintf(str, "/select,%s", s);
-      ShellExecute (NULL, NULL, "explorer.exe", str, NULL, SW_SHOWNORMAL) ;
+      povwin::ShowFileInFolder (NULL, s, 10000) ;       // the program ends right after this: give it the time it needs
       ExitProcess (1) ;
     }
   }
@@ -1879,7 +1892,9 @@ int execute_tool (char *s)
              PovMessageBox ("No file to open!", "Tool Error") ;
              return (0) ;
            }
-           if ((error = PtrToInt (ShellExecute (main_window, "open", s, NULL, NULL, SW_SHOWNORMAL))) <= 32)
+           // no action is named, so that it is the default one, as for a double click: only then does a folder open in
+           // the user's own file manager
+           if ((error = PtrToInt (ShellExecute (main_window, NULL, s, NULL, NULL, SW_SHOWNORMAL))) <= 32)
              PovMessageBox ("ShellExecute failed", "Tool Error") ;
            return (error) ;
 
@@ -1968,9 +1983,8 @@ void RenderInsertMenu (void)
   }
   sprintf (str, "There are %u insert menu images to render. Press OK to start rendering these now.\n\n"
                 "Once the render has started you can press the 'Stop Rendering' button to cancel the render job.", (unsigned int) InsertMenuSections.size()) ;
-  if (MessageBox (main_window, str, "Insert Menu Images", MB_OKCANCEL | MB_ICONINFORMATION) == IDCANCEL)
+  if (MessageBox (main_window, str, "Insert Menu Images", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK)
     return ;
-  PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
   update_menu_for_render (true) ;
   rendering_insert_menu = was_insert_render = no_status_output = true ;
   EditShowMessages (true) ;
@@ -1998,8 +2012,7 @@ void ShowIsPaused(void)
 {
   if (GetSession().BackendFailed() == false && rendersleep == false)
   {
-    SleepTimeStart = clock () ;
-    status_printf (StatusPPS, PPS_String (GetSession().GetPixelsRendered(), ClockTimeTotal / CLOCKS_PER_SEC)) ;
+    TheRenderTime.Pause () ;
     say_status_message (StatusPPS, "PAUSED") ;
     rendersleep = true ;
     SendMessage (toolbar_window, TB_CHECKBUTTON, (WPARAM) CM_RENDERSLEEP, MAKELONG (1, 0)) ;
@@ -2028,6 +2041,10 @@ void setRunOnce (void)
   HKEY        key ;
   DWORD       result ;
 
+  // an instance with its own settings folder (/INIDIR) is not started again at the next logon: the entry would start
+  // the program without the folder
+  if (SettingsDirGiven)
+    return ;
   if (RegCreateKeyEx (HKEY_CURRENT_USER,
                       "Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce",
                       0,
@@ -2069,6 +2086,10 @@ void display_cleanup (bool unconditional)
 void cancel_render (void)
 {
   stop_rendering = true ;
+  TheFileQueue.Stop () ;
+  FileQueueChanged () ;
+  // a real-time render's picture stops changing here, not when the render threads have stopped
+  WinLegacyDisplay::FramesEnd (false) ;
   if (GetSession().BackendFailed())
   {
     render_stopped() ;
@@ -2082,6 +2103,131 @@ void cancel_render (void)
   }
 }
 
+#ifdef RTR_SUPPORT
+// A scene that wants the camera and may not use it fails. The program then asks the user, and after a yes it renders the
+// scene again just as it was started, for which every start leaves a note.
+static struct
+{
+  bool                  IgnoreSource ;
+  bool                  GoOn ;                  // with a picture that is not finished
+  bool                  OwnCommandLine ;        // not the one in the toolbar
+  bool                  OwnRegion ;             // a region selected for that render only
+  char                  CommandLine [sizeof (command_line)] ;
+  char                  SourceFile [sizeof (source_file_name)] ;
+  char                  Region [sizeof (RegionStr)] ;
+} LastStart ;
+static bool             CameraGranted ;         // the render that starts next may use the camera
+
+static void note_start (bool ignore_source_file, bool go_on)
+{
+  LastStart.IgnoreSource = ignore_source_file ;
+  LastStart.GoOn = go_on ;
+  LastStart.OwnCommandLine = restore_command_line ;
+  LastStart.OwnRegion = temp_render_region ;
+  strcpy (LastStart.CommandLine, command_line) ;
+  strcpy (LastStart.SourceFile, source_file_name) ;
+  strcpy (LastStart.Region, RegionStr) ;
+  TheCameraPermission.RenderStarts (CameraGranted) ;
+  CameraGranted = false ;
+}
+
+static void start_again (void)
+{
+  if (LastStart.OwnCommandLine)
+  {
+    if (!restore_command_line)
+      strcpy (old_command_line, command_line) ;
+    restore_command_line = true ;
+    strcpy (command_line, LastStart.CommandLine) ;
+  }
+  strcpy (source_file_name, LastStart.SourceFile) ;
+  strcpy (RegionStr, LastStart.Region) ;
+  temp_render_region = LastStart.OwnRegion ;
+  start_rendering (LastStart.IgnoreSource, LastStart.GoOn) ;
+  temp_render_region = false ;
+}
+
+static void ask_for_camera (void)
+{
+  // while files wait in the queue the question has an end: the user may have left the computer to them
+  CameraAnswer          answer = AskForCamera (main_window, InputFileName.c_str (), TheFileQueue.Ready (auto_render != 0) ? 60 : 0) ;
+
+  if (answer == caAlways && !GetVideoCaptureAllowed ())
+    SendMessage (main_window, WM_COMMAND, CM_ALLOWVIDEOCAPTURE, 0) ;
+  if (answer == caNo || rendering)
+    return ;
+  CameraGranted = true ;
+  start_again () ;
+}
+#endif
+
+// The picture may be meant for a folder where scenes may not write. The render would then fail as it starts, and its message would tell
+// which folder it was but not what to do, so the user is asked first. Name: of the picture, as the options have it.
+static void ask_for_picture_folder (const vfeSession& Session, const std::string& Name)
+{
+  char                  folder [_MAX_PATH] ;
+  const size_t          separator = Name.find_last_of ("\\/:") ;
+
+  if (separator == std::string::npos || GetFullPathName (Name.substr (0, separator + 1).c_str (), sizeof (folder) - 1, folder, NULL) >= sizeof (folder) - 1)
+    return ;
+  appendPathSeparator (folder) ;
+  // (into a folder with settings no scene can write, permitted or not: a yes would not help)
+  for (const std::string& closed : FoldersClosedToScenes ())
+    if (InsideFolder (folder, closed))
+      return ;
+  if (Session.TestAccessAllowed (Path (std::string (folder) + "x"), true))
+    return ;
+  // nor is a yes offered where it would give a scene from somebody else a way into other programs, or could do so
+  if (FolderIsElsewhere (folder))
+  {
+    wrapped_printf ("Scenes may not write into '%s'. The program cannot see where a name that begins with '\\\\' leads, so it does not offer to "
+                    "allow the folder. You can allow it yourself under Options > Scene Permissions.\n", folder) ;
+    return ;
+  }
+  const bool            offered = can_offer_folder (folder) ;
+  const std::string     kept = FolderToPermit (folder) ;
+  if (offered && kept.empty ())
+  {
+    // (the engine's message would speak of permissions only)
+    wrapped_printf ("The picture cannot go into '%s': there is no such folder, or it cannot be opened.\n", folder) ;
+    return ;
+  }
+  if (!offered || !can_offer_folder (kept.c_str ()))
+  {
+    wrapped_printf ("The picture cannot go into '%s': Windows or other programs keep files there that scenes must not change. Choose another "
+                    "folder, for example a new one.\n", folder) ;
+    return ;
+  }
+  if (AskForFolder (main_window, kept.c_str (), TheFileQueue.Ready (auto_render != 0) ? 60 : 0))
+    if (permit_output_folder (kept.c_str ()))
+      SetupFrontend () ;
+}
+
+// A render had options of its own in the line (a start of the program with options, a demo): the user's are in it again.
+static void restore_own_options (void)
+{
+  if (!restore_command_line)
+    return ;
+  strcpy (command_line, old_command_line) ;
+  SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
+  restore_command_line = false ;
+}
+
+// A render that has not started: what kind it was is forgotten, and so are the options that were for it alone. render_stopped (), which
+// does this for one that has started, is not called then.
+static void forget_render (void)
+{
+  restore_own_options () ;
+  if (running_demo || running_benchmark)
+  {
+    _unlink (demo_file_name) ;
+    _unlink (demo_ini_name) ;
+  }
+  running_demo = running_benchmark = StartInsertRender = rendering_insert_menu = no_status_output = false ;
+}
+
+static bool             NothingToRender ;       // the last start was refused, as its picture or its animation is finished (+C)
+
 // TODO: we have a problem here - if the parse completes very quickly, it's
 // possible for the VFE code to process the change to rendering mode before
 // we exit start_rendering() [note that the VFE worker thread runs at a higher
@@ -2090,35 +2236,50 @@ void cancel_render (void)
 // display_cleanup(). display_cleanup() can cause the value of the pointer in
 // gDisplay to change, and potentially destroy the old one ...
 // For that reason display_cleanup() is called before StartRender(), not after it.
-bool start_rendering (bool ignore_source_file)
+static void hdr_render_starts (void) ;
+
+// go_on: with an unfinished render of the same picture, if there is one
+bool start_rendering (bool ignore_source_file, bool go_on)
 {
   int                   threadCount = ThreadCount ;
   char                  str [sizeof (command_line)] ;
   char                  path [_MAX_PATH] ;
   char                  file [_MAX_PATH] ;
+  std::string           no_scene ;              // what the user is told if that is why nothing is rendered
   vfeSession&           Session (GetSession());
 
   if (Session.BackendFailed())
   {
-    MessageBox (main_window, "The render backend has shut down due to an error: please re-start POV-Ray", "Error", MB_OK | MB_ICONSTOP) ;
+    // in an unattended start in the message pane only: nobody would answer the message, and under /EXIT the program ends
+    if (UnattendedStart ())
+      message_printf ("The render backend has shut down due to an error: please re-start POV-Ray\n") ;
+    else
+      MessageBox (main_window, "The render backend has shut down due to an error: please re-start POV-Ray", "Error", MB_OK | MB_ICONSTOP) ;
+    forget_render () ;
     return false;
   }
 
+#ifdef RTR_SUPPORT
+  note_start (ignore_source_file, go_on) ;
+#endif
   Session.Clear();
   Session.ClearOptions();
-  if (!keep_messages)
-    clear_messages(false);
+  // the pane keeps its history: each render is a block of its own, the previous one closed
+  msgmodel_set_max_lines (EditGetMessageMaxLines ()) ;
+  msgmodel_render_begin () ;
+  RenderPlacementPending () ;
+  hdr_render_starts () ;
 
   if (running_benchmark)
-    threadCount = benchmark_mode || benchmark_multithread ? ThreadCount : 1 ;
+    threadCount = benchmark_threads () ;
 
   ErrorOccurred = ErrorNotified = false ;
   ErrorMessage.clear() ;
   ErrorFilename.clear() ;
+  NothingToRender = false ;
   status_buffer [0] = '\0' ;
   povray_return_code = 0 ;
   rendersleep = false ;
-  SleepTimeTotal = 0 ;
   render_anim_count = 0 ;
   rendering_animation = false ;
   stop_rendering = false ;
@@ -2128,9 +2289,8 @@ bool start_rendering (bool ignore_source_file)
   KernelTimeStart = GetCPUTime (true, false) ;
   UserTimeStart = GetCPUTime (false, true) ;
   CPUTimeTotal = KernelTimeTotal = UserTimeTotal = 0 ;
-  ClockTimeStart = clock () ;
-  SecondCountStart = time (NULL) ;
-  SleepTimeTotal = ClockTimeTotal = 0 ;
+  TheRenderTime.Start () ;
+  TimeTaken = 0 ;
   status_printf (StatusPPS, "") ;
   say_status_message (StatusRendertime, "") ;
   output_to_file = false ;
@@ -2141,9 +2301,8 @@ bool start_rendering (bool ignore_source_file)
 
   say_status_message (StatusMessage, "") ;
 
-  PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
   update_menu_for_render (true) ;
-  SendMessage (toolbar_combobox, CB_GETLBTEXT, SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0), (LPARAM) SecondaryRenderIniFileSection) ;
+  ChosenText (toolbar_combobox, SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)) ;
 
   if (!StartInsertRender)
   {
@@ -2152,53 +2311,53 @@ bool start_rendering (bool ignore_source_file)
         RegionStr [0] = '\0' ;
   }
 
-  if (save_settings)
+  // the state of the program (window places, the last render's values, the editor's open files) at each render's start
+  if (restore_command_line)
   {
-    if (restore_command_line)
-    {
-      strcpy (str, command_line) ;
-      strcpy (command_line, old_command_line) ;
-    }
-    write_INI_settings (true) ;
-    if (restore_command_line)
-      strcpy (command_line, str) ;
-    EditSaveState () ;
+    strcpy (str, command_line) ;
+    strcpy (command_line, old_command_line) ;
   }
+  write_INI_settings (true) ;
+  if (restore_command_line)
+    strcpy (command_line, str) ;
+  EditSaveState () ;
 
   try
   {
     // set up render options
     vfeRenderOptions opts ;
 
-    opts.SetThreadCount (threadCount);
-    opts.AddINI (DefaultRenderIniFileName) ;
+    // the same files as the window Picture Settings reads
+    const RenderFiles files = FilesOfRender (DefaultRenderIniFileName, SecondaryRenderIniFileName, SecondaryRenderIniFileSection, source_file_name) ;
 
-    if (AutoAppendPaths || homeInferred)
+    opts.SetThreadCount (threadCount);
+    // a settings folder without povray.ini (a new one given with /INIDIR, say): POV-Ray's built-in defaults hold
+    if (!files.Defaults.empty ())
+      opts.AddINI (files.Defaults) ;
+    else
+      wrapped_printf ("No povray.ini in the settings folder: the built-in defaults are used.") ;
+
+    if (AutoAppendPaths)
     {
       sprintf (str, "%sinclude", DocumentsPath) ;
       opts.AddLibraryPath (str);
-      opts.AddLibraryPath (FontPath);
     }
+    // (scenes name the fonts of Windows without a folder, whatever is set for the include files)
+    opts.AddLibraryPath (FontPath);
 
     if (!StartInsertRender)
     {
       if (running_demo == 0)
       {
-        if (SecondaryRenderIniFileName [0] != '\0')
+        if (!files.Preset.empty ())
         {
-          if (!hasTrailingPathSeparator(SecondaryRenderIniFileName))
-          {
-            splitpath (SecondaryRenderIniFileName, NULL, str) ;
-            if (str [0] != '\0')
-            {
-              if (SecondaryRenderIniFileSection [0] == '\0')
-                wrapped_printf ("Preset INI file is '%s'.", SecondaryRenderIniFileName) ;
-              else
-                wrapped_printf ("Preset INI file is '%s', section is '%s'.", SecondaryRenderIniFileName, SecondaryRenderIniFileSection) ;
-              sprintf (str, "%s%s", SecondaryRenderIniFileName, SecondaryRenderIniFileSection) ;
-              opts.AddINI (str);
-            }
-          }
+          if (UsingBuiltinPresets ())
+            wrapped_printf ("No quickres.ini in the settings folder: the built-in preset '%s' is used.", SecondaryRenderIniFileSection) ;
+          else if (SecondaryRenderIniFileSection [0] == '\0')
+            wrapped_printf ("Preset INI file is '%s'.", SecondaryRenderIniFileName) ;
+          else
+            wrapped_printf ("Preset INI file is '%s', section is '%s'.", SecondaryRenderIniFileName, SecondaryRenderIniFileSection) ;
+          opts.AddINI (files.Preset) ;
         }
 
         if (!ignore_source_file && strlen (source_file_name) != 0)
@@ -2206,17 +2365,18 @@ bool start_rendering (bool ignore_source_file)
           wrapped_printf ("Preset source file is '%s'.", source_file_name) ;
           splitpath (source_file_name, dir, NULL) ;
           SetCurrentDirectory (dir) ;
-          sprintf (str, "%s\\povray.ini", dir) ;
-          if (fileExists (str))
+          if (!files.Beside.empty ())
           {
-            wrapped_printf ("File '%s' exists - merging it.", str) ;
-            opts.AddINI (str);
+            wrapped_printf ("File '%s' exists - merging it.", files.Beside.c_str ()) ;
+            opts.AddINI (files.Beside) ;
           }
+          // the render's block names the scene from here on, also if the render fails to start
           switch (get_file_type (source_file_name))
           {
             case filePOV :
             case fileINC :
                 opts.SetSourceFile (source_file_name);
+                msgmodel_render_scene (source_file_name, 0, 0) ;
                 break ;
 
             case fileINI :
@@ -2226,6 +2386,7 @@ bool start_rendering (bool ignore_source_file)
             default :
                 message_printf ("POV-Ray for Windows doesn't recognize this file type ; assuming POV source.\n") ;
                 opts.SetSourceFile (source_file_name);
+                msgmodel_render_scene (source_file_name, 0, 0) ;
                 break ;
           }
         }
@@ -2235,6 +2396,7 @@ bool start_rendering (bool ignore_source_file)
       {
         opts.AddINI (demo_ini_name) ;
         opts.SetSourceFile (demo_file_name) ;
+        msgmodel_render_scene (demo_file_name, 0, 0) ;
         if (strlen (demo_file_name) != 0)
         {
           splitpath (demo_file_name, dir, NULL) ;
@@ -2270,25 +2432,63 @@ bool start_rendering (bool ignore_source_file)
       sprintf (str, "Images.ini[%d]", section) ;
       opts.AddINI (str);
     }
+    if (go_on)
+      opts.AddCommand ("+C");
 
     int result = Session.SetOptions (opts) ;
     if (result == vfeNoInputFile)
-      throw POV_EXCEPTION_STRING("No source file specified, either directly or via an INI file.");
+    {
+      if (!ignore_source_file)
+        no_scene = get_file_type (source_file_name) == fileINI ? NoSceneInFile (source_file_name) : NoSceneInTab (!SampleScenes (DocumentsPath).empty ()) ;
+      throw POV_EXCEPTION_STRING (no_scene.empty () ? "No source file specified, either directly or via an INI file." : no_scene.c_str ()) ;
+    }
     else if (result != vfeNoError)
       throw POV_EXCEPTION_STRING (Session.GetErrorString());
+
+    // the scene as the options give it (an INI file can name it), before anything else can fail
+    InputFileName = UCS2toASCIIString (Session.GetInputFilename());
+    render_width = Session.GetRenderWidth();
+    render_height = Session.GetRenderHeight();
+    msgmodel_render_scene (InputFileName.c_str (), render_width, render_height) ;
 
     // TODO FIXME - magic values
     if (opts.GetOptions().TryGetInt(kPOVAttrib_RenderBlockSize, 32) < 4)
       throw POV_EXCEPTION (kParseErr, "Minimum permitted render block size is 4 (+BS4 or Render_Block_Size=4)") ;
 
-    InputFileName = UCS2toASCIIString (Session.GetInputFilename());
+    // A render goes on with an unfinished picture for this once (go_on), or because its options say so (+C). The engine refuses blocks that
+    // belong to another picture, but only when the scene has been parsed. So that is looked at here as well, and said in the words of this
+    // program.
+    if (opts.GetOptions ().TryGetBool (kPOVAttrib_ContinueTrace, false) && !StartInsertRender)
+    {
+      const ContinueFacts left = FindUnfinished (opts.GetOptions ()) ;
+      const std::string text = ContinueText (left, !go_on) ;
+
+      // a program or a batch file that has started this one learns of the wrong size by the exit code. (A finished picture is no error for
+      // it: the engine leaves that alone.)
+      if (UnattendedStart () && left.Left == plOther)
+        throw POV_EXCEPTION_STRING (text.c_str ()) ;
+      wrapped_printf ("%s", text.c_str ()) ;
+      if (!ToContinue (left) && !UnattendedStart ())
+      {
+        // the picture and the unfinished render stay as they are, and so does what the render window shows
+        RenderWindowMenus () ;
+        update_menu_for_render (false) ;
+        EditShowMessages (true) ;
+        say_status_message (StatusMessage, text.c_str ()) ;
+        msgmodel_render_end (roCancelled, 0) ;
+        forget_render () ;
+        NothingToRender = left.Finished >= left.Pictures ;
+        return (false) ;
+      }
+    }
+
     output_to_file = opts.GetOptions().TryGetBool(kPOVAttrib_OutputToFile, true) ;
-    render_width = Session.GetRenderWidth();
-    render_height = Session.GetRenderHeight();
-    PutHKCU("LastRender", "SceneFile", "") ;
-    PutHKCU("LastRender", "OutputFile", "") ;
-    PutHKCU("LastRender", "IniOutputFile", "") ;
-    PutHKCU("LastRender", "IniOutputFile", "") ;
+    if (output_to_file && !StartInsertRender && !UnattendedStart ())
+      ask_for_picture_folder (Session, UCS2toASCIIString (opts.GetOptions ().TryGetUCS2String (kPOVAttrib_OutputFile, ""))) ;
+    PutStateHKCU("LastRender", "SceneFile", "") ;
+    PutStateHKCU("LastRender", "OutputFile", "") ;
+    PutStateHKCU("LastRender", "IniOutputFile", "") ;
+    PutStateHKCU("LastRender", "IniOutputFile", "") ;
 
     UseAlpha = Session.GetBoolOption("Output_Alpha", false);
     if (Session.GetBoolOption("Display", true) == false)
@@ -2299,21 +2499,25 @@ bool start_rendering (bool ignore_source_file)
     else
       status_printf (StatusMessage, "Parsing %s", InputFileName.c_str()) ;
 
-    if (!running_demo && !demo_mode && !benchmark_mode)
+    if (!running_demo && !UnattendedStart ())
     {
       GetCurrentDirectory (sizeof (dir), dir) ;
       PutHKCU("LastRender", "CurrentDirectory", dir) ;
       splitpath ((char *) InputFileName.c_str (), path, file) ;
       PutHKCU("LastRender", "SourceFile", get_full_name (file)) ;
-      splitfn (str, NULL, file, NULL) ;
+      splitfn (InputFileName.c_str (), NULL, file, NULL) ;
       PutHKCU("LastRender", "SceneFile", file) ;
     }
 
     // clear the previous render's display (or drop it, if the size has changed) before the render
     // is started, not after: once StartRender() has been called, the VFE worker thread can take
     // the display over or replace it at any moment, and display_cleanup() must not run beside it.
+    // (the renders of the Insert menu leave the window of the render before alone.)
+    const bool keyboard = RenderWindowHasKeyboard () ;
     if (!StartInsertRender)
       display_cleanup (false) ;
+    // (the session itself only knows that it is a real-time render once its thread has begun)
+    RenderWindowStarts (keyboard, Session.GetBoolOption ("Real_Time_Raytracing", false)) ;
 
     result = Session.StartRender();
     if (result < 0)
@@ -2332,14 +2536,9 @@ bool start_rendering (bool ignore_source_file)
     if (povray_return_code == 0)
       povray_return_code = -1 ;
     ErrorOccurred = true ;
-    PVEnableMenuItem (CM_RENDERSHOW, MF_ENABLED) ;
+    RenderWindowMenus () ;
     update_menu_for_render (false) ;
-    if (restore_command_line)
-    {
-      strcpy (command_line, old_command_line) ;
-      SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (UINT_PTR) command_line) ;
-      restore_command_line = false ;
-    }
+    restore_own_options () ;
 
     // make sure any outstanding messages are processed
     ProcessSession();
@@ -2348,48 +2547,42 @@ bool start_rendering (bool ignore_source_file)
 
     if (ErrorNotified == false)
     {
-      sprintf (str, "Failed to start render: %s", e.what()) ;
+      sprintf (str, "%s%s", no_scene.empty () ? "Failed to start render: " : "", e.what()) ;
       say_status_message (StatusMessage, str) ;
       message_printf ("%s\n", str) ;
     }
-    // no message box if we were asked to exit after the render: nobody may be there to dismiss it
-    if (!exit_after_render && errorCode != kCannotOpenFileErr && errorCode != kParseErr && errorCode != kOutOfMemoryErr)
+    // no message box in an unattended start (/EXIT, /DEMO, /BENCHMARK): nobody may be there to dismiss it
+    if (!UnattendedStart () && errorCode != kCannotOpenFileErr && errorCode != kParseErr && errorCode != kOutOfMemoryErr)
     {
       sprintf (str, "Failed to set render options (%s).\nSee message pane for more details.", e.what()) ;
-      MessageBox (main_window, str, "Error", MB_OK | MB_ICONSTOP) ;
+      if (no_scene.empty ())
+        MessageBox (main_window, str, "Error", MB_OK | MB_ICONSTOP) ;
+      else
+        PovMessageBox (no_scene.c_str (), "Cannot render", MB_ICONINFORMATION) ;
     }
 
     if (ErrorFilename.empty() == false)
       EditShowParseError (ErrorFilename.c_str(), ErrorMessage.c_str(), ErrorLine, ErrorCol) ;
     if (parse_error_sound_enabled)
-    {
       PlaySound (parse_error_sound, NULL, SND_NOWAIT | SND_ASYNC | SND_NODEFAULT) ;
-      if (!running_demo && !demo_mode && !benchmark_mode)
-        FeatureNotify ("ParserErrorSound",
-                        "POV-Ray - Parse Error Sound",
-                        "You can change the sound played upon parse errors "
-                        "from the Render Menu.\n\n"
-                        "Click Help for more information.",
-                        "sounds", false) ;
-    }
+    render_failed_unseen = true ;
     buffer_message (mDivider, "\n") ;
+    msgmodel_render_end (roFailed, 0) ;
     EditShowMessages (true) ;
 
+    forget_render () ;
+    if (demo_mode || benchmark_mode)            // started from the command line for this render alone
+      PostQuitMessage (povray_return_code) ;
     return (false) ;
   }
 
   if (!StartInsertRender)
   {
-    if (MenuBarDraw)
-    {
-      DrawMenuBar (main_window) ;
-      MenuBarDraw = false ;
-    }
     bool show = EditShowMessages (true) ;
     CalculateClientWindows (true) ;
     if (show)
       ShowWindow (message_window, SW_SHOW) ;
-    PutHKCU ("Info", "Rendering", 1) ;
+    PutStateHKCU ("Info", "Rendering", 1) ;
   }
 
   currentX = seconds_for_last_line = -1 ;
@@ -2404,9 +2597,225 @@ bool start_rendering (bool ignore_source_file)
 
   // FIXME - ought to wait for the render to start here
   rendering = true ;
+  // the render shown under the text of a pane follows the picture while it renders; this render is the job in hand
+  UnderlayRenderStarted (InputFileName.c_str ()) ;
   // StartProfile () ;
 
   return (true) ;
+}
+
+// the render's block in the message pane gets its outcome: the elapsed time, or failed or cancelled
+static void end_render_block (bool success)
+{
+  if (success && !ErrorOccurred)
+    msgmodel_render_end (roCompleted, TimeTaken / 1000.0) ;
+  else
+    msgmodel_render_end (stop_rendering ? roCancelled : roFailed, 0) ;
+}
+
+#ifdef RTR_SUPPORT
+// called by the video capture code on any thread: hand the text to the GUI thread
+static void VideoCaptureNote (const std::string& text)
+{
+  char *copy = _strdup (text.c_str ()) ;
+  if (copy != NULL && (main_window == NULL || !PostMessage (main_window, VIDEO_CAPTURE_NOTE_MESSAGE, 0, (LPARAM) copy)))
+    free (copy) ;
+}
+#endif
+
+////////////////////////////////////////////////////////////////////////////////////////
+//
+// What is said after a render: in one window all the notices for which it was the first occasion (pvnotices.h), then, for a
+// bright picture shown in HDR (pvhdr.cpp), the offer to limit its highlights. And the two settings of HDR in the render window.
+//
+////////////////////////////////////////////////////////////////////////////////////////
+
+// What is due waits: for the end of a render, while the queue goes on by itself for the end of its last one, and, half a
+// second at a time, while a message box would be in the way (may_ask ()).
+static RenderEnd        render_end ;                // the last render's, as long as nothing has been said about it
+static bool             hdr_notice_due ;            // a picture was shown in HDR for the first time
+static bool             hdr_offer_due ;
+static double           hdr_offer_headroom ;
+static UINT_PTR         notices_timer ;
+static DWORD            last_key_time ;             // when a key was last pressed in one of the program's windows
+
+// a setting changed (and saved): the render window shows its picture as it now says
+static void hdr_apply (void)
+{
+  HWND hwnd = GetRenderwinHandle () ;
+
+  HdrSettings (RenderwinHdr, RenderwinHdrLimit) ;
+  // the monitors looked at as the setting now has it (and how often they are looked at again)
+  WinLegacyDisplay::DisplayChanged () ;
+  if (hwnd != NULL)
+    PovInvalidateRect (hwnd, NULL, false) ;
+}
+
+static void notices_due (void) ;
+
+static VOID CALLBACK notices_retry (HWND, UINT, UINT_PTR id, DWORD)
+{
+  KillTimer (NULL, id) ;
+  notices_timer = 0 ;
+  notices_due () ;
+}
+
+// Whether a message box may open now: not inside a menu (the menu bar's, a system menu or a popup menu), a move or
+// size loop, nor while the mouse is captured (a drag of the render window onto an HDR monitor shows the first picture
+// in HDR while the button is still held), nor while a modal box of the program's is up (the main window is disabled).
+// Nor while the user types: the next key would close the box, with its tick, before anybody has read it. Nor while the
+// main window is minimized or hidden: the user does something else then, and is told when it is back.
+static bool may_ask (void)
+{
+  GUITHREADINFO         gui ;
+
+  memset (&gui, 0, sizeof (gui)) ;
+  gui.cbSize = sizeof (gui) ;
+  if (GetGUIThreadInfo (GetCurrentThreadId (), &gui) &&
+      (gui.flags & (GUI_INMENUMODE | GUI_INMOVESIZE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE)) != 0)
+    return (false) ;
+  if (GetTickCount () - last_key_time < 1000)
+    return (false) ;
+  return (GetCapture () == NULL && IsWindowEnabled (main_window) && IsWindowVisible (main_window) && !IsIconic (main_window)) ;
+}
+
+// Says what is due, if it may be said now; else half a second later. Never in an unattended start.
+static void notices_due (void)
+{
+  if (UnattendedStart ())
+  {
+    render_end = RenderEnd () ;
+    hdr_notice_due = hdr_offer_due = false ;
+    return ;
+  }
+  if (rendering || TheFileQueue.Ready (auto_render != 0))
+    return ;
+
+  render_end.Hdr = hdr_notice_due ;
+  render_end.Moved = RenderwinPlacementAdvice ;
+  const NoticeWindow notices = InOneWindow (NoticesAfter (render_end), GetDontShowAgain) ;
+  // the offer to limit the highlights, unless they are limited by now (once, unless the user asks for it again)
+  if (RenderwinHdr != HdrAutomatic || RenderwinHdrLimit != 0 || GetDontShowAgain ("HdrBrightHighlights"))
+    hdr_offer_due = false ;
+  if ((!notices.Keys.empty () || hdr_offer_due) && !may_ask ())
+  {
+    if (notices_timer == 0)
+      notices_timer = SetTimer (NULL, 0, 500, notices_retry) ;
+    return ;
+  }
+
+  // (forgotten before the window opens: more can become due while it is there)
+  render_end = RenderEnd () ;
+  hdr_notice_due = RenderwinPlacementAdvice = false ;
+  ShowNotices (notices) ;
+  if (!hdr_offer_due)
+    return ;
+  hdr_offer_due = false ;
+  int limit = HdrBrightPrompt (hdr_offer_headroom) ;
+  if (limit > 0)
+  {
+    RenderwinHdrLimit = limit ;
+    PutHKCU ("RenderWindow", "HDRHighlights", RenderwinHdrLimit) ;
+    hdr_apply () ;
+  }
+}
+
+// A render starts: what still waits to be said was about the picture before; what failed for that picture may work for
+// this one; and whether a monitor is in HDR mode (so whether the picture is kept as floats) is looked at now
+static void hdr_render_starts (void)
+{
+  render_end = RenderEnd () ;
+  hdr_offer_due = false ;
+  HdrRenderStarts () ;
+  WinLegacyDisplay::DisplayChanged () ;
+}
+
+// The end of a render: if it showed highlights above white in HDR while nothing limits them, the offer to limit them is due
+static void hdr_render_ended (void)
+{
+  double                headroom ;
+  HWND                  hwnd = GetRenderwinHandle () ;
+
+  // The picture's last pixels may be waiting to be painted (WM_PAINT comes only once the queue is empty): the whole
+  // picture is shown now, so that a highlight among them counts as shown.
+  if (hwnd != NULL && HdrPresenting (hwnd))
+  {
+    InvalidateRect (hwnd, NULL, FALSE) ;
+    UpdateWindow (hwnd) ;
+  }
+  if (HdrShownBright (&headroom) && RenderwinHdr == HdrAutomatic && RenderwinHdrLimit == 0 && headroom > 2.0 &&
+      !GetDontShowAgain ("HdrBrightHighlights"))
+  {
+    hdr_offer_due = true ;
+    hdr_offer_headroom = headroom ;
+  }
+}
+
+// The render shown under the text of a pane (pvunderlaygui.h): the files the render session has read, copied under
+// the session's lock (the render may be adding to them), and the status line's message part.
+void UnderlayReadFiles (std::set<std::string> *Files)
+{
+  if (Files == NULL)
+    return ;
+  vfeWinSession::FilenameSet files (GetSession ().CopyReadFiles ()) ;
+  Files->clear () ;
+  for (vfeWinSession::FilenameSet::const_iterator it = files.begin () ; it != files.end () ; ++it)
+    Files->insert (std::string (it->c_str ())) ;
+}
+
+std::string UnderlayStatusText (void)
+{
+  char        str [512] ;
+
+  if (StatusWindow == NULL)
+    return (std::string ()) ;
+  if (LOWORD (SendMessage (StatusWindow, SB_GETTEXTLENGTH, StatusMessage, 0)) >= sizeof (str))
+    return (std::string ("?")) ;
+  str [0] = '\0' ;
+  SendMessage (StatusWindow, SB_GETTEXT, StatusMessage, (LPARAM) str) ;
+  return (std::string (str)) ;
+}
+
+void UnderlaySetStatusText (const char *Text)
+{
+  if (StatusWindow != NULL)
+    say_status_message (StatusMessage, Text != NULL ? Text : "") ;
+}
+
+// What the user has chosen for a picture that is finished. With files in the queue that are rendered by themselves the next one starts now,
+// and this comes after the last: a message would hold them up. And the program does not end while files wait there for the user, who would
+// have to put them into the queue again.
+static bool act_on_completion (void)
+{
+  if (!UnattendedStart () && TheFileQueue.Ready (auto_render != 0))
+    return (false) ;
+  switch (on_completion)
+  {
+    case CM_COMPLETION_EXIT :
+         if (!UnattendedStart () && TheFileQueue.Count () > 0)
+         {
+           buffer_message (mIDE, "POV-Ray does not exit, since files are waiting in the file queue.\n") ;
+           break ;
+         }
+         // as when the user closes the window: the program asks about texts that are not saved
+         PostMessage (main_window, WM_CLOSE, 0, 0) ;
+         return (true) ;
+
+    case CM_COMPLETION_MESSAGE :
+         // not in an unattended start: /DEMO and /BENCHMARK reach this after their render (/EXIT has ended in render_stopped), and the
+         // demonstration has its own closing message
+         if (!UnattendedStart ())
+           PovMessageBox ("Render completed", "Message from POV-Ray for Windows", MB_ICONINFORMATION) ;
+         break ;
+  }
+  return (false) ;
+}
+
+// what was to be done in a start by /EXIT, /DEMO or /BENCHMARK has failed: whoever started the program learns it from the exit code
+static void end_unattended_start (void)
+{
+  povray_return_code = -1 ;
+  PostQuitMessage (povray_return_code) ;
 }
 
 void render_stopped (void)
@@ -2414,9 +2823,15 @@ void render_stopped (void)
   char            *s ;
   char            str [4096] ;
   vfeWinSession&  Session (GetSession());
+  RenderEnd       end = RenderEnd () ;                  // what there may be to say about it, once everything here is done
+  bool            nothing_to_say = running_benchmark ;
+  const bool      own_scene = !running_demo ;           // not one of the program's
 
   run_renderer = false ;
   rendering = false ;
+  RenderIsBegun (false) ;
+  // the render shown under the text of a pane: the finished picture, and no more following
+  UnderlayRenderStopped () ;
   status_buffer[0] = '\0' ;
   delay_next_status = 0 ;
   SetStatusPanelItemText (IDC_STATUS_DATA_FRAME, "N/A") ;
@@ -2425,6 +2840,14 @@ void render_stopped (void)
 
   if (message_output_x > 0)
     buffer_message (mIDE, "\n") ;
+
+#ifdef RTR_SUPPORT
+  // release any camera the render used (its light goes off), and say how it went
+  std::vector<std::string> captureReport ;
+  StopVideoCapture (captureReport) ;
+  for (size_t i = 0 ; i < captureReport.size () ; i++)
+    message_printf ("%s\n", captureReport [i].c_str ()) ;
+#endif
 
   s = EditGetFilename(true) ;
   if (s != NULL && *s != '\0')
@@ -2442,18 +2865,15 @@ void render_stopped (void)
 
   // EndProfile () ;
 
-  if (restore_command_line && !rendering_insert_menu)
-  {
-    strcpy (command_line, old_command_line) ;
-    SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
-    restore_command_line = false ;
-  }
+  if (!rendering_insert_menu)
+    restore_own_options () ;
 
   if (rendering_insert_menu)
   {
     if (InsertMenuSection < InsertMenuSections.size() - 1 && !(stop_rendering || quit))
     {
       wrapped_printf ("Completed rendering Insert Menu section %d. result = %d", InsertMenuSections [InsertMenuSection++], povray_return_code) ;
+      end_render_block (success) ;
       StartInsertRender = true ;
       return ;
     }
@@ -2474,12 +2894,16 @@ void render_stopped (void)
       PostQuitMessage (0) ;
     if (demo_mode)
     {
-      PovMessageBox ("Demonstration completed. POV-Ray will now exit.", "Finished test run", MB_ICONINFORMATION) ;
+      if (povray_return_code == 0)
+        PovMessageBox ("Demonstration completed. POV-Ray will now exit.", "Finished test run", MB_ICONINFORMATION) ;
+      else
+        PovMessageBox ("The demonstration was not completed. POV-Ray will now exit.", "Test run not finished", MB_ICONEXCLAMATION) ;
       PostQuitMessage (0) ;
     }
   }
+  end_render_block (success) ;
 
-  PutHKCU("Info", "Rendering", 0U) ;
+  PutStateHKCU("Info", "Rendering", 0U) ;
   set_render_priority (CM_RENDERPRIORITY_NORMAL) ;
 
   if (quit != 0 || exit_after_render)
@@ -2494,7 +2918,7 @@ void render_stopped (void)
     rw->SetCaption ("POV-Ray Render Window");
     rw->SetRenderState (false);
     if (render_auto_close)
-      rw->Hide();
+      CloseRenderWindow () ;
   }
   if (main_window_hidden)
     TaskBarModifyIcon (main_window, 0, "POV-Ray (Restore: DblClk ; Menu: Mouse2)") ;
@@ -2505,54 +2929,24 @@ void render_stopped (void)
     if (render_complete_sound_enabled)
     {
       PlaySound (render_complete_sound, NULL, SND_ASYNC | SND_NODEFAULT) ;
-      if (!running_demo && !demo_mode && !benchmark_mode)
-        FeatureNotify ("RenderCompleteSound",
-                      "POV-Ray - Render Complete Sound",
-                      "You can change the sound played upon completion of rendering "
-                      "from the Render Menu.\n\nIt is also possible to tell POV-Ray "
-                      "for Windows to do other things when a render stops (such as "
-                      "display a message or exit.)",
-                      "sounds", false) ;
+      end.Sound = true ;
     }
     say_status_message (StatusMessage, "") ;
     EditShowMessages (false) ;
     CalculateClientWindows (false) ;
-    switch (on_completion)
-    {
-      case CM_COMPLETION_EXIT :
-           DestroyWindow (main_window) ;
-           break ;
-
-      case CM_COMPLETION_MESSAGE :
-           PovMessageBox ("Render completed", "Message from POV-Ray for Windows", MB_ICONINFORMATION) ;
-           break ;
-    }
-    if (!running_demo && !demo_mode && !benchmark_mode && !rendering_insert_menu && !running_benchmark && !was_insert_render)
+    if (act_on_completion ())
+      nothing_to_say = true ;                           // the program ends
+    if (own_scene && !demo_mode && !benchmark_mode && !was_insert_render)
     {
       string ofn = UCS2toASCIIString (Session.GetOutputFilename());
+      end.Finished = true ;
       if (output_to_file && ofn.size () != 0)
       {
+        end.File = ofn ;
         sprintf (str, "Output -> '%s'", ofn.c_str ()) ;
         say_status_message (StatusMessage, str) ;
         //buffer_stream_message (mIDE, str) ;
-        sprintf (str, "Your output file has been written to the following location:\n\n"
-                      "  %s\n\n"
-                      "Press F1 to learn more about how to control where files are written.",
-                      ofn.c_str ()) ;
-        FeatureNotify ("OutputFileLocation", "POV-Ray - Output File Notification", str, "Output_File_Name", false) ;
         PutHKCU("LastRender", "OutputFile", ofn.c_str ()) ;
-      }
-      else
-      {
-        if (!running_benchmark)
-        {
-            FeatureNotify ("OutputFileOff",
-                           "POV-Ray - No Output File",
-                           "A render has completed but file output was turned off. No file "
-                           "was written.\n\nPress F1 for help on output file control.",
-                           "Output_To_File",
-                           false) ;
-        }
       }
     }
   }
@@ -2561,7 +2955,7 @@ void render_stopped (void)
     if (ErrorNotified == false && ErrorMessage.empty() == false)
       say_status_message (StatusMessage, ErrorMessage.c_str()) ;
     else if (stop_rendering)
-      say_status_message (StatusMessage, "Render cancelled by user") ;
+      say_status_message (StatusMessage, "Render canceled by user") ;
     else
       say_status_message (StatusMessage, "Render failed") ;
     if (ErrorFilename.empty() == false)
@@ -2571,28 +2965,21 @@ void render_stopped (void)
       if (render_error_sound_enabled)
       {
         PlaySound (render_error_sound, NULL, SND_ASYNC | SND_NODEFAULT) ;
-        if (!running_demo && !demo_mode && !benchmark_mode)
-          FeatureNotify ("RenderErrorSound",
-                        "POV-Ray - Render Stopped Sound",
-                        "You can change the sound played upon render errors/cancellation "
-                        "from the Render Menu.",
-                        "sounds", false) ;
+        end.Sound = true ;
       }
     }
     else
     {
+      // there is the error to read; what else is due is said after the next render
+      nothing_to_say = render_failed_unseen = true ;
       if (parse_error_sound_enabled)
-      {
         PlaySound (parse_error_sound, NULL, SND_NOWAIT | SND_ASYNC | SND_NODEFAULT) ;
-        if (!running_demo && !demo_mode && !benchmark_mode)
-          FeatureNotify ("ParserErrorSound",
-                        "POV-Ray - Parse Error Sound",
-                        "You can change the sound played upon parse errors "
-                        "from the Render Menu.\n\n"
-                        "Click Help for more information.",
-                        "sounds", false) ;
-      }
     }
+#ifdef RTR_SUPPORT
+    // (the last thing here: a yes starts the next render; the queue waits for the answer, see WinMain)
+    if (TheCameraPermission.AskUser (false, stop_rendering, UnattendedStart ()))
+      PostMessage (main_window, CAMERA_QUESTION_MESSAGE, 0, 0) ;
+#endif
   }
 
   // update the mapping of included files to source files
@@ -2611,6 +2998,15 @@ void render_stopped (void)
           result.first->second = InputFileName;
       }
     }
+  }
+
+  // the last thing here: its window waits for the user
+  if (!nothing_to_say && !was_insert_render)
+  {
+    end.BehindText = UnderlayPictureSeen () ;
+    render_end = end ;
+    hdr_render_ended () ;
+    notices_due () ;
   }
 }
 
@@ -2660,7 +3056,7 @@ char *file_open (HWND hWnd)
   validatePath (lastRenderPath) ;
   init_ofn (&ofnTemp, hWnd, "Render File", name, sizeof (name), lastRenderPath, "pov") ;
   ofnTemp.lpstrFilter = "POV source and INI (*.pov;*.ini)\0*.pov;*.ini\0POV files (*.pov)\0*.pov\0INI files (*.ini)\0*.ini\0Text Files (*.txt)\0*.txt\0All Files (*.*)\0*.*\0" ;
-  if ((result = GetOpenFileName (&ofnTemp)) != 0)
+  if ((result = ChooseOpenName (&ofnTemp)) != 0)
   {
     strcpy (lastRenderPath, name) ;
     // this removes the name AND the trailing '\' [which is what we want]
@@ -2671,168 +3067,163 @@ char *file_open (HWND hWnd)
   return (result ? name : NULL) ;
 }
 
-char *get_background_file (HWND hWnd)
+// A file goes into the queue. AtOnce: before those that wait there, and it is rendered as soon as no other one is.
+static void add_to_queue (const std::string &Name, bool AtOnce)
 {
-  int           result ;
-  OPENFILENAME  ofnTemp ;
-  static char   name [_MAX_PATH] ;
-
-  strcpy (name, lastBitmapName) ;
-  validatePath (lastBitmapPath) ;
-  init_ofn (&ofnTemp, hWnd, "Tile Bitmap File", name, sizeof (name), lastBitmapPath, "bmp") ;
-  ofnTemp.lpstrFilter = "BMP files (*.bmp)\0*.bmp\0" ;
-  if ((result = GetOpenFileName (&ofnTemp)) != 0)
+  const bool            added = TheFileQueue.Add (Name, AtOnce) ;
+  auto text = [&] (const std::string &File)
   {
-    strcpy (lastBitmapPath, name) ;
-    lastBitmapPath [ofnTemp.nFileOffset - 1] = '\0' ;
-    strcpy (lastBitmapName, name + ofnTemp.nFileOffset) ;
-  }
-  return (result ? name : NULL) ;
-}
+    return (!added ? "The file queue is full: file '" + File + "' was not added." :
+            !AtOnce ? "File '" + File + "' is number " + std::to_string (TheFileQueue.Count ()) + " in the file queue." :
+            "File '" + File + "' will be rendered after the current render.") ;
+  } ;
 
-void get_font (void)
-{
-  HDC         hdc ;
-  HFONT       hfont ;
-  HFONT       hfontOld ;
-  LOGFONT     lf ;
-  CHOOSEFONT  cf ;
-  TEXTMETRIC  tm ;
-
-  hdc = GetDC (message_window) ;
-  memset(&cf, 0, sizeof (CHOOSEFONT)) ;
-  cf.lStructSize = sizeof (CHOOSEFONT) ;
-  cf.hwndOwner = main_window ;
-  cf.lpLogFont = &lf ;
-  cf.Flags = CF_SCREENFONTS | CF_FIXEDPITCHONLY | CF_FORCEFONTEXIST | CF_INITTOLOGFONTSTRUCT ;
-  cf.nFontType = SCREEN_FONTTYPE ;
-  get_logfont (hdc, &lf) ;
-  if (ChooseFont (&cf))
-  {
-    if ((hfont = CreateFontIndirect (&lf)) == NULL)
-    {
-      PovMessageBox ("Failed to create message font", "Cannot change to selected font") ;
-      ReleaseDC (message_window, hdc) ;
-      return ;
-    }
-    hfontOld = (HFONT)SelectObject (hdc, hfont) ;
-    GetTextMetrics (hdc, &tm) ;
-    message_xchar = tm.tmAveCharWidth ;
-    message_ychar = tm.tmHeight + tm.tmExternalLeading ;
-    SelectObject (hdc, hfontOld) ;
-    DeleteObject (message_font) ;
-    message_font = hfont ;
-    PovInvalidateRect (message_window, NULL, true) ;
-    message_font_size = -MulDiv (lf.lfHeight, 72, GetDeviceCaps (hdc, LOGPIXELSY)) ;
-    message_font_weight = lf.lfWeight ;
-    strncpy (message_font_name, lf.lfFaceName, sizeof (message_font_name) - 1) ;
-  }
-  ReleaseDC (message_window, hdc) ;
+  if (added && AtOnce && !rendering)
+    return ;                                        // it begins now
+  say_status_message (StatusMessage, text (Name.substr (Name.find_last_of ("\\/") + 1)).c_str ()) ;
+  delay_next_status = 2500 ;                        // (a render that goes on would soon take its place)
+  wrapped_printf ("%s", text (Name).c_str ()) ;
 }
 
 void DragFunction (HDROP handle)
 {
   int         cFiles ;
   int         i ;
+  bool        no_room = false ;
   char        szFile [_MAX_PATH] ;
-  HDIB        hDIB ;
-  bool        calc = 0 ;
-  BITMAP      bm ;
+  std::wstring picture ;
+  std::vector<std::wstring> not_usable ;
 
   cFiles = DragQueryFile (handle, -1, NULL, 0) ;
   if (rendering)
     message_printf ("\n") ;
   for (i = 0 ; i < cFiles ; i++)
   {
-    DragQueryFile (handle, i, szFile, sizeof (szFile)) ;
-    switch (get_file_type (szFile))
+    const std::wstring wide = DroppedName (handle, i) ;
+    std::string name ;
+    const bool usable = NameInCodePage (wide, name) ;
+    if (IsPictureFile (name.c_str ()))
     {
-      case filePOV :
-      case fileINI :
-      case fileINC :
-           if (!use_editors || !drop_to_editor)
-             break ;
-           if ((EditGetFlags () & EDIT_CAN_OPEN) == 0)
-           {
-             say_status_message (StatusMessage, "Cannot open dropped file - max editor count reached") ;
-             message_printf ("Cannot open dropped file - max editor count reached\n") ;
-           }
-           else
-             EditOpenFile (szFile) ;
-           continue ;
-
-      case fileBMP :
-           if (screen_depth < 8)
-           {
-             PovMessageBox ("Tiled bitmaps not supported in this color depth", "File ignored") ;
-             continue ;
-           }
-           if ((hDIB = LoadDIB (szFile)) != NULL)
-           {
-             strcpy (background_file, szFile) ;
-             DeleteObject (hBmpBackground) ;
-             hBmpBackground = DIBToBitmap (hDIB, hPalApp) ;
-             DeleteObject (hDIB) ;
-             GetObject (hBmpBackground, sizeof (BITMAP), (LPSTR) &bm) ;
-             background_width = bm.bmWidth ;
-             background_height = bm.bmHeight ;
-             tile_background = true ;
-             PovInvalidateRect (message_window, NULL, true) ;
-           }
-           else
-             PovMessageBox ("Failed to load bitmap file", "Error") ;
-           continue ;
-
-      default :
-           if (!ExternalDragFunction (szFile, dfRealDrop))
-           {
-             if (!use_editors || !drop_to_editor)
-             {
-               say_status_message (StatusMessage, "Dropped file ignored (must be .POV, .INC, or .INI if destination is renderer)") ;
-               wrapped_printf ("Dropped file '%s' ignored (must be .POV, .INC, or .INI if destination is renderer).", szFile) ;
-             }
-             else
-             {
-               if ((EditGetFlags () & EDIT_CAN_OPEN) == 0)
-               {
-                 say_status_message (StatusMessage, "Cannot open dropped file - max editor count reached") ;
-                 message_printf ("Cannot open dropped file - max editor count reached\n") ;
-               }
-               else
-                 EditOpenFile (szFile) ;
-             }
-           }
-           continue ;
+      // shown in a window, the first of them, unless an extension takes it (a window takes a name with any characters)
+      bool taken = false ;
+      if (usable && name.length () < sizeof (szFile))
+      {
+        strcpy (szFile, name.c_str ()) ;
+        taken = ExternalDragFunction (szFile, dfRealDrop) != 0 ;
+      }
+      if (!taken && picture.empty ())
+        picture = wide ;
+      continue ;
     }
-    if (queued_file_count < MAX_QUEUE)
+    if (!usable)
     {
-      strcpy (queued_files [queued_file_count++], szFile) ;
-      wrapped_printf ("File '%s' dropped as queue entry %d.", szFile, queued_file_count) ;
+      not_usable.push_back (wide) ;
+      continue ;
     }
-    else
-      wrapped_printf ("render queue full ; file '%s' ignored.", szFile) ;
+    if (name.length () >= sizeof (szFile))
+    {
+      message_printf ("A dropped file was not opened: its name is too long (%d characters).\n", (int) name.length ()) ;
+      continue ;
+    }
+    strcpy (szFile, name.c_str ()) ;
+    // a scene or an INI file goes where the user has set; every other file, also one that scenes include, to an
+    // extension that takes it or else into the editor
+    if (drop_choice != dcOpenInEditor && !is_non_primary_file (szFile))
+      add_to_queue (szFile, drop_choice == dcRenderAtOnce) ;
+    else if (!ExternalDragFunction (szFile, dfRealDrop) && !EditSelectFile (szFile))
+    {
+      if (no_room)
+        wrapped_printf ("File '%s' has not been opened either.", szFile) ;
+      else
+      {
+        no_room = (EditGetFlags () & EDIT_CAN_OPEN) == 0 ;    // which the editor says then
+        EditOpenFile (szFile) ;
+      }
+    }
   }
   if (rendering)
     message_printf ("\n") ;
   DragFinish (handle) ;
+  SayNotUsable (main_window, not_usable) ;
+  if (!picture.empty ())
+  {
+    ShowPictureFile (picture.c_str (), main_window) ;
+    if (cFiles == 1)
+      return ;                                      // nothing for the queue, and the note below is about scenes
+  }
   update_queue_status (true) ;
-  if (calc)
-    CalculateClientWindows (true) ;
   FeatureNotify ("DropFiles",
                  "POV-Ray - Drag and Drop",
-                 "POV-Ray can do one of several things when you drop files onto it, "
-                 "depending on the state of the 'Drop to Editor' option and the type "
-                 "of file dropped. For example if the file is a .POV or .INI you can "
-                 "chose whether POV-Ray opens it or renders it.\n\nPress F1 for more "
+                 "A scene or an INI file that you drop on POV-Ray can be opened in the "
+                 "editor, rendered at once, or put into the file queue. You choose which "
+                 "under Options > Opening and Saving. A picture is shown in a window of "
+                 "its own, and any other file opens in the editor.\n\nPress F1 for more "
                  "information.",
                  "drag and drop",
                  true) ;
+}
+
+// The user has chosen a size from the list on the toolbar. Options in the line that set the same would undo that, so they go; the size
+// that the window Picture Settings has written there before, for instance.
+static void size_over_line (void)
+{
+  char                  *own = restore_command_line ? old_command_line : command_line ;      // (a demo that renders has its own in the line)
+  OptionLine            line (own) ;
+  const RenderFiles     files = FilesOfRender (DefaultRenderIniFileName, SecondaryRenderIniFileName, SecondaryRenderIniFileSection, "") ;
+  const std::string     gone = ChoiceOverLine (files.Preset, line) ;
+
+  if (gone.empty ())
+    return ;
+  strcpy (own, line.Text ().c_str ()) ;                                                     // (shorter than it was)
+  if (own == command_line)
+    SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
+  status_printf (StatusMessage, "The size from the list is used now. Taken out of the options: %s", gone.c_str ()) ;
+}
+
+// Renders the first file of the queue. It leaves the queue before the render starts, in the settings file too: when the
+// program ends during that render, it goes on with the next file, not with the one that may have been the reason.
+static void render_from_queue (void)
+{
+  std::string           file = TheFileQueue.Take () ;
+
+  update_queue_status (true) ;
+  if (file.length () >= sizeof (source_file_name))
+  {
+    message_printf ("A file of the queue was not rendered: its name is too long (%d characters).\n", (int) file.length ()) ;
+    return ;
+  }
+  strcpy (source_file_name, file.c_str ()) ;
+  splitpath (source_file_name, dir, NULL) ;
+  SetCurrentDirectory (dir) ;
+  if (!ExternalDragFunction (source_file_name, dfRenderFileQueue))
+  {
+    // (no render ends if the picture of this file is finished already, and it can be the last one)
+    if (!start_rendering (false) && NothingToRender)
+      act_on_completion () ;
+  }
 }
 
 void WIN_Debug_Log (unsigned int from, const char *msg)
 {
   if (debugging)
     OutputDebugString (msg) ;
+}
+
+// The libraries of the editor, for the start-up text; those of the renderer are listed by each render. Each brings its
+// version along in a file: 569 stands for 5.6.9.
+static std::string EditorLibraries (void)
+{
+  static const int      scintilla =
+#include "../libraries/scintilla/version.txt"
+  ;
+  static const int      lexilla =
+#include "../libraries/lexilla/version.txt"
+  ;
+  char                  str [128] ;
+
+  sprintf (str, "Scintilla %d.%d.%d and Lexilla %d.%d.%d, Copyright 1998-2021 Neil Hodgson", scintilla / 100, scintilla / 10 % 10, scintilla % 10,
+           lexilla / 100, lexilla / 10 % 10, lexilla % 10) ;
+  return (str) ;
 }
 
 #if !POV_RAY_IS_OFFICIAL
@@ -2860,6 +3251,7 @@ void detect_graphics_config (void)
   render_bitmap_depth = (GetDeviceCaps (hdc, BITSPIXEL) > 8 && renderwin_8bits == 0) ? 24 : 8 ;
   screen_width = GetDeviceCaps (hdc, HORZRES) ;
   screen_height = GetDeviceCaps (hdc, VERTRES) ;
+  system_dpi = DpiForSystem () ;
   if (GetSystemMetrics (SM_CMONITORS) > 1)
   {
     screen_origin_x = GetSystemMetrics (SM_XVIRTUALSCREEN) ;
@@ -2906,36 +3298,13 @@ void clear_system_palette (void)
   ReleaseDC (NULL, ScreenDC) ;
 }
 
-void create_about_font (void)
-{
-  LOGFONT     lf ;
-
-  HDC hdc = GetDC (NULL) ;
-  memset (&lf, 0, sizeof (LOGFONT)) ;
-  lf.lfHeight = -12 ;
-  lf.lfWeight = FW_REGULAR ;
-  lf.lfPitchAndFamily = VARIABLE_PITCH ;
-  lf.lfCharSet = DEFAULT_CHARSET ;
-  lf.lfQuality = PROOF_QUALITY ;
-  strcpy (lf.lfFaceName, "Trebuchet MS") ;
-  if ((about_font = CreateFontIndirect (&lf)) == NULL)
-  {
-    strcpy (lf.lfFaceName, "Arial") ;
-    about_font = CreateFontIndirect (&lf) ;
-  }
-  ReleaseDC (NULL, hdc) ;
-}
-
 void CalculateClientWindows (bool redraw)
 {
   RECT        rect ;
 
   GetClientRect (main_window, &rect) ;
   rect.bottom -= toolheight + statusheight ;
-  if (!use_editors)
-    MoveWindow (message_window, 0, toolheight, rect.right, rect.bottom, redraw) ;
-  else
-    SetEditorPosition (0, toolheight, rect.right, rect.bottom) ;
+  SetEditorPosition (0, toolheight, rect.right, rect.bottom) ;
 }
 
 // handle a WM_CHAR message destined for the toolbar commandline edit control.
@@ -2968,11 +3337,9 @@ void SetupStatusPanel (HWND hDlg)
   RECT                  rect ;
   StatusPanelItem       item ;
 
-  GetWindowRect (hDlg, &rect) ;
-  int x = rect.left ;
-  int y = rect.top ;
-  int width = rect.right - rect.left + 1 ;
-  int height = rect.bottom - rect.top + 1 ;
+  GetClientRect (hDlg, &rect) ;
+  int width = rect.right ;
+  int height = rect.bottom ;
   for (int id = IDC_STATUS_LABEL_FIRST ; id <= IDC_STATUS_ID_LAST ; id++)
   {
     item.id = id ;
@@ -3018,7 +3385,8 @@ void SetupStatusPanel (HWND hDlg)
   {
       // there's at least six rows available, so we show the progress bar
       item.size.cy = height - ypos - 1;
-      MoveWindow (item.hwnd, 2, ypos + 1, width - 2, item.size.cy, false) ;
+      MoveWindow (item.hwnd, 2, ypos + 1, width - 4, item.size.cy, false) ;
+      ShowWindow (item.hwnd, SW_SHOW) ;     // it may have been hidden at another DPI
   }
   else
   {
@@ -3042,6 +3410,54 @@ void SetStatusPanelItemText (int id, LPCSTR format, ...)
 /*                                  WINDOW PROCEDURES                                 */
 /**************************************************************************************/
 
+// the main window's DPI changed (WM_DPICHANGED under Per Monitor v2).
+// Every pixel size the host and the editor set themselves is redone for the new DPI; the render window does that
+// for itself (pvdisplay.cpp).
+void OnMainDpiChanged (int dpi, const RECT *suggested)
+{
+  RECT        rect ;
+
+  if (dpi <= 0 || main_window == NULL)
+    return ;
+  main_dpi = dpi ;
+  if (suggested != NULL)
+    SetWindowPos (main_window,
+                  NULL,
+                  suggested->left,
+                  suggested->top,
+                  suggested->right - suggested->left,
+                  suggested->bottom - suggested->top,
+                  SWP_NOZORDER | SWP_NOACTIVATE) ;
+  rebuild_list_font () ;
+  apply_toolbar_dpi (dpi) ;
+  if (StatusWindow != NULL)
+  {
+    SendMessage (StatusWindow, WM_SIZE, 0, 0) ;
+    GetClientRect (StatusWindow, &rect) ;
+    statusheight = rect.bottom - rect.top ;
+    ResizeStatusBar (StatusWindow) ;
+  }
+  EditDpiChanged (dpi) ;
+  if (use_toolbar && rebar_window != NULL)
+  {
+    GetClientRect (main_window, &rect) ;
+    SendMessage (rebar_window, WM_SIZE, 0, MAKELPARAM (rect.right, rect.bottom)) ;
+    GetClientRect (rebar_window, &rect) ;
+    toolheight = rect.bottom ;
+  }
+  CalculateClientWindows (true) ;
+  PovInvalidateRect (main_window, NULL, true) ;
+}
+
+// the window Picture Settings, on one of its pages or on the one shown last (psLast); it can end with a render to be started
+static void picture_settings (int page)
+{
+  if (rendering || !PictureSettings (main_window, page))
+    return ;
+  if (!ExternalDragFunction (source_file_name, dfRenderCommandLine))
+    start_rendering (false) ;
+}
+
 /*
  * Return true if we are to return 0 to Windows, false if we are to continue.
  */
@@ -3049,13 +3465,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
 {
   int         n ;
   char        *s ;
-  char        filename [_MAX_PATH] ;
-  HDIB        hDIB ;
   RECT        rect ;
-  BITMAP      bm ;
-  HBITMAP     hBMP ;
-  CHOOSECOLOR cc ;
-  struct stat st ;
   static char str [8192] ;
   vfeWinSession& Session(GetSession());
 
@@ -3064,43 +3474,46 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
 
   if (LOWORD (wParam) >= CM_FIRSTTOOL && LOWORD (wParam) <= CM_LASTTOOL)
   {
-    s = parse_tool_command (tool_commands [LOWORD (wParam) - CM_FIRSTTOOL]) ;
-    if (GetHKCU("General", "Debug", 0))
-      message_printf ("Tool request - in '%s', out '%s'\n", tool_commands [LOWORD (wParam) - CM_FIRSTTOOL], s) ;
+    std::string tool = parse_tool_command (tool_commands [LOWORD (wParam) - CM_FIRSTTOOL]) ;
+    // printed instead of run: chosen in the Preferences, or with the key Debug, which writes down much more besides
+    if (GetHKCU ("General", "PrintToolCommands", 0) || GetHKCU ("General", "Debug", 0))
+      message_printf ("Tool request - in '%s', out '%s'\n", tool_commands [LOWORD (wParam) - CM_FIRSTTOOL], tool.c_str ()) ;
     else
-      execute_tool (s) ;
+      execute_tool (&tool [0]) ;                // (CreateProcess wants a text that it may write into)
     return (true) ;
   }
 
-  if (LOWORD (wParam) >= CM_FIRSTMENUHELP && LOWORD (wParam) <= CM_LASTMENUHELP)
+  if (LOWORD (wParam) >= CM_FIRSTPREFSPAGE && LOWORD (wParam) <= CM_LASTPREFSPAGE)
   {
-    menuhelp (LOWORD (wParam)) ;
+    ShowPreferences (LOWORD (wParam) - CM_FIRSTPREFSPAGE) ;
     return (true) ;
   }
 
-  if (LOWORD (wParam) >= CM_DUTYCYCLE_10 && LOWORD (wParam) <= CM_DUTYCYCLE_100)
+  if (LOWORD (wParam) >= CM_FIRSTSIZE && LOWORD (wParam) <= CM_LASTSIZE)
   {
-    PVCheckMenuRadioItem (CM_DUTYCYCLE_10, CM_DUTYCYCLE_100, LOWORD (wParam)) ;
-    Duty_Cycle = LOWORD (wParam) - CM_DUTYCYCLE_10 ;
+    ChooseSize (LOWORD (wParam) - CM_FIRSTSIZE) ;
     return (true) ;
   }
 
 #ifdef RTR_SUPPORT
   if (LOWORD (wParam) >= CM_FIRSTVIDEOSOURCE && LOWORD (wParam) <= CM_LASTVIDEOSOURCE)
   {
-    char          str [256] ;
-    MENUITEMINFO  mi ;
-
-    mi.cbSize = sizeof (MENUITEMINFO) ;
-    mi.fMask = MIIM_TYPE ;
-    mi.dwTypeData = str ;
-    mi.cch = sizeof (str) ;
-    if (GetMenuItemInfo(hVidcapMenu, LOWORD (wParam), false, &mi))
+    const char *name = get_video_source_name (LOWORD (wParam)) ;
+    if (name != NULL)
     {
-      PVCheckMenuRadioItem (CM_FIRSTVIDEOSOURCE, CM_LASTVIDEOSOURCE, LOWORD (wParam)) ;
-      status_printf (StatusMessage, "Selected video source '%s'", str) ;
-      SetVideoSourceName(str);
+      status_printf (StatusMessage, "Selected video source '%s'", name) ;
+      SetVideoSourceName (name) ;
+      PutHKCU ("RTR", "VideoSource", name) ;
     }
+    return (true) ;
+  }
+
+  if (LOWORD (wParam) == CM_ALLOWVIDEOCAPTURE)
+  {
+    bool allowed = !GetVideoCaptureAllowed () ;
+    SetVideoCaptureAllowed (allowed) ;
+    PutHKCU ("RTR", "AllowVideoCapture", allowed ? 1U : 0U) ;
+    status_printf (StatusMessage, allowed ? "Scenes may now use video capture" : "Video capture is switched off") ;
     return (true) ;
   }
 #endif
@@ -3112,7 +3525,6 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
       case NotifyTabChange :
            if ((lParam & EDIT_MSG_SELECTED) == 0)
            {
-             build_editor_menu (hMainMenu) ;
              PVEnableMenuItem (CM_FILESAVE, (lParam & EDIT_CURRENT_MODIFIED) ? MF_ENABLED : MF_GRAYED) ;
              PVEnableMenuItem (CM_FILECLOSE, MF_ENABLED) ;
              s = EditGetFilename(true) ;
@@ -3126,11 +3538,12 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            }
            else
            {
-             build_main_menu (hMainMenu, true) ;
              PVEnableMenuItem (CM_FILESAVE, MF_GRAYED) ;
              PVEnableMenuItem (CM_FILECLOSE, MF_GRAYED) ;
              SetCaption (rendersleep ? "POV-Ray for Windows (paused)" : "POV-Ray for Windows") ;
            }
+           // the render shown under the text: the file now shown is measured for a picture beside it
+           UnderlayTabChanged () ;
            break ;
 
       case NotifyModifiedChange :
@@ -3148,15 +3561,24 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
       case NotifyFocusSaveModified :
            FeatureNotify ("FocusSaveModified",
                           "POV-Ray - Modified Files Auto-Saved",
-                          "Your modified files were automatically saved when you switched to another "
+                          ("Your modified files were automatically saved when you switched to another "
                           "application. This is necessary for the Auto-Reload feature to work. If you "
-                          "do not want this to happen, turn auto-reload off via the Editor menu.\n\n"
-                          "Click Help for more information.",
+                          "do not want this to happen, turn auto-reload off in " + CommandPath (CM_PREFSSAVING) + ".\n\n"
+                          "Click Help for more information.").c_str (),
                           "auto-reload", false) ;
            break ;
 
       case NotifyExitRequest :
            handle_main_command (CM_FILEEXIT, 0) ;
+           break ;
+
+      case NotifyEditorMessage :
+           // a notice from the editor (problems in its settings files, a file it could not write)
+           if (lParam != 0)
+           {
+             buffer_message (mIDE, (const char *) lParam) ;
+             buffer_message (mIDE, "\n") ;
+           }
            break ;
     }
     return (true) ;
@@ -3164,15 +3586,10 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
 
   switch (LOWORD (wParam))
   {
-    case CM_HIDENEWUSERHELP :
-         set_newuser_menus (hide_newuser_help) ;
-         return (0) ;
-
     case CM_IO_NO_RESTRICTIONS :
     case CM_IO_RESTRICT_WRITE :
     case CM_IO_RESTRICT_READWRITE :
          io_restrictions = LOWORD (wParam) - CM_IO_NO_RESTRICTIONS ;
-         PVCheckMenuRadioItem (CM_IO_NO_RESTRICTIONS, CM_IO_RESTRICT_READWRITE, LOWORD (wParam)) ;
          PutHKCU ("Scripting", "IO Restrictions", io_restrictions) ;
          SetupFrontend();
          return (0) ;
@@ -3192,10 +3609,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            }
            ShowWindow (main_window, SW_SHOW) ;
            ShowWindow (main_window, SW_RESTORE) ;
-           if (RenderwinIsChild == false && HideRenderWithMain == true)
-             if (GetRenderWindow() != NULL)
-               GetRenderWindow()->Show();
-           PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, "Minimize to System &Tray\tAlt+W") ;
+           RenderWindowWithMain (false) ;
            main_window_hidden = 0 ;
            TaskBarDeleteIcon (main_window, 0) ;
          }
@@ -3210,10 +3624,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
              {
                ShowWindow (main_window, SW_MINIMIZE) ;
                ShowWindow (main_window, SW_HIDE) ;
-               if (RenderwinIsChild == false && HideRenderWithMain == true)
-                 if (GetRenderWindow() != NULL)
-                   GetRenderWindow()->Hide();
-               PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, "Restore &Main Window from System Tray") ;
+               RenderWindowWithMain (true) ;
                main_window_hidden = true ;
              }
            }
@@ -3226,6 +3637,12 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
 
     case CM_FILEOPEN :
          EditBrowseFile (true) ;
+         return (0) ;
+
+    case CM_SAMPLESCENE :
+         if (!SampleScenes (DocumentsPath).empty ())
+           for (std::string& name : ChooseFiles (main_window, L"Open Sample Scene", SampleScenes (DocumentsPath)))
+             EditOpenFile (&name [0]) ;
          return (0) ;
 
     case CM_FILESAVE :
@@ -3247,8 +3664,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            {
              SetCaption ("POV-Ray for Windows") ;
              FlashWindow (main_window, 0) ;
-             SleepTimeEnd = clock () ;
-             SleepTimeTotal += SleepTimeEnd - SleepTimeStart ;
+             TheRenderTime.Resume () ;
              say_status_message (StatusPPS, "") ;
              rendersleep = false ;
              SendMessage (toolbar_window, TB_CHECKBUTTON, (WPARAM) CM_RENDERSLEEP, 0) ;
@@ -3263,9 +3679,83 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
 
     case CM_DROPEDITOR :
     case CM_DROPRENDERER :
-         PVCheckMenuItem (CM_DROPEDITOR, LOWORD (wParam) == CM_DROPEDITOR ? MF_CHECKED : MF_UNCHECKED) ;
-         PVCheckMenuItem (CM_DROPRENDERER, LOWORD (wParam) == CM_DROPRENDERER ? MF_CHECKED : MF_UNCHECKED) ;
-         drop_to_editor = LOWORD (wParam) == CM_DROPEDITOR ;
+    case CM_DROPQUEUE :
+         drop_choice = LOWORD (wParam) == CM_DROPRENDERER ? dcRenderAtOnce : LOWORD (wParam) == CM_DROPQUEUE ? dcIntoQueue : dcOpenInEditor ;
+         PutHKCU ("General", "DropToEditor", drop_choice) ;
+         break ;
+
+    case CM_RENDERPLACEFIRST :
+    case CM_RENDERPLACEEVERY :
+    case CM_RENDERPLACELAST :
+         RenderwinPlacement = LOWORD (wParam) - CM_RENDERPLACEFIRST ;
+         PutHKCU ("RenderWindow", "Placement", RenderwinPlacement) ;
+         break ;
+
+    case CM_RENDERSIDEAUTO :
+    case CM_RENDERSIDELEFT :
+    case CM_RENDERSIDERIGHT :
+         RenderwinSide = LOWORD (wParam) - CM_RENDERSIDEAUTO ;
+         PutHKCU ("RenderWindow", "PlacementSide", RenderwinSide) ;
+         break ;
+
+    case CM_RENDERDRAGSELECTS :
+         RenderwinDragSelects = !RenderwinDragSelects ;
+         PutHKCU ("RenderWindow", "DragSelects", RenderwinDragSelects) ;
+         break ;
+
+    case CM_RENDERFOLLOWMOVING :
+    case CM_RENDERFOLLOWAFTER :
+    case CM_RENDERFOLLOWNEVER :
+         RenderwinFollow = LOWORD (wParam) - CM_RENDERFOLLOWMOVING ;
+         PutHKCU ("RenderWindow", "Follow", RenderwinFollow) ;
+         break ;
+
+    case CM_RENDERPLACEOFFSET :
+         ShowPreferencesAt (pcGap) ;
+         break ;
+
+    case CM_UNDERLAYOFF :
+    case CM_UNDERLAYEDITOR :
+    case CM_UNDERLAYMESSAGES :
+    case CM_UNDERLAYBOTH :
+    case CM_UNDERLAYHIDEWINDOW :
+    case CM_UNDERLAYSETTINGS :
+         // pvunderlaydlg.cpp
+         UnderlayCommand (LOWORD (wParam)) ;
+         return (true) ;
+
+    case CM_OPENPICTURE :
+    case CM_PICTUREBRIGHTER :
+    case CM_PICTUREDARKER :
+    case CM_PICTUREEXPOSURE0 :
+    case CM_PICTUREZOOMIN :
+    case CM_PICTUREZOOMOUT :
+    case CM_PICTUREACTUALSIZE :
+    case CM_PICTUREFIT :
+         // File > Open Picture, and the right-click menus of the render window and of a picture's window (pvpicturewin.cpp)
+         PictureCommand (LOWORD (wParam)) ;
+         return (true) ;
+
+    case CM_RENDERPEEK :
+         // View > Picture in Place of the Text; from its key (an accelerator: the high word 1) it shows while the key is held
+         UnderlayPeekCommand (HIWORD (wParam) == 1) ;
+         return (true) ;
+
+    case CM_RENDERHDRAUTO :
+    case CM_RENDERHDROFF :
+         RenderwinHdr = LOWORD (wParam) == CM_RENDERHDRAUTO ? HdrAutomatic : HdrOff ;
+         PutHKCU ("RenderWindow", "HDRDisplay", RenderwinHdr) ;
+         hdr_apply () ;
+         break ;
+
+    case CM_RENDERHDRMAX :
+    case CM_RENDERHDR8 :
+    case CM_RENDERHDR4 :
+    case CM_RENDERHDR2 :
+         RenderwinHdrLimit = LOWORD (wParam) == CM_RENDERHDR8 ? 8 : LOWORD (wParam) == CM_RENDERHDR4 ? 4 :
+                             LOWORD (wParam) == CM_RENDERHDR2 ? 2 : 0 ;
+         PutHKCU ("RenderWindow", "HDRHighlights", RenderwinHdrLimit) ;
+         hdr_apply () ;
          break ;
 
     case CM_RENDERPRIORITY_BACKGROUND :
@@ -3274,6 +3764,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_RENDERPRIORITY_HIGH :
          render_priority = LOWORD (wParam) ;
          PVCheckMenuRadioItem (CM_RENDERPRIORITY_BACKGROUND, CM_RENDERPRIORITY_HIGH, render_priority) ;
+         PutHKCU ("Renderer", "Priority", render_priority) ;
          // only change process priority when the renderer is running
          if (rendering)
            set_render_priority (render_priority) ;
@@ -3285,6 +3776,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          PVCheckMenuItem (on_completion, MF_UNCHECKED) ;
          on_completion = LOWORD (wParam) ;
          PVCheckMenuItem (on_completion, MF_CHECKED) ;
+         PutHKCU ("Renderer", "Completion", on_completion) ;
          return (true) ;
 
     case CM_PREVWINDOW :
@@ -3313,10 +3805,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_FILEEXIT :
          if (rendering)
          {
-           if (MessageBox (main_window,
-                           "POV-Ray is currently rendering - do you want to stop ?",
-                           "Stop rendering ?",
-                           MB_ICONQUESTION | MB_YESNO) == IDYES)
+           if (ok_to_stop_and_close ())
            {
              if (!EditCanClose (true))
                return (true) ;
@@ -3333,30 +3822,41 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          }
          return (true) ;
 
+    case CM_CONTINUERENDER :
+    case CM_STARTRENDER :
+         // Start rendering (the key map's StartRendering, F5) never stops a render: Shift+F5 does, or Alt+G
+         if (rendering)
+           return (true) ;
     case CM_FILERENDER :
     case CM_STOPRENDER :
          if (Session.BackendFailed())
+           return (true) ;
+         // Stop rendering (the toolbar's Stop button, the key map's StopRendering) never starts a render
+         if (!rendering && LOWORD (wParam) == CM_STOPRENDER)
            return (true) ;
          if (!rendering)
          {
            if (EditSaveModified (NULL) == 0)
              return (true) ;
-           // EDIT_MSG_SELECTED is only ever set if use_editors == true
            if ((EditGetFlags () & EDIT_MSG_SELECTED) == 0)
            {
-             if ((s = EditGetFilename(false)) == NULL || IsBuiltinFilePath (ASCIItoUCS2String (s)))
+             s = EditGetFilename (false) ;
+             if (s == NULL || (EditGetFlags () & EDIT_HAS_NAME) == 0 || IsBuiltinFilePath (ASCIItoUCS2String (s)))
              {
-               PovMessageBox ("No file to render in current editor tab!", "Cannot render") ;
+               // (a new text for which the question whether to save it was answered with No)
+               const bool text = (EditGetFlags () & (EDIT_HAS_NAME | EDIT_CURRENT_MODIFIED)) == EDIT_CURRENT_MODIFIED ;
+
+               PovMessageBox ((text ? NoFileInTab () : NoSceneInTab (!SampleScenes (DocumentsPath).empty ())).c_str (), "Cannot render", MB_ICONINFORMATION) ;
                return (true) ;
              }
              n = get_file_type (s) ;
              if (n == filePOV || n == fileINI || !ExternalDragFunction (s, dfRenderEditor))
-               PostMessage (main_window, EDITOR_RENDER_MESSAGE, 0, (LPARAM) s) ;
+               PostMessage (main_window, EDITOR_RENDER_MESSAGE, LOWORD (wParam) == CM_CONTINUERENDER, (LPARAM) s) ;
              return (true) ;
            }
            SetForegroundWindow (main_window) ;
            if (!ExternalDragFunction (source_file_name, dfRenderMessage))
-             start_rendering (false) ;
+             start_rendering (false, LOWORD (wParam) == CM_CONTINUERENDER) ;
          }
          else
          {
@@ -3366,8 +3866,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            {
              if (rendersleep)
              {
-               SleepTimeEnd = clock () ;
-               SleepTimeTotal += SleepTimeEnd - SleepTimeStart ;
+               TheRenderTime.Resume () ;
                rendersleep = false ;
              }
              stop_rendering = true ;
@@ -3376,18 +3875,67 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          }
          return (true) ;
 
-    case CM_SAVE_SETTINGS :
-         PutHKCU ("General", "SaveSettingsOnExit", save_settings) ;
-         return (true) ;
-
     case CM_DUMPPANE :
          dump_pane_to_clipboard () ;
          return (true) ;
 
+    // commands of the message pane
+    case CM_PANECOPY :
+         MessagePaneCopy (false) ;
+         return (true) ;
+
+    case CM_PANESELECTALL :
+         MessagePaneSelectAll () ;
+         return (true) ;
+
+    case CM_PANEFIND :
+         EditMessagePaneFind () ;
+         return (true) ;
+
+    case CM_PANEFINDNEXT :
+    case CM_PANEFINDPREVIOUS :
+         EditMessagePaneFindNext (LOWORD (wParam) == CM_PANEFINDPREVIOUS) ;
+         return (true) ;
+
+    case CM_PANEFOLDALL :
+    case CM_PANEUNFOLDALL :
+         MessagePaneFoldAll (LOWORD (wParam) == CM_PANEUNFOLDALL) ;
+         return (true) ;
+
+    case CM_MESSAGEOPTIONS :
+         ShowPreferences (ppMessages) ;
+         return (true) ;
+
+    case CM_PREFERENCES :
+         ShowPreferences (ppLast) ;
+         return (true) ;
+
+    case CM_HDRDISPLAY :
+         ShowPreferencesAt (pcHdr) ;
+         return (true) ;
+
+    case CM_RENDERWINSETTINGS :
+         ShowPreferences (ppRenderWindow) ;
+         return (true) ;
+
+    case CM_MANAGEMACROS :
+         ShowPreferences (ppMacros) ;
+         return (true) ;
+
+    case CM_SMOOTHEDGES :
+         ToggleSmoothEdges () ;
+         return (true) ;
+
+    case CM_MORESIZES :
+         picture_settings (psPicture) ;
+         return (true) ;
+
+    case CM_ANIMATION :
+         picture_settings (psAnimation) ;
+         return (true) ;
+
     case CM_CLEARMESSAGES :
          clear_messages () ;
-         PovInvalidateRect (message_window, NULL, false) ;
-         UpdateWindow (message_window) ;
          return (true) ;
 
     case CM_FORCE8BITS :
@@ -3396,62 +3944,12 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            DeleteObject (hPalApp) ;
          hPalApp = WinLegacyDisplay::CreatePalette (NULL, 0, render_bitmap_depth != 24) ;
          buffer_message (mIDE, render_bitmap_depth == 24 ? "Using 24-bit internal bitmap\n" :
-                                                           renderwin_8bits ? "Using 8-bit dithered internal bitmap (menu setting)\n" :
+                                                           renderwin_8bits ? "Using 8-bit dithered internal bitmap (as set in the Preferences)\n" :
                                                                              "Using 8-bit dithered internal bitmap (4 or 8-bit video mode)\n") ;
          return (true) ;
 
     case CM_RENDERABOVEMAIN :
-         // TODO FIXME CJC
-#if 0
-         // simply re-parenting doesn't seem to have the desired effect. sigh.
-         WinDisplay *rw = GetRenderWindow();
-         if (rw != NULL)
-         {
-           oldHwnd = render_window ;
-           render_window = NULL ;
-           ShowWindow (oldHwnd, SW_HIDE) ;
-           SetForegroundWindow (main_window) ;
-           DestroyWindow (oldHwnd) ;
-           renderwin_manually_closed = false ;
-           create_render_window (true) ;
-           ShowWindow (render_window, SW_SHOW) ;
-         }
-#endif
-         PVEnableMenuItem (CM_RENDERHIDE, RenderwinIsChild ? MF_GRAYED : MF_ENABLED) ;
-         PVEnableMenuItem (CM_RENDERACTIVE, RenderwinIsChild ? MF_GRAYED : MF_ENABLED) ;
-         return (true) ;
-
-    case CM_USEEDITOR :
-         editors_enabled = !editors_enabled;
-         PutHKCU ("General", "UseEditors", editors_enabled) ;
-         PVCheckMenuItem (CM_USEEDITOR, editors_enabled ? MF_CHECKED : MF_UNCHECKED) ;
-         if (editors_enabled == use_editors)
-           return true;
-         if (MessageBox (main_window,
-                        "POV-Ray for Windows needs to re-start for this to take effect immediately.\n\n"
-                        "Re-start POV-Ray ?",
-                        "Re-start POV-Ray for Windows ?",
-                        MB_ICONEXCLAMATION | MB_YESNO) == IDYES)
-         {
-           GetModuleFileName (hInstance, filename, sizeof (filename) - 1) ;
-           if (save_settings)
-           {
-             SendMessage (toolbar_combobox,
-                          CB_GETLBTEXT,
-                          SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0),
-                          (LPARAM) SecondaryRenderIniFileSection) ;
-             if (restore_command_line)
-             {
-               strcpy (command_line, old_command_line) ;
-               SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
-               restore_command_line = false ;
-             }
-             write_INI_settings () ;
-             EditSaveState () ;
-           }
-           DestroyWindow (main_window) ;
-           execute_tool (filename) ;
-         }
+         RenderWindowsInFront () ;
          return (true) ;
 
     case CM_HELPABOUT :
@@ -3459,7 +3957,10 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_TOOLBARCMDLINE :
-         if (!rendering)
+         // (the line of options is in the window Picture Settings too, which starts there)
+         if (!use_toolbar)
+           picture_settings (psLast) ;
+         else if (!rendering)
          {
            SetFocus (toolbar_cmdline) ;
            SendMessage (toolbar_cmdline, EM_SETSEL, 0, -1) ;
@@ -3472,206 +3973,47 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_COMMANDLINE :
-         if (!rendering)
-         {
-           if (DialogBoxParam (hInstance,
-                               MAKEINTRESOURCE (IDD_COMMANDLINE),
-                               main_window,
-                               (DLGPROC) PovCommandLineDialogProc,
-                               (LPARAM) main_window))
-           {
-             if (!ExternalDragFunction (source_file_name, dfRenderCommandLine))
-               start_rendering (false) ;
-           }
-         }
+         picture_settings (psLast) ;
          return (true) ;
 
-    case CM_TILEDBACKGROUND :
-         PVModifyMenu (CM_TILEDBACKGROUND, MF_STRING, CM_TILEDBACKGROUND, tile_background ? "&Use Plain Background" : "&Use Tiled Background") ;
-         if (tile_background && hBmpBackground == NULL)
-         {
-           if ((hBmpBackground = NonBogusLoadBitmap (hInstance, MAKEINTRESOURCE (BMP_BACKGROUND00))) != NULL)
-           {
-             GetObject (hBmpBackground, sizeof (BITMAP), (LPSTR) &bm) ;
-             background_width = bm.bmWidth ;
-             background_height = bm.bmHeight ;
-             tile_background = true ;
-             PovInvalidateRect (message_window, NULL, true) ;
-           }
-           else
-           {
-             tile_background = false ;
-             // make sure this messagebox is AFTER we set tile_background to false !
-             PovMessageBox ("Failed to load internal bitmap", "Error") ;
-             PVModifyMenu (CM_TILEDBACKGROUND, MF_STRING, CM_TILEDBACKGROUND, "&Select Tiled Background") ;
-             background_file [0] = '\0' ;
-           }
-           return (true) ;
-         }
-         else
-           PovInvalidateRect (message_window, NULL, true) ;
+    case CM_SELECTAREA :
+         SelectArea () ;
          return (true) ;
 
-    case CM_BACKGROUNDCOLOUR :
-         memset (&cc, 0, sizeof (CHOOSECOLOR)) ;
-         cc.lStructSize = sizeof (CHOOSECOLOR) ;
-         cc.hwndOwner = main_window ;
-         cc.rgbResult = background_colour ;
-         cc.Flags = CC_RGBINIT | CC_FULLOPEN ;
-         cc.lpCustColors = custom_colours ;
-         if (ChooseColor (&cc))
-         {
-           background_colour = cc.rgbResult ;
-           PovInvalidateRect (message_window, NULL, true) ;
-         }
-         return (true) ;
-
-    case CM_BACKGROUNDBITMAP :
-         if ((s = get_background_file (main_window)) != NULL)
-         {
-           if ((hDIB = LoadDIB (s)) != NULL)
-           {
-             strcpy (background_file, s) ;
-             DeleteObject (hBmpBackground) ;
-             hBmpBackground = DIBToBitmap (hDIB, hPalApp) ;
-             DeleteObject (hDIB) ;
-             GetObject (hBmpBackground, sizeof (BITMAP), (LPSTR) &bm) ;
-             background_width = bm.bmWidth ;
-             background_height = bm.bmHeight ;
-             tile_background = true ;
-             PVModifyMenu (CM_TILEDBACKGROUND, MF_STRING, CM_TILEDBACKGROUND, "&Select Plain Background") ;
-             background_shade = RGB (1, 1, 1) ;
-             PovInvalidateRect (message_window, NULL, true) ;
-           }
-           else
-             PovMessageBox ("Failed to load bitmap file", "Error") ;
-         }
-         return (true) ;
-
-    case CM_BACKGROUNDSTD + 0 :
-    case CM_BACKGROUNDSTD + 1 :
-    case CM_BACKGROUNDSTD + 2 :
-    case CM_BACKGROUNDSTD + 3 :
-    case CM_BACKGROUNDSTD + 4 :
-    case CM_BACKGROUNDSTD + 5 :
-    case CM_BACKGROUNDSTD + 6 :
-    case CM_BACKGROUNDSTD + 7 :
-    case CM_BACKGROUNDSTD + 8 :
-    case CM_BACKGROUNDSTD + 9 :
-         if ((hBMP = NonBogusLoadBitmap (hInstance, MAKEINTRESOURCE (BMP_BACKGROUND00 + (LOWORD (wParam) - CM_BACKGROUNDSTD)))) != NULL)
-         {
-           DeleteObject (hBmpBackground) ;
-           hBmpBackground = hBMP ;
-           if (GetObject (hBmpBackground, sizeof (BITMAP), (LPVOID) &bm) == 0)
-           {
-             PovMessageBox ("Failed to load internal bitmap", "Error") ;
-             tile_background = false ;
-             return (true) ;
-           }
-           background_width = bm.bmWidth ;
-           background_height = bm.bmHeight ;
-           background_file [0] = '0' + (char) (LOWORD (wParam) - CM_BACKGROUNDSTD) ;
-           background_file [1] = '\0' ;
-           switch (LOWORD (wParam))
-           {
-             case CM_BACKGROUNDSTD + 0 :
-                  background_shade = RGB (1, 1, 1) ;
-                  if (lParam != 1)
-                    text_colours[0] = RGB (255, 255, 255) ;
-                  break ;
-
-             case CM_BACKGROUNDSTD + 1 :
-                  background_shade = RGB (0, 0, 0) ;
-                  if (lParam != 1)
-                    text_colours[0] = RGB (255, 255, 255) ;
-                  break ;
-
-             case CM_BACKGROUNDSTD + 2 :
-                  background_shade = RGB (1, 1, 1) ;
-                  if (lParam != 1)
-                    text_colours[0] = RGB (255, 255, 255) ;
-                  break ;
-
-             case CM_BACKGROUNDSTD + 3 :
-                  background_shade = RGB (1, 1, 1) ;
-                  if (lParam != 1)
-                    text_colours[0] = RGB (255, 255, 255) ;
-                  break ;
-
-             case CM_BACKGROUNDSTD + 4 :
-                  background_shade = RGB (1, 1, 1) ;
-                  if (lParam != 1)
-                    text_colours[0] = RGB (255, 255, 255) ;
-                  break ;
-
-             case CM_BACKGROUNDSTD + 5 :
-                  background_shade = RGB (1, 1, 1) ;
-                  if (lParam != 1)
-                    text_colours[0] = RGB (0, 0, 0) ;
-                  break ;
-           }
-           tile_background = true ;
-           PVModifyMenu (CM_TILEDBACKGROUND, MF_STRING, CM_TILEDBACKGROUND, "&Select Plain Background") ;
-           PovInvalidateRect (message_window, NULL, true) ;
-         }
-         else
-           PovMessageBox ("Failed to load internal bitmap", "Error") ;
-         return (true) ;
-
-    case CM_TEXTCOLOUR_NORMAL :
-    case CM_TEXTCOLOUR_WARNING :
-    case CM_TEXTCOLOUR_ERROR :
-         memset (&cc, 0, sizeof (CHOOSECOLOR)) ;
-         cc.lStructSize = sizeof (CHOOSECOLOR) ;
-         cc.hwndOwner = main_window ;
-         cc.rgbResult = text_colours[LOWORD (wParam) - CM_TEXTCOLOUR_FIRST] ;
-         cc.Flags = CC_RGBINIT | CC_FULLOPEN ;
-         cc.lpCustColors = custom_colours ;
-         if (ChooseColor (&cc))
-         {
-           text_colours[LOWORD (wParam) - CM_TEXTCOLOUR_FIRST] = cc.rgbResult ;
-           PovInvalidateRect (message_window, NULL, true) ;
-         }
-         return (true) ;
-
-    case CM_FONT :
-         get_font () ;
-         return (true) ;
+    case CM_RENDERWINDOW :
+         return (handle_main_command (GetRenderWindow () != NULL && IsWindowVisible (GetRenderwinHandle ()) ? CM_RENDERCLOSE : CM_RENDERSHOW, 0)) ;
 
     case CM_RENDERSHOW :
-         if (GetRenderWindow() != NULL)
-         {
-           GetRenderWindow()->Show();
-           PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
-           PVEnableMenuItem (CM_RENDERCLOSE, MF_ENABLED) ;
-         }
+         ShowRenderWindow () ;
          return (true) ;
 
     case CM_RENDERCLOSE :
-         if (GetRenderWindow() != NULL)
-         {
-           if (GetForegroundWindow () == GetRenderwinHandle())
-             if (RenderwinIsChild)
-               SetForegroundWindow (main_window) ;
-           GetRenderWindow()->Hide();
-           PVEnableMenuItem (CM_RENDERSHOW, MF_ENABLED) ;
-           PVEnableMenuItem (CM_RENDERCLOSE, MF_GRAYED) ;
-         }
+         EndSelectArea () ;
+         CloseRenderWindow () ;
          return (true) ;
 
     case CM_RENDERDESTROY :
          if (GetForegroundWindow () == (HWND) lParam)
            SetForegroundWindow (main_window) ;
          DestroyWindow ((HWND) lParam) ;
+         RenderWindowMenus () ;
          return (true) ;
 
     case CM_CLEARQUEUE :
-         queued_file_count = 0 ;
+         TheFileQueue.Clear () ;
          update_queue_status (true) ;
          return (true) ;
 
+    case CM_SHOWLASTPICTURE :
+         ShowFileInFolder (main_window, LastPictureFile ().c_str ()) ;
+         return (true) ;
+
     case CM_FILEQUEUE :
-         DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_FILEQUEUE), main_window, (DLGPROC) PovFileQueueDialogProc, (LPARAM) main_window) ;
+         ShowFileQueue () ;
+         return (true) ;
+
+    case CM_AUTORENDER :
+         FileQueueChanged () ;
          return (true) ;
 
     case CM_SOURCEFILE :
@@ -3689,13 +4031,11 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_RENDERSOUNDS :
-         hh_aklink.pszKeywords = "sounds" ;
-         DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_SOUNDS), main_window, (DLGPROC) PovSoundsDialogProc, (LPARAM) main_window) ;
+         ShowPreferencesAt (pcSoundDone) ;
          return (true) ;
 
     case CM_RENDERTHREADCOUNT :
-         hh_aklink.pszKeywords = "thread count" ; // TODO
-         DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_THREADS), main_window, (DLGPROC) PovThreadCountDialogProc, (LPARAM) main_window) ;
+         ShowPreferencesAt (pcThreads) ;
          return (true) ;
 
     case CM_DEMO :
@@ -3705,15 +4045,16 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
            {
              if (!demo_mode)
              {
-               running_demo = true ;
                if (DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_SHORTCOMMANDLINE), main_window, (DLGPROC) PovShortCommandLineDialogProc, (LPARAM) main_window))
                {
+                 running_demo = true ;
                  if (!restore_command_line)
                    strcpy (old_command_line, command_line) ;
                  restore_command_line = true ;
-                 sprintf (command_line, "Include_Ini='%s' Input_File_Name='%s' ", demo_ini_name, demo_file_name) ;
-                 _strupr (command_line) ;
-                 strcat (command_line, old_command_line) ;
+                 // the user's options are for the demo too, but it does not go on with a picture that an earlier one has left: -C
+                 const std::string own = std::string ("Include_Ini=\"") + demo_ini_name + "\" Input_File_Name=\"" + demo_file_name + "\" " ;
+                 const std::string line = own + old_command_line + " -C" ;
+                 strcpy (command_line, (line.size () < sizeof (command_line) ? line : own).c_str ()) ;
                  ignore_auto_ini = true ;
                  start_rendering (true) ;
                }
@@ -3723,11 +4064,13 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
                if (!restore_command_line)
                  strcpy (old_command_line, command_line) ;
                restore_command_line = true ;
-               sprintf (command_line, "Include_Ini='%s' Input_File_Name='%s' ", demo_ini_name, demo_file_name) ;
+               sprintf (command_line, "Include_Ini=\"%s\" Input_File_Name=\"%s\" ", demo_ini_name, demo_file_name) ;
                running_demo = true ;
                start_rendering (true) ;
              }
            }
+           else if (demo_mode)
+             end_unattended_start () ;
          }
          return (true) ;
 
@@ -3735,10 +4078,10 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_BENCHMARKONETHREAD :
          if (rendering)
            return (0) ;
+         n = Get_Benchmark_Version () ;
          if (!benchmark_mode)
          {
-           n = Get_Benchmark_Version () ;
-           hh_aklink.pszKeywords = "Run Benchmark" ;
+           SetHelpWord ("Run Benchmark") ;
            sprintf (str, "This command will run the standard POV-Ray benchmark version %x.%02x.\n", n / 256, n % 256) ;
            strcat (str, "This will take some time, and there will be no display or file output.\n\n") ;
            strcat (str, "Note that the benchmark has changed since v3.6 and cannot be compared with it.\n\n") ;
@@ -3752,7 +4095,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
              strcat (str, "The benchmark will be rendered using a single thread. Continue?") ;
              benchmark_multithread = false ;
            }
-           if (MessageBox (main_window, str, "Standard Benchmark", MB_YESNO | MB_ICONINFORMATION | MB_HELP) == IDNO)
+           if (MessageBox (main_window, str, "Standard Benchmark", MB_YESNO | MB_ICONINFORMATION | MB_HELP) != IDYES)
              return (0) ;
          }
          GetTempPath (_MAX_PATH - 16, demo_file_name) ;
@@ -3763,11 +4106,16 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          if (Write_Benchmark_File (demo_file_name, demo_ini_name))
          {
            running_benchmark = running_demo = true ;
-           int threadCount = benchmark_mode || benchmark_multithread ? ThreadCount : 1 ;
+           int threadCount = benchmark_threads () ;
            message_printf ("Running standard POV-Ray benchmark version %x.%02x using %d thread%s\n", n / 256, n % 256, threadCount, threadCount > 1 ? "s" : "") ;
            buffer_message (mDivider, "\n") ;
            status_printf (0, "Running standard POV-Ray benchmark version %x.%02x\n", n / 256, n % 256) ;
            start_rendering (true) ;
+         }
+         else if (benchmark_mode)
+         {
+           message_printf ("Benchmark failed: Failed to write temporary files\n") ;
+           end_unattended_start () ;
          }
          else
            PovMessageBox ("Failed to write temporary files", "Benchmark Failed") ;
@@ -3781,45 +4129,43 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
     case CM_HELPLOOKUP :
          if (GetFocus () == GetRenderwinHandle ())
          {
-           hh_aklink.pszKeywords = "Render Window" ;
-           HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+           ShowHelp ("Render Window") ;
            return (true) ;
          }
          if (GetFocus () == toolbar_cmdline)
          {
-           hh_aklink.pszKeywords = "Toolbar Command Line" ;
-           HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+           ShowHelp ("Toolbar Command Line") ;
            return (true) ;
          }
          if (GetFocus () == toolbar_combobox)
          {
-           hh_aklink.pszKeywords = "Preset Rendering Options" ;
-           HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+           ShowHelp ("Preset Rendering Options") ;
            return (true) ;
          }
          if ((EditGetFlags () & EDIT_MSG_SELECTED) != 0)
-           HtmlHelp (NULL, engineHelpPath, HH_DISPLAY_TOC, 0) ;
+           ShowHelpContents () ;
          else
            EditContextHelp () ;
          return (true) ;
 
     case CM_HELPPOVWIN :
-         hh_aklink.pszKeywords = "welcome" ;
-         HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+         ShowHelp ("welcome") ;
          return (true) ;
 
     case CM_HELPSCENE :
-         hh_aklink.pszKeywords = "Scene Description Language" ;
-         HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+         ShowHelp ("Scene Description Language") ;
+         return (true) ;
+
+    case CM_FINDCOMMAND :
+         ShowFindCommand () ;
          return (true) ;
 
     case CM_GOPOVRAYORG :
-         ShellExecute (NULL, NULL, "http://www.povray.org/", NULL, NULL, SW_SHOWNORMAL) ;
+         ShellExecute (NULL, NULL, "https://www.povray.org/", NULL, NULL, SW_SHOWNORMAL) ;
          return (true) ;
 
     case CM_HELPBUGS :
-         hh_aklink.pszKeywords = "Bug Reports" ;
-         HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+         ShowHelp ("Bug Reports") ;
          return (true) ;
 
     case CM_HELPCHANGES :
@@ -3827,13 +4173,7 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return (true) ;
 
     case CM_POVLEGAL :
-         if (stat (engineHelpPath, &st) == 0)
-         {
-           hh_aklink.pszKeywords = "POV-Ray License" ;
-           if (HtmlHelp (main_window, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink))
-             return (true) ;
-         }
-         DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_VIEW), main_window, (DLGPROC) PovLegalDialogProc, (LPARAM) main_window) ;
+         ShowLicense (main_window) ;
          return (true) ;
 
     case CM_CHECKUPDATENOW:
@@ -3843,6 +4183,56 @@ bool handle_main_command (WPARAM wParam, LPARAM lParam)
          return true;
    }
    return (false) ;
+}
+
+// The taskbar's button for the main window shows how far a render is (four times a second). A render that failed while the user was in
+// another program leaves it red until they come to this one. The pictures of the Insert menu count as those of one animation.
+static void show_progress_on_button (void)
+{
+  static PicturePercent percent ;
+  vfeSession&     Session (GetSession ()) ;
+  RenderProgress  progress = { rendering, rendersleep, Session.GetRealTimeRaytracing (), 0, Session.GetCurrentFrame (), Session.GetTotalFrames (), false } ;
+  DWORD           process = 0 ;
+
+  GetWindowThreadProcessId (GetForegroundWindow (), &process) ;
+  if (process == GetCurrentProcessId ())
+    render_failed_unseen = false ;
+  progress.Failed = render_failed_unseen ;
+  if (rendering_insert_menu)
+  {
+    progress.Rendering = true ;
+    progress.Frame = (int) InsertMenuSection + 1 ;
+    progress.Frames = (int) InsertMenuSections.size () ;
+  }
+  progress.Percent = percent.Of (progress.Frame, Session.GetPercentComplete ()) ;
+  TheTaskbarButton.Show (ProgressOnButton (progress)) ;
+}
+
+// Windows shuts down, or the user signs out: whether the program may be ended. What it asks about is its reason for Windows as well, whose
+// screen may cover the question. After a "no" the reason stays, since that screen comes then too; WM_ENDSESSION or the next time takes it back.
+static bool may_end_session (void)
+{
+  const bool                was_rendering = rendering ;
+  std::vector<std::string>  unsaved ;
+
+  if (was_rendering)
+  {
+    SetShutdownReason (main_window, WhyNotYet (true, false, unsaved)) ;
+    if (!ok_to_stop_and_close ())
+      return (false) ;
+  }
+  const bool                saving = EditUnsavedFiles (&unsaved) ;
+  SetShutdownReason (main_window, WhyNotYet (false, saving, unsaved)) ;
+  if (!EditCanClose (true))
+    return (false) ;
+  SetShutdownReason (main_window, "") ;
+  if (was_rendering)
+  {
+    if (!quit)
+      quit = time (NULL) ;
+    cancel_render () ;
+  }
+  return (true) ;
 }
 
 LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
@@ -3863,8 +4253,39 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 
   PROCESS_MEMORY_COUNTERS memInfo;
 
+  // a monitor plugged in or out, a new display mode (perhaps HDR switched on or off): the render window's HDR looks at
+  // the monitors at once (before the theme, which may take the settings message)
+  if (message == WM_DISPLAYCHANGE || message == WM_SETTINGCHANGE)
+    WinLegacyDisplay::DisplayChanged () ;
+  // high contrast switched on or off: the render under the text of a pane is not shown with it
+  if (message == WM_SETTINGCHANGE || message == WM_SYSCOLORCHANGE)
+  {
+    UnderlaySystemChanged () ;
+    UnderlayWindowFill () ;
+  }
+  // the taskbar is a new one, without the icons of before: a hidden window has nothing else that brings it back
+  static const UINT TaskbarCreated = RegisterWindowMessage ("TaskbarCreated") ;
+  if (message == TaskbarCreated && main_window_hidden)
+    TaskBarAddIcon (main_window, 0, ourIcon, "POV-Ray (Restore: DblClk ; Menu: Mouse2)") ;
+  // the taskbar has a button for this window now, or once more
+  static const UINT TaskbarButtonCreated = RegisterWindowMessage ("TaskbarButtonCreated") ;
+  if (message == TaskbarButtonCreated)
+    TheTaskbarButton.Created (hwnd) ;
+
   switch (message)
   {
+    case WM_DPICHANGED :
+         // Per Monitor v2: new DPI in HIWORD (wParam), the suggested window rectangle in lParam
+         OnMainDpiChanged (HIWORD (wParam), (const RECT *) lParam) ;
+         return (0) ;
+
+    case WM_SETTINGCHANGE :
+    case WM_SYSCOLORCHANGE :
+         // Scintilla needs these from its container (ScintillaDoc.html, "Notifications")
+         EditForwardMessage (message, wParam, lParam) ;
+         MessagePaneForward (message, wParam, lParam) ;
+         break ;
+
     case WM_COPYDATA :
          cd = (COPYDATASTRUCT *) lParam ;
          // the data must hold a terminated string
@@ -3879,8 +4300,10 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            }
            strncpy (str, (char *) cd->lpData, sizeof (str) - 1) ;
            str [sizeof (str) - 1] = '\0' ;
-           if (EditGetFlags () & EDIT_CAN_OPEN)
-             EditOpenFile (str) ;
+           // (if there is no tab for it the editor says so: without a box while one is open, as when many files are opened at once)
+           ::EditQuietOpenErrors (!IsWindowEnabled (hwnd)) ;
+           EditOpenFile (str) ;
+           ::EditQuietOpenErrors (false) ;
            return (0) ;
          }
          if (cd->dwData == RENDER_FILE)
@@ -3893,7 +4316,11 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            strncpy (str, (char *) cd->lpData, sizeof (str) - 1) ;
            str [sizeof (str) - 1] = '\0' ;
            if (rendering)
+           {
+             add_to_queue (str, true) ;
+             update_queue_status (true) ;
              return (0) ;
+           }
            strcpy (source_file_name, str) ;
            start_rendering (false) ;
            return (0) ;
@@ -3904,22 +4331,24 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          command_line [sizeof (command_line) - 1] = '\0' ;
          strncpy (command_line, (LPCSTR) lParam, sizeof (command_line) - 1) ;
          SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
-         SendMessage (toolbar_cmdline, EM_SETSEL, 0, strlen (command_line)) ;
-         SetFocus (toolbar_cmdline) ;
+         // (posted, as it can open a window, and the editor waits until this message is done)
+         PostMessage (main_window, WM_COMMAND, CM_TOOLBARCMDLINE, 0) ;
          return (true) ;
 
     case WM_HELP :
-         // we expect that whatever routine caused the WM_HELP would have set up the keyword
-         HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+         // F1 in an open menu shows the page about that menu; else we expect that whatever routine caused the WM_HELP would
+         // have set up the keyword
+         if (lParam != 0 && ((const HELPINFO *) lParam)->iContextType == HELPINFO_MENUITEM)
+           SetHelpWord (OpenMenuHelp ((const HELPINFO *) lParam)) ;
+         ShowHelpOnThatWord () ;
          return (true) ;
 
     case KEYWORD_LOOKUP_MESSAGE :
-         hh_aklink.pszKeywords = (LPCSTR) lParam ;
-         if (strncmp (hh_aklink.pszKeywords, "oooo", 4) == 0)
-           hh_aklink.pszKeywords = ""  ;
-         if (strncmp (hh_aklink.pszKeywords, "//", 2) == 0)
-           hh_aklink.pszKeywords = ""  ;
-         HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
+         // (the lines of //oooo that divide the parts of many scenes have no word to look up)
+         if (strncmp ((LPCSTR) lParam, "oooo", 4) == 0 || strncmp ((LPCSTR) lParam, "//", 2) == 0)
+           ShowHelp ("") ;
+         else
+           ShowHelp ((LPCSTR) lParam) ;
          return (true) ;
 
     case TASKBAR_NOTIFY_MESSAGE :
@@ -3937,10 +4366,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            }
            ShowWindow (main_window, SW_SHOW) ;
            ShowWindow (main_window, SW_RESTORE) ;
-           if (RenderwinIsChild == false && HideRenderWithMain == true)
-             if (GetRenderWindow() != NULL)
-               GetRenderWindow()->Show();
-           PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, "Minimize to System &Tray\tAlt+W") ;
+           RenderWindowWithMain (false) ;
            main_window_hidden = 0 ;
            TaskBarDeleteIcon (main_window, 0) ;
            return (0) ;
@@ -3949,23 +4375,23 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          {
            if (ListenMode)
              return (0) ;
-           if (hPopupMenus != NULL)
-           {
-             GetCursorPos (&pt) ;
-             SetForegroundWindow (main_window) ;
-             TrackPopupMenu (GetSubMenu (hPopupMenus, 0), TPM_LEFTALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, main_window, NULL) ;
-             return (0) ;
-           }
+           GetCursorPos (&pt) ;
+           SetForegroundWindow (main_window) ;
+           ShowClickMenu (ClickMenuNow (CM_CLICKTRAY), pt) ;
          }
          return (0) ;
 
     case WM_ENTERSIZEMOVE :
+         MainSizeMove = true ;
          if (!IsW95UserInterface)
            break ;
          resizing = true ;
          break ;
 
     case WM_EXITSIZEMOVE :
+         // the move or size has ended: an attached render window comes back beside the main window
+         MainSizeMove = false ;
+         FollowMainWindow (GetRenderwinHandle (), true) ;
          if (!IsW95UserInterface)
            break ;
          resizing = false ;
@@ -4028,7 +4454,8 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
                      IncludeAlternateDecisionMap.insert(pair<string, bool>(fn, false));
                      break;
 
-                   case IDCANCEL:
+                   case IDCANCEL:                   // "Don't Render", or Esc
+                   default:                         // no answer: the program ends
                      return (0) ;
                  }
                }
@@ -4039,10 +4466,16 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          }
          splitpath (source_file_name, lastRenderPath, lastRenderName) ;
          if (!ExternalDragFunction (source_file_name, dfRenderEditor))
-           start_rendering (false) ;
+           start_rendering (false, wParam != 0) ;
          return (0) ;
 
     case CREATE_RENDERWIN_MESSAGE :
+         // wParam 1: a render window that is there already goes beside the main window
+         if (wParam == 1)
+         {
+           PlaceRenderWindow (reinterpret_cast<HWND> (lParam)) ;
+           return (0) ;
+         }
          if (dynamic_cast<WinDisplay *>(reinterpret_cast<WinDisplay *>(lParam)) != NULL)
            return (dynamic_cast<WinDisplay *>(reinterpret_cast<WinDisplay *>(lParam))->CreateRenderWindow());
          return (0) ;
@@ -4090,18 +4523,6 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 
                   toolheight = rect.bottom ;
                   CalculateClientWindows (true) ;
-
-                  // need this due to an issue with Windows 95
-                  if (top_message_row)
-                  {
-                    ShowScrollBar (message_window, SB_VERT, false) ;
-                    ShowScrollBar (message_window, SB_VERT, true) ;
-                  }
-                  if (need_hscroll ())
-                  {
-                    ShowScrollBar (message_window, SB_HORZ, false) ;
-                    ShowScrollBar (message_window, SB_HORZ, true) ;
-                  }
                   break ;
            }
            break ;
@@ -4122,11 +4543,39 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
                   t->hinst = 0 ;
                   break ;
                 }
-                t->hinst = hInstance ;
-                t->lpszText = MAKEINTRESOURCE (t->hdr.idFrom) ;
+                t->hinst = 0 ;
+                t->lpszText = (LPSTR) ToolbarTip ((int) t->hdr.idFrom) ;
                 return (0) ;
          }
          break ;
+
+#ifdef RTR_SUPPORT
+    case VIDEO_CAPTURE_NOTE_MESSAGE :
+         message_printf ("%s\n", (char *) lParam) ;
+         free ((void *) lParam) ;
+         return (0) ;
+
+    case CAMERA_QUESTION_MESSAGE :
+         if (!rendering)
+           ask_for_camera () ;
+         return (0) ;
+#endif
+
+    case RENDER_FRAME_MESSAGE :
+         // a real-time render has finished a frame: the render window shows the newest when it is due (pvdisplay.cpp)
+         WinLegacyDisplay::FrameMessage () ;
+         return (0) ;
+
+    case RENDER_HDR_MESSAGE :
+         // the render window has shown a picture in HDR for the first time: said now, or at the end of the render,
+         // or when a message box may open (notices_due ())
+         hdr_notice_due = true ;
+         notices_due () ;
+         return (0) ;
+
+    case RENDER_SHOW_MESSAGE :
+         RenderWindowAsked () ;
+         return (0) ;
 
     case RENDER_MESSAGE :
          s = getCommandLine () ;
@@ -4139,10 +4588,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          {
            ShowWindow (main_window, SW_SHOW) ;
            ShowWindow (main_window, SW_RESTORE) ;
-           if (RenderwinIsChild == false && HideRenderWithMain == true)
-             if (GetRenderWindow() != NULL)
-               GetRenderWindow()->Show();
-           PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, "Minimize to System &Tray\tAlt+W") ;
+           RenderWindowWithMain (false) ;
            main_window_hidden = 0 ;
            TaskBarDeleteIcon (main_window, 0) ;
            return (0) ;
@@ -4166,41 +4612,29 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 
     case WM_CREATE :
          main_window = hwnd ;
-         hMainMenu = CreateMenu () ;
-         build_main_menu (hMainMenu, false) ;
-         SetMenu (main_window, hMainMenu) ;
+         // (from the taskbar, which has fewer rights if this program was started as administrator)
+         ChangeWindowMessageFilterEx (hwnd, TaskbarButtonCreated, MSGFLT_ALLOW, NULL) ;
+         if (UnattendedStart ())
+           SetProp (hwnd, SettingsDirProperty, (HANDLE) (ULONG_PTR) UnattendedTag) ;
+         else if (SettingsDirGiven)
+           SetProp (hwnd, SettingsDirProperty, (HANDLE) (ULONG_PTR) settings_dir_tag ()) ;
+         SetMenu (main_window, hMenuBar) ;
          break ;
 
     case WM_QUERYENDSESSION :
-         if (rendering)
-         {
-           if (MessageBox (main_window, "POV-Ray is currently rendering - do you want to stop ?", "Stop rendering ?", MB_ICONQUESTION | MB_YESNO) != IDYES)
-             return (false) ;
-           if (!EditCanClose (true))
-             return (false) ;
-           if (!quit)
-             quit = time (NULL) ;
-           cancel_render () ;
-           return (true) ;
-         }
-         return (EditCanClose (true)) ;
+         return (may_end_session ()) ;
 
     case WM_ENDSESSION :
+         SetShutdownReason (main_window, "") ;
          if (wParam != 0)
          {
-           setRunOnce () ;
-           if (save_settings)
-           {
-             SendMessage (toolbar_combobox, CB_GETLBTEXT, SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0), (LPARAM) SecondaryRenderIniFileSection) ;
-             if (restore_command_line)
-             {
-               strcpy (command_line, old_command_line) ;
-               SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
-               restore_command_line = false ;
-             }
-             write_INI_settings () ;
-             EditSaveState () ;
-           }
+           // an unattended start is not started again at the next logon
+           if (!UnattendedStart ())
+             setRunOnce () ;
+           ChosenText (toolbar_combobox, SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)) ;
+           restore_own_options () ;
+           write_INI_settings () ;
+           EditSaveState () ;
          }
          break ;
 
@@ -4230,13 +4664,19 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
              {
                SendMessage (toolbar_combobox, CB_SETCURSEL, tb_combo_sel, 0) ;
                if (cb_expect_selchange)
-               {
-                 hh_aklink.pszKeywords = "Adding New Resolutions" ;
-                 HtmlHelp (NULL, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink) ;
-               }
+                 ShowHelp ("Adding New Resolutions") ;
              }
              else
+             {
+               // the preset chosen on the toolbar is saved at once
                tb_combo_sel = i ;
+               SizeWasChosen () ;
+               if (ChosenText (toolbar_combobox, SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)))
+               {
+                 PutHKCU ("General", "SecondaryINISection", SecondaryRenderIniFileSection) ;
+                 size_over_line () ;
+               }
+             }
              cb_expect_selchange = 0 ;
              return (0) ;
            }
@@ -4251,12 +4691,25 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          break ;
 
     case WM_INITMENU :
+         UpdateMenuBar () ;
          EditUpdateMenus ((HMENU) wParam) ;
-         EditPassOnMessage (hwnd, message, wParam, lParam, &result) ;
          break ;
 
     case WM_ACTIVATEAPP :
+         // the picture in place of the text goes when the program is left
+         if (!wParam)
+           UnderlayPeekEnd () ;
          EditPassOnMessage (hwnd, message, wParam, lParam, &result) ;
+         break ;
+
+    case WM_ENTERMENULOOP :
+         // a menu opens: the picture in place of the text goes, and its entry is gray while there is none to show
+         UnderlayPeekEnd () ;
+         MenuIsOpen (true) ;
+         break ;
+
+    case WM_EXITMENULOOP :
+         MenuIsOpen (false) ;
          break ;
 
     case WM_TIMER :
@@ -4266,6 +4719,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            if (rendering)
            {
              rendering = false;
+             render_failed_unseen = true ;
              update_menu_for_render (false) ;
              PVEnableMenuItem (CM_FILERENDER, MF_DISABLED) ;
              PVEnableMenuItem (CM_STOPRENDER, MF_DISABLED) ;
@@ -4275,8 +4729,10 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
              say_status_message (StatusMessage, "Render backend Failed - please re-start POV-Ray");
              delay_next_status = 2500;
              buffer_message (mFatal, "Render backend Failed - please re-start POV-Ray\n") ;
-             if (render_complete_sound_enabled)
-               PlaySound (render_error_sound, NULL, SND_ASYNC | SND_NODEFAULT) ;
+             if (parse_error_sound_enabled)
+               PlaySound (parse_error_sound, NULL, SND_ASYNC | SND_NODEFAULT) ;
+             if (UnattendedStart ())
+               end_unattended_start () ;
            }
          }
          if (rendering && !Session.BackendFailed() && Session.GetPercentComplete() != LastRenderPercentage)
@@ -4295,6 +4751,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            SendMessage (StatusPanelItems [IDC_STATUS_PROGRESS].hwnd, PBM_SETPOS, (WPARAM) LastRenderPercentage, 0) ;
            SetCaption (NULL) ;
          }
+         show_progress_on_button () ;
          if (delay_next_status)
          {
            delay_next_status -= 250 ;
@@ -4315,6 +4772,8 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 
          // NOTE: if we ever change the timer rate, we need to update the editor code too.
          EditPassOnMessage (hwnd, message, wParam, lParam, &result) ;
+         // the status line's text about an earlier picture under the text, put up again if something cleared it
+         UnderlayStatusTick () ;
          if (timer_ticks++ % 4 != 3)
            break ;
          seconds++ ;
@@ -4325,46 +4784,16 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 #endif
 
          ExternalEvent (EventTimer, seconds) ;
-         if (MenuBarDraw)
-         {
-           DrawMenuBar (main_window) ;
-           MenuBarDraw = false ;
-         }
          if (!rendering)
-         {
-           if (auto_render)
-           {
-             if (queued_file_count)
-             {
-               queued_file_count-- ;
-               update_queue_status (true) ;
-               strcpy (source_file_name, queued_files [0]) ;
-               memcpy (queued_files [0], queued_files [1], sizeof (queued_files) - sizeof (queued_files [0])) ;
-               splitpath (source_file_name, dir, NULL) ;
-               SetCurrentDirectory (dir) ;
-               if (seconds < 60 && GetHKCU("Info", "Rendering", 0) != 0)
-               {
-                 // don't run the file if we were rendering when POV exited.
-                 // [Rendering should only be set if there was an abnormal exit.]
-                 PutHKCU ("Info", "Rendering", 0U) ;
-                 message_printf ("Skipping queued file '%s' (possible abnormal exit)\n", source_file_name) ;
-                 buffer_message (mDivider, "\n") ;
-               }
-               else
-                 if (!ExternalDragFunction (source_file_name, dfRenderFileQueue))
-                   start_rendering (false) ;
-             }
-           }
-         }
+           QueueDue = true ;
          else
          {
            PrintRenderTimes (false, false) ;
            if (seconds % 10 == 0)
            {
+             // the computer has been in use until now, as far as its own timer for going to sleep is concerned
              if (PreventSleep && !rendersleep)
-               // TODO FIXME - According to Microsoft's API documentation,
-               // ES_AWAYMODE_REQUIRED has no effect if used without ES_CONTINUOUS.
-               SetThreadExecutionState(ES_AWAYMODE_REQUIRED | ES_SYSTEM_REQUIRED);
+               SetThreadExecutionState (ES_SYSTEM_REQUIRED) ;
              if (rendersleep)
                FlashWindow (main_window, true) ;
            }
@@ -4388,8 +4817,6 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            if (f)
            {
              PovInvalidateRect (hwnd, NULL, true) ;
-             if ((EditGetFlags () & EDIT_MSG_SELECTED) == 0)
-               PovInvalidateRect (message_window, NULL, true) ;
              if (GetRenderwinHandle() != NULL)
                PovInvalidateRect (GetRenderwinHandle(), NULL, true) ;
            }
@@ -4400,10 +4827,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          if (main_window_hidden)
          {
            // perhaps another process has sent us a SIZE_RESTORED or something
-           if (GetRenderWindow() != NULL)
-             if (RenderwinIsChild == false && HideRenderWithMain == true)
-               GetRenderWindow()->Show();
-           PVModifyMenu (CM_SHOWMAINWINDOW, MF_STRING, CM_SHOWMAINWINDOW, "Minimize to System &Tray\tAlt+W") ;
+           RenderWindowWithMain (false) ;
            main_window_hidden = 0 ;
            TaskBarDeleteIcon (main_window, 0) ;
          }
@@ -4416,9 +4840,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          {
            case SIZE_MINIMIZED :
                 SetCaption (rendersleep ? "POV-Ray for Windows (paused)" : "POV-Ray for Windows") ;
-                if (GetRenderWindow() != NULL)
-                  if (RenderwinIsChild == false && HideRenderWithMain == true)
-                    GetRenderWindow()->Hide();
+                RenderWindowWithMain (true) ;
                 ExternalEvent (EventSize, wParam) ;
                 return (0) ;
 
@@ -4435,9 +4857,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
                 // ***** fall through *****
 
            case SIZE_MAXIMIZED :
-                if (GetRenderwinHandle() != NULL)
-                  if (RenderwinIsChild == false && HideRenderWithMain == true)
-                    ShowWindow (GetRenderwinHandle(), MakeRenderwinActive ? SW_SHOW : SW_SHOWNA) ;
+                RenderWindowWithMain (false) ;
                 SendMessage (toolbar_window, TB_AUTOSIZE, 0, 0) ;
                 if (use_toolbar && rebar_window != NULL)
                 {
@@ -4445,19 +4865,9 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
                   toolheight = rect.bottom ;
                 }
                 CalculateClientWindows (true) ;
-
-                // need this due to an issue with Windows 95
-                if (top_message_row)
-                {
-                  ShowScrollBar (message_window, SB_VERT, false) ;
-                  ShowScrollBar (message_window, SB_VERT, true) ;
-                }
-                if (need_hscroll ())
-                {
-                  ShowScrollBar (message_window, SB_HORZ, false) ;
-                  ShowScrollBar (message_window, SB_HORZ, true) ;
-                }
                 ExternalEvent (EventSize, wParam) ;
+                // maximised, restored or sized: an attached render window keeps its place beside it
+                FollowMainWindow (GetRenderwinHandle (), !MainSizeMove) ;
                 break ;
 
            case SIZE_MAXHIDE :
@@ -4471,6 +4881,8 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
     case WM_MOVE :
          mainwin_placement.length = sizeof (WINDOWPLACEMENT) ;
          GetWindowPlacement (main_window, &mainwin_placement) ;
+         // while the user drags it, or at once when it was moved otherwise: an attached render window follows
+         FollowMainWindow (GetRenderwinHandle (), !MainSizeMove) ;
          ExternalEvent (EventMove, lParam) ;
          return (0) ;
 
@@ -4501,17 +4913,6 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            return (0) ;
          break ;
 
-    case WM_KEYDOWN :
-         for (i = 0 ; key2scroll [i].wVirtkey != 0xffff ; i++)
-         {
-           if (wParam == key2scroll [i].wVirtkey)
-           {
-             SendMessage (message_window, key2scroll [i].iMessage, key2scroll [i].wRequest, 0L) ;
-             return (0) ;
-           }
-         }
-         break ;
-
     case WM_MENUSELECT :
          if (EditPassOnMessage (hwnd, message, wParam, lParam, &result))
            return (result) ;
@@ -4521,15 +4922,23 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
     case WM_SHOWWINDOW :
          break ;
 
+    case WM_SYSCOMMAND :
+         // Minimize, of the window or of its button on the taskbar: only the icon beside the clock stays, if it is set so. When
+         // Windows does not take the icon, the window is minimized as always.
+         if ((wParam & 0xFFF0) == SC_MINIMIZE && !main_window_hidden && GetHKCU ("MainWindow", "MinimizeToTray", 0) != 0)
+         {
+           handle_main_command (CM_SHOWMAINWINDOW, 0) ;
+           if (main_window_hidden)
+             return (0) ;
+         }
+         break ;
+
     case WM_CLOSE :
          if (debugging)
            message_printf ("Close requested, rendering is %d, quit is %u\n", rendering, quit) ;
          if (rendering && !quit)
          {
-           if (MessageBox (main_window,
-                           "POV-Ray is currently rendering - do you want to stop ?",
-                           "Stop rendering",
-                           MB_ICONQUESTION | MB_YESNO) == IDNO)
+           if (!ok_to_stop_and_close ())
            {
              if (debugging)
                message_printf ("User tells us we can't close\n") ;
@@ -4559,6 +4968,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
          return (0) ;
 
     case WM_DESTROY :
+         RemoveProp (hwnd, SettingsDirProperty) ;
          if (debugging)
            message_printf ("Destroy requested, rendering is %d, quit is %u\n", rendering, quit) ;
          if (!quit)
@@ -4567,19 +4977,16 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
            if (rendering)
              cancel_render () ;
          }
+         // a real-time render's frames are no longer posted to this window
+         WinLegacyDisplay::FramesEnd (true) ;
+         HdrShutdown () ;
+         TheTaskbarButton.Gone () ;
          ExternalEvent (EventDestroy, 0) ;
-         if (save_settings)
-         {
-           SendMessage (toolbar_combobox, CB_GETLBTEXT, SendMessage (toolbar_combobox, CB_GETCURSEL, 0, 0), (LPARAM) SecondaryRenderIniFileSection) ;
-           if (restore_command_line)
-           {
-             strcpy (command_line, old_command_line) ;
-             SendMessage (toolbar_cmdline, WM_SETTEXT, 0, (LPARAM) command_line) ;
-             restore_command_line = false ;
-           }
-           write_INI_settings () ;
-           EditSaveState () ;
-         }
+         // the state of the program at exit, always (the choices made in menus were saved when they were made)
+         ChosenText (toolbar_combobox, SecondaryRenderIniFileSection, sizeof (SecondaryRenderIniFileSection)) ;
+         restore_own_options () ;
+         write_INI_settings () ;
+         EditSaveState () ;
          PostQuitMessage (0) ;
          return (0) ;
   }
@@ -4587,215 +4994,122 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
   return (DefWindowProc (hwnd, message, wParam, lParam)) ;
 }
 
+// a file name as menu text: an ampersand would be taken for the mnemonic
+static std::string menu_text (const std::string& s)
+{
+  std::string           result ;
+
+  for (size_t i = 0 ; i < s.size () ; i++)
+  {
+    if (s [i] == '&')
+      result += '&' ;
+    result += s [i] ;
+  }
+  return (result) ;
+}
+
+// The message pane's right-click menu: on a line that names a file, going there, showing it in its folder and copying its
+// name or its full path; then the pane's own commands
+static void message_pane_menu (LPARAM lParam)
+{
+  int                   cmd ;
+  bool                  keyboard ;
+  bool                  hasRef ;
+  char                  str [64] ;
+  HMENU                 menu ;
+  POINT                 pt ;
+  std::string           text ;
+  MessagePaneReference  ref ;
+
+  MessagePaneFlush () ;
+  // the commands that follow the focus (Find, Fold All ...) are to act on the pane
+  if (MessagePaneWindow () != NULL)
+    SetFocus (MessagePaneWindow ()) ;
+  pt.x = (short) LOWORD (lParam) ;
+  pt.y = (short) HIWORD (lParam) ;
+  // from the keyboard (Shift+F10 or the menu key) the position is -1, -1: put the menu at the caret
+  keyboard = pt.x == -1 && pt.y == -1 ;
+  hasRef = MessagePaneGetReference (keyboard ? NULL : &pt, &ref) ;
+  if (keyboard && !MessagePaneCaretPoint (&pt))
+    GetCursorPos (&pt) ;
+  menu = ClickMenuNow (CM_CLICKPANE) ;
+  if (hasRef)
+  {
+    size_t i = ref.File.find_last_of ("\\/") ;
+    // a file that is built into the program has no place on the disk
+    bool onDisk = !IsBuiltinFilePath (ASCIItoUCS2String (ref.File.c_str ())) ;
+    text = "&Go to \"" + menu_text (i == std::string::npos ? ref.File : ref.File.substr (i + 1)) + "\"" ;
+    if (ref.Line > 0)
+    {
+      sprintf (str, " Line %d", ref.Line) ;
+      text += str ;
+    }
+    SetClickEntry (menu, CM_PANEGOTO, true, text) ;
+    SetClickEntry (menu, CM_PANEFOLDER, onDisk && i != std::string::npos) ;
+    SetClickEntry (menu, CM_PANEPATH, onDisk) ;
+  }
+  else
+    RemoveClickEntries (menu, { CM_PANEGOTO, CM_PANEFOLDER, CM_PANENAME, CM_PANEPATH }) ;
+  SetClickEntry (menu, CM_PANECOPY, MessagePaneHasSelection ()) ;
+  for (int id : { CM_PANESELECTALL, CM_PANEFIND, CM_PANEFOLDALL, CM_PANEUNFOLDALL })
+    SetClickEntry (menu, id, !MessagePaneIsEmpty ()) ;
+  cmd = TrackClickMenu (menu, pt, main_window) ;
+  switch (cmd)
+  {
+    case 0 :
+         break ;
+
+    case CM_PANEGOTO :
+         EditGotoFilePosition (ref.File.c_str (), ref.Line, ref.Column) ;
+         break ;
+
+    case CM_PANEFOLDER :
+         povwin::ShowFileInFolder (main_window, ref.File.c_str ()) ;
+         break ;
+
+    case CM_PANENAME :
+         copy_text_to_clipboard (ref.File.substr (ref.File.find_last_of ("\\/") + 1).c_str ()) ;
+         break ;
+
+    case CM_PANEPATH :
+         copy_text_to_clipboard (ref.File.c_str ()) ;
+         break ;
+
+    default :
+         PostMessage (main_window, WM_COMMAND, cmd, 0) ;
+         break ;
+  }
+}
+
+// The message window is a container for the message pane (cmedit\msgpane.cpp), a Scintilla window filling it. The
+// editor places and shows the container as before.
 LRESULT CALLBACK PovMessageWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
-  int                   nhs ;
-  int                   msg ;
-  int                   mousewheel ;
-  HDC                   hdc ;
-  RECT                  rect ;
-  POINT                 pt ;
-  PAINTSTRUCT           ps ;
-  static bool           captured = false ;
-  static POINT          mbdownPoint ;
-
   switch (message)
   {
-    case WM_MOUSEWHEEL :
-         mousewheel = (short) (wParam >> 16) / WHEEL_DELTA ;
-         if ((LOWORD (wParam) & (MK_MBUTTON | MK_CONTROL)) == 0)
-         {
-           msg = mousewheel < 0 ? SB_LINEDOWN : SB_LINEUP ;
-           mousewheel *= 3 ;
-         }
-         else
-           msg = mousewheel < 0 ? SB_PAGEDOWN : SB_PAGEUP ;
-         mousewheel = abs (mousewheel) ;
-         while (mousewheel--)
-           PovMessageWndProc (hwnd, WM_VSCROLL, msg, 0) ;
+    case WM_SIZE :
+         MessagePaneResize (LOWORD (lParam), HIWORD (lParam)) ;
          return (0) ;
 
-    case WM_KEYDOWN :
-         PostMessage (main_window, message, wParam, lParam) ;
-         return (0) ;
-
-    case WM_LBUTTONDOWN :
-         SetCapture (hwnd) ;
-         captured = true ;
-         GetCursorPos (&mbdownPoint) ;
-         return (0) ;
-
-    case WM_LBUTTONUP :
-         if (!captured)
-           return (0) ;
-         ReleaseCapture () ;
-         captured = false ;
-         GetCursorPos (&pt) ;
-         GetWindowRect (hwnd, &rect) ;
-         if (pt.x < rect.left || pt.y < rect.top || pt.x > rect.right || pt.y > rect.bottom)
-           return (0) ;
-         if (abs (mbdownPoint.x - pt.x) > 3 || abs (mbdownPoint.y - pt.y) > 3)
-         {
-           hh_aklink.pszKeywords = "text streams" ;
-           MessageBox (hwnd,
-                       "You may use the Edit menu to copy the contents of this message pane to the clipboard\n\n"
-                       "Press Help to learn how to direct the POV-Ray text output streams to a file",
-                       "Text Selection Not Supported In This Window",
-                       MB_OK | MB_ICONINFORMATION | MB_HELP) ;
-         }
-         return (0) ;
-
-    case WM_RBUTTONDOWN :
-         if (hPopupMenus != NULL)
-         {
-           pt.x = LOWORD (lParam) ;
-           pt.y = HIWORD (lParam) ;
-           ClientToScreen (hwnd, &pt) ;
-           TrackPopupMenu (GetSubMenu (hPopupMenus, 0),
-                           TPM_LEFTALIGN | TPM_RIGHTBUTTON,
-                           pt.x,
-                           pt.y,
-                           0,
-                           main_window,
-                           NULL) ;
-         }
+    case WM_SETFOCUS :
+         if (MessagePaneWindow () != NULL)
+           SetFocus (MessagePaneWindow ()) ;
          return (0) ;
 
     case WM_ERASEBKGND :
          return (1) ;
 
-    case WM_PAINT :
-         hdc = BeginPaint (hwnd, &ps) ;
-         if (hPalApp)
-         {
-           SelectPalette (hdc, hPalApp, false) ;
-           RealizePalette (hdc) ;
-         }
-         paint_display_window (hdc) ;
-         EndPaint (hwnd, &ps) ;
+    case WM_NOTIFY :
+         MessagePaneNotify ((const NMHDR *) lParam) ;
          return (0) ;
 
-    case WM_SIZE :
-         if (message_count)
-         {
-           GetClientRect (hwnd, &rect) ;
-           message_scroll_pos_x = 0 ;
-           message_scroll_pos_y = message_count - rect.bottom / message_ychar ;
-           if (message_scroll_pos_y < 0)
-             message_scroll_pos_y = 0 ;
-         }
-         update_message_display (None) ;
-         PovInvalidateRect (hwnd, NULL, true) ;
+    case WM_CONTEXTMENU :
+         message_pane_menu (lParam) ;
          return (0) ;
 
-    case WM_VSCROLL :
-         switch (LOWORD (wParam))
-         {
-           case SB_LINEDOWN :
-                if (message_scroll_pos_y < message_count - message_rows)
-                {
-                  message_scroll_pos_y++ ;
-                  ScrollWindow (hwnd, 0, -message_ychar, NULL, NULL) ;
-                  update_message_display (None) ;
-                  UpdateWindow (hwnd) ;
-                }
-                break ;
-
-           case SB_LINEUP :
-                if (message_scroll_pos_y > 0)
-                {
-                  message_scroll_pos_y-- ;
-                  ScrollWindow (hwnd, 0, message_ychar, NULL, NULL) ;
-                  update_message_display (None) ;
-                  UpdateWindow (hwnd) ;
-                }
-                break ;
-
-           case SB_PAGEDOWN :
-                if (message_scroll_pos_y < message_count - message_rows)
-                {
-                  message_scroll_pos_y += message_rows ;
-                  if (message_scroll_pos_y > message_count - message_rows)
-                    message_scroll_pos_y = message_count - message_rows ;
-                  PovInvalidateRect (hwnd, NULL, true) ;
-                  update_message_display (None) ;
-                }
-                break ;
-
-           case SB_PAGEUP :
-                if (message_scroll_pos_y > 0)
-                {
-                  message_scroll_pos_y -= message_rows ;
-                  if (message_scroll_pos_y < 0)
-                    message_scroll_pos_y = 0 ;
-                  PovInvalidateRect (hwnd, NULL, true) ;
-                  update_message_display (None) ;
-                }
-                break ;
-
-           case SB_THUMBPOSITION :
-           case SB_THUMBTRACK :
-                message_scroll_pos_y = HIWORD (wParam) ;
-                PovInvalidateRect (hwnd, NULL, true) ;
-                update_message_display (None) ;
-                break ;
-         }
-         return (0) ;
-
-    case WM_HSCROLL :
-         nhs = need_hscroll () ;
-         switch (LOWORD (wParam))
-         {
-           case SB_LINERIGHT :
-                if (message_scroll_pos_x < nhs)
-                {
-                  message_scroll_pos_x++ ;
-                  ScrollWindow (hwnd, -message_xchar, 0, NULL, NULL) ;
-                  update_message_display (None) ;
-                  UpdateWindow (hwnd) ;
-                }
-                break ;
-
-           case SB_LINELEFT :
-                if (message_scroll_pos_x > 0)
-                {
-                  message_scroll_pos_x-- ;
-                  ScrollWindow (hwnd, message_xchar, 0, NULL, NULL) ;
-                  update_message_display (None) ;
-                  UpdateWindow (hwnd) ;
-                }
-                break ;
-
-           case SB_PAGERIGHT :
-                if (message_scroll_pos_x < nhs)
-                {
-                  message_scroll_pos_x += message_cols ;
-                  if (message_scroll_pos_x > nhs)
-                    message_scroll_pos_x = nhs ;
-                  PovInvalidateRect (hwnd, NULL, true) ;
-                  update_message_display (None) ;
-                }
-                break ;
-
-           case SB_PAGELEFT :
-                if (message_scroll_pos_x > 0)
-                {
-                  message_scroll_pos_x -= message_cols ;
-                  if (message_scroll_pos_x < 0)
-                    message_scroll_pos_x = 0 ;
-                  PovInvalidateRect (hwnd, NULL, true) ;
-                  update_message_display (None) ;
-                }
-                break ;
-
-           case SB_THUMBPOSITION :
-           case SB_THUMBTRACK :
-                message_scroll_pos_x = HIWORD (wParam) ;
-                PovInvalidateRect (hwnd, NULL, true) ;
-                update_message_display (None) ;
-                break ;
-         }
-         return (0) ;
+    case WM_DESTROY :
+         MessagePaneDestroyed () ;
+         break ;
   }
   return (DefWindowProc (hwnd, message, wParam, lParam)) ;
 }
@@ -4805,7 +5119,7 @@ INT_PTR CALLBACK PovStatusPanelDialogProc (HWND hDlg, UINT message, WPARAM wPara
   switch (message)
   {
     case WM_INITDIALOG :
-         MoveWindow (hDlg, 0, 0, 204, 41, false) ;
+         MoveWindow (hDlg, 0, 0, ScaleForDpi (StatusPanelWidth, main_dpi), ScaleForDpi (StatusPanelHeight, main_dpi), false) ;
          SetupStatusPanel (hDlg) ;
          SetStatusPanelItemText (IDC_STATUS_DATA_FRAME, "N/A") ;
          return (false) ;
@@ -4813,279 +5127,148 @@ INT_PTR CALLBACK PovStatusPanelDialogProc (HWND hDlg, UINT message, WPARAM wPara
   return (false) ;
 }
 
-LRESULT CALLBACK PovAboutWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
+// Who built this program, as the About box says it and, in brief, as its details do.
+#if POV_RAY_IS_OFFICIAL
+static const char       AboutBuild [] = DISTRIBUTION_MESSAGE_1 ;
+static const char       AboutBuildBrief [] = DISTRIBUTION_MESSAGE_1 ;
+#elif POV_RAY_IS_SEMI_OFFICIAL
+static const char       AboutBuild [] = "Development build by " BUILT_BY ". The POV-Ray Team does not officially support this version." ;
+static const char       AboutBuildBrief [] = "Development build by " BUILT_BY ;
+#else
+// the words of the old box's picture for a build that is not the POV-Ray Team's own, with the builder's name added
+static const char       AboutBuild [] = "Third-party build by " BUILT_BY ". This version was built by a party other than "
+                                        "Persistence of Vision Raytracer Pty. Ltd. and may differ from official versions. "
+                                        "Please refer to the distributing party for support." ;
+static const char       AboutBuildBrief [] = "Third-party build by " BUILT_BY ;
+#endif
+
+// The legal notices the license asks an interactive program to show: no warranty, and the license it comes under. In
+// the words of the old box's picture; where the license can be read is said after it, by the form the box takes.
+static const char       AboutLegal [] = "This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; "
+                                        "without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. "
+                                        "It is licensed under the terms of the GNU Affero General Public License, version 3 (AGPL3)." ;
+
+// The license: the help file's topic or, where the help file is missing or does not open, the text built into the
+// program, in a viewer that belongs to `owner`.
+static void ShowLicense (HWND owner)
 {
-  int                   button;
-  int                   offset = 0;
-  int                   i;
-  HDC                   hdc ;
-  HDC                   hdcMemory ;
-  bool                  f ;
-  DWORD                 threadId = 0 ;
-  DWORD                 threadParam = 0 ;
-  POINT                 pt;
-  HBITMAP               oldBmp ;
-  HPALETTE              oldPalette ;
-  PAINTSTRUCT           ps ;
-  struct stat           st ;
-  LPDRAWITEMSTRUCT      lpdis ;
-  static char           *url = NULL;
-
-  switch (message)
-  {
-    case WM_CREATE :
-         about_showing = true ;
-         url = NULL;
-         break ;
-
-    case WM_DESTROY :
-         about_showing = false ;
-         EnableWindow (main_window, TRUE) ;
-         DeleteObject (hBmpAbout) ;
-         if (about_palette)
-         {
-           DeleteObject (about_palette) ;
-           about_palette = NULL ;
-         }
-         hBmpAbout = NULL ;
-         break ;
-
-    case WM_MOUSEMOVE:
-         pt.x = LOWORD (lParam);
-         pt.y = HIWORD (lParam);
-         for (i = 0; i < NUM_ABOUT_LINKS; i++)
-         {
-           if (PtInRect(AboutLinks + i, pt))
-           {
-             SetCursor(LoadCursor(NULL, IDC_HAND));
-             url = AboutURLs[i];
-             return 0;
-           }
-         }
-         SetCursor(LoadCursor(NULL, IDC_ARROW));
-         url = NULL;
-         return 0;
-
-    case WM_SETCURSOR:
-         return 1;
-
-    case WM_LBUTTONUP:
-         if (url != NULL)
-         {
-           SetCursor(LoadCursor(NULL, IDC_WAIT)); // will get changed on next mouse move
-           ShellExecute (NULL, NULL, url, NULL, NULL, SW_SHOWNORMAL) ;
-         }
-         return (0) ;
-
-    case WM_COMMAND :
-         if (HIWORD (wParam) != BN_CLICKED)
-           return (false) ;
-         for (button = 0 ; button < 3 ; button++)
-           if (about_buttons [button] == (HWND) lParam)
-             break ;
-         if (button == 3)
-           break ;
-         switch (button)
-         {
-           case 0 :
-                // if help file is missing or something, default to internal viewer
-                if (stat (engineHelpPath, &st) == 0)
-                {
-                  hh_aklink.pszKeywords = "POV-Ray License" ;
-                  if (HtmlHelp (main_window, engineHelpPath, HH_KEYWORD_LOOKUP, (DWORD_PTR) &hh_aklink))
-                    return (0) ;
-                }
-                DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_VIEW), main_window, (DLGPROC) PovLegalDialogProc, (LPARAM) main_window) ;
-                break ;
-
-           case 1 :
-                save_povlegal () ;
-                break ;
-
-           case 2 :
-                about_showing = false ;
-                EnableWindow (main_window, TRUE) ;
-                SetFocus (main_window) ;
-                DestroyWindow (hwnd) ;
-                break ;
-         }
-         return (0) ;
-
-    case WM_DRAWITEM :
-         lpdis = (LPDRAWITEMSTRUCT) lParam ;
-         for (button = 0 ; button < 3 ; button++)
-           if (about_buttons [button] == lpdis->hwndItem)
-             break ;
-         if (button == 3)
-           return (0) ;
-         if ((lpdis->itemState & ODS_SELECTED) != 0)
-           offset = 400;
-         else if (GetWindowLongPtr(lpdis->hwndItem, GWLP_USERDATA) != 0)
-           offset = 200;
-         hdc = lpdis->hDC ;
-         if (about_palette)
-           SelectPalette (hdc, about_palette, true) ;
-         hdcMemory = CreateCompatibleDC (hdc) ;
-         oldBmp = (HBITMAP) SelectObject (hdcMemory, hBmpAbout) ;
-         BitBlt (hdc, 0, 0, 165, 30, hdcMemory, offset, button * 30 + about_height, SRCCOPY) ;
-         SelectObject (hdcMemory, oldBmp) ;
-         DeleteDC (hdcMemory) ;
-         return (1) ;
-
-    case WM_KEYDOWN :
-         if (wParam == VK_RETURN || wParam == VK_ESCAPE || wParam == VK_SPACE)
-         {
-           EnableWindow (main_window, TRUE) ;
-           SetFocus (main_window) ;
-           DestroyWindow (hwnd) ;
-           return (0) ;
-         }
-         return (0) ;
-
-    case WM_PAINT :
-         hdc = BeginPaint (hwnd, &ps) ;
-         if (about_palette)
-         {
-           SelectPalette (hdc, about_palette, false) ;
-           RealizePalette (hdc) ;
-         }
-         hdcMemory = CreateCompatibleDC (hdc) ;
-         oldBmp = (HBITMAP) SelectObject (hdcMemory, hBmpAbout) ;
-         BitBlt (hdc, 0, 0, about_width, about_height, hdcMemory, 0, 0, SRCCOPY) ;
-         SelectObject (hdcMemory, oldBmp) ;
-         DeleteDC (hdcMemory) ;
-         EndPaint (hwnd, &ps) ;
-         return (0) ;
-
-    case WM_PALETTECHANGED :
-         // make sure it wasn't us who changed the palette, otherwise we can get into an infinite loop.
-         if ((HWND) wParam == hwnd)
-           return (0) ;
-         // FALL THROUGH to WM_QUERYNEWPALETTE
-
-    case WM_QUERYNEWPALETTE :
-         if (about_palette)
-         {
-           hdc = GetDC (hwnd) ;
-           oldPalette = SelectPalette (hdc, about_palette, false) ;
-           f = (RealizePalette (hdc) != 0);
-           SelectPalette (hdc, oldPalette, false) ;
-           ReleaseDC (hwnd, hdc) ;
-           if (f)
-             PovInvalidateRect (hwnd, NULL, true) ;
-         }
-         return (0) ;
-  }
-  return (DefWindowProc (hwnd, message, wParam, lParam)) ;
+  if (!ShowInHelpFile (main_window, "POV-Ray License"))
+    DialogBoxParam (hInstance, MAKEINTRESOURCE (IDD_VIEW), owner, (DLGPROC) PovLegalDialogProc, (LPARAM) owner) ;
 }
 
-LRESULT CALLBACK PovAboutButtonWndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
+// What "Copy details" in the About box puts on the clipboard: the lines a problem report should begin with.
+static std::string AboutDetails (void)
 {
-  TRACKMOUSEEVENT       tme;
+  char                  str [512] ;
+  char                  cpu [128] = "" ;
+  HKEY                  key ;
+  DWORD                 len ;
+  SYSTEM_INFO           sysinfo ;
+  MEMORYSTATUSEX        mem ;
+  std::string           s ;
 
-  switch (message)
+  s = "POV-Ray for Windows " POV_RAY_VERSION_INFO "\r\n" ;
+  s += AboutBuildBrief ;
+  s += "\r\n" ;
+
+  GetNativeSystemInfo (&sysinfo) ;
+  sprintf (str, "Windows %u.%u, build %u (%s)\r\n", (unsigned) version_info.dwMajorVersion, (unsigned) version_info.dwMinorVersion,
+           (unsigned) version_info.dwBuildNumber,
+           sysinfo.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64 ? "x64" :
+           sysinfo.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_ARM64 ? "ARM64" :
+           sysinfo.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_INTEL ? "x86" : "other") ;
+  s += str ;
+
+  if (RegOpenKeyEx (HKEY_LOCAL_MACHINE, "HARDWARE\\Description\\System\\CentralProcessor\\0", 0, KEY_READ, &key) == ERROR_SUCCESS)
   {
-    case WM_MOUSEMOVE:
-         if (GetWindowLongPtr(hwnd, GWLP_USERDATA) != 0)
-           break;
-         tme.cbSize = sizeof(tme);
-         tme.dwFlags = TME_LEAVE;
-         tme.dwHoverTime = 0;
-         tme.hwndTrack = hwnd;
-         TrackMouseEvent(&tme);
-         InvalidateRect (hwnd, NULL, false);
-         SetWindowLongPtr(hwnd, GWLP_USERDATA, 1);
-         break;
-
-    case WM_MOUSELEAVE:
-         InvalidateRect (hwnd, NULL, false);
-         SetWindowLongPtr(hwnd, GWLP_USERDATA, 0);
-         break;
-
-    case WM_KEYDOWN:
-         if (wParam != VK_ESCAPE)
-           break;
-         EnableWindow (main_window, TRUE) ;
-         SetFocus (main_window) ;
-         DestroyWindow (about_window) ;
-         return (0) ;
+    len = sizeof (cpu) - 1 ;
+    if (RegQueryValueEx (key, "ProcessorNameString", 0, NULL, (BYTE *) cpu, &len) != ERROR_SUCCESS)
+      cpu [0] = '\0' ;
+    cpu [sizeof (cpu) - 1] = '\0' ;
+    RegCloseKey (key) ;
   }
-  return (CallWindowProc (about_button_wndproc, hwnd, message, wParam, lParam)) ;
+  // the name comes padded with blanks
+  for (size_t n = strlen (cpu) ; n > 0 && cpu [n - 1] == ' ' ; n--)
+    cpu [n - 1] = '\0' ;
+  sprintf (str, "Processor: %s, %u logical processors (%s)\r\n", cpu [0] != '\0' ? cpu : "unknown",
+           (unsigned) sysinfo.dwNumberOfProcessors, CPUInfo::GetFeatures ().c_str ()) ;
+  s += str ;
+
+  mem.dwLength = sizeof (MEMORYSTATUSEX) ;
+  if (GlobalMemoryStatusEx (&mem))
+  {
+    sprintf (str, "Memory: %u GB\r\n", (unsigned) ((mem.ullTotalPhys + (1 << 29)) >> 30)) ;
+    s += str ;
+  }
+
+  sprintf (str, "Display scaling: %d%% (%d dpi)\r\n", MulDiv (main_dpi, 100, 96), main_dpi) ;
+  s += str ;
+
+#ifdef TRY_OPTIMIZED_NOISE
+  s += "Noise functions: " + selectedNoiseFunc + "\r\n" ;
+#endif
+  return (s) ;
+}
+
+// The About box asks for this while it is open; `box` owns whatever opens.
+static bool AboutChosen (HWND box, AboutBoxChoice choice)
+{
+  switch (choice)
+  {
+    case abLicense :
+         ShowLicense (box) ;
+         break ;
+
+    case abCredits :
+         ShowHelp ("Contributors to POV-Ray") ;
+         break ;
+
+    case abLibraries :
+         ShowHelp ("Support Library Licenses") ;
+         break ;
+
+    case abWebSite :
+         ShellExecute (NULL, NULL, "https://www.povray.org/", NULL, NULL, SW_SHOWNORMAL) ;
+         break ;
+
+    case abReportProblem :
+         ShowHelp ("Bug Reports") ;
+         break ;
+
+    case abCopyDetails :
+         return (copy_text_to_clipboard (AboutDetails ().c_str ())) ;
+  }
+  return (true) ;
 }
 
 void ShowAboutBox (void)
 {
-  int         oldMode ;
-  MSG         msg ;
-  HDC         hdcMemory ;
-  const char  *s = POV_RAY_VERSION ;
-  SIZE        size ;
-  RECT        rect ;
-  HFONT       oldFont ;
-  BITMAP      bm ;
-  HBITMAP     oldBmp ;
-  COLORREF    oldColour ;
+  static bool           showing = false ;
+  AboutBoxInfo          info ;
 
-  if ((hBmpAbout = NonBogusLoadBitmapAndPalette (hInstance, MAKEINTRESOURCE (BMP_ABOUT))) != NULL)
-  {
-    GetObject (hBmpAbout, sizeof (BITMAP), (LPSTR) &bm) ;
-    about_width = bm.bmWidth ;
-    about_height = bm.bmHeight - 180 ;
-    about_palette = hPalBitmap ;
+  if (showing)
+    return ;
+  const std::string     license = "You may view a copy of the license with " + CommandPath (CM_POVLEGAL) + "." ;
+  info.Owner = main_window ;
+  info.Instance = hInstance ;
+  info.Icon = IsWXP ? IDI_PVENGINE_XP : IDI_PVENGINE ;
+  info.IconSize = SystemMetricForDpi (SM_CXICON, main_dpi) ;
+  info.Name = "POV-Ray for Windows" ;
+  info.Version = "Version " POV_RAY_VERSION ;
+  info.Build = AboutBuild ;
+  info.Copyright = POV_RAY_COPYRIGHT ;
+  info.Legal = AboutLegal ;
+  info.LicenseElsewhere = license.c_str () ;
+  info.UpdateCheck = POV_RAY_HAS_UPDATE_CHECK != 0 ;
+  info.Chosen = AboutChosen ;
 
-    if (about_font == NULL)
-      create_about_font () ;
+  showing = true ;
+  bool check = ShowAboutDialog (info) ;
+  showing = false ;
 
-    hdcMemory = CreateCompatibleDC (NULL) ;
-    oldFont = (HFONT) SelectObject (hdcMemory, about_font) ;
-    oldMode = SetBkMode (hdcMemory, TRANSPARENT) ;
-    oldColour = SetTextColor (hdcMemory, RGB (0x96, 0xD3, 0xFF)) ;
-    oldBmp = (HBITMAP) SelectObject (hdcMemory, hBmpAbout) ;
-    GetTextExtentPoint (hdcMemory, s, (int) strlen (s), &size) ;
-#ifdef POV_RAY_BUILD_ID
-    // with the commit in it, the full version is too long for the picture. then leave out what the picture says itself
-    // (that this is not an official build), and the compiler and platform, which the message pane shows.
-    if (387 + size.cx > about_width)
-      s = POV_RAY_FULL_VERSION "+" POV_RAY_BUILD_ID ;
-#endif
-    SetRect (&rect, 387, 14, about_width, about_height) ;
-    DrawText (hdcMemory, s, -1, &rect, DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS) ;
-    SetTextColor (hdcMemory, oldColour) ;
-    SetBkMode (hdcMemory, oldMode) ;
-    SelectObject (hdcMemory, oldFont) ;
-    SelectObject (hdcMemory, oldBmp) ;
-    DeleteDC (hdcMemory) ;
-
-    about_window = CreateWindowEx (0,//WS_EX_TOOLWINDOW,
-                                   PovAboutWinClass,
-                                   "POV-Ray",
-                                   WS_POPUP,
-                                   (screen_width - about_width) / 2,
-                                   (screen_height - about_height) / 2,
-                                   about_width,
-                                   about_height,
-                                   main_window,
-                                   NULL,
-                                   hInstance,
-                                   NULL) ;
-    for (int i = 0; i < 3; i++)
-    {
-      about_buttons[i] = CreateWindow ("BUTTON", "", WS_VISIBLE | WS_CHILD | BS_OWNERDRAW, i * 184 + 27, 451, 165, 30, about_window, NULL, hInstance, NULL) ;
-      about_button_wndproc = (WNDPROC) (ULONG_PTR) SetWindowLongPtr (about_buttons[i], GWLP_WNDPROC, (ULONG_PTR) PovAboutButtonWndProc) ;
-    }
-    CenterWindowRelative (main_window, about_window, false, true) ;
-    ShowWindow (about_window, SW_SHOWNORMAL) ;
-    SetFocus (about_window) ;
-    EnableWindow (main_window, FALSE) ;
-    while (about_showing && GetMessage (&msg, NULL, 0, 0) != 0 && quit == 0)
-    {
-      if (!TranslateAccelerator (main_window, hAccelerators, &msg))
-      {
-        TranslateMessage (&msg) ;
-        DispatchMessage (&msg) ;
-      }
-    }
-  }
+  // as the Help menu's own command does it, now that the box is out of the way
+  if (check)
+    handle_main_command (CM_CHECKUPDATENOW, 0) ;
 }
 
 /**************************************************************************************/
@@ -5124,15 +5307,6 @@ int register_classes (void)
   if (RegisterClassEx (&wc) == false)
     return (false) ;
 
-  // Register the about window class.
-  wc.style         = CS_BYTEALIGNCLIENT ;
-  wc.lpfnWndProc   = PovAboutWndProc ;
-  wc.hIcon         = ourIcon ;
-  wc.hCursor       = LoadCursor (NULL, IDC_ARROW) ;
-  wc.lpszClassName = PovAboutWinClass ;
-  if (RegisterClassEx (&wc) == false)
-    return (false) ;
-
   // Register the render window classes
   wc.style         = CS_BYTEALIGNCLIENT ;
   wc.lpfnWndProc   = WinLegacyDisplay::StaticWindowProc ;
@@ -5151,31 +5325,21 @@ void cleanup_all (void)
 {
   // TODO: nuke any render threads still running
   ExternalCleanupAll () ;
+  RemoveBuiltinPresets () ;
   EditUnload () ;
+  UnderlayShutdown () ;
   if (use_taskbar)
     TaskBarDeleteIcon (main_window, 0) ;
   clear_messages (false) ;
-  clear_dir_restrictions () ;
-  DeleteCriticalSection (&critical_section) ;
+  gWindows.ClosePicture () ;
   display_cleanup (true) ;
-  if (hBmpBackground != NULL)
-    DeleteObject (hBmpBackground) ;
   if (hBmpRendering != NULL)
     DeleteObject (hBmpRendering) ;
   if (hBmpIcon != NULL)
     DeleteObject (hBmpIcon) ;
-  if (hMenuBar)
-    DestroyMenu (hMenuBar) ;
-  if (hMainMenu)
-    DestroyMenu (hMainMenu) ;
-  if (hPopupMenus)
-    DestroyMenu (hPopupMenus) ;
+  // (the menu bar has gone with the main window)
   if (hPalApp)
     DeleteObject (hPalApp) ;
-  if (message_font)
-    DeleteObject (message_font) ;
-  if (about_font)
-    DeleteObject (about_font) ;
   if (tab_font)
     DeleteObject (tab_font) ;
   if (ourIcon)
@@ -5235,8 +5399,6 @@ void GenerateDumpMeta(bool brief)
   DWORD                 len;
   DWORD                 header = 0 ;
   DWORD                 n ;
-  FILETIME              file_time ;
-  SYSTEMTIME            system_time ;
   SYSTEM_INFO           sysinfo ;
   OSVERSIONINFO         version_info ;
   MEMORYSTATUSEX        mem_status ;
@@ -5244,14 +5406,7 @@ void GenerateDumpMeta(bool brief)
   GetNativeSystemInfo(&sysinfo) ;
   if (!brief)
   {
-    if ((InstalledOn = GetInstallTime()) == NULL)
-    {
-      GetSystemTime (&system_time) ;
-      if (SystemTimeToFileTime (&system_time, &file_time))
-        reg_printf (true, "Software\\POV-Ray", INSTALLTIMEKEY, "%I64u", ((__int64) file_time.dwHighDateTime << 32) | file_time.dwLowDateTime) ;
-      if ((InstalledOn = GetInstallTime ()) == NULL)
-        InstalledOn = "Unknown" ;
-    }
+    InstalledOn = GetInstallTime () ;
     s += sprintf(s, "installdate=%s\n", InstalledOn) ;
   }
   s += sprintf(s, "cpuarchitecture=%u\n", (DWORD) sysinfo.wProcessorArchitecture) ;
@@ -5500,6 +5655,25 @@ void InvalidParameterHandler(const wchar_t* expression, const wchar_t* function,
   throw POV_EXCEPTION(kParamErr, "Run-Time Library Invalid Parameter Handler invoked");
 }
 
+// A file association's start: a command line that is the quoted name of an existing file and nothing else (but for /INIDIR and
+// its folder before it). That file is opened for editing, and preparse_commandline never sees the line. Name gets the name without
+// the quotes.
+static bool sole_quoted_file (const char *CmdLine, char *Name)
+{
+  const std::string     name = SoleQuotedName (CmdLine) ;
+
+  if (name.empty () || name.size () >= _MAX_PATH)
+    return (false) ;
+  strcpy (Name, name.c_str ()) ;
+  return (fileExists (Name)) ;
+}
+
+static BOOL CALLBACK hide_window (HWND hwnd, LPARAM)
+{
+  ShowWindow (hwnd, SW_HIDE) ;
+  return (TRUE) ;
+}
+
 int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 {
 #ifdef BUILD_SSE2
@@ -5514,25 +5688,19 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
   int                   show_state ;
   int                   i ;
-  int                   id = 0 ;
   int                   w, h ;
   char                  str [_MAX_PATH * 2] ;
   char                  *s = szCmdLine ;
   bool                  exit_loop = false ;
-  bool                  editSettingsCopied = false ;
   bool                  firstStart ;
-  unsigned              n ;
   MSG                   msg ;
   HDC                   hDC ;
-  HDIB                  hDIB ;
   RECT                  rect ;
   HWND                  hwnd ;
   DWORD                 help_cookie ;
   DWORD                 threadId = 0 ;
   DWORD                 threadParam = 0 ;
-  BITMAP                bm ;
   HBITMAP               hBMP ;
-  struct stat           statbuf ;
   SYSTEM_INFO           sysinfo ;
   WINDOWPLACEMENT       placement ;
 
@@ -5552,6 +5720,11 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   // need this now to set virtual_screen_width etc., in case we display a dialog
   // before the main setup (we call it again once we've read the INI file).
   detect_graphics_config () ;
+
+#ifdef RTR_SUPPORT
+  // messages from the video capture code reach the message pane through the main window
+  SetVideoNotifier (VideoCaptureNote) ;
+#endif
 
   try
   {
@@ -5583,187 +5756,65 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     return (InstallSettings (argv[1], argv[2], quiet)) ;
   }
 
-  getHome () ;
-  if (BinariesPath [0] == '\0')
-  {
-    inferHome () ;
-    if (BinariesPath [0] == '\0')
-    {
-      MessageBox (NULL,
-                  "ERROR : Cannot find Home entry in registry (and cannot infer it).\n\n"
-                  "This entry should have been set by the installation program.\n\n"
-                  "POV-Ray can usually infer the installation path but that requires a\n"
-                  "standard layout of directories, which also seems to be absent.\n\n"
-                  "If you did not install using the correct installation procedure, please\n"
-                  "do this before running POV-Ray for Windows. You can also try running\n"
-                  "with the '/INSTALL' or '/INSTALL <bindir> [<docdir>]' option.",
-                  "Critical Error",
-                  MB_ICONSTOP) ;
-      return (1) ;
-    }
-  }
-  appendPathSeparator(BinariesPath) ;
-  if (DocumentsPath[0] == '\0')
-  {
-    if (SHGetFolderPath (NULL, CSIDL_MYDOCUMENTS, NULL, SHGFP_TYPE_CURRENT, DocumentsPath) != S_OK)
-    {
-      MessageBox (NULL,
-                  "ERROR : Cannot find DocPath entry in registry (and cannot infer it).\n\n"
-                  "This entry should have been set by the installation program.\n\n"
-                  "POV-Ray can usually infer the installation path but that requires a\n"
-                  "standard layout of directories, which also seems to be absent.\n\n"
-                  "If you did not install using the correct installation procedure, please\n"
-                  "do this before running POV-Ray for Windows. You can also try running\n"
-                  "with the '/INSTALL' or '/INSTALL <bindir> <docdir>' option.",
-                  "Critical Error",
-                  MB_ICONSTOP) ;
-    }
-    strcat(DocumentsPath, "\\" REGKEY);
-    if (!dirExists(DocumentsPath))
-      CreateDirectory(DocumentsPath, NULL);
-    strcat(DocumentsPath, "\\" REGVERKEY);
-    if (!dirExists(DocumentsPath))
-      CreateDirectory(DocumentsPath, NULL);
-  }
-  appendPathSeparator(DocumentsPath) ;
-  sprintf(str, "%sini", DocumentsPath);
-  if (!dirExists(str))
-    CreateDirectory(str, NULL);
-  sprintf(ToolIniFileName, "%sini\\pvtools.ini", DocumentsPath);
-  sprintf(EngineIniFileName, "%sini\\pvengine.ini", DocumentsPath);
+  // /INIDIR: this instance's settings in a folder of their own, decided before anything reads or writes them
+  char givenDir [_MAX_PATH] ;
+  int given = preparse_settings_dir (szCmdLine, givenDir, sizeof (givenDir)) ;
+  if (given < 0)
+    return (1) ;
 
-  if (!checkEditKey(REGVERKEY))
+  // /EXIT, /DEMO, /BENCHMARK: whether this start is unattended (UnattendedStart), known from here on, before anything
+  // shows a message or writes a setting; preparse_commandline sets the same flags later
+  UnattendedCommandLine = !sole_quoted_file (szCmdLine, str) && preparse_unattended (szCmdLine) ;
+
+  // A name with characters that the code page lacks has become another one on its way into szCmdLine, perhaps that of
+  // another file: nothing is done with it. (An unattended start waits for nobody, and fails with that name.)
+  const std::vector<std::wstring> changed = ChangedArguments (GetCommandLineW ()) ;
+  if (!UnattendedCommandLine && !changed.empty ())
   {
-    for (const char **oldVer = CanInheritFromVersions; *oldVer != NULL; ++oldVer)
-    {
-      if (checkEditKey(*oldVer))
-      {
-        editSettingsCopied = copyEditSettings(*oldVer);
-        break;
-      }
-    }
+    SayNotUsable (NULL, changed) ;
+    return (1) ;
   }
 
-  if (checkRegKey () == false || FreshInstall == true)
-    if (!CloneOptions())
-      MessageBox (NULL, "ERROR : Could not clone options - POV-Ray may not work correctly for this user.", "Critical Error", MB_ICONERROR) ;
+  // an unattended start creates nothing: it takes a given folder as it finds it
+  if (given > 0 && !set_settings_dir (givenDir, !UnattendedCommandLine))
+    return (1) ;
 
-#ifdef POVRAY_IS_BETA
-  if (FreshInstall)
-  {
-    // on installing a new beta, we always turn on check new version now that we no longer
-    // implement a short timeout. the user may switch it off if they like; we will not perform
-    // an automatic version check in this session since FreshInstall is set, in order to give
-    // them a chance to do it.
-    check_new_version = true;
-    PutHKCU("General", "CheckNewVersion", true);
-  }
-#endif
+  // Where the program's own files, the documents and the settings are, the question about an earlier version's
+  // settings, and a new settings folder's first file. The registry is only read, and no missing entry stops the
+  // program. The editor's settings are taken over by the editor itself (InitialiseEditor in pvedit.cpp).
+  if (!set_up_places ())
+    return (1) ;
 
-#ifndef MAP_INI_TO_REGISTRY
-  if (!fileExists(EngineIniFileName))
-  {
-    bool foundOld = false;
-    for (const char **oldVer = CanInheritFromVersions; *oldVer != NULL; ++oldVer)
-    {
-      // no INI file: see if we can copy an older version's INI options, should they exist
-      if (debugging)
-        debug_output("no pvengine.ini: seeing if there is a %s ini\n", *oldVer) ;
-
-      string str(getHome(*oldVer));
-      if (str.empty() == false)
-      {
-        string oldINIpath = str + "ini\\pvengine.ini";
-        if (!fileExists(oldINIpath.c_str()))
-          continue;
-
-        if (debugging)
-          debug_output("cloning INI file %s to %s\n", oldINIpath.c_str(), EngineIniFileName) ;
-        cloneOldIni(str, DocumentsPath);
-        foundOld = true;
-        break;
-      }
-    }
-    if (!foundOld)
-    {
-      if (debugging)
-        debug_output("creating default INI file %s\n", EngineIniFileName) ;
-      cloneOldIni("", DocumentsPath);
-    }
-  }
-#endif
-
-  if (homeInferred)
-  {
-    if (_stricmp (LastInferredHome, BinariesPath) != 0)
-    {
-      sprintf (str, "POV-Ray for Windows did not find the expected registry entries present.\n"
-                    "This typically means that it has not been installed via the installation program.\n"
-                    "You can correct this by running with the '/INSTALL' or '/INSTALL <installdir>' option.\n\n"
-                    "POV-Ray has inferred the installation path to be the following:\n\n"
-                    "\t%s\n\n"
-                    "This message will be displayed each time the inferred path changes.",
-                    BinariesPath) ;
-      MessageBox (NULL, str, "Warning", MB_ICONINFORMATION) ;
-    }
-    reg_printf (true, "Software\\" REGKEY "\\" REGVERKEY "\\Windows", "LastInferredHome", "%s", BinariesPath) ;
-  }
-
-  sprintf(ToolIniFileName, "%sini\\pvtools.ini", DocumentsPath);
-  sprintf (DefaultRenderIniFileName, "%sini\\povray.ini", DocumentsPath) ;
+  sprintf (DefaultRenderIniFileName, "%spovray.ini", SettingsPath) ;
   GetModuleFileName (hInst, str, sizeof (str) - 1) ;
   splitpath (str, modulePath, NULL) ;
   validatePath (modulePath) ;
 
   sprintf (engineHelpPath, "%shelp\\povray.chm", BinariesPath) ;
+  SetHelpFile (engineHelpPath) ;
   HtmlHelp (NULL, NULL, HH_INITIALIZE, (DWORD_PTR) &help_cookie) ;
-  memset (&hh_aklink, 0, sizeof (hh_aklink)) ;
-  hh_aklink.cbStruct = sizeof (hh_aklink) ;
-  hh_aklink.fIndexOnFail = true ;
-  hh_aklink.pszWindow = "POV-Ray Help" ;
 
   SHGetFolderPath (NULL, CSIDL_FONTS, NULL, SHGFP_TYPE_CURRENT, FontPath) ;
 
   one_instance = GetHKCU("General", "OneInstance", 1) != 0 ;
-  if ((hwnd = FindWindow (PovMainWinClass, NULL)) != NULL)
+  // an unattended start runs as an instance of its own, also beside another on the same settings folder: it could not
+  // pass its command line on (preparse_instance_commandline refuses /EXIT, /DEMO, /BENCHMARK) and it writes nothing
+  if (!UnattendedStart () && (hwnd = find_instance ()) != NULL)
   {
     if (one_instance)
     {
       if (IsIconic (hwnd))
         ShowWindow (hwnd, SW_RESTORE) ;
       SetForegroundWindow (hwnd) ;
-      FeatureNotify ("OneInstanceSet",
-                     "POV-Ray - 'Keep Single Instance' Feature",
-                     "You have started POV-Ray for Windows while another copy is running, "
-                     "and the 'Keep Single Instance' option is turned on (see Options menu). "
-                     "In this case the other copy is activated rather than starting a new "
-                     "instance of the program.\n\nClick &Help for information on this feature.",
-                     "Keep Single Instance",
-                     false) ;
 
       // special case: there's a chance we're being called as a result of a windows file association
       // default, which allows users to associate POV-Ray with arbitrary files. in this case, no
-      // /EDIT or /RENDER verb will be present; just the filename. what we do here is see if the
-      // passed string is a real file by calling fileExists(). if it is, then we assume /EDIT is
-      // desired.
-      n = strlen(szCmdLine);
-      if (n < _MAX_PATH && n > 2 && szCmdLine[0] == '"' && szCmdLine[n - 1] == '"')
+      // /EDIT or /RENDER verb will be present; just the filename. if there is such a file, then we
+      // assume /EDIT is desired. (nothing is said here: the file would wait until that is closed)
+      if (sole_quoted_file (szCmdLine, str))
       {
-        memcpy(str, szCmdLine + 1, n - 2);
-        str[n - 2] = '\0';
-        if (fileExists(str))
-        {
-          FeatureNotify ("EditByDefault",
-                          "POV-Ray - Filename passed on command-line",
-                          "Quoted filenames which are the sole command-line parameter are now "
-                          "opened in the editor by default. If you wish to render them instead "
-                          "please pass the /RENDER switch, provide more than one parameter, or "
-                          "use single quotes around the path.\n\n"
-                          "Click &Help for more information.",
-                          "associations", false) ;
-          add_edit_file(str);
-          szCmdLine = "";
-        }
+        add_edit_file(str);
+        szCmdLine = "";
       }
 
       SetForegroundWindow (hwnd) ;
@@ -5775,59 +5826,34 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
           PovMessageBox ("Only /EDIT and /RENDER may be passed to previous instance", "Commandline processing error") ;
           return (1) ;
         }
-        COPYDATASTRUCT cd ;
-        cd.dwData = EDIT_FILE ;
+        const bool handed_over = EditFileCount > 0 || render_requested ;
+        bool taken = true ;
         for (i = 0 ; i < EditFileCount ; i++)
         {
-          s = EditFiles [i] ;
-          if ((isalpha (s [0]) && s [1] == ':') || (isPathSeparator(s [0]) && isPathSeparator(s [1])))
-          {
-            cd.cbData = (int) strlen (s) + 1 ;
-            cd.lpData = s ;
-          }
-          else
-          {
-            GetCurrentDirectory (sizeof (str), str) ;
-            if (!isPathSeparator(s [0]))
-            {
-              strcat (str, "\\") ;
-              strcat (str, s) ;
-            }
-            else
-              strcpy (str + 2, s) ;
-            cd.cbData = (int) strlen (str) + 1 ;
-            cd.lpData = str ;
-          }
-          SendMessage (hwnd, WM_COPYDATA, NULL, (LPARAM) &cd) ;
+          taken = hand_over_file (hwnd, EDIT_FILE, EditFiles [i]) && taken ;
           free (EditFiles [i]) ;
           EditFiles [i] = NULL ;
         }
         EditFileCount = 0 ;
         if (render_requested)
-        {
-          cd.dwData = RENDER_FILE ;
-          s = requested_render_file ;
-          if ((isalpha (s [0]) && s [1] == ':') || (isPathSeparator(s [0]) && isPathSeparator(s [1])))
-          {
-            cd.cbData = (int) strlen (s) + 1 ;
-            cd.lpData = s ;
-          }
-          else
-          {
-            GetCurrentDirectory (sizeof (str), str) ;
-            if (!isPathSeparator(s [0]))
-            {
-              strcat (str, "\\") ;
-              strcat (str, s) ;
-            }
-            else
-              strcpy (str + 2, s) ;
-            cd.cbData = (int) strlen (str) + 1 ;
-            cd.lpData = str ;
-          }
-          SendMessage (hwnd, WM_COPYDATA, NULL, (LPARAM) &cd) ;
-        }
+          taken = hand_over_file (hwnd, RENDER_FILE, requested_render_file) && taken ;
         SetForegroundWindow (hwnd) ;
+        if (!taken)
+        {
+          PovMessageBox ("The POV-Ray that is running was started as administrator, and Windows does not let it take a file from here.\n\n"
+                         "Please open the file in its window, or close it and try again.", "POV-Ray Is Running Already",
+                         MB_ICONEXCLAMATION | MB_SETFOREGROUND) ;
+          return (1) ;
+        }
+        // (with a file, as from a double click in Explorer, what was wanted has happened, and there is nothing to explain)
+        if (!handed_over)
+          FeatureNotify ("OneInstanceSet",
+                         "POV-Ray Is Running Already",
+                         ("POV-Ray for Windows is running already, so its window comes to the front and no second one is started. "
+                         "If you would rather have more than one, switch off \"Keep only one program running\" in " +
+                         CommandPath (CM_PREFSGENERAL) + ".\n\nClick Help for more information.").c_str (),
+                         "Keep Single Instance",
+                         false) ;
       }
       else
         return (1) ;
@@ -5838,12 +5864,10 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
       // one_instance isn't set. we should continue as per normal.
       // however see if we need to notify the user about this.
       FeatureNotify ("OneInstanceUnset",
-                     "POV-Ray - 'Keep Single Instance' Feature",
-                     "You have started POV-Ray for Windows while another copy is running, "
-                     "and the 'Keep Single Instance' option is turned off (see Options menu). "
-                     "In this case a new instance of the program is started rather than "
-                     "activating the existing instance of the program.\n\nClick &Help for more "
-                     "information on this feature.",
+                     "POV-Ray Is Running Already",
+                     ("POV-Ray for Windows is running already, and a second one is started now. "
+                     "If you would rather have only one, switch on \"Keep only one program running\" in " +
+                     CommandPath (CM_PREFSGENERAL) + ".\n\nClick Help for more information.").c_str (),
                      "Keep Single Instance",
                      false) ;
     }
@@ -5858,7 +5882,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   SetThreadPriority (hMainThread, THREAD_PRIORITY_ABOVE_NORMAL) ;
   version_info.dwOSVersionInfoSize = sizeof (OSVERSIONINFO) ;
   GetVersionEx (&version_info) ;
-  use_editors = editors_enabled ;
 
   IsW98 = HaveWin98OrLater () ;
   IsWNT = HaveNT4OrLater () ;
@@ -5886,6 +5909,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   read_INI_settings () ;
 
   detect_graphics_config () ;
+  main_dpi = system_dpi ;
   clear_system_palette () ;
   hPalApp = WinLegacyDisplay::CreatePalette (NULL, 0, render_bitmap_depth != 24) ;
 
@@ -5903,14 +5927,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   SetupFrontend();
 
   if (!IsW95UserInterface)
-  {
-    PVEnableMenuItem (CM_SHOWMAINWINDOW, MF_GRAYED) ;
     use_taskbar = false ;
-  }
-
-  create_about_font () ;
-
-  InitializeCriticalSection (&critical_section) ;
 
   GetHKCU("General", "CommandLine", "", old_command_line, sizeof (old_command_line)) ;
   strcpy (command_line, old_command_line) ;
@@ -5925,23 +5942,17 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   // default; in such cases the script should explicitly pass /RENDER). the shell
   // always quotes files passed in this way; by testing for the quotes we can
   // eliminate some unnecessary tests.
-  n = strlen(szCmdLine);
-  if (n < _MAX_PATH && n > 2 && szCmdLine[0] == '"' && szCmdLine[n - 1] == '"')
+  // (sole_quoted_file decides it here as for UnattendedCommandLine: such a start is never unattended)
+  if (sole_quoted_file (szCmdLine, str))
   {
-    memcpy(str, szCmdLine + 1, n - 2);
-    str[n - 2] = '\0';
-    if (fileExists(str))
-    {
-      FeatureNotify ("EditByDefault",
-                      "POV-Ray - Filename passed on command-line",
-                      "Quoted filenames which are the sole command-line parameter are now "
-                      "opened in the editor by default. If you wish to render them instead "
-                      "please pass the /RENDER switch (or provide more than one parameter).\n\n"
-                      "Click &Help for more information.",
-                      "associations", false) ;
-      add_edit_file(str);
-      szCmdLine = "";
-    }
+    FeatureNotify ("EditByDefault",
+                    "POV-Ray - A File Was Opened",
+                    "POV-Ray was started with the name of a file and nothing else, so the file is "
+                    "opened in the editor. To render it instead, put /RENDER before the name.\n\n"
+                    "Click Help for more information.",
+                    "associations", true) ;
+    add_edit_file(str);
+    szCmdLine = "";
   }
 
   if ((szCmdLine = preparse_commandline (szCmdLine)) != NULL)
@@ -5959,51 +5970,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     if (_getcwd (str, sizeof (str) - 1) != NULL)
       debug_output("CWD is %s\n", str) ;
 
-  // asked to render and exit (/EXIT): the editor is not needed, so we don't load it. This also
-  // avoids the dialog shown when the editor DLLs are missing, which nobody may be there to dismiss.
-  if (editors_enabled && !exit_after_render)
-  {
-    if (EditDLLPath != NULL)
-    {
-#ifdef _DEBUG
-      // Prefer debug DLL, but don't complain if it's not available.
-      sprintf(str, "%s" EDITDLLNAME_DEBUG, EditDLLPath);
-      if (!LoadEditorDLL(str, true))
-      {
-#endif
-        sprintf(str, "%s" EDITDLLNAME, EditDLLPath);
-        if (!LoadEditorDLL (str, false))
-          use_editors = false ;
-#ifdef _DEBUG
-      }
-#endif
-    }
-    else
-    {
-#ifdef _DEBUG
-      // Prefer debug DLL, but don't complain if it's not available.
-      sprintf (str, "%s\\" EDITDLLNAME_DEBUG, modulePath);
-      if (!LoadEditorDLL(str, true))
-      {
-        sprintf (str, "%sbin\\" EDITDLLNAME_DEBUG, BinariesPath) ;
-        if (!LoadEditorDLL (str, true))
-        {
-#endif
-          sprintf (str, "%s\\" EDITDLLNAME, modulePath) ;
-          if (!LoadEditorDLL (str, true))
-          {
-            sprintf (str, "%sbin\\" EDITDLLNAME, BinariesPath) ;
-            if (!LoadEditorDLL (str, false))
-              use_editors = false ;
-          }
-#ifdef _DEBUG
-        }
-      }
-#endif
-    }
-  }
-  else
-    use_editors = false;
+  EditInitialise (hInst) ;
 
   GetHKCU("General", VERSIONVAL, "[unknown]", str, sizeof (str)) ;
   if (debugging)
@@ -6017,28 +5984,26 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     *s = '\0';
   if (strcmp (str, POV_RAY_SOURCE_VERSION) != 0)
     newVersion = true ;
+  VersionBeforeThis = version_before_this () ;
+#ifdef POV_BUILD_IDENTIFIER
+  SetHelpAsker (POV_RAY_SOURCE_VERSION, POV_BUILD_IDENTIFIER, VersionBeforeThis) ;
+#else
+  SetHelpAsker (POV_RAY_SOURCE_VERSION, "", VersionBeforeThis) ;
+#endif
+  read_help_address () ;
 
   // what a new version does once, it does when somebody has started it to work with it. a start that renders something
   // from the command line, or runs the demo or the benchmark, leaves it for the next one.
-  firstStart = newVersion || FreshInstall ;
+  firstStart = newVersion ;
   if (firstStart && (argc > 1 || render_requested || exit_after_render || demo_mode || benchmark_mode))
   {
     firstStart = false ;
     newVersionPending = true ;
-    if (FreshInstall)
-      reg_dword ("Software\\" REGKEY "\\" REGVERKEY "\\Windows", "FreshInstall", 1) ;
   }
-
-#ifndef POV_RAY_HOST_VERSION
-  // once for each version only, so that a user who opens one of these files on purpose keeps it. this has to be done
-  // before the editor restores the files of the last session. (a development version that works in the folder and with
-  // the settings of an installed one leaves its lists alone: the files in them are that version's own.)
-  if (firstStart || editSettingsCopied)
-    dropOldChangeLists () ;
-#endif
   registerChangesFile () ;
 
-  if ((run_count = GetHKCU("General", "RunCount", 0)) == 0 || newVersion)
+  // the notes about the screen: not in an unattended start, which nobody is watching; they come at an ordinary start
+  if (((run_count = GetHKCU("General", "RunCount", 0)) == 0 || newVersion) && !UnattendedStart ())
   {
     if (screen_depth < 8)
     {
@@ -6048,7 +6013,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
                   "graphics mode of 800x600x256.",
                   "Warning - running in 16-color mode",
                   MB_ICONEXCLAMATION) ;
-      tile_background = false ;
     }
     if (screen_width < 800)
     {
@@ -6060,10 +6024,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
                   MB_ICONEXCLAMATION) ;
     }
   }
-  PutHKCU ("General", "RunCount", ++run_count) ;
-
-  if (screen_depth < 8)
-    tile_background = false ;
+  PutStateHKCU ("General", "RunCount", ++run_count) ;
 
   /* Create the main window */
   placement = mainwin_placement ;
@@ -6071,7 +6032,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   w = mainwin_placement.rcNormalPosition.right - mainwin_placement.rcNormalPosition.left ;
   h = mainwin_placement.rcNormalPosition.bottom - mainwin_placement.rcNormalPosition.top ;
   if (w <= 128)
-    w = 700 ;
+    w = ScaleForDpi (700, main_dpi) ;
   if (h <= 128)
     h = screen_height - 75 ;
   main_window = CreateWindowEx (0,
@@ -6093,6 +6054,14 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     cleanup_all () ;
     return (1) ;
   }
+  main_dpi = DpiForWindowOrSystem (main_window) ;   // its monitor's DPI under Per Monitor v2
+
+  // HDR in the render window: its settings. For test tools only: when the environment variable POVWIN_HDR_SELFTEST
+  // names a file, the presenter's self-test is run and its result written there.
+  HdrInitialise (main_window, RENDER_HDR_MESSAGE) ;
+  HdrSettings (RenderwinHdr, RenderwinHdrLimit) ;
+  if (getenv ("POVWIN_HDR_SELFTEST") != NULL)
+    HdrSelfTest (getenv ("POVWIN_HDR_SELFTEST")) ;
 
   EditSetNotifyBase (main_window, CM_FIRSTEDITNOTIFY) ;
 
@@ -6103,35 +6072,9 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     return (1) ;
   }
 
-  if (tile_background && background_file [1])
-  {
-    if ((hDIB = LoadDIB (background_file)) != NULL)
-    {
-      hBmpBackground = DIBToBitmap (hDIB, hPalApp) ;
-      DeleteObject (hDIB) ;
-      GetObject (hBmpBackground, sizeof (BITMAP), (LPSTR) &bm) ;
-      background_width = bm.bmWidth ;
-      background_height = bm.bmHeight ;
-    }
-    else
-    {
-      PovMessageBox ("Failed to load bitmap file", "Error") ;
-      strcpy (background_file, "0") ;
-    }
-  }
-
-  if (tile_background && hBmpBackground == NULL && screen_depth >= 8)
-  {
-    if (isdigit (background_file [0]) && background_file [1] == '\0')
-      id = background_file [0] - '0' ;
-    SendMessage (main_window, WM_COMMAND, CM_BACKGROUNDSTD + id, 1L) ;
-  }
-
   if ((hBMP = LoadBitmap (hInstance, MAKEINTRESOURCE (BMP_ICON))) != NULL)
     hBmpIcon = hBMP ;
 
-  if (lastBitmapPath [0] == '\0')
-    sprintf (lastBitmapPath, "%sTiles", BinariesPath) ;
   if (lastRenderPath [0] == '\0')
   {
     sprintf (lastRenderPath, "%sScenes\\Advanced", DocumentsPath) ;
@@ -6142,13 +6085,17 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   GetHKCU("Editor", "LastPath", "", str, sizeof (str)) ;
   validatePath (lastRenderPath) ;
   if (str [0] == '\0')
-    PutHKCU("Editor", "LastPath", lastRenderPath) ;
+    PutStateHKCU("Editor", "LastPath", lastRenderPath) ;
   if (lastRenderName [0] != '\0' && !demo_mode && !benchmark_mode)
     joinPath (source_file_name, lastRenderPath, lastRenderName) ;
 
-  if (use_editors)
-    if ((tab_window = InitialiseEditor (main_window, StatusWindow, BinariesPath, DocumentsPath)) == NULL)
-      use_editors = false ;
+  // the editor is always present: failing to create it is a start-up error, as for the message window
+  if ((tab_window = InitialiseEditor (main_window, StatusWindow, BinariesPath, DocumentsPath)) == NULL)
+  {
+    MessageBox (NULL, "ERROR : Failed to create the editor window.", "Critical Error", MB_ICONSTOP) ;
+    cleanup_all () ;
+    return (1) ;
+  }
 
   message_window = CreateWindowEx (WS_EX_CLIENTEDGE,
                                    PovMessageWinClass,
@@ -6158,7 +6105,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
                                    0,
                                    0,
                                    0,
-                                   use_editors ? tab_window : main_window,
+                                   tab_window,
                                    NULL,
                                    hInst,
                                    NULL) ;
@@ -6169,12 +6116,14 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     return (1) ;
   }
 
+  initialise_list_font () ;
   if (initialise_message_display ())
   {
     cleanup_all () ;
     return (1) ;
   }
   EditSetMessageWindow (message_window) ;
+  msgmodel_startup_begin () ;
 
   if ((rebar_window = create_rebar (main_window)) == NULL)
   {
@@ -6193,61 +6142,27 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
     ShowWindow (rebar_window, SW_HIDE) ;
     toolheight = 0 ;
   }
-  extract_ini_sections_ex (SecondaryRenderIniFileName, toolbar_combobox) ;
-  SendMessage (toolbar_combobox, CB_ADDSTRING, 0, (LPARAM) "More Resolutions ...") ;
-  tb_combo_sel = select_combo_item_ex (toolbar_combobox, SecondaryRenderIniFileSection) ;
-  if (tb_combo_sel == -1)
-    tb_combo_sel = 0 ;
-
-  setup_menus (use_editors) ;
-  build_main_menu (hMainMenu, use_editors) ;
+  FillSizeList () ;
 
   set_toggles () ;
 
-  if (!use_editors)
-  {
-    SendMessage (toolbar_window, TB_ENABLEBUTTON, CM_FILENEW, 0L) ;
-    SendMessage (toolbar_window, TB_ENABLEBUTTON, CM_FILEOPEN, 0L) ;
-    SendMessage (toolbar_window, TB_ENABLEBUTTON, CM_FILESAVE, 0L) ;
-  }
-  else
-    EditRestoreState (!NoRestore) ;
-  if (!EditCanShowBuiltinFile ())
-    PVEnableMenuItem (CM_HELPCHANGES, MF_GRAYED) ;
+  // the files an unattended start opens at start-up (the last session's, those of /EDIT, the notes of a new version):
+  // one that cannot be opened is a notice in the message pane, not a message box (until the last of them, below)
+  ::EditQuietOpenErrors (UnattendedStart ()) ;
+  EditRestoreState (!NoRestore) ;
+  // the editor's settings are read now: its colour scheme and font, which the pane follows
+  carry_over_message_font () ;
+  update_message_pane_style () ;
+  msgmodel_set_max_lines (EditGetMessageMaxLines ()) ;
 
-  if (editors_enabled)
-    PVCheckMenuItem (CM_USEEDITOR, MF_CHECKED) ;
-  PVEnableMenuItem (CM_RENDERHIDE, RenderwinIsChild ? MF_GRAYED : MF_ENABLED) ;
-  PVEnableMenuItem (CM_RENDERACTIVE, RenderwinIsChild ? MF_GRAYED : MF_ENABLED) ;
   PVCheckMenuItem (on_completion, MF_CHECKED) ;
   PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
   PVEnableMenuItem (CM_RENDERSLEEP, MF_GRAYED) ;
 
   PVCheckMenuRadioItem (CM_RENDERPRIORITY_BACKGROUND, CM_RENDERPRIORITY_HIGH, render_priority) ;
 
-  PVCheckMenuItem (drop_to_editor ? CM_DROPEDITOR : CM_DROPRENDERER, MF_CHECKED) ;
-
   PVEnableMenuItem (CM_RENDERSHOW, MF_GRAYED) ;
   PVEnableMenuItem (CM_RENDERCLOSE, MF_GRAYED) ;
-  PVModifyMenu (CM_TILEDBACKGROUND,
-                MF_STRING,
-                CM_TILEDBACKGROUND,
-                tile_background ? "&Select Plain Background" : "&Select Tiled Background") ;
-  PVCheckMenuRadioItem (CM_DUTYCYCLE_10, CM_DUTYCYCLE_100, CM_DUTYCYCLE_10 + Duty_Cycle) ;
-  if (screen_depth < 8)
-  {
-    PVEnableMenuItem (CM_TILEDBACKGROUND, MF_GRAYED) ;
-    PVEnableMenuItem (CM_BACKGROUNDBITMAP, MF_GRAYED) ;
-    for (i = 0 ; i < 16 ; i++)
-      PVEnableMenuItem (CM_BACKGROUNDSTD + i, MF_GRAYED) ;
-  }
-  set_newuser_menus (hide_newuser_help) ;
-
-  if (ThreadCount == 1)
-  {
-    PVDeleteMenuItem (CM_BENCHMARK) ;
-    PVModifyMenu (CM_BENCHMARKONETHREAD, MF_STRING, CM_BENCHMARKONETHREAD, "Run &Benchmark") ;
-  }
 
   switch (placement.showCmd)
   {
@@ -6276,14 +6191,14 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   placement.flags = (placement.ptMinPosition.x == -1 && placement.ptMinPosition.y == -1) ? 0 : WPF_SETMINPOSITION ;
   if (placement.rcNormalPosition.right <= 0 || placement.rcNormalPosition.bottom <= 0)
   {
-    placement.rcNormalPosition.right = placement.rcNormalPosition.left + message_xchar * 115 ;
-    placement.rcNormalPosition.bottom = placement.rcNormalPosition.top + message_ychar * 75 ;
+    placement.rcNormalPosition.right = placement.rcNormalPosition.left + listbox_xchar * 115 ;
+    placement.rcNormalPosition.bottom = placement.rcNormalPosition.top + listbox_ychar * 75 ;
   }
 
+  // (the place can be from a larger screen, or from a monitor that is gone; that of a maximized window is for later)
+  SeenWhole (main_window, &placement.rcNormalPosition) ;
   placement.length = sizeof (WINDOWPLACEMENT) ;
   SetWindowPlacement (main_window, &placement) ;
-  if (show_state != SW_SHOWMAXIMIZED)
-    FitWindowInWindow (NULL, main_window) ;
 
   if ((timer_id = SetTimer (main_window, 1, 250, NULL)) != 0)
     DragAcceptFiles (main_window, true) ;
@@ -6338,13 +6253,15 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   buffer_message (mIDE, POV_RAY_COPYRIGHT "\n") ;
   buffer_message (mIDE, "  " DISCLAIMER_MESSAGE_1 "\n") ;
   buffer_message (mIDE, "  " DISCLAIMER_MESSAGE_2 "\n") ;
-  buffer_message (mIDE, "  Select Help|About (or press Alt+B) for more information and a copy of the license.\n") ;
+  buffer_message (mIDE, ("  " + CommandPath (CM_HELPABOUT) + " has more information, and " + CommandPath (CM_POVLEGAL) + " a copy of the license.\n").c_str ()) ;
   buffer_message (mIDE, "The terms POV-Ray and Persistence of Vision Raytracer are trademarks of\n") ;
   buffer_message (mIDE, "  Persistence of Vision Raytracer Pty. Ltd.\n") ;
+  buffer_message (mIDE, ("The editor uses " + EditorLibraries () + ".\n").c_str ()) ;
+  buffer_message (mIDE, "  The licenses of all libraries are in the program's help folder, in third-party-licenses.txt.\n") ;
   if (render_bitmap_depth != 24)
   {
     buffer_message (mIDE, "\n") ;
-    buffer_message (mIDE, renderwin_8bits ? "Using 8-bit dithered internal bitmap (menu setting)\n" :
+    buffer_message (mIDE, renderwin_8bits ? "Using 8-bit dithered internal bitmap (as set in the Preferences)\n" :
                                             "Using 8-bit dithered internal bitmap (4 or 8-bit video mode)\n") ;
   }
 
@@ -6368,41 +6285,20 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   load_tool_menu (ToolIniFileName) ;
   if (GetHKCU("FileQueue", "ReloadOnStartup", 0))
   {
-    queued_file_count = GetHKCU("FileQueue", "QueueCount", 0) ;
-    if (queued_file_count > MAX_QUEUE)
-      queued_file_count = MAX_QUEUE ;
-    for (i = 0 ; i < queued_file_count ; i++)
+    unsigned count = GetHKCU("FileQueue", "QueueCount", 0) ;
+    for (unsigned n = 0 ; n < count && n < FileQueue::MaxFiles ; n++)
     {
-      sprintf (str, "QueuedFile%d", i) ;
-      GetHKCU("FileQueue", str, "", queued_files [i], sizeof (queued_files [0])) ;
+      char name [_MAX_PATH] ;
+      sprintf (str, "QueuedFile%u", n) ;
+      if (GetHKCU("FileQueue", str, "", name, sizeof (name)) != 0)
+        TheFileQueue.Add (name, false) ;
     }
-    if (queued_file_count != 0)
-      message_printf ("Loaded %d entr%s into file queue\n", queued_file_count, queued_file_count == 1 ? "y" : "ies") ;
+    if (TheFileQueue.Count () != 0)
+      message_printf ("Loaded %d entr%s into file queue\n", TheFileQueue.Count (), TheFileQueue.Count () == 1 ? "y" : "ies") ;
     update_queue_status (false) ;
   }
 
   buffer_message (mDivider, "\n") ;
-
-  if (GetHKCU("General", "CheckColorsInc", 1) == 1)
-  {
-    sprintf (str, "%sinclude\\colors.inc", DocumentsPath) ;
-    if (stat (str, &statbuf) != 0)
-    {
-      char temp[2048];
-      sprintf(temp,
-              "WARNING : Cannot find COLORS.INC in expected location:\n\n%s\n\n"
-              "This file is important for the normal operation of POV-Ray. It is included "
-              "with the POV-Ray for Windows distribution. If you did not install using the "
-              "correct installation procedure please attend to this before running POV-Ray "
-              "for Windows.\n\nIf, however, you have chosen to change the location of this file "
-              "or do not need it, you may ignore this warning as long as you have updated "
-              "POVRAY.INI to the new path, or do not use any standard scenes that require it.\n\n"
-              "Do you want to see this warning again ?",
-              str);
-      if (MessageBox (main_window, temp, "Warning - COLORS.INC is missing", MB_ICONEXCLAMATION | MB_YESNO) == IDNO)
-        PutHKCU ("General", "CheckColorsInc", 0U) ;
-    }
-  }
 
   if (demo_mode)
   {
@@ -6444,16 +6340,26 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
   for (i = 0 ; i < EditFileCount ; i++)
   {
-    if (EditGetFlags () & EDIT_CAN_OPEN)
-      EditOpenFile (EditFiles [i]) ;
+    EditOpenFile (EditFiles [i]) ;
     free (EditFiles [i]) ;
     EditFiles [i] = NULL ;
   }
   EditFileCount = 0 ;
 
+  if (firstStart)
+    msgmodel_show_startup () ;                      // the start-up text, with the notices of the libraries, is shown open once
+  ::EditQuietOpenErrors (false) ;
+
+  // the editor's key set, if it has not been chosen yet: asked once, at an ordinary start only (a render from the command
+  // line, /EXIT, the demo and the benchmark leave the question for the next one)
+  if (!(argc > 1 || render_requested || exit_after_render || demo_mode || benchmark_mode))
+    EditAskKeySet () ;
+
 #if POV_RAY_HAS_UPDATE_CHECK
   DoUpdateCheck () ;
 #endif
+
+  msgmodel_startup_end () ;
 
   // automatically call the rendering engine if there were any parameters on the command line
   if (!rendering && (argc > 1 || render_requested))
@@ -6471,8 +6377,9 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
       DestroyWindow (main_window) ;
   }
 
-  if (homeInferred)
-    message_printf ("Warning: running with inferred home path due to missing registry entry.\n\n") ;
+  // which folders are in use, how each was found, and what was taken over at this start (set_up_places)
+  for (size_t note = 0 ; note < PlaceNotes.size () ; note++)
+    message_printf ("%s\n", PlaceNotes [note].c_str ()) ;
 
 #ifdef _DEBUG
   if (sizeof (ExternalVarStruct) != 0x9350)
@@ -6507,6 +6414,16 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
         StartInsertRender = false ;
       }
 
+      // The next file of the queue. It starts here and not in the timer, which runs on while a window waits for an answer:
+      // nobody would notice the end of a render before that window is closed, for only this loop asks the renderer.
+      // An unattended start renders what its command line names, not the queue that an earlier session has left.
+      if (QueueDue)
+      {
+        QueueDue = false ;
+        if (!rendering && !UnattendedStart () && TheFileQueue.Ready (auto_render != 0))
+          render_from_queue () ;
+      }
+
       if (quit != 0)
         if (quit + 15 < time (NULL))
           break ;
@@ -6536,8 +6453,24 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
             if (HtmlHelp (NULL, NULL, HH_PRETRANSLATEMESSAGE, (DWORD_PTR) &msg))
               continue ;
     #endif
-        if (!TranslateAccelerator (main_window, hAccelerators, &msg))
+        if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN)
+          last_key_time = GetTickCount () ;
+        RenderWindowInput (msg) ;
+        // Picture in Place of the Text sees each key first: its key going up ends it, and while it shows the editor gets no keys
+        int peek = UnderlayPeekFilter (&msg) ;
+        if (peek == 1)
+          continue ;
+        // Esc ends Select Area to Render wherever the keyboard is, and does nothing else then
+        if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE && EndSelectArea ())
+          continue ;
+        // then the windows that stay open beside this one, the file queue, the settings of the picture behind the text, the
+        // Preferences and the search for a command: for Tab, the letters of their labels, ...
+        if (FileQueueMessage (&msg) || UnderlayWindowMessage (&msg) || PreferencesMessage (&msg) || FindCommandMessage (&msg))
+          continue ;
+        if (!ProgramKey (&msg))
         {
+          if (peek == 2)
+            continue ;
           TranslateMessage (&msg) ;
           if (msg.hwnd == toolbar_cmdline)
           {
@@ -6563,9 +6496,37 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   if (debugging)
     debug_output ("Dropping out of message loop\n") ;
 
+  // a render that still runs here is given up: the program was closed once more, or the engine has not stopped within 15 seconds
+  if (rendering && povray_return_code == 0)
+    povray_return_code = -1 ;
+
   try
   {
+    // The loop also ends while the main window is still there: after /DEMO and /BENCHMARK, and when a render has not stopped 15 seconds
+    // after the program was closed. The window goes first, for its procedure needs the session; it writes the settings when it goes.
+    if (IsWindow (main_window))
+    {
+      DestroyWindow (main_window) ;
+      PeekMessage (&msg, NULL, WM_QUIT, WM_QUIT, PM_REMOVE) ;           // it would close the message boxes that may follow
+    }
+    // a render window that does not belong to the main window: the session may wait for a busy engine now, and nobody has to look at a
+    // window that no longer answers
+    EnumThreadWindows (GetCurrentThreadId (), hide_window, 0) ;
+
     DeleteFrontend();
+#ifdef RTR_SUPPORT
+    // normally done when the render ends; this catches an exit during a render. a reader
+    // thread still inside the camera driver gets a few seconds to leave it, so that the
+    // driver is not torn down in mid-call if that can be avoided.
+    std::vector<std::string> captureReport ;
+    StopVideoCapture (captureReport) ;
+    WaitForVideoReaders (kExitReaderWaitMs) ;
+    // notices that can no longer be shown: free them
+    SetVideoNotifier (NULL) ;
+    MSG noteMsg ;
+    while (PeekMessage (&noteMsg, NULL, VIDEO_CAPTURE_NOTE_MESSAGE, VIDEO_CAPTURE_NOTE_MESSAGE, PM_REMOVE))
+      free ((void *) noteMsg.lParam) ;
+#endif
     cleanup_all () ;
   }
   catch(pov_base::Exception& e)
@@ -6591,6 +6552,6 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
   if (debugging)
     debug_output ("exiting WinMain()\n") ;
-  // with /EXIT, let the caller tell a failed render from a successful one
-  return (exit_after_render ? povray_return_code : 0) ;
+  // with /EXIT, /DEMO and /BENCHMARK, let the caller tell a failed render from a successful one
+  return (UnattendedStart () ? povray_return_code : 0) ;
 }

@@ -42,6 +42,9 @@
 
 #include "base/image/image.h"
 
+// VideoCaptureImpl::FrameBarrier() exists (see source/backend/scene/view.cpp)
+#define POV_VIDCAP_FRAME_BARRIER
+
   namespace pov
   {
     class WinCapture;
@@ -51,12 +54,13 @@
       VideoCaptureImpl();
       ~VideoCaptureImpl();
       pov_base::Image *Init(const char *params, pov_base::Image::ReadOptions& options, bool doubleBuffer);
-      void UpdateImage();
-      bool WaitFrame(int count, unsigned int timeout);
+      // called by the renderer in real-time raytracing at the end of each frame, while
+      // all render threads are held: updates the double-buffered capture images (or
+      // skips that frame if they are busy).
+      static void FrameBarrier();
 
     private:
       WinCapture *m_Capture;
-      int m_WaitFrames;
     };
   }
 

@@ -1,0 +1,9 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="14.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Where the vendored Scintilla and Lexilla sources live. The final layout is libraries\scintilla and
+       libraries\lexilla (unmodified upstream subsets, like libraries\zlib). Override on the msbuild command line
+       with /p:ScintillaRoot=<dir containing scintilla\ and lexilla\>\ to build against an unpacked upstream tree. -->
+  <PropertyGroup>
+    <ScintillaRoot Condition="'$(ScintillaRoot)'==''">$(MSBuildThisFileDirectory)..\..\libraries\</ScintillaRoot>
+  </PropertyGroup>
+</Project>

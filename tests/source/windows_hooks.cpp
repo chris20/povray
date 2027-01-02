@@ -85,4 +85,6 @@ char *win_strdup(const char *s, const void *, int)          { return Checked(_st
 
 pov::VideoCaptureImpl::~VideoCaptureImpl() { }
 
+void pov::VideoCaptureImpl::FrameBarrier() { }
+
 #endif

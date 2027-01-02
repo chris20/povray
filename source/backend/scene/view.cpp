@@ -78,6 +78,10 @@
 #include "backend/scene/backendscenedata.h"
 #include "backend/scene/viewthreaddata.h"
 
+#ifdef SYS_IMAGE_HEADER
+#include SYS_IMAGE_HEADER
+#endif
+
 // this must be the last file included
 #include "base/povdebug.h"
 
@@ -1818,6 +1822,12 @@ const Camera *RTRData::CompletedFrame()
 
                 if (!renderAhead && !HoldFrame(lock))
                     return (ca ? &cameras[numRTRframes % cameras.size()] : nullptr);
+
+#ifdef POV_VIDCAP_IMPL
+                // beta-test feature: every other render thread is waiting here, so this is
+                // the moment to bring video capture images up to date for the next frame.
+                POV_VIDCAP_IMPL::FrameBarrier();
+#endif
 
                 // we can release the other threads now. Whatever has to be done between two frames
                 // with every render thread at rest belongs here, after either wait, where the next

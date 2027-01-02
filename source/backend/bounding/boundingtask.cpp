@@ -58,6 +58,7 @@
 #include "core/math/matrix.h"
 #include "core/scene/object.h"
 #include "core/scene/tracethreaddata.h"
+#include "core/shape/fractal.h"
 
 // POV-Ray header files (POVMS module)
 #include "povms/povmsid.h"
@@ -632,6 +633,10 @@ void BoundingTask::AppendObject(ObjectPtr p)
 
 void BoundingTask::Run()
 {
+    // This task's data was made before the scene was parsed, when no fractal was known. To tell whether a point is inside one, as SceneObjects
+    // may have to, it needs room for as many iterations as the scene's fractals have.
+    Fractal::Allocate_Iteration_Stack(GetSceneDataPtr()->Fractal_IStack, sceneData->Fractal_Iteration_Stack_Length);
+
     if((sceneData->objects.size() < boundingThreshold) || (sceneData->boundingMethod == 0))
     {
         SceneObjects objects(sceneData->objects, GetSceneDataPtr());

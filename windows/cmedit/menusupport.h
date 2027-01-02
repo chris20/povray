@@ -2,7 +2,7 @@
 ///
 /// @file windows/cmedit/menusupport.h
 ///
-/// This file is part of the CodeMax editor support code.
+/// This file is part of the editor's code.
 ///
 /// @author Christopher J. Cason
 ///
@@ -43,16 +43,13 @@ void MakeOlderMenus (void) ;
 void SetMenuShortcuts (void) ;
 void EnableMenuItem (DWORD id, bool state) ;
 void CheckMenuItem (DWORD id, bool state) ;
-bool IsMenuItemChecked (DWORD id) ;
-bool ToggleMenuItem (DWORD id) ;
-void CheckMenuRadioItem (DWORD idItem, DWORD idFirst, DWORD idLast) ;
-void SetMenuItemText (DWORD idItem, LPCSTR str) ;
-void SetMenuShortcut (DWORD idItem, WORD Command) ;
 void SetMenuState (void) ;
-void MakeRecentMenus (void) ;
-void MakeOlderMenus (void) ;
+bool MenuCommandEnabled (WORD Id) ;                         // the menu bar's entry for this command can be chosen now
+bool IsOnDisk (const CScintilla *e) ;                       // the file in this window has a place on the disk
 void AddToRecent (LPCTSTR FileName) ;
 void UpdateRecent (void) ;
 void UpdateWindowMenu (void) ;
+CStdString MenuFileName (const char *Name) ;               // a file name as a menu shows it: shortened, & doubled
+CStdString MenuFilePath (DWORD Id) ;                       // the full path of a file menu item, for the status bar
 
 #endif

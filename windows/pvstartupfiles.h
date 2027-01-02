@@ -63,6 +63,18 @@ inline std::string WithWindowsLineEnds (const char *text, size_t length)
   return result ;
 }
 
+/// Whether a file that is built into the program is a text, which the editor can show, by the type its name ends in: a
+/// picture, a font or the data of a density file is none.
+inline bool IsTextFileName (const std::string& name)
+{
+  static const char     *types [] = { ".inc", ".map", ".cat", ".pov", ".ini", ".txt" } ;
+
+  for (size_t i = 0 ; i < sizeof (types) / sizeof (types [0]) ; i++)
+    if (name.size () > strlen (types [i]) && _stricmp (name.c_str () + name.size () - strlen (types [i]), types [i]) == 0)
+      return true ;
+  return false ;
+}
+
 /// The name of the file that an entry of one of the editor's lists stands for.
 inline std::string FileOfListEntry (const std::string& entry)
 {
@@ -87,6 +99,37 @@ inline bool SameFileName (const std::string& a, const std::string& b)
       return false ;
   }
   return true ;
+}
+
+/// The lists of changes that came with older versions, with their full names: `changes.txt` and `revision.txt` in each
+/// folder that a version may have them in. Our own folder is one of them: the list of changes that is shown is the one in
+/// the program, so what lies in the folder may be older.
+///
+/// @param  documents    Our own folder of documents, with a separator at its end.
+/// @param  versions     The names of the older versions, such as `v3.7`: their folders of documents stand beside ours,
+///                      unless the user chose otherwise.
+/// @param  folders      The folders that the installers of these versions entered in the registry, each with a separator
+///                      at its end. Empty ones are passed over.
+///
+inline std::vector<std::string> OldChangeLists (const std::string& documents, const std::vector<std::string>& versions, const std::vector<std::string>& folders)
+{
+  std::string               parent (documents) ;
+  std::vector<std::string>  all ;
+  std::vector<std::string>  files ;
+
+  parent.erase (parent.find_last_of ("\\/", parent.size () - 2) + 1) ;
+  for (size_t i = 0 ; i < versions.size () ; i++)
+    all.push_back (parent + versions [i] + "\\") ;
+  all.insert (all.end (), folders.begin (), folders.end ()) ;
+  all.push_back (documents) ;
+  for (size_t i = 0 ; i < all.size () ; i++)
+  {
+    if (all [i].empty ())
+      continue ;
+    files.push_back (all [i] + "changes.txt") ;
+    files.push_back (all [i] + "revision.txt") ;
+  }
+  return files ;
 }
 
 /// Takes files out of one of the editor's lists of files (the files that were open, or the recent ones).

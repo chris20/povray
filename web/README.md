@@ -16,9 +16,9 @@ Features:
 - Save scenes back to disk (in place, where the browser supports the File
   System Access API), save the rendered image, and download any other files
   the scene writes (animation frames, `#fopen` output).
-- Browse and render all example scenes from `distribution/scenes`. Files that
-  an example needs from its directory are downloaded only when POV-Ray opens
-  them.
+- Browse and render the example scenes from `distribution/scenes`, all but
+  those for real-time rendering. Files that an example needs from its
+  directory are downloaded only when POV-Ray opens them.
 
 Building
 --------

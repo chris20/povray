@@ -274,8 +274,6 @@ namespace pov_base
 #define POV_MEM_STATS_RENDER_BEGIN()        povwin::WinMemStage(true)
 #define POV_MEM_STATS_RENDER_END()          povwin::WinMemStage(false)
 
-#define POV_IMPLEMENT_RTR                   1
-
 #define SYS_IMAGE_HEADER                    "syspovimage.h"
 #define POV_VIDCAP_IMPL                     pov::VideoCaptureImpl
 namespace pov

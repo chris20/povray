@@ -44,10 +44,11 @@
 #include <memory>
 #include <string>
 #include <sys/stat.h>
-#include <delayimp.h>
 #include "pvengine.h"
 #include "pvedit.h"
+#include "pvlibfolders.h"
 #include "pvstartupfiles.h"
+#include "cmedit/builtin.h"
 #include "base/builtinfiles.h"
 #include "parser/reservedwords.h"
 
@@ -64,219 +65,74 @@ namespace povwin
 
 using namespace pov_parser;
 
-HINSTANCE               hLibPovEdit ;
-
+extern bool             AutoAppendPaths ;
 extern bool             debugging ;
 extern HWND             main_window ;
-extern bool             use_editors;
-extern bool             editors_enabled;
 
-static HWND (*CreateTabWindow) (HWND ParentWindow, HWND StatusWindow, const char *BinariesPath, const char *DocumentsPath) ;
-static DWORD (*GetDLLVersion) (void) ;
-static void (*SetWindowPosition) (int x, int y, int w, int h) ;
-static void (*SetMessageWindow) (HWND MessageWindow) ;
-static void (*RestoreState) (int RestoreFiles) ;
-static void (*SaveState) (void) ;
-static bool (*SelectFile) (char *FileName) ;
-static bool (*BrowseFile) (bool CreateNewWindow) ;
-static bool (*LoadFile) (char *FileName) ;
-static bool (*CloseFile) (char *FileName) ;
-static bool (*SaveFile) (char *FileName) ;
-static bool (*ExternalLoadFile) (char *ParamString) ;
-static DWORD (*GetTab) (void) ;
-static DWORD (*GetFlags) (void) ;
-static char *(*GetFilename) (void) ;
-static void (*NextTab) (bool Forward) ;
-static bool (*CanClose) (bool AllFiles) ;
-static bool (*SaveModified) (char *FileName) ;
-static bool (*ShowMessages) (bool on) ;
-static void (*DispatchMenuId) (DWORD id) ;
-static HMENU (*GetMenuHandle) (int which) ;
-static void (*SetNotifyBase) (HWND WindowHandle, int MessageBase) ;
-static void (*UpdateMenus) (HMENU MenuHandle) ;
-static void (*GetContextHelp) (void) ;
-static void (*SetTabFocus) (void) ;
-static bool (*ShowParseError) (const char *FileName, const char *Message, int Line, int Col) ;
-static bool (*PassOnMessage) (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD *rVal) ;
-static void (*SetKeywords) (LPCSTR SDLKeywordList, LPCSTR INIKeywords) ;
-static const char **(*GetWindowList) (void);
-static bool (*ShowBuiltinText) (const char *Name, const char *Text) ;
+static bool             EditorInitialised ;
 
-void                    **FunctionPtrs [] =
-                        {
-                         (void **) &GetWindowList,
-                         (void **) &SetWindowPosition,
-                         (void **) &SetMessageWindow,
-                         (void **) &RestoreState,
-                         (void **) &SaveState,
-                         (void **) &SelectFile,
-                         (void **) &BrowseFile,
-                         (void **) &LoadFile,
-                         (void **) &CloseFile,
-                         (void **) &SaveFile,
-                         (void **) &ExternalLoadFile,
-                         (void **) &GetTab,
-                         (void **) &GetFlags,
-                         (void **) &GetFilename,
-                         (void **) &NextTab,
-                         (void **) &CanClose,
-                         (void **) &SaveModified,
-                         (void **) &ShowMessages,
-                         (void **) &DispatchMenuId,
-                         (void **) &GetMenuHandle,
-                         (void **) &SetNotifyBase,
-                         (void **) &UpdateMenus,
-                         (void **) &GetContextHelp,
-                         (void **) &SetTabFocus,
-                         (void **) &ShowParseError,
-                         (void **) &PassOnMessage,
-                         (void **) &SetKeywords,
-                         (void **) &CreateTabWindow,
-                         NULL
-                        } ;
-
-char                    *FunctionNames [] =
-                        {
-                         "GetWindowList",
-                         "SetWindowPosition",
-                         "SetMessageWindow",
-                         "RestoreState",
-                         "SaveState",
-                         "SelectFile",
-                         "BrowseFile",
-                         "LoadFile",
-                         "CloseFile",
-                         "SaveFile",
-                         "ExternalLoadFile",
-                         "GetTab",
-                         "GetFlags",
-                         "GetFilename",
-                         "NextTab",
-                         "CanClose",
-                         "SaveModified",
-                         "ShowMessages",
-                         "DispatchMenuId",
-                         "GetMenuHandle",
-                         "SetNotifyBase",
-                         "UpdateMenus",
-                         "GetContextHelp",
-                         "SetTabFocus",
-                         "ShowParseError",
-                         "PassOnMessage",
-                         "SetKeywords",
-                         "CreateTabWindow",
-                         NULL
-                        } ;
-
-void EditorDLLNotFoundPopup(const char* function, long err)
+// cmedit is compiled into pvengine.exe: these are its entry points (cmedit/editorinterface.h, cmedit/cmedit.cpp).
+extern "C"
 {
-    char str[2048];
-#ifdef _DEBUG
-    sprintf(str,
-            "Editor DLL initialisation failed [%s failed, code is %08lx]\n\n"
-            "Debug build: if you have renamed cmedit as cmeditd, keep in mind that it "
-            "will still look for povcmax.dll, not povcmaxd.dll. Also, for debug builds "
-            "the build output directory is checked for the DLL's before the install dir.\n\n"
-            "Check the README in the source for instructions on how to copy the DLL's from "
-            "the official distribution to the naming convention used by debug builds.",
-            function, err);
-    PovMessageBox(str, "POV-Ray Editor error");
-    PovMessageBox("See the 'Internal Editor Reference' section in the help file for\n"
-                  "instructions on how to correct this or turn editor loading off.", "Important!");
-#else
-    if (MessageBox(main_window,
-                   "POV-Ray could not load its internal editor. This is to be expected "
-                   "if you installed the AGPL-licensed distribution, as the editor DLL "
-                   "is not included. If you do not wish to use the editor you can turn "
-                   "it off (and stop this message appearing) by unchecking 'Use Editor' "
-                   "under the 'Other Settings' sub-menu of the Options menu.\n\n"
-                   "If you wish to enable the editor, clicking 'Yes' below will take "
-                   "you to its download page.",
-                   "Could not load internal editor - download it?",
-                   MB_ICONQUESTION | MB_YESNO) == IDYES)
-    {
-        // The page offers the editor of the beta versions only if it is asked for a version that begins like "3.8.0-beta".
-        // Between two of them the version of the source code does not, but it works with the same editor.
-        std::string version = POV_RAY_SOURCE_VERSION;
-#ifdef POVRAY_IS_BETA
-        if (version.find(POV_RAY_BETA_SUFFIX) == std::string::npos)
-            version = POV_RAY_RELEASE_VERSION POV_RAY_BETA_SUFFIX;
-#endif
-        ShellExecute(NULL, NULL, ("http://www.povray.org/download/wineditdll/" + version).c_str(),
-                     NULL, NULL, SW_SHOWNORMAL);
-    }
-#endif
+  void CMEditInitialise (HINSTANCE hInst) ;
+  void CMEditShutdown (void) ;
+  HWND CreateTabWindow (HWND ParentWindow, HWND StatusWindow, const char *BinariesPath, const char *DocumentsPath) ;
+  void SetWindowPosition (int x, int y, int w, int h) ;
+  void SetMessageWindow (HWND MessageWindow) ;
+  void RestoreState (int RestoreFiles) ;
+  void SaveState (void) ;
+  bool SelectFile (const char *FileName) ;
+  bool ShowBuiltinFile (const char *Name) ;
+  bool BrowseFile (bool CreateNewWindow) ;
+  bool LoadFile (char *FileName) ;
+  bool CloseFile (char *FileName) ;
+  bool SaveFile (char *FileName) ;
+  bool ExternalLoadFile (char *ParamString) ;
+  DWORD GetTab (void) ;
+  DWORD GetFlags (void) ;
+  char *GetFilename (void) ;
+  void NextTab (bool Forward) ;
+  bool CanClose (bool AllFiles) ;
+  bool UnsavedFiles (std::vector<std::string> *Names) ;
+  bool SaveModified (char *FileName) ;
+  bool ShowMessages (bool on) ;
+  void SetNotifyBase (HWND WindowHandle, int MessageBase) ;
+  void UpdateMenus (HMENU MenuHandle) ;
+  void GetContextHelp (void) ;
+  void SetTabFocus (void) ;
+  bool ShowParseError (char *FileName, char *Message, int Line, int Col) ;
+  bool GotoFilePosition (const char *FileName, int Line, int Col) ;
+  int GetMessageMaxLines (void) ;
+  void GetMessageLook (MessagePaneStyle *Style) ;
+  void SetMessageHost (const MessageHost *Host) ;
+  void SaveMessageBlocks (void) ;
+  bool MessageOldFontPending (void) ;
+  void CarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault) ;
+  bool MessagePaneKey (UINT Vk) ;
+  void MessagePaneFindDialog (void) ;
+  void MessagePaneFindNext (bool Reverse) ;
+  bool PassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD *rVal) ;
+  void SetKeywords (LPCSTR SDLKeywordList, LPCSTR INIKeywords) ;
+  const char **GetWindowList (void) ;
+  void SetInheritVersions (const char * const *Versions) ;
+  void SetUnwantedFiles (const std::vector<std::string> &Files) ;
+  void SetLibraryFolders (std::vector<std::string> (*Folders) (const std::string &IniFile)) ;
+  void EditorDpiChanged (int Dpi) ;
+  void ForwardToEditors (UINT message, WPARAM wParam, LPARAM lParam) ;
+  void SetSettingsFolder (const char *Folder, bool NoEarlierInstallation, bool MayCreate) ;
+  HACCEL GetAccelerators (void) ;
+  const char *GetMenuKeyText (int Id) ;
+  void AskKeySet (void) ;
+  bool BesideKey (UINT Vk) ;
+  bool TypedWithAltGr (UINT Vk) ;
 }
 
-bool LoadEditorDLL (char *path, bool errorOK)
+void EditInitialise (HINSTANCE hInst)
 {
-  int                   DllVersion ;
-  int                   err ;
-  char                  str [2048] ;
-  char                  **s ;
-  void                  ***f ;
-  struct stat           statbuf ;
-
-  if (!editors_enabled)
-    return (false) ;
-  if (debugging)
-    debug_output ("Trying to load editor DLL from '%s' [%s]\n", path, stat (path, &statbuf) != 0 ? "missing" : "found") ;
-  if (hLibPovEdit != NULL)
-    FreeLibrary(hLibPovEdit);
-  if ((hLibPovEdit = LoadLibraryEx (path, 0, LOAD_WITH_ALTERED_SEARCH_PATH)) == NULL)
-  {
-    err = GetLastError () ;
-    if (debugging)
-      debug_output ("Could not load editor DLL '%s', error code is %08x\n", path, err) ;
-    if (!errorOK)
-      EditorDLLNotFoundPopup("LoadLibraryEx", err);
-    return (false) ;
-  }
-
-  GetDLLVersion = (DWORD (*) (void)) GetProcAddress (hLibPovEdit, "GetDLLVersion") ;
-  if (GetDLLVersion == NULL)
-  {
-    if (debugging)
-      debug_output ("Could not resolve GetDLLVersion, error code is %08lx\n", GetLastError ()) ;
-    if (!errorOK)
-      PovMessageBox ("Editor DLL initialization failed [could not resolve GetDLLVersion]\n\n"
-                     "See the 'Built-In Editors' section in the help file",
-                     "POV-Ray Editor Error") ;
-    return (false) ;
-  }
-  if ((DllVersion = GetDLLVersion ()) != EDITDLLVERSION)
-  {
-    sprintf (str, "ERROR : Wrong editor DLL version [expected %04x, got %04x].", EDITDLLVERSION, DllVersion) ;
-    if (debugging)
-      debug_output ("%s\n", str) ;
-    if (!errorOK)
-    {
-      MessageBox (NULL, str, "POV-Ray Editor Error", MB_ICONSTOP) ;
-      PovMessageBox ("Editor switched off.\n\nSee the 'Built-In Editors' section in the help file", "Important!") ;
-    }
-    return (false) ;
-  }
-  for (s = FunctionNames, f = FunctionPtrs ; *s ; s++, f++)
-  {
-    **f = (void *) GetProcAddress (hLibPovEdit, *s) ;
-    if (**f == NULL)
-    {
-      if (debugging)
-        debug_output ("Could not get address of '%s', error code is %08lx\n", *s, GetLastError ()) ;
-      if (!errorOK)
-      {
-        sprintf (str, "Editor DLL initialization failed:\nCould not resolve %s.", *s) ;
-        PovMessageBox (str, "Editor Error") ;
-        PovMessageBox ("See the 'Built-In Editors' section in the help file", "Important!") ;
-      }
-      return (false) ;
-    }
-  }
-  // the editor DLL that came with beta 2 does not have this one; we do without it then
-  ShowBuiltinText = (bool (*) (const char *, const char *)) GetProcAddress (hLibPovEdit, "ShowBuiltinText") ;
-  if (debugging)
-    debug_output ("Loaded editor DLL '%s'\n", path) ;
-  return (true) ;
+  if (EditorInitialised)
+    return ;
+  CMEditInitialise (hInst) ;
+  EditorInitialised = true ;
 }
 
 // TODO FIXME - This is almost identical to Parser::Get_Reserved_Words() in parser/parser_tokenizer.cpp.
@@ -335,7 +191,7 @@ char *Get_User_Keywords(const char *DocumentsPath)
   FILE        *f;
   string      result;
 
-  sprintf(str, "%sini\\user-keywords.txt", DocumentsPath);
+  sprintf(str, "%suser-keywords.txt", SettingsPath);
   if ((f = fopen(str, "rt")) == NULL)
     return _strdup("");
   while (fgets(str, sizeof (str), f) != NULL)
@@ -354,151 +210,167 @@ char *Get_User_Keywords(const char *DocumentsPath)
   return _strdup(result.c_str());
 }
 
-HWND InitialiseEditor (HWND ParentWindow, HWND StatusWindow, const char *BinariesPath, const char *DocumentsPath)
+// the files that are left out when the editor takes over the lists of files of an older version: the lists of changes that
+// came with it. its installer and the program itself had put changes.txt and revision.txt among the files that were open
+// there, so without this they are opened again by the version that follows.
+static std::vector<std::string> unwanted_files (const char *DocumentsPath)
 {
-  HWND        hwnd ;
+#ifdef POV_RAY_HOST_VERSION
+  // a development version that works in the folder and with the settings of an installed one takes the lists over as they
+  // are: the files in them are that version's own
+  return std::vector<std::string> () ;
+#else
+  std::vector<std::string>  versions ;
 
-  __try // First call to the delay-loaded editor DLL might fail spectacularly if the DLL can't be found.
-  {
-    if (!editors_enabled || !use_editors)
-    return (NULL) ;
-
-    char *s1 = Get_User_Keywords(DocumentsPath);
-    char *s2 = Get_Reserved_Words(s1) ;
-    char *s3 = Get_INI_Keywords() ;
-    EditSetKeywords (s2, s3) ;
-    free(s1) ;
-    free(s2);
-    free(s3);
-    if ((hwnd = CreateTabWindow (ParentWindow, StatusWindow, BinariesPath, DocumentsPath)) == NULL)
-    {
-      PovMessageBox ("TabWindow error: see the 'Built-In Editors' section in the help file", "Important!") ;
-      return (NULL) ;
-    }
-    return (hwnd) ;
-  }
-  __except (GetExceptionCode() == VcppException(ERROR_SEVERITY_ERROR, ERROR_MOD_NOT_FOUND))
-  {
-    if (debugging)
-      debug_output("Could not delayed-link editor DLL\n");
-    EditorDLLNotFoundPopup("delayed linkage", GetExceptionCode());
-    return (NULL);
-  }
+  for (const char **oldVer = TakenOverVersions ; *oldVer != NULL ; ++oldVer)
+    versions.push_back (*oldVer) ;
+  return OldChangeLists (DocumentsPath, versions, TakenOverFolders) ;
+#endif
 }
 
-void SetEditorPosition (int x, int y, int w, int h)
-{
-  if (!use_editors)
-    return ;
-  SetWindowPosition (x, y, w, h) ;
-}
+// what the editor asks for the files that are built into the program (cmedit/builtin.h)
 
-void EditSetMessageWindow (HWND MessageWindow)
-{
-  if (!use_editors)
-    return ;
-  SetMessageWindow (MessageWindow) ;
-}
-
-void EditRestoreState (int RestoreFiles)
-{
-  if (!use_editors)
-    return ;
-  RestoreState (RestoreFiles) ;
-}
-
-void EditSaveState (void)
-{
-  if (!use_editors)
-    return ;
-  SaveState () ;
-}
-
-bool EditCanShowBuiltinFile (void)
-{
-  return (use_editors && ShowBuiltinText != NULL) ;
-}
-
-// shows a file that is built into the program, such as <builtin>/changes.txt, in a tab of its own. it cannot be changed
-// there, but it can be saved under another name. the file must be a text.
-bool EditShowBuiltinFile (const char *Path)
+static bool read_builtin_file (std::string &Name, std::string &Text)
 {
   std::string           text ;
 
-  if (!EditCanShowBuiltinFile ())
-    return (false) ;
   try
   {
-    std::unique_ptr<pov_base::IMemStream> stream (pov_base::OpenBuiltinFile (pov_base::ASCIItoUCS2String (Path))) ;
+    std::unique_ptr<pov_base::IMemStream> stream (pov_base::OpenBuiltinFile (pov_base::ASCIItoUCS2String (Name.c_str ()))) ;
     if (stream == nullptr)
+      return (false) ;
+    std::string name = pov_base::UCS2toASCIIString (stream->Name ()) ;
+    if (!IsTextFileName (name))
       return (false) ;
     for (int c = stream->Read_Byte () ; c != EOF ; c = stream->Read_Byte ())
       text += (char) c ;
+    Name = name ;
   }
   catch (pov_base::Exception&)
   {
     // the built-in file is damaged
     return (false) ;
   }
-  return (ShowBuiltinText (Path, WithWindowsLineEnds (text.data (), text.size ()).c_str ())) ;
+  Text = WithWindowsLineEnds (text.data (), text.size ()) ;
+  return (true) ;
+}
+
+static std::vector<std::string> list_builtin_files (void)
+{
+  std::vector<std::string>  names ;
+
+  for (size_t i = 0 ; i < pov_base::kBuiltinFileCount ; i++)
+    if (IsTextFileName (pov_base::kBuiltinFiles [i].name))
+      names.push_back (pov_base::kBuiltinFiles [i].name) ;
+  return (names) ;
+}
+
+static const BuiltinFiles builtin_files = { read_builtin_file, list_builtin_files } ;
+
+// Where a render looks for an include file, for the editor's command that opens it: the folders that an INI file names, or, asked without a file,
+// the program's own folder, which comes after them.
+static std::vector<std::string> include_folders (const std::string &IniFile)
+{
+  if (!IniFile.empty ())
+    return (LibraryFolders (IniFile)) ;
+  return (std::vector<std::string> (AutoAppendPaths ? 1 : 0, std::string (DocumentsPath) + "include")) ;
+}
+
+HWND InitialiseEditor (HWND ParentWindow, HWND StatusWindow, const char *BinariesPath, const char *DocumentsPath)
+{
+  HWND        hwnd ;
+
+  char *s1 = Get_User_Keywords(DocumentsPath);
+  char *s2 = Get_Reserved_Words(s1) ;
+  char *s3 = Get_INI_Keywords() ;
+  EditSetKeywords (s2, s3) ;
+  free(s1) ;
+  free(s2);
+  free(s3);
+  // The registry key the editor may bring its settings from, once, into a settings folder that has no pvedit.ini: that
+  // of the earlier version whose settings the user took over at this start. Without a take-over the registry is not
+  // looked at, and the editor starts with its defaults.
+  SetInheritVersions (TakenOverVersions) ;
+  SetUnwantedFiles (unwanted_files (DocumentsPath)) ;
+  SetBuiltinFiles (&builtin_files) ;
+  SetLibraryFolders (include_folders) ;
+  // the folder of its settings files; an unattended start makes neither the folder nor a file in it
+  SetSettingsFolder (SettingsPath, TakenOverVersions [0] == NULL, !UnattendedStart ()) ;
+  // NULL is a critical start-up error, reported by WinMain
+  hwnd = CreateTabWindow (ParentWindow, StatusWindow, BinariesPath, DocumentsPath) ;
+  return (hwnd) ;
+}
+
+void SetEditorPosition (int x, int y, int w, int h)
+{
+  SetWindowPosition (x, y, w, h) ;
+}
+
+void EditSetMessageWindow (HWND MessageWindow)
+{
+  SetMessageWindow (MessageWindow) ;
+}
+
+void EditRestoreState (int RestoreFiles)
+{
+  RestoreState (RestoreFiles) ;
+}
+
+void EditSaveState (void)
+{
+  // the editor's state (its open files, their places) is not written by an unattended start (/EXIT, /DEMO, /BENCHMARK)
+  if (UnattendedStart ())
+    return ;
+  SaveState () ;
+}
+
+// shows a file that is built into the program, such as <builtin>/changes.txt, in a tab of its own. it cannot be changed
+// there, but it can be saved under another name. the file must be a text.
+bool EditShowBuiltinFile (const char *Path)
+{
+  return (EditorInitialised && ShowBuiltinFile (Path)) ;
 }
 
 bool EditSelectFile (char *FileName)
 {
-  if (!use_editors)
-    return (false) ;
   return (SelectFile (FileName)) ;
 }
 
 bool EditBrowseFile (bool CreateNewWindow)
 {
-  if (!use_editors)
-    return (false) ;
   return (BrowseFile (CreateNewWindow)) ;
 }
 
 // NULL means create a new, untitled, editor window.
 bool EditOpenFile (char *FileName)
 {
-  if (!use_editors)
-    return (false) ;
   return (LoadFile (FileName)) ;
 }
 
 // NULL means currently selected file
 bool EditCloseFile (char *FileName)
 {
-  if (!use_editors)
-    return (false) ;
   return (CloseFile (FileName)) ;
 }
 
 // NULL means currently selected file
 bool EditSaveFile (char *FileName)
 {
-  if (!use_editors)
-    return (false) ;
   return (SaveFile (FileName)) ;
 }
 
 bool EditExternalOpenFile (char *ParamString)
 {
-  if (!use_editors)
-    return (false) ;
   return (ExternalLoadFile (ParamString)) ;
 }
 
 DWORD EditGetTab (void)
 {
-  if (!use_editors)
-    return (0) ;
   return (GetTab ()) ;
 }
 
 DWORD EditGetFlags (void)
 {
-  if (!use_editors)
-    return (EDIT_MSG_SELECTED) ;
   return (GetFlags ()) ;
 }
 
@@ -507,8 +379,6 @@ char *EditGetFilename (bool IncludeModifiedIndicator)
   char                  *s;
   static char           str [_MAX_PATH + 2] ;
 
-  if (!use_editors)
-    return (NULL) ;
   s = GetFilename();
   if (IncludeModifiedIndicator == false || s == NULL || *s == '\0')
     return s;
@@ -521,101 +391,122 @@ char *EditGetFilename (bool IncludeModifiedIndicator)
 
 void EditNextTab (bool Forward)
 {
-  if (!use_editors)
-    return ;
   NextTab (Forward) ;
 }
 
 bool EditCanClose (bool AllFiles)
 {
-  if (!use_editors)
-    return (true) ;
   return (CanClose (AllFiles)) ;
+}
+
+bool EditUnsavedFiles (std::vector<std::string> *Names)
+{
+  return (UnsavedFiles (Names)) ;
 }
 
 bool EditSaveModified (char *FileName)
 {
-  if (!use_editors)
-    return (true) ;
   return (SaveModified (FileName)) ;
 }
 
 bool EditShowMessages (bool on)
 {
   // return true if the caller should show the message window themselves
-  if (!use_editors)
-    return (true) ;
   return (ShowMessages (on)) ;
-}
-
-void EditDispatchMenuId (DWORD id)
-{
-  if (!use_editors)
-    return ;
-  DispatchMenuId (id) ;
 }
 
 void EditUpdateMenus (HMENU MenuHandle)
 {
-  if (!use_editors)
-    return ;
   UpdateMenus (MenuHandle) ;
 }
 
 void EditSetFocus (void)
 {
-  if (!use_editors)
-    return ;
   SetTabFocus () ;
-}
-
-HMENU EditGetMenu (int which)
-{
-  if (!use_editors)
-    return (NULL) ;
-  return (GetMenuHandle (which)) ;
 }
 
 void EditSetNotifyBase (HWND WindowHandle, int MessageBase)
 {
-  if (!use_editors)
-    return ;
   SetNotifyBase (WindowHandle, MessageBase) ;
 }
 
 void EditContextHelp (void)
 {
-  if (!use_editors)
-    return ;
   GetContextHelp () ;
 }
 
 bool EditShowParseError (const char *FileName, const char *Message, int Line, int Col)
 {
-  if (!use_editors)
-    return (false) ;
-  return (ShowParseError (FileName, Message, Line, Col)) ;
+  return (ShowParseError (const_cast<char *> (FileName), const_cast<char *> (Message), Line, Col)) ;
+}
+
+// the message pane's way to a file: no error marker, Auto-Load Error File does not apply
+bool EditGotoFilePosition (const char *FileName, int Line, int Col)
+{
+  return (GotoFilePosition (FileName, Line, Col)) ;
+}
+
+int EditGetMessageMaxLines (void)
+{
+  return (GetMessageMaxLines ()) ;
+}
+
+// the message pane's look from the editor's settings, over the style given
+void EditGetMessageLook (MessagePaneStyle *Style)
+{
+  GetMessageLook (Style) ;
+}
+
+// the kinds of block whose open state is a setting, and how the host applies the settings
+void EditSetMessageHost (const MessageHost *Host)
+{
+  SetMessageHost (Host) ;
+}
+
+// the blocks' states as they are now, to the settings file (the user changed one, with "remember" on)
+void EditSaveMessageBlocks (void)
+{
+  SaveMessageBlocks () ;
+}
+
+// whether the old message window's font has yet to be looked at
+bool EditMessageOldFontPending (void)
+{
+  return (MessageOldFontPending ()) ;
+}
+
+// the old message window's font: carried over to the pane once, if it was not the old default
+void EditCarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault)
+{
+  CarryOverMessageFont (Face, SizeCenti, IsDefault) ;
+}
+
+// a key pressed in the message pane: true if it is bound to a command that acts on the pane
+bool EditMessagePaneKey (UINT Vk)
+{
+  return (MessagePaneKey (Vk)) ;
+}
+
+void EditMessagePaneFind (void)
+{
+  MessagePaneFindDialog () ;
+}
+
+void EditMessagePaneFindNext (bool Reverse)
+{
+  MessagePaneFindNext (Reverse) ;
 }
 
 bool EditPassOnMessage (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, DWORD *rVal)
 {
-  if (!use_editors)
-    return (false) ;
   return (PassOnMessage (hwnd, message, wParam, lParam, rVal)) ;
 }
 
 void EditUnload (void)
 {
-}
-
-bool EditEnabled (void)
-{
-  return (use_editors) ;
-}
-
-void EditSetState (bool on)
-{
-  use_editors = on ;
+  if (EditorInitialised)
+    CMEditShutdown () ;
+  EditorInitialised = false ;
 }
 
 void EditSetKeywords (LPCSTR SDLKeywordList, LPCSTR INIKeywordList)
@@ -623,10 +514,47 @@ void EditSetKeywords (LPCSTR SDLKeywordList, LPCSTR INIKeywordList)
   SetKeywords (SDLKeywordList, INIKeywordList) ;
 }
 
+// the main window moved to another DPI: the editor redoes its own pixel sizes
+void EditDpiChanged (int Dpi)
+{
+  EditorDpiChanged (Dpi) ;
+}
+
+// WM_SETTINGCHANGE and WM_SYSCOLORCHANGE, which Scintilla wants from its container
+void EditForwardMessage (UINT message, WPARAM wParam, LPARAM lParam)
+{
+  ForwardToEditors (message, wParam, lParam) ;
+}
+
+// the main window's accelerator table: the keys of the key map's main-window commands (pvedit-keys.ini)
+HACCEL EditGetAccelerators (void)
+{
+  return (GetAccelerators ()) ;
+}
+
+bool EditKeyIsTyped (UINT Vk)
+{
+  return (TypedWithAltGr (Vk)) ;
+}
+
+bool EditBesideKey (UINT Vk)
+{
+  return (BesideKey (Vk)) ;
+}
+
+const char *EditMenuKeyText (int Id)
+{
+  return (GetMenuKeyText (Id)) ;
+}
+
+// asks which key set the editor is to use, once, if the keys file does not say yet (not called for unattended runs)
+void EditAskKeySet (void)
+{
+  AskKeySet () ;
+}
+
 const char **EditGetWindowList (void)
 {
-  if (!use_editors)
-    return NULL;
   return GetWindowList();
 }
 

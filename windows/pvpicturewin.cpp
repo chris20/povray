@@ -1,0 +1,520 @@
+//******************************************************************************
+///
+/// @file windows/pvpicturewin.cpp
+///
+/// A picture file shown in a window of its own (File > Open Picture): reading
+/// the file, and the window. What needs no window is in pvpicture.cpp.
+///
+/// @copyright
+/// @parblock
+///
+/// Persistence of Vision Ray Tracer ('POV-Ray') version 3.8.
+/// Copyright 1991-2017 Persistence of Vision Raytracer Pty. Ltd.
+///
+/// POV-Ray is free software: you can redistribute it and/or modify
+/// it under the terms of the GNU Affero General Public License as
+/// published by the Free Software Foundation, either version 3 of the
+/// License, or (at your option) any later version.
+///
+/// POV-Ray is distributed in the hope that it will be useful,
+/// but WITHOUT ANY WARRANTY; without even the implied warranty of
+/// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+/// GNU Affero General Public License for more details.
+///
+/// You should have received a copy of the GNU Affero General Public License
+/// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+///
+/// ----------------------------------------------------------------------------
+///
+/// POV-Ray is based on the popular DKB raytracer version 2.12.
+/// DKBTrace was originally written by David K. Buck.
+/// DKBTrace Ver 2.0-2.12 were written by David K. Buck & Aaron A. Collins.
+///
+/// @endparblock
+///
+//******************************************************************************
+
+#include <windows.h>
+#include <windowsx.h>
+#include <commdlg.h>
+
+#include <algorithm>
+#include <fstream>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "pvengine.h"
+#include "pvfrontend.h"
+#include "pvdisplay.h"
+#include "pvpicture.h"
+#include "pvpicturewin.h"
+#include "pvhdr.h"
+#include "pvunderlaygui.h"
+#include "pvcommands.h"
+#include "resource.h"
+
+#include "base/fileinputoutput.h"
+#include "base/path.h"
+#include "base/image/colourspace.h"
+#include "base/image/image.h"
+
+// this must be the last file included
+#include "syspovdebug.h"
+
+namespace povwin
+{
+
+extern bool             rendering ;
+extern bool             rendersleep ;
+extern HWND             main_window ;
+
+}
+
+namespace pov_frontend
+{
+
+// The window of a picture file. It is the render window's display with another source: the pixels come from the file, at an
+// exposure, and there is no session behind it. It has a window of its own, beside that of the last render (gWindows).
+class WinPictureDisplay : public WinLegacyDisplay
+{
+  public:
+    WinPictureDisplay (std::unique_ptr<PictureStore>& Picture, const std::wstring& Name) :
+      WinLegacyDisplay (Picture->Width, Picture->Height, NULL, true, &m_Own), m_Left (0), m_Top (0), m_Own (m_Left, m_Top),
+      m_Picture (std::move (Picture)), m_Name (Name), m_Exposure (0), m_ForHdr (false), m_Panning (false), m_PixelShown (false)
+    {
+      m_Rendering = false ;
+    }
+    // (the window goes here, while it is still a picture file's)
+    ~WinPictureDisplay () { Close () ; }
+
+    bool IsRender (void) const { return (false) ; }
+    bool Open (void) ;
+    void Command (int id) ;
+
+  protected:
+    LRESULT WindowProc (UINT message, WPARAM wParam, LPARAM lParam) ;
+    double OpeningZoom (void) { return (ScreenZoom ()) ; }
+    void ContextMenu (POINT pt) ;
+    void Title (void) ;
+
+  private:
+    void Draw (void) ;
+    void SetTitle (const std::wstring& Text) ;
+    void SetExposure (int HalfStops) ;
+
+    int                   m_Left ;                        // m_Own's place
+    int                   m_Top ;
+    PictureWindow         m_Own ;
+    std::unique_ptr<PictureStore> m_Picture ;
+    std::wstring          m_Name ;
+    int                   m_Exposure ;                    // in half stops
+    bool                  m_ForHdr ;                      // floats were wanted when it was drawn (there can have been no memory for them)
+    bool                  m_Panning ;                     // the picture is being dragged in the window
+    POINT                 m_PanFrom ;
+    POINT                 m_PanOffset ;
+    bool                  m_PixelShown ;                  // the title shows the pixel under the mouse
+} ;
+
+// the picture at the present exposure: into the bitmap, and as floats while a monitor is in HDR mode
+void WinPictureDisplay::Draw (void)
+{
+  std::vector<unsigned char> table ;
+  std::vector<unsigned char> bytes ((size_t) GetWidth () * 3) ;
+  std::vector<float>    floats ((size_t) GetWidth () * 4) ;
+  const double          factor = ExposureFactor (m_Exposure) ;
+
+  ExposureTable (factor, &table) ;
+  m_ForHdr = HdrKeepFloats () ;
+  ClearFloats () ;
+  for (unsigned y = 0 ; y < GetHeight () ; y++)
+  {
+    m_Picture->ByteRow (y, table, &bytes [0]) ;
+    PutRow (y, &bytes [0]) ;
+    if (m_Floats != nullptr)
+    {
+      m_Picture->FloatRow (y, factor, &floats [0]) ;
+      m_Floats->PutBlock (0, y, GetWidth () - 1, y, &floats [0], m_Picture->HasAlpha ()) ;
+    }
+  }
+  if (m_Handle != NULL)
+    InvalidateRect (m_Handle, NULL, false) ;
+}
+
+// Makes the window, with the picture in it. It is not on the screen yet, and if this fails nothing else has changed.
+bool WinPictureDisplay::Open (void)
+{
+  m_Initialised = true ;
+  // what could not be shown in HDR before this was another picture
+  HdrRenderStarts () ;
+  if (!CreateRenderWindow ())
+    return (false) ;
+  Draw () ;
+  Title () ;
+  return (true) ;
+}
+
+void WinPictureDisplay::Title (void)
+{
+  m_PixelShown = false ;
+  SetTitle (PictureTitle (m_Name, GetWidth (), GetHeight (), ZoomNow (), m_Exposure)) ;
+}
+
+// The window belongs to a class of the code page, and SetWindowTextW () would turn the characters that the code page lacks
+// into question marks on the way to the window's procedure. DefWindowProcW () keeps the title as it is given.
+void WinPictureDisplay::SetTitle (const std::wstring& Text)
+{
+  if (m_Handle != NULL)
+    DefWindowProcW (m_Handle, WM_SETTEXT, 0, (LPARAM) Text.c_str ()) ;
+}
+
+void WinPictureDisplay::SetExposure (int HalfStops)
+{
+  if (HalfStops == m_Exposure)
+    return ;
+  m_Exposure = HalfStops ;
+  Draw () ;
+  Title () ;
+}
+
+void WinPictureDisplay::Command (int id)
+{
+  if (m_Handle == NULL)
+    return ;
+  switch (id)
+  {
+    case CM_PICTUREBRIGHTER :
+         SetExposure (NextExposure (m_Exposure, 1)) ;
+         break ;
+
+    case CM_PICTUREDARKER :
+         SetExposure (NextExposure (m_Exposure, -1)) ;
+         break ;
+
+    case CM_PICTUREEXPOSURE0 :
+         SetExposure (0) ;
+         break ;
+
+    default :
+         WinLegacyDisplay::Command (id) ;
+         break ;
+  }
+}
+
+void WinPictureDisplay::ContextMenu (POINT pt)
+{
+  HMENU                 menu = ClickMenuNow (CM_CLICKPICTURE) ;
+
+  SetClickEntry (menu, CM_PICTUREBRIGHTER, m_Exposure < ExposureLimit) ;
+  SetClickEntry (menu, CM_PICTUREDARKER, m_Exposure > -ExposureLimit) ;
+  SetClickEntry (menu, CM_PICTUREEXPOSURE0, m_Exposure != 0) ;
+  for (int id : { CM_PICTUREZOOMIN, CM_PICTUREZOOMOUT, CM_PICTUREACTUALSIZE, CM_PICTUREFIT })
+    SetClickEntry (menu, id, CanZoom (id)) ;
+  ClientToScreen (m_Handle, &pt) ;
+  ShowClickMenu (menu, pt) ;
+}
+
+LRESULT WinPictureDisplay::WindowProc (UINT message, WPARAM wParam, LPARAM lParam)
+{
+  POINT                 pt = { GET_X_LPARAM (lParam), GET_Y_LPARAM (lParam) } ;
+  POINT                 at ;
+  float                 pixel [4] ;
+
+  switch (message)
+  {
+    case WM_CLOSE :
+         // (this display is gone when the call returns)
+         CloseRenderWindow () ;
+         return (0) ;
+
+    case WM_LBUTTONDOWN :
+         // the drag that selects an area of a render moves the picture in its window: there is nothing to render here
+         if (RenderwinDragSelects == ((wParam & MK_SHIFT) != 0))
+           break ;
+         m_Panning = true ;
+         m_PanFrom = pt ;
+         m_PanOffset.x = m_Window.XOffset ;
+         m_PanOffset.y = m_Window.YOffset ;
+         SetCapture (m_Handle) ;
+         return (0) ;
+
+    case WM_MOUSEMOVE :
+         if (m_Panning)
+         {
+           ScrollTo (m_PanOffset.x - (pt.x - m_PanFrom.x), m_PanOffset.y - (pt.y - m_PanFrom.y)) ;
+           return (0) ;
+         }
+         if (GetCapture () == m_Handle)
+           break ;                                  // a drag that moves the window
+         if (ViewPixel (View (), GetWidth (), GetHeight (), pt, &at))
+         {
+           TRACKMOUSEEVENT track = { sizeof (track), TME_LEAVE, m_Handle, 0 } ;
+           TrackMouseEvent (&track) ;
+           m_Picture->Get (at.x, at.y, pixel) ;
+           SetTitle (m_Name + L" - " + PixelTitle (at.x, at.y, pixel, m_Picture->HasAlpha ())) ;
+           m_PixelShown = true ;
+         }
+         else if (m_PixelShown)
+           Title () ;
+         return (0) ;
+
+    case WM_MOUSELEAVE :
+         if (m_PixelShown)
+           Title () ;
+         return (0) ;
+
+    case WM_LBUTTONUP :
+         if (!m_Panning)
+           break ;
+         m_Panning = false ;
+         ReleaseCapture () ;
+         return (0) ;
+
+    case WM_CAPTURECHANGED :
+         m_Panning = false ;
+         break ;
+
+    case WM_SETCURSOR :
+         if (LOWORD (lParam) != HTCLIENT)
+           break ;
+         SetCursor (LoadCursor (NULL, RenderwinDragSelects != (GetKeyState (VK_SHIFT) < 0) ? IDC_SIZEALL : IDC_ARROW)) ;
+         return (TRUE) ;
+
+    case WM_KEYUP :
+         if (wParam == VK_SHIFT)
+           return (0) ;
+         break ;
+
+    case WM_KEYDOWN :
+         if (wParam == VK_SHIFT)
+           return (0) ;
+         if (GetKeyState (VK_CONTROL) >= 0)
+           if (int steps = ExposureKey ((unsigned) wParam, GetKeyState (VK_SHIFT) < 0))
+           {
+             Command (steps > 0 ? CM_PICTUREBRIGHTER : CM_PICTUREDARKER) ;
+             return (0) ;
+           }
+         break ;
+
+    case WM_TIMER :
+         {
+           LRESULT result = WinLegacyDisplay::WindowProc (message, wParam, lParam) ;
+           // HDR has been switched on since the picture was drawn: it can be shown at once, it is all here. That is done once: if
+           // there is no memory for the floats, it stays as it is until HDR goes on again.
+           if (!HdrKeepFloats ())
+             m_ForHdr = false ;
+           else if (!m_ForHdr)
+             Draw () ;
+           return (result) ;
+         }
+  }
+  return (WinLegacyDisplay::WindowProc (message, wParam, lParam)) ;
+}
+
+}
+
+namespace povwin
+{
+
+using pov_frontend::GetSession ;
+using pov_frontend::WinPictureDisplay ;
+
+static std::wstring FromAnsi (const char *s)
+{
+  int                   n = MultiByteToWideChar (CP_ACP, 0, s, -1, NULL, 0) ;
+  std::vector<wchar_t>  w (n > 0 ? n : 1) ;
+
+  MultiByteToWideChar (CP_ACP, 0, s, -1, &w [0], n) ;
+  return (std::wstring (&w [0])) ;
+}
+
+static void PictureError (HWND Owner, const std::wstring& Name, const std::wstring& Why)
+{
+  MessageBoxW (Owner, (L"\"" + Name + L"\" cannot be shown.\n\n" + Why).c_str (), L"POV-Ray - Open Picture", MB_OK | MB_ICONEXCLAMATION) ;
+}
+
+// the file's pixels, read by the program's own readers; empty with the reason in Why when it cannot be read
+static std::unique_ptr<PictureStore> ReadPicture (const wchar_t *Path, std::wstring *Why)
+{
+  std::unique_ptr<PictureStore> picture ;
+  PictureHeader         header ;
+  MEMORYSTATUSEX        memory = { sizeof (memory) } ;
+  wchar_t               str [300] ;
+
+  std::ifstream file (Path, std::ios::in | std::ios::binary) ;
+  if (!file)
+  {
+    *Why = L"The file cannot be opened." ;
+    return (picture) ;
+  }
+  bool known = ReadPictureHeader (file, &header) ;
+  file.clear () ;
+  file.seekg (0, std::ios::end) ;
+  unsigned long long bytes = (unsigned long long) (long long) file.tellg () ;
+  file.seekg (0) ;
+  if (!known)
+  {
+    *Why = header.Kind == pkUnknown ? L"It is neither an OpenEXR nor a Radiance HDR nor a PNG file." : L"The start of the file is damaged." ;
+    return (picture) ;
+  }
+  GlobalMemoryStatusEx (&memory) ;
+  switch (CheckPicture (header, bytes, memory.ullAvailPhys))
+  {
+    case ppNone :
+         break ;
+
+    case ppNoPixels :
+         *Why = L"It has no pixels." ;
+         return (picture) ;
+
+    case ppCutShort :
+         *Why = L"The file is much too short for the size it says it has. It is probably damaged." ;
+         return (picture) ;
+
+    case ppTooLarge :
+         swprintf_s (str, L"It says that it is %llu x %llu pixels. The window shows pictures of up to %u pixels a side.",
+                     header.Width, header.Height, HdrPicture::MaxSide) ;
+         *Why = str ;
+         return (picture) ;
+
+    case ppTooLittleMemory :
+         swprintf_s (str, L"There is not enough free memory for %llu x %llu pixels.", header.Width, header.Height) ;
+         *Why = str ;
+         return (picture) ;
+  }
+
+  try
+  {
+    // read into memory here: the program's own file streams take only names that the code page has
+    std::vector<unsigned char> data ((size_t) bytes) ;
+    if (!file.read ((char *) &data [0], (std::streamsize) bytes))
+    {
+      *Why = L"The file cannot be read." ;
+      return (picture) ;
+    }
+    pov_base::IMemStream in (&data [0], data.size (), pov_base::UCS2String (Path, Path + wcslen (Path))) ;
+    pov_base::Image::ReadOptions options ;
+    // (the size that the header gives has been checked, but the tiles of an OpenEXR file can be larger than its picture)
+    options.maxPixels = HdrPicture::MaxPixels ;
+    if (header.Kind == pkPng)
+    {
+      // a PNG file's values are encoded, in the way it says or else as sRGB; those of the other two are light as it is
+      options.gammacorrect = true ;
+      options.defaultGamma = pov_base::SRGBGammaCurve::Get () ;
+      // The reader decodes such a gray picture at once, and would keep the light in 8 bits: too coarse for its dark levels. (All other
+      // kinds it keeps as they are in the file. As floats they would take twice the time and more memory, for the same picture.)
+      if (header.Gray8)
+        options.itype = pov_base::Image::RGBFT_Float ;
+    }
+    std::unique_ptr<pov_base::Image> image (pov_base::Image::Read (header.Kind == pkOpenExr ? pov_base::Image::EXR :
+                                                                   header.Kind == pkRadiance ? pov_base::Image::HDR : pov_base::Image::PNG, &in, options)) ;
+    if (image == nullptr || image->GetWidth () != header.Width || image->GetHeight () != header.Height)
+    {
+      *Why = L"The file is damaged." ;
+      return (picture) ;
+    }
+    picture.reset (new PictureStore (image->GetWidth (), image->GetHeight ())) ;
+    const bool premultiplied = image->IsPremultiplied () ;
+    for (unsigned y = 0 ; y < picture->Height ; y++)
+    {
+      for (unsigned x = 0 ; x < picture->Width ; x++)
+      {
+        float r ;
+        float g ;
+        float b ;
+        float a ;
+        image->GetRGBAValue (x, y, r, g, b, a) ;
+        picture->Put (x, y, r, g, b, a, premultiplied) ;
+      }
+    }
+  }
+  catch (std::bad_alloc&)
+  {
+    picture.reset () ;
+    *Why = L"There is not enough free memory for it." ;
+  }
+  catch (std::exception& e)
+  {
+    picture.reset () ;
+    *Why = L"Its reader says: " + FromAnsi (e.what ()) ;
+  }
+  return (picture) ;
+}
+
+bool ShowPictureFile (const wchar_t *Path, HWND Owner)
+{
+  const wchar_t         *slash = wcsrchr (Path, L'\\') ;
+  const std::wstring    name (slash != NULL ? slash + 1 : Path) ;
+  std::wstring          why ;
+
+  // (a render that has been stopped can take a while to end, when a pixel takes long: it is not running any more then)
+  const bool            stopping = !rendering && !GetSession ().BackendFailed () && GetSession ().GetBackendState () > pov_frontend::kReady ;
+  if (rendering || stopping)
+  {
+    PictureError (Owner, name, stopping ? L"The last render is still being stopped. Try again when it has ended." :
+                               rendersleep ? L"A render is paused. Resume or stop it first." : L"A render is running. Stop it, or wait until it has ended.") ;
+    return (false) ;
+  }
+  HCURSOR before = SetCursor (LoadCursor (NULL, IDC_WAIT)) ;
+  std::unique_ptr<PictureStore> picture = ReadPicture (Path, &why) ;
+  if (picture == nullptr)
+  {
+    SetCursor (before) ;
+    PictureError (Owner, name, why) ;
+    return (false) ;
+  }
+
+  // the window is made and has its picture before it takes the place of another: if that fails, all is as it was
+  shared_ptr<pov_frontend::Display> display ;
+  try
+  {
+    WinPictureDisplay *window = new WinPictureDisplay (picture, name) ;
+    display.reset (window) ;
+    if (!window->Open ())
+      display.reset () ;
+  }
+  catch (std::exception&)
+  {
+    display.reset () ;
+  }
+  if (display != nullptr)
+  {
+    EndSelectArea () ;                              // that is for the picture of a render, which goes behind this one
+    PictureFileOpened (display) ;
+  }
+  SetCursor (before) ;
+  if (display == nullptr)
+    PictureError (Owner, name, L"There is not enough free memory for its window.") ;
+  return (display != nullptr) ;
+}
+
+bool IsPictureFile (const char *Name)
+{
+  const char            *dot = strrchr (Name, '.') ;
+
+  return (dot != NULL && (_stricmp (dot, ".exr") == 0 || _stricmp (dot, ".hdr") == 0 || _stricmp (dot, ".png") == 0)) ;
+}
+
+void PictureCommand (int id)
+{
+  if (id == CM_OPENPICTURE)
+  {
+    static wchar_t        path [1024] ;               // the last one chosen: the dialog opens in its folder
+    OPENFILENAMEW         ofn = { sizeof (ofn) } ;
+
+    ofn.hwndOwner = main_window ;
+    ofn.lpstrFilter = L"Pictures (*.exr; *.hdr; *.png)\0*.exr;*.hdr;*.png\0OpenEXR (*.exr)\0*.exr\0Radiance HDR (*.hdr)\0*.hdr\0PNG (*.png)\0*.png\0All Files (*.*)\0*.*\0" ;
+    ofn.lpstrFile = path ;
+    ofn.nMaxFile = sizeof (path) / sizeof (path [0]) ;
+    ofn.lpstrTitle = L"Open Picture" ;
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR | OFN_EXPLORER ;
+    if (GetOpenFileNameW (&ofn))
+      ShowPictureFile (path, main_window) ;
+    return ;
+  }
+  pov_frontend::WinLegacyDisplay *window = dynamic_cast<pov_frontend::WinLegacyDisplay *> (pov_frontend::GetRenderWindow ()) ;
+  if (window != NULL)
+    window->Command (id) ;
+}
+
+}

@@ -2354,6 +2354,10 @@ Miscellaneous:
     opens menus to the left, as on many computers with a pen or a touch
     screen. After "Close All But This" the tabs could not be moved.
 
+  - POV-Ray for Windows: the tip over a file's tab showed only the last 79
+    characters of a long path. It shows the whole path now, on several lines if
+    it is very long.
+
   - POV-Ray for Windows: a file with a comma in its name could not be opened
     from "Older Files". The margins of a printed page were 3 percent too
     narrow where they are set in millimetres.

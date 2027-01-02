@@ -463,3 +463,46 @@ TEST_GROUP (FileNamesThatCannotBeUsed)
   CHECK_EQ (lines, (size_t) 12) ;                               // the empty line, ten files, and:
   CHECK (Asked.find (L"\nand 15 more | ") != std::wstring::npos) ;
 }
+
+// the tip over a tab: the whole path, in lines that end behind a backslash
+
+TEST_GROUP (FileNameInLines)
+{
+  // what fits stays as it is
+  CHECK_EQ (PathInLines (L"", 18), L"") ;
+  CHECK_EQ (PathInLines (L"C:\\scenes\\room.pov", 18), L"C:\\scenes\\room.pov") ;
+  // as much as fits, and then the rest
+  CHECK_EQ (PathInLines (L"C:\\scenes\\room.pov", 17), L"C:\\scenes\\\nroom.pov") ;
+  CHECK_EQ (PathInLines (L"C:\\scenes\\room.pov", 10), L"C:\\scenes\\\nroom.pov") ;
+  CHECK_EQ (PathInLines (L"C:\\scenes\\room.pov", 9), L"C:\\\nscenes\\\nroom.pov") ;
+  // a folder or a file with a longer name is not torn apart
+  CHECK_EQ (PathInLines (L"C:\\a long folder\\b\\room.pov", 9), L"C:\\\na long folder\\\nb\\\nroom.pov") ;
+  CHECK_EQ (PathInLines (L"a name alone, without a folder.pov", 9), L"a name alone, without a folder.pov") ;
+  // nor are the two backslashes at the beginning of a network path
+  CHECK_EQ (PathInLines (L"\\\\server\\share\\room.pov", 5), L"\\\\server\\\nshare\\\nroom.pov") ;
+  CHECK_EQ (PathInLines (L"\\\\server\\share\\", 9), L"\\\\server\\\nshare\\") ;
+
+  // whatever the length: nothing is left out, and a line is only too long when there is no backslash in it
+  const std::wstring    path = L"\\\\server\\share\\The scenes of last year\\a\\b\\cc\\with all that belongs to them\\and one more folder\\room with a lamp.pov" ;
+  int                   lost = 0 ;
+  int                   over = 0 ;
+  for (size_t most = 1 ; most <= path.size () + 1 ; most++)
+  {
+    const std::wstring  lines = PathInLines (path, most) ;
+    std::wstring        whole ;
+    size_t              from = 0 ;
+    while (from <= lines.size ())
+    {
+      const size_t      end = lines.find (L'\n', from) == std::wstring::npos ? lines.size () : lines.find (L'\n', from) ;
+      const std::wstring line = lines.substr (from, end - from) ;
+      const size_t      slash = line.size () < 2 ? std::wstring::npos : line.find (L'\\', line.compare (0, 2, L"\\\\") == 0 ? 2 : 0) ;
+      over += line.size () > most && slash != std::wstring::npos && slash + 1 < line.size () ;
+      lost += line.empty () ;
+      whole += line ;
+      from = end + 1 ;
+    }
+    lost += whole != path ;
+  }
+  CHECK_EQ (lost, 0) ;
+  CHECK_EQ (over, 0) ;
+}

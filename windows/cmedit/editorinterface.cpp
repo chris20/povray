@@ -1193,6 +1193,9 @@ HWND CreateTabWindow (HWND MainWindowHandle, HWND StatusWindowHandle, const char
                                hInstance,
                                NULL) ;
   hTabWindowTooltip = (HWND) SendMessage(hTabWindow, TCM_GETTOOLTIPS, 0, 0);
+  // (a tip has more than one line only if it has a largest width, whatever that is; and it would leave out every & of a path)
+  SendMessage (hTabWindowTooltip, TTM_SETMAXTIPWIDTH, 0, SHRT_MAX) ;
+  SetWindowLongPtr (hTabWindowTooltip, GWL_STYLE, GetWindowLongPtr (hTabWindowTooltip, GWL_STYLE) | TTS_NOPREFIX) ;
   InsertTab ("Messages") ;
   TabIndex = 0 ;
   ResetWindowList();
@@ -2978,30 +2981,22 @@ LRESULT CALLBACK TabWndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
   if (message == WM_NOTIFY)
   {
     nmh = (NMHDR *) lParam ;
-    if (nmh->hwndFrom == hTabWindowTooltip)
+    if (nmh->hwndFrom == hTabWindowTooltip && (nmh->code == TTN_GETDISPINFOA || nmh->code == TTN_GETDISPINFOW) && nmh->idFrom > 0 &&
+        nmh->idFrom < (unsigned int) EditorCount + 1)
     {
-      if (nmh->code == TTN_GETDISPINFOA)
-      {
-        NMTTDISPINFOA *ttdata = (NMTTDISPINFOA *) lParam ;
+      // the file's whole path (the tip reads it from here until it asks for the next one)
+      static std::wstring wide ;
+      static std::string narrow ;
 
-        if (nmh->idFrom > 0 && nmh->idFrom < (unsigned int) EditorCount + 1)
-        {
-          CStdString str(Editors[nmh->idFrom - 1]->m_Tag.LongName);
-          strcpy(ttdata->szText, str.Right(79).c_str());
-          return (true);
-        }
-      }
-      else if (nmh->code == TTN_GETDISPINFOW)
+      wide = PathInLines (WideText (Editors [nmh->idFrom - 1]->m_Tag.LongName), 120) ;
+      if (nmh->code == TTN_GETDISPINFOW)
+        ((NMTTDISPINFOW *) lParam)->lpszText = &wide [0] ;
+      else
       {
-        NMTTDISPINFOW *ttdata = (NMTTDISPINFOW *) lParam ;
-
-        if (nmh->idFrom > 0 && nmh->idFrom < (unsigned int) EditorCount + 1)
-        {
-          CStdStringW str(Editors[nmh->idFrom - 1]->m_Tag.LongName);
-          wcscpy(ttdata->szText, str.Right(79).c_str());
-          return (true);
-        }
+        NameInCodePage (wide, narrow) ;
+        ((NMTTDISPINFOA *) lParam)->lpszText = &narrow [0] ;
       }
+      return (true) ;
     }
   }
 

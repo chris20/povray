@@ -236,6 +236,26 @@ std::string NameToUse (const std::wstring& Name)
   return (result) ;
 }
 
+std::wstring PathInLines (const std::wstring& Path, size_t Most)
+{
+  std::wstring          lines ;
+  size_t                from = 0 ;
+
+  while (Path.size () - from > Most)
+  {
+    size_t              end = 0 ;                   // behind the last backslash that is still on this line, or else behind the next one
+
+    for (size_t i = from + 1 ; i + 1 < Path.size () && (i < from + Most || end == 0) ; i++)
+      if (Path [i] == L'\\' && Path [i - 1] != L'\\')
+        end = i + 1 ;
+    if (end == 0)
+      break ;
+    lines += Path.substr (from, end - from) + L'\n' ;
+    from = end ;
+  }
+  return (lines + Path.substr (from)) ;
+}
+
 std::wstring WideText (const char *Text)
 {
   int                   length = Text == NULL || *Text == '\0' ? 0 : MultiByteToWideChar (CP_ACP, 0, Text, -1, NULL, 0) ;

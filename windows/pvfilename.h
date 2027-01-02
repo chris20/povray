@@ -82,6 +82,10 @@ std::vector<std::wstring> ChangedArguments (const wchar_t *CommandLine) ;
 // (Whether there is such a file is not asked.)
 std::string SoleQuotedName (const char *CommandLine) ;
 
+// A path for a tip, whole. Where a line of it would be longer than Most characters there is a line break behind a backslash; a name that is
+// longer than that stays in one piece.
+std::wstring PathInLines (const std::wstring& Path, size_t Most) ;
+
 // Tells the user which files cannot be used, and which characters are the reason; nothing if there are no files.
 void SayNotUsable (HWND Owner, const std::vector<std::wstring>& Names) ;
 

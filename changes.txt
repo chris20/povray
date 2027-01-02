@@ -786,6 +786,12 @@ New Features
     render window, also when that is kept hidden while the picture is behind
     the text.
 
+  - POV-Ray for Windows: the render window of a small real-time render opens at
+    200%, if it then takes no more than half of the screen across and down. Any
+    other opens with the picture at its own size, as before. `Zoom=300` in the
+    section `[RTR]` of `pvengine.ini` opens all real-time renders at 300%, for
+    example, and `Zoom=100` at their own size; 0 leaves it to the program.
+
   - There are two sample scenes for real-time rendering, in the folder
     `scenes/realtime`: `afterglow`, made for POV-Ray by Codex, a mirror at a
     lake that shows you in it, by way of your camera (or a still picture, with

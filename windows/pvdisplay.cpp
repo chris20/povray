@@ -540,6 +540,7 @@ WinLegacyDisplay::WinLegacyDisplay(unsigned int w, unsigned int h, vfeSession *s
   m_LastMouseX = -1;
   m_LastMouseY = -1;
   m_Depth8Bit = render_bitmap_depth <= 8 ;
+  m_RealTime = session != NULL && session->GetRealTimeRaytracing() ;
   m_Rendering = true;
   m_Initialised = false;
   m_GivenUp = false;
@@ -625,6 +626,9 @@ bool WinLegacyDisplay::TakeOver(WinDisplay *display)
     return (false);
   if (m_Depth8Bit != p->m_Depth8Bit)
     return (false);
+  // the window of a real-time render can have opened at another zoom than that of any other render (OpeningPlace ())
+  if (m_RealTime != p->m_RealTime)
+    return (false);
   if ((GetWidth() != p->GetWidth()) || (GetHeight() != p->GetHeight()))
     return (false);
   // one whose window could not be made has nothing to give: this one makes its own
@@ -704,6 +708,8 @@ void WinLegacyDisplay::OpeningPlace (int Dpi, bool Beside, int *Width, int *Heig
       MainFrame (hidden, &at) ;
     largest = LargestNewWindow (monitors [MonitorOf (at, &monitors [0], (int) monitors.size ())], hidden) ;
   }
+  if (m_RealTime)
+    m_Window.Zoom = RealTimeZoom (GetWidth (), GetHeight (), room.Frame, largest, (int) GetHKCU ("RTR", "Zoom", 0U)) ;
   const SIZE size = OpeningSize (ShownWidth (), ShownHeight (), room, largest) ;
   const int width = *Width = size.cx ;
   const int height = *Height = size.cy ;
@@ -828,6 +834,9 @@ bool WinLegacyDisplay::CreateRenderWindow (void)
   SetWindowPos (m_Handle, NULL, m_Window.Left, m_Window.Top, width, height, SWP_NOZORDER | SWP_NOACTIVATE) ;
   m_Window.Placing = false ;
   SizeChanged (m_Window, m_Handle) ;
+  // (a real-time render has no progress that the title would tell: what this says now, it says until the render is stopped)
+  if (m_RealTime)
+    Title () ;
 
   // a file dropped here is taken as one dropped on the main window
   DragAcceptFiles (m_Handle, TRUE) ;

@@ -802,6 +802,8 @@ void write_INI_settings (bool noreset)
 #ifdef RTR_SUPPORT
   PutHKCU("RTR", "VideoSource", GetVideoSourceName().c_str()) ;
   PutHKCU("RTR", "AllowVideoCapture", GetVideoCaptureAllowed() ? 1U : 0U) ;
+  // (read whenever such a window is made: it stays as it is in the file, where the line is to be found)
+  PutHKCU("RTR", "Zoom", GetHKCU("RTR", "Zoom", 0U)) ;
 #endif
 }
 

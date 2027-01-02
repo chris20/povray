@@ -296,6 +296,7 @@ namespace pov_frontend
       int m_LastMouseX;
       int m_LastMouseY;
       bool m_Depth8Bit;
+      bool m_RealTime;                              // the display of a real-time render (+RTR)
       bool m_Rendering;
       bool m_Initialised;
       // The next display has the window now (TakeOver()). m_Handle stays, for what this one's window procedure is still doing.

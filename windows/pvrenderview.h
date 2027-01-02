@@ -106,6 +106,11 @@ double NextZoom (double Zoom, bool In) ;
 double FitZoom (unsigned Width, unsigned Height, int AvailableWidth, int AvailableHeight) ;
 // a picture's side at a zoom, in pixels of the screen: at least 1
 int ZoomedSize (unsigned Size, double Zoom) ;
+// The zoom that the window of a real-time render opens with. Percent: what the user has written into the settings file, or 0. Then it
+// is 2 for a small picture, which is small to be rendered fast, not to be seen small: for one whose window, with its frame, then takes
+// no more than half of the room that its monitor has for a new window (Largest), across and down. It is 1 for any other, as for all
+// other renders.
+double RealTimeZoom (unsigned Width, unsigned Height, const RECT& Frame, const SIZE& Largest, int Percent) ;
 // the title of a render's window at this zoom: what it says otherwise, and the zoom unless the picture has its own size
 std::string ZoomTitle (const std::string& Caption, double Zoom) ;
 

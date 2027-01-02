@@ -491,6 +491,38 @@ TEST_GROUP (ZoomSteps)
   CHECK_NEAR (FitZoom (640, 480, 1000, 1000), 1.0, 1e-9) ;
   CHECK (FitZoom (640, 480, 0, -5) > 0.0) ;                                 // a window with no room
 
+  // that of a real-time render: twice the size where the window then takes no more than half of the room. The room and the frame at
+  // several scales are those of LargestNewWindow () and of Windows itself
+  struct RealTimeCase { const char *What ; unsigned Width ; unsigned Height ; RECT Frame ; SIZE Largest ; int Percent ; double Zoom ; } ;
+  const RealTimeCase realTime [] =
+  {
+    { "400 x 225 on 2880 x 1800 at 200%",       400, 225,   { 13, 58, 13, 13 },   { 2816, 1717 },   0,      2.0 },
+    { "640 x 360 there",                        640, 360,   { 13, 58, 13, 13 },   { 2816, 1717 },   0,      2.0 },
+    { "800 x 450 there",                        800, 450,   { 13, 58, 13, 13 },   { 2816, 1717 },   0,      1.0 },
+    { "400 x 225 on full HD at 100%",           400, 225,   { 8, 31, 8, 8 },      { 1856, 1032 },   0,      2.0 },
+    { "the same at 150%",                       400, 225,   { 11, 45, 11, 11 },   { 1856, 1019 },   0,      2.0 },
+    { "640 x 360 on full HD",                   640, 360,   { 8, 31, 8, 8 },      { 1856, 1032 },   0,      1.0 },
+    { "400 x 225 on 1366 x 768",                400, 225,   { 8, 31, 8, 8 },      { 1302, 720 },    0,      1.0 },
+    { "just half of the width",                 492, 100,   { 8, 31, 8, 8 },      { 2000, 2000 },   0,      2.0 },
+    { "one pixel more",                         493, 100,   { 8, 31, 8, 8 },      { 2000, 2000 },   0,      1.0 },
+    { "just half of the height",                100, 480,   { 8, 31, 8, 9 },      { 2000, 2000 },   0,      2.0 },
+    { "one pixel more",                         100, 481,   { 8, 31, 8, 9 },      { 2000, 2000 },   0,      1.0 },
+    { "a monitor with no room",                 400, 225,   { 8, 31, 8, 8 },      { -64, -48 },     0,      1.0 },
+    { "the user wants its own size",            400, 225,   { 13, 58, 13, 13 },   { 2816, 1717 },   100,    1.0 },
+    { "the user wants three times",             400, 225,   { 13, 58, 13, 13 },   { 2816, 1717 },   300,    3.0 },
+    { "... of a large one too",                 1920, 1080, { 8, 31, 8, 8 },      { 1856, 1032 },   300,    3.0 },
+    { "half the size",                          1920, 1080, { 8, 31, 8, 8 },      { 1856, 1032 },   50,     0.5 },
+    { "less than there is",                     400, 225,   { 8, 31, 8, 8 },      { 1856, 1032 },   1,      1.0 / 16 },
+    { "more than there is",                     400, 225,   { 8, 31, 8, 8 },      { 1856, 1032 },   100000, 16.0 },
+    { "no number that makes sense",             400, 225,   { 8, 31, 8, 8 },      { 1856, 1032 },   -200,   2.0 },
+    { "the largest picture that there is",      4294967295u, 4294967295u, { 8, 31, 8, 8 }, { 1856, 1032 }, 0, 1.0 },
+  } ;
+  for (const RealTimeCase& c : realTime)
+  {
+    CHECK_CONTEXT ("the zoom of a real-time render: %s", c.What) ;
+    CHECK_NEAR (RealTimeZoom (c.Width, c.Height, c.Frame, c.Largest, c.Percent), c.Zoom, 1e-9) ;
+  }
+
   CHECK_EQ (ZoomedSize (1920, 0.5), 960) ;
   CHECK_EQ (ZoomedSize (3, 2.0 / 3), 2) ;
   CHECK_EQ (ZoomedSize (5, 1.0 / 16), 1) ;

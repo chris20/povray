@@ -223,6 +223,17 @@ double FitZoom (unsigned Width, unsigned Height, int AvailableWidth, int Availab
   return (std::min (1.0, std::min (x, y))) ;
 }
 
+double RealTimeZoom (unsigned Width, unsigned Height, const RECT& Frame, const SIZE& Largest, int Percent)
+{
+  const int             last = sizeof (ZoomSteps) / sizeof (ZoomSteps [0]) - 1 ;
+
+  if (Percent > 0)
+    return (std::max (ZoomSteps [0], std::min (Percent / 100.0, ZoomSteps [last]))) ;
+  // (not in int, which doesn't hold twice the largest width that a picture can have)
+  const bool            small = 2.0 * Width + Frame.left + Frame.right <= Largest.cx / 2 && 2.0 * Height + Frame.top + Frame.bottom <= Largest.cy / 2 ;
+  return (small ? 2.0 : 1.0) ;
+}
+
 int ZoomedSize (unsigned Size, double Zoom)
 {
   return (std::max (1, (int) floor (Size * Zoom + 0.5))) ;

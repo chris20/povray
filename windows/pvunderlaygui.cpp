@@ -50,9 +50,10 @@
 // of the picture the window shows, never where the picture is or how large. With both kinds chosen and a file in view,
 // the message pane shows the part it covers of that same picture (the place seen from the pane, through screen
 // coordinates, so that it would hold for a pane that floats over the file's window as well), as strong column for
-// column as the file's window shows it but no stronger than the pane's own text allows, and only while the file's
-// window shows the picture: the picture runs on from the one window into the other. When the pane has the picture to
-// itself (it alone is chosen, or the Messages tab is current) the picture is fitted to the pane's own text area.
+// column as the file's window shows it, and only while the file's window shows the picture: the picture runs on from the
+// one window into the other. When the pane has the picture to itself (it alone is chosen, or the Messages tab is current)
+// the picture is fitted to the pane's own text area. In both kinds the pixels that would make the kind's own text hard
+// to read are weaker (UnderlayKeepLimits).
 // What a window's image is to be (its plan: its text area, the place, the strengths, whether it shows the picture at
 // all) is worked out before each paint and compared with what the image was made for and with what the window last
 // painted; a window whose plan changed without its own doing (the pane, when the file's window above it changed) is
@@ -128,12 +129,12 @@ struct Plan
   UnderlayRect        Area ;                        // its text area (client coordinates)
   UnderlayRect        Place ;                       // the picture's place (client coordinates; pvunderlay.h)
   int                 Alpha ;                       // the picture's alpha, the same everywhere unless it is beside the text
-  int                 Strength ;                    // beside the text (all 0, false and 255 otherwise): the strength,
-  int                 Edge ;                        // where the file's text ends (a client x), whether the space right
-  bool                Strong ;                      // of that is stronger, and the alpha nothing goes above
-  int                 Cap ;
+  int                 Strength ;                    // beside the text (all 0 and false otherwise): the strength, where the
+  int                 Edge ;                        // file's text ends (a client x), and whether the space right of that
+  bool                Strong ;                      // is stronger
+  int                 AtText ;                      // no larger alpha stands where there is text (UnderlayKeepLimits)
 
-  Plan () : Shows (false), Alpha (0), Strength (0), Edge (0), Strong (false), Cap (255)
+  Plan () : Shows (false), Alpha (0), Strength (0), Edge (0), Strong (false), AtText (255)
   {
     Area.Left = Area.Top = Area.Right = Area.Bottom = 0 ;
     Place = Area ;
@@ -175,8 +176,10 @@ struct KindState
   bool                Styled ;                      // Text and Back are the pane's own
   COLORREF            Text ;
   COLORREF            Back ;
-  int                 Alpha ;                       // of the strength in effect
+  int                 Alpha ;                       // of the strength
+  UnderlayLimits      Limits ;                      // what the contrast of Text on Back allows each color
   UnderlayImage       Image ;
+  size_t              Weaker ;                      // so many of its pixels are weaker for that (UnderlayKeepLimits)
   unsigned            ImageStamp ;                  // the copy of the picture (PictureStamp) the image was made from
   bool                Stale ;                       // the image must be prepared again before it is used
   Plan                Made ;                        // what the image was prepared for
@@ -250,42 +253,15 @@ bool AnyShown (void)
   return (Kinds [upkEditor].Shown || Kinds [upkMessages].Shown) ;
 }
 
-// the largest strength the contrast of a kind's text on its background allows (UnderlayMaxStrength)
-int KindLimit (const KindState &k)
+// the colors of a kind's text, and of its background
+COLORREF KindText (const KindState &k)
 {
-  COLORREF text = k.Styled ? k.Text : GetSysColor (COLOR_WINDOWTEXT) ;
-  COLORREF back = k.Styled ? k.Back : GetSysColor (COLOR_WINDOW) ;
-  return (UnderlayMaxStrength (text, back, Settings.MinContrast / 10.0)) ;
+  return (k.Styled ? k.Text : GetSysColor (COLOR_WINDOWTEXT)) ;
 }
 
-// the strength in effect for a kind: the setting, limited by the contrast of the pane's text on its background
-int KindStrength (const KindState &k)
+COLORREF KindBack (const KindState &k)
 {
-  int limit = KindLimit (k) ;
-  return (Settings.Strength < limit ? Settings.Strength : limit) ;
-}
-
-// The strength limit in effect: the smallest over the kinds of pane that show the picture, when it is below the setting;
-// -1 when nothing limits it, or no pane shows the picture.
-int StrengthLimit (void)
-{
-  int best = -1 ;
-
-  for (int kind = 0 ; kind < 2 ; kind++)
-  {
-    if (!Kinds [kind].Shown)
-      continue ;
-    int limit = KindLimit (Kinds [kind]) ;
-    if (limit < Settings.Strength && (best < 0 || limit < best))
-      best = limit ;
-  }
-  return (best) ;
-}
-
-// the alpha in effect for a kind
-int KindAlpha (const KindState &k)
-{
-  return (UnderlayAlpha (KindStrength (k))) ;
+  return (k.Styled ? k.Back : GetSysColor (COLOR_WINDOW)) ;
 }
 
 bool BesideText (void)
@@ -334,7 +310,7 @@ bool CopyPicture (void)
 bool SamePlan (const Plan &a, const Plan &b)
 {
   return (a.Shows == b.Shows && UnderlaySameRect (a.Area, b.Area) && UnderlaySameRect (a.Place, b.Place) && a.Alpha == b.Alpha &&
-          a.Strength == b.Strength && a.Edge == b.Edge && a.Strong == b.Strong && a.Cap == b.Cap) ;
+          a.Strength == b.Strength && a.Edge == b.Edge && a.Strong == b.Strong && a.AtText == b.AtText) ;
 }
 
 // the file's window in view: the visible editor window; NULL while the Messages tab is current
@@ -378,9 +354,10 @@ Plan PlanFor (const Pane &p, const RECT &client)
     plan.Alpha = k.Alpha ;
     if (beside)
     {
-      plan.Strength = KindStrength (k) ;
+      plan.Strength = Settings.Strength ;
       plan.Strong = true ;
       plan.Edge = p.Edge < 0 ? plan.Place.Right : plan.Place.Left + p.Edge ;
+      plan.AtText = k.Alpha ;
     }
     return (plan) ;
   }
@@ -393,30 +370,26 @@ Plan PlanFor (const Pane &p, const RECT &client)
     plan.Alpha = k.Alpha ;
     if (beside)
     {
-      plan.Strength = KindStrength (k) ;
+      plan.Strength = Settings.Strength ;
       plan.Edge = plan.Area.Right ;
     }
     return (plan) ;
   }
   // The message pane with a file's window in view: the part it covers of the picture as it is placed for that window,
-  // shown while that window shows it. As strong as there, column for column, but no stronger than the contrast of the
-  // pane's own text allows: messages run right across the pane, where the file's window has its strongest part.
-  const KindState &fk = Kinds [upkEditor] ;
-  int limit = KindLimit (k) ;
-  int strength = KindStrength (fk) < limit ? KindStrength (fk) : limit ;
+  // shown while that window shows it. As strong as there, column for column; but messages run right across the pane, so
+  // that the pane's own text is protected also where the file's window has its strongest part (AtText stays 255).
   POINT corners [2] = { { file->Place.Left, file->Place.Top }, { file->Place.Right, file->Place.Bottom } } ;
-  plan.Shows = file->Member && file->PlaceKnown && fk.Alpha > 0 ;
+  plan.Shows = file->Member && file->PlaceKnown && Kinds [upkEditor].Alpha > 0 ;
   MapWindowPoints (file->Window, p.Window, corners, 2) ;
   plan.Place.Left = corners [0].x ;
   plan.Place.Top = corners [0].y ;
   plan.Place.Right = corners [1].x ;
   plan.Place.Bottom = corners [1].y ;
-  plan.Alpha = UnderlayAlpha (strength) ;
+  plan.Alpha = k.Alpha ;
   if (beside)
   {
-    plan.Strength = KindStrength (fk) ;
+    plan.Strength = Settings.Strength ;
     plan.Strong = true ;
-    plan.Cap = UnderlayAlpha (limit) ;
     plan.Edge = file->Edge < 0 ? plan.Place.Right : plan.Place.Left + file->Edge ;
   }
   return (plan) ;
@@ -441,7 +414,9 @@ void Prepare (int kind, int width, int height, const Plan &plan)
     k.ImageStamp = PictureStamp ;
   }
   if (BesideText ())
-    UnderlayFadeColumns (&k.Image, plan.Strength, plan.Edge, plan.Strong, plan.Cap) ;
+    UnderlayFadeColumns (&k.Image, plan.Strength, plan.Edge, plan.Strong) ;
+  UnderlayFindLimits (&k.Limits, KindText (k), KindBack (k), Settings.MinContrast / 10.0) ;
+  k.Weaker = UnderlayKeepLimits (&k.Image, k.Limits, plan.AtText) ;
   k.Made = plan ;
   k.Stale = false ;
 }
@@ -548,8 +523,8 @@ int Backdrop (sptr_t ptr, const Sci_Rectangle *rc, Sci_Position, unsigned char *
   p->Painted = plan ;
   p->PaintedWidth = client.right ;
   p->PaintedHeight = client.bottom ;
-  // a window whose file does not belong to the picture shows none; nor does an alpha of 0 (a strength of 0, or a
-  // contrast limit that allows none): no image is made for it
+  // a window whose file does not belong to the picture shows none; nor does an alpha of 0 (a strength of 0): no image
+  // is made for it
   if (!plan.Shows || plan.Alpha == 0)
     return (0) ;
   if (k.Stale || k.Image.ClientWidth != client.right || k.Image.ClientHeight != client.bottom || !SamePlan (k.Made, plan))
@@ -558,8 +533,8 @@ int Backdrop (sptr_t ptr, const Sci_Rectangle *rc, Sci_Position, unsigned char *
   // held back on the caret's line and the selections, as measured before this paint (UnderlayPanePaint)
   if (!UnderlayCopyRows (k.Image, window, pixels, &p->Rows, Settings.LineFade * p->RowHeight, Settings.Line))
     return (0) ;
-  // The strength is limited for the contrast of the plain text (KindLimit). Colors that have less contrast from the start, such as
-  // those of comments and numbers, get theirs from Scintilla, which darkens or lightens them where the picture asks for it. (10, a
+  // The picture is limited for the contrast of the plain text (UnderlayKeepLimits). Colors that have less contrast from the start, such
+  // as those of comments and numbers, get theirs from Scintilla, which darkens or lightens them where the picture asks for it. (10, a
   // contrast of 1, asks for nothing.)
   return (Settings.MinContrast) ;
 }
@@ -856,9 +831,12 @@ void Update (void)
   {
     KindState &k = Kinds [kind] ;
     k.Shown = KindChosen (kind) ;
-    k.Alpha = KindAlpha (k) ;
+    k.Alpha = UnderlayAlpha (Settings.Strength) ;
     if (!k.Shown)
+    {
       FreeImage (&k.Image) ;
+      k.Weaker = 0 ;
+    }
   }
   if (AnyShown ())
   {
@@ -967,8 +945,7 @@ std::string FilePart (const char *Name)
 
 COLORREF EditorBack (void)
 {
-  const KindState &k = Kinds [upkEditor] ;
-  return (k.Styled ? k.Back : GetSysColor (COLOR_WINDOW)) ;
+  return (KindBack (Kinds [upkEditor])) ;
 }
 
 // the picture fitted to a window of width x height, as 32-bit rows for SetDIBitsToDevice; made again only for another
@@ -1254,18 +1231,12 @@ void UnderlayPaneStyled (HWND Window, COLORREF Text, COLORREF Back)
   k.Styled = true ;
   k.Text = Text ;
   k.Back = Back ;
-  int alpha = KindAlpha (k) ;
-  if (alpha != k.Alpha)
+  // (how strong each color of the picture may be goes by these two)
+  if (k.Shown)
   {
-    k.Alpha = alpha ;
-    if (k.Shown)
-    {
-      Refresh (i->Kind) ;
-      InvalidateKind (i->Kind) ;
-    }
+    Refresh (i->Kind) ;
+    InvalidateKind (i->Kind) ;
   }
-  // (the message pane under a file's window goes by both panes' colors: that window's strength, its own limit)
-  CheckOthers (NULL) ;
 }
 
 void UnderlayPaneFile (HWND Window, const char *FileName)
@@ -1570,7 +1541,11 @@ UnderlaySight UnderlaySightNow (void)
   sight.Picture = PictureValid ;
   // (with the message pane alone chosen, it has the picture to itself, whatever file is in view)
   sight.FileOutside = p != NULL && p->Kind == upkEditor && !p->Member && (Settings.Panes & upEditor) != 0 ;
-  sight.Limit = StrengthLimit () ;
+  // (from a hundredth of what is shown on; an image that is stale is not in view)
+  sight.Dimmed = sight.Lightened = false ;
+  for (const KindState &k : Kinds)
+    if (k.Shown && !k.Stale && k.Weaker > 0 && k.Weaker * 100 >= k.Image.Pixels.size () / 4)
+      (k.Limits.Lighter ? sight.Dimmed : sight.Lightened) = true ;
   return (sight) ;
 }
 

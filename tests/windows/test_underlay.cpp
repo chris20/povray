@@ -36,6 +36,7 @@
 #include "pvunderlay.h"
 
 #include <limits.h>
+#include <math.h>
 #include <stdlib.h>
 
 #include <algorithm>
@@ -1868,22 +1869,13 @@ TEST_GROUP (UnderlayFadeColumnsPart)
   CHECK_CONTEXT ("the last two columns: alphas 148 158 in both rows (got %s)", ShowAlphas (last).c_str ()) ;
   CHECK (ShowAlphas (last) == "148 158 148 158") ;
 
-  // the cap: no alpha above it, and those at or below it as they are
+  // the alphas are set from the strength each time, not from what they were
   UnderlayImage whole ;
   CHECK_CONTEXT ("the whole picture: prepared") ;
   CHECK (UnderlayPrepare (&whole, 120, 2, R (10, 0, 120, 2), place, &p.Bits [0], 4, 2, UnderlaySize::Fit, upoRight, 51)) ;
-  UnderlayFadeColumns (&whole, 20, 117, true, 100) ;
-  CHECK_CONTEXT ("a cap of 100: alphas 7 51 100 100 in both rows (got %s)", ShowAlphas (whole).c_str ()) ;
-  CHECK (ShowAlphas (whole) == "7 51 100 100 7 51 100 100") ;
-  UnderlayFadeColumns (&whole, 20, 117, true, 51) ;
-  CHECK_CONTEXT ("a cap of 51: alphas 7 51 51 51 in both rows (got %s)", ShowAlphas (whole).c_str ()) ;
-  CHECK (ShowAlphas (whole) == "7 51 51 51 7 51 51 51") ;
-  UnderlayFadeColumns (&whole, 20, 117, true, -5) ;
-  CHECK_CONTEXT ("a cap below 0: all 0 (got %s)", ShowAlphas (whole).c_str ()) ;
-  CHECK (ShowAlphas (whole) == "0 0 0 0 0 0 0 0") ;
-  // (the alphas are set from the strength each time, not from what they were)
+  UnderlayFadeColumns (&whole, 60, 117, true) ;
   UnderlayFadeColumns (&whole, 20, 117, true) ;
-  CHECK_CONTEXT ("no cap again: alphas 7 51 148 158 in both rows (got %s)", ShowAlphas (whole).c_str ()) ;
+  CHECK_CONTEXT ("another strength before: alphas 7 51 148 158 in both rows (got %s)", ShowAlphas (whole).c_str ()) ;
   CHECK (ShowAlphas (whole) == "7 51 148 158 7 51 148 158") ;
 }
 
@@ -1973,8 +1965,9 @@ double Since (const LARGE_INTEGER &start)
 }
 
 // What one step of the strength costs with a picture of 3840x2160 in a window of that size, whose text begins at 60 and
-// ends before a scroll bar at 3810: the picture prepared anew for it (scaled), only its alphas set, and the rows of the
-// whole window copied as a paint asks for them. The times are printed; the checks say that both ways give one image.
+// ends before a scroll bar at 3810: the picture prepared anew for it (scaled), only its alphas set, the limits found and
+// kept for a white text on black, and the rows of the whole window copied as a paint asks for them. The times are
+// printed; the checks say that both ways give one image.
 TEST_GROUP (UnderlayStrengthCost)
 {
   struct CostCase
@@ -2007,24 +2000,34 @@ TEST_GROUP (UnderlayStrengthCost)
     CHECK_CONTEXT ("%s: prepared", c.Name) ;
     CHECK (UnderlayPrepare (&image, w, h, area, area, &bits [0], w, h, c.Size, c.Position, 64)) ;
     QueryPerformanceCounter (&start) ;
-    UnderlayPrepare (&want, w, h, area, area, &bits [0], w, h, c.Size, c.Position, 128) ;
+    UnderlayPrepare (&want, w, h, area, area, &bits [0], w, h, c.Size, c.Position, 191) ;
     if (beside)
-      UnderlayFadeColumns (&want, 50, 1500, true) ;
+      UnderlayFadeColumns (&want, 75, 1500, true) ;
     double anew = Since (start) ;
     QueryPerformanceCounter (&start) ;
     if (beside)
-      UnderlayFadeColumns (&image, 50, 1500, true) ;
+      UnderlayFadeColumns (&image, 75, 1500, true) ;
     else
-      UnderlaySetAlpha (&image, 128) ;
+      UnderlaySetAlpha (&image, 191) ;
     double again = Since (start) ;
     CHECK_CONTEXT ("%s: the alphas set, the same image as prepared anew", c.Name) ;
     CHECK (image.Pixels == want.Pixels) ;
+    UnderlayLimits limits ;
+    QueryPerformanceCounter (&start) ;
+    UnderlayFindLimits (&limits, RGB (255, 255, 255), RGB (0, 0, 0), 3.0) ;
+    double found = Since (start) ;
+    QueryPerformanceCounter (&start) ;
+    size_t weaker = UnderlayKeepLimits (&image, limits, beside ? 191 : 255) ;
+    double kept = Since (start) ;
+    CHECK_CONTEXT ("%s: the bright pixels weaker: %d", c.Name, (int) weaker) ;
+    CHECK (weaker > 100000) ;
     std::vector<unsigned char> row ((size_t) (area.Right - area.Left) * 20 * 4) ;
     QueryPerformanceCounter (&start) ;
     for (int y = 0 ; y < h ; y += 20)
       UnderlayCopyRows (image, R (area.Left, y, area.Right, y + 20), &row [0]) ;
-    printf ("     UnderlayStrengthCost: %s: prepared anew %.1f ms, only the strength %.1f ms, the rows copied %.1f ms\n", c.Name, anew,
-            again, Since (start)) ;
+    double copied = Since (start) ;
+    printf ("     UnderlayStrengthCost: %s: prepared anew %.1f ms, only the strength %.1f ms, the limits found %.1f ms and kept %.1f ms, "
+            "the rows copied %.1f ms\n", c.Name, anew, again, found, kept, copied) ;
   }
 }
 
@@ -2151,47 +2154,368 @@ TEST_GROUP (UnderlayWidestLines)
   CHECK_EQ (ShowLines (lines), std::string ("0:3")) ;
 }
 
-struct StrengthCase
+//------------------------------------------------------------------------------------------------------------------------
+// The limits that keep the text readable
+
+// WCAG 2's relative luminance of a color, and the contrast ratio of two such, worked out here by themselves
+double LightOf (int red, int green, int blue)
+{
+  const int     values [3] = { red, green, blue } ;
+  const double  weights [3] = { 0.2126, 0.7152, 0.0722 } ;
+  double        light = 0.0 ;
+
+  for (int i = 0 ; i < 3 ; i++)
+  {
+    const double v = values [i] / 255.0 ;
+    light += weights [i] * (v <= 0.03928 ? v / 12.92 : pow ((v + 0.055) / 1.055, 2.4)) ;
+  }
+  return (light) ;
+}
+
+double LightOf (COLORREF c)
+{
+  return (LightOf (GetRValue (c), GetGValue (c), GetBValue (c))) ;
+}
+
+double RatioOf (double a, double b)
+{
+  return (a > b ? (a + 0.05) / (b + 0.05) : (b + 0.05) / (a + 0.05)) ;
+}
+
+// what Scintilla shows for a pixel with this alpha over its background: one channel of it, and the light of all three
+int Shown (int pixel, int back, int alpha)
+{
+  return ((pixel * alpha + back * (255 - alpha) + 127) / 255) ;
+}
+
+double LightShown (const unsigned char *pixel, COLORREF back, int alpha)
+{
+  return (LightOf (Shown (pixel [0], GetRValue (back), alpha), Shown (pixel [1], GetGValue (back), alpha), Shown (pixel [2], GetBValue (back), alpha))) ;
+}
+
+// an image of one row of these colors, all with one alpha
+UnderlayImage RowOf (const std::vector<COLORREF> &colors, int alpha)
+{
+  UnderlayImage image ;
+
+  image.Placed = image.Picture = R (0, 0, (int) colors.size (), 1) ;
+  for (COLORREF c : colors)
+  {
+    const unsigned char pixel [4] = { GetRValue (c), GetGValue (c), GetBValue (c), (unsigned char) alpha } ;
+    image.Pixels.insert (image.Pixels.end (), pixel, pixel + 4) ;
+  }
+  return (image) ;
+}
+
+// colors from all over the cube: every 15th value of red, green and blue
+std::vector<COLORREF> AllColors (void)
+{
+  std::vector<COLORREF> colors ;
+
+  for (int r = 0 ; r < 256 ; r += 15)
+    for (int g = 0 ; g < 256 ; g += 15)
+      for (int b = 0 ; b < 256 ; b += 15)
+        colors.push_back (RGB (r, g, b)) ;
+  return (colors) ;
+}
+
+// its alphas after the limits for a text on a background have been kept, and what that returned
+std::vector<int> Kept (const std::vector<COLORREF> &colors, int alpha, COLORREF text, COLORREF back, double contrast, size_t *weaker = NULL)
+{
+  UnderlayImage     image = RowOf (colors, alpha) ;
+  UnderlayLimits    limits ;
+  std::vector<int>  alphas ;
+
+  UnderlayFindLimits (&limits, text, back, contrast) ;
+  const size_t n = UnderlayKeepLimits (&image, limits, 255) ;
+  if (weaker != NULL)
+    *weaker = n ;
+  for (size_t i = 0 ; i < colors.size () ; i++)
+    alphas.push_back (image.Pixels [i * 4 + 3]) ;
+  return (alphas) ;
+}
+
+struct LimitCase
 {
   const char  *Name ;
   COLORREF    Text ;
   COLORREF    Back ;
   double      MinContrast ;
-  int         Strength ;
+  int         Limit ;                 // in percent, rounded down; 100: none
 } ;
 
-// Worked out from the rule with WCAG 2's luminance L = ((c / 255 + 0.055) / 1.055) ^ 2.4 for each channel of a gray
-// above 10, and contrast (L1 + 0.05) / (L2 + 0.05). The working of the first: black on white, the worst pixel black,
-// the background at s is 255 (100 - s) / 100 rounded. Contrast 3 with black needs L >= 0.1: c / 255 >= 1.055 *
-// 0.1 ^ (1 / 2.4) - 0.055 = 0.34919, c >= 89.04, so 90 or more. s = 64 gives 91.8 -> 92 (contrast 3.14); s = 65 gives
-// 89.25 -> 89 (2.998): 64. The others the same way (the gray at s, and the one at s + 1, in the comment).
-TEST_GROUP (UnderlayMaxStrength)
+// The color with the smallest limit, at a strength of 100: it has just its limit, which is between these percents and the next. Worked out from the
+// rule with WCAG 2's luminance L = ((c / 255 + 0.055) / 1.055) ^ 2.4 for each channel of a gray above 10, and contrast (L1 + 0.05) / (L2 + 0.05). The
+// working of the first: black on white, the pixel black, the background at s is 255 (100 - s) / 100. A contrast of 3 with black needs L >= 0.1, but the
+// distance that a dark text keeps is 0.1 (3 - 1), so L >= 0.2: c / 255 >= 1.055 * 0.2 ^ (1 / 2.4) - 0.055 = 0.48453, c >= 123.56: s = 51.55. The others
+// the same way.
+TEST_GROUP (UnderlayLimitsSmallest)
 {
-  static const StrengthCase cases [] =
+  static const LimitCase cases [] =
   {
-    { "black on white, 3.0 (92: 3.14; 89: 2.998)",                RGB (0, 0, 0),       RGB (255, 255, 255), 3.0, 64 },
-    // the worst pixel white: 255 s / 100; contrast 3 with white needs L <= 0.3, c <= 148.87
-    { "white on black, 3.0 (148: 3.03; 150: 2.96)",               RGB (255, 255, 255), RGB (0, 0, 0),       3.0, 58 },
-    // L >= 0.175: c >= 115.6
-    { "black on white, 4.5 (117: 4.56; 115: 4.43)",               RGB (0, 0, 0),       RGB (255, 255, 255), 4.5, 54 },
-    { "dark gray on near-white, 3.0 (105: 3.04; 103: 2.95)",      RGB (30, 30, 30),    RGB (250, 250, 250), 3.0, 58 },
-    { "light gray on dark gray, 3.0 (125: 3.002; 127: 2.92)",     RGB (220, 220, 220), RGB (30, 30, 30),    3.0, 42 },
-    // text lighter than its background: the worst pixel white; 100 + 155 s / 100: 7 -> 110.85 -> 111, 8 -> 112.4 -> 112
-    { "200 on 100, 3.0 (111: 3.003; 112: 2.96)",                  RGB (200, 200, 200), RGB (100, 100, 100), 3.0, 7 },
-    // blue on yellow: blue is darker, the worst pixel black: yellow's red and green 255 (100 - s) / 100, blue 0
-    { "blue on yellow, 3.0 (158, 158, 0: 3.005; 156: 2.93)",      RGB (0, 0, 255),     RGB (255, 255, 0),   3.0, 38 },
-    // The contrast falls and then rises again: 200 on black, the background going to white, passes 200 at s = 78
-    // (contrast 1) and ends at 255 with 1.67 >= 1.5; the first failure is at 65 (166: 1.455), so 64 (163: 1.508), not 100
-    { "200 on black, 1.5: every strength up to it counts",        RGB (200, 200, 200), RGB (0, 0, 0),       1.5, 64 },
-    { "the same color, 3.0: below it at 0",                       RGB (128, 128, 128), RGB (128, 128, 128), 3.0, 0 },
-    { "a limit of 1: none",                                       RGB (0, 0, 0),       RGB (255, 255, 255), 1.0, 100 },
-    { "a limit below 1: none",                                    RGB (128, 128, 128), RGB (128, 128, 128), 0.5, 100 },
+    { "black on white, 3.0",                                      RGB (0, 0, 0),       RGB (255, 255, 255), 3.0, 51 },
+    // the pixel white: 255 s / 100; a contrast of 3 with white needs L <= 0.3, c <= 148.87
+    { "white on black, 3.0",                                      RGB (255, 255, 255), RGB (0, 0, 0),       3.0, 58 },
+    // L >= 0.35: c >= 159.7
+    { "black on white, 4.5",                                      RGB (0, 0, 0),       RGB (255, 255, 255), 4.5, 37 },
+    { "dark gray on near-white, 3.0 (L >= 0.213, c >= 127.2)",    RGB (30, 30, 30),    RGB (250, 250, 250), 3.0, 49 },
+    // a text that is darker than its background, but light enough for the contrast to be the larger demand: L >= 3 * 0.2059 - 0.05 = 0.5678
+    { "gray on white, 3.0 (c >= 198.5)",                          RGB (110, 110, 110), RGB (255, 255, 255), 3.0, 22 },
+    { "light gray on dark gray, 3.0 (c <= 125.0)",                RGB (220, 220, 220), RGB (30, 30, 30),    3.0, 42 },
+    // a text lighter than its background: the pixel white, 100 + 155 s / 100 <= 111.1
+    { "200 on 100, 3.0",                                          RGB (200, 200, 200), RGB (100, 100, 100), 3.0, 7 },
+    // blue on yellow: blue is darker, the pixel black: yellow's red and green 255 (100 - s) / 100 >= 157.9, blue 0
+    { "blue on yellow, 3.0",                                      RGB (0, 0, 255),     RGB (255, 255, 0),   3.0, 38 },
+    // The contrast falls and then rises again: 200 on black, the background going to white, passes 200 at s = 78 (a contrast of 1) and ends at 255
+    // with 1.67, which is above 1.5; but on the way it falls below that at 163.4
+    { "200 on black, 1.5: every strength on the way counts",      RGB (200, 200, 200), RGB (0, 0, 0),       1.5, 64 },
+    { "a text that cannot be told from its background: none",     RGB (128, 128, 128), RGB (128, 128, 128), 3.0, 100 },
+    { "a contrast of 1: none",                                    RGB (0, 0, 0),       RGB (255, 255, 255), 1.0, 100 },
+    { "a contrast below 1: none",                                 RGB (255, 255, 255), RGB (0, 0, 0),       0.5, 100 },
   } ;
-  for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
+  for (const LimitCase &c : cases)
   {
-    CHECK_CONTEXT ("%s", cases [i].Name) ;
-    CHECK_EQ (UnderlayMaxStrength (cases [i].Text, cases [i].Back, cases [i].MinContrast), cases [i].Strength) ;
+    const std::vector<COLORREF> worst (1, LightOf (c.Text) > LightOf (c.Back) ? RGB (255, 255, 255) : RGB (0, 0, 0)) ;
+    const int alpha = Kept (worst, 255, c.Text, c.Back, c.MinContrast) [0] ;
+    CHECK_CONTEXT ("%s: an alpha of %d", c.Name, alpha) ;
+    // (rounded down, and a little less for white, since the table ends beyond it, at 256)
+    if (c.Limit == 100)
+      CHECK_EQ (alpha, 255) ;
+    else
+      CHECK (alpha >= UnderlayAlpha (c.Limit) - 2 && alpha <= UnderlayAlpha (c.Limit + 1)) ;
   }
+}
+
+struct LimitPair
+{
+  const char  *Name ;
+  COLORREF    Text ;
+  COLORREF    Back ;
+  double      Off ;                   // how far below the contrast that is asked for the table may come: a part of it
+} ;
+
+const LimitPair LimitPairs [] =
+{
+  { "white on black",           RGB (255, 255, 255), RGB (0, 0, 0),       0.015 },
+  { "black on white",           RGB (0, 0, 0),       RGB (255, 255, 255), 0.015 },
+  { "light gray on dark gray",  RGB (220, 220, 220), RGB (30, 30, 30),    0.015 },
+  { "yellow on blue",           RGB (255, 255, 0),   RGB (0, 0, 128),     0.015 },
+  { "blue on yellow",           RGB (0, 0, 255),     RGB (255, 255, 0),   0.015 },
+  { "dark blue on cream",       RGB (7, 54, 66),     RGB (253, 246, 227), 0.015 },
+  // a contrast of 4.1 from the start: with 4.5 or more to keep, a pixel may not take anything from it
+  { "gray on light gray",       RGB (110, 110, 110), RGB (230, 230, 230), 0.05 },
+  // and here the background has not even the light that a contrast of 3 asks for with a black text
+  { "black on gray",            RGB (0, 0, 0),       RGB (120, 120, 120), 0.05 },
+} ;
+
+// What a text has left on a background of this light, as a part of what it is to keep: 1 is just enough. That is its contrast, and for one that is darker
+// than its own background also the distance to that, 0.1 for every 1 of contrast above 1; of both no more than it has on its own background.
+double LeftOf (double text, double back, double contrast, double light)
+{
+  const double own = RatioOf (text, back) ;
+  const double wanted = own < contrast ? own : contrast ;
+  const double left = RatioOf (text, light) / wanted ;
+
+  if (text > back)
+    return (left) ;
+  const double most = back - text ;
+  const double apart = 0.1 * (wanted - 1.0) < most ? 0.1 * (wanted - 1.0) : most ;
+  return ((light - text) / apart < left ? (light - text) / apart : left) ;
+}
+
+// whether it has anything to spare there
+bool Spares (const LimitPair &pair, double contrast)
+{
+  return (LeftOf (LightOf (pair.Text), LightOf (pair.Back), contrast, LightOf (pair.Back)) > 1.001) ;
+}
+
+// Whatever the picture is, the text keeps what it is to keep; no pixel is stronger than it was set; and one that leaves the text that even at twice
+// the strength is as it was. (The last not for a text that has nothing to spare on its own background: there every color does harm or does none at all,
+// and one that is next to a harmful one in the table of limits is made weaker with it.)
+TEST_GROUP (UnderlayLimitsKept)
+{
+  const std::vector<COLORREF> colors = AllColors () ;
+
+  for (const LimitPair &pair : LimitPairs)
+    for (double contrast : { 3.0, 4.5, 7.0 })
+    {
+      const double text = LightOf (pair.Text) ;
+      const double back = LightOf (pair.Back) ;
+      for (int alpha : { 77, 127, 191, 255 })
+      {
+        const std::vector<int> kept = Kept (colors, alpha, pair.Text, pair.Back, contrast) ;
+        const UnderlayImage image = RowOf (colors, alpha) ;
+        double  least = 100.0 ;
+        int     stronger = 0 ;
+        int     harmless = 0 ;
+        int     changed = 0 ;
+        for (size_t i = 0 ; i < colors.size () ; i++)
+        {
+          const unsigned char *pixel = &image.Pixels [i * 4] ;
+          const double left = LeftOf (text, back, contrast, LightShown (pixel, pair.Back, kept [i])) ;
+          least = left < least ? left : least ;
+          stronger += kept [i] > alpha ;
+          if (alpha != 127 || !Spares (pair, contrast))
+            continue ;
+          bool free = true ;
+          for (int further = 134 ; further <= 254 ; further += 10)
+            free = free && LeftOf (text, back, contrast, LightShown (pixel, pair.Back, further)) >= 1.0 ;
+          harmless += free ;
+          changed += free && kept [i] != alpha ;
+        }
+        CHECK_CONTEXT ("%s, %.1f, an alpha of %d: %.3f is left of what the text is to keep", pair.Name, contrast, alpha, least) ;
+        CHECK (least >= 1.0 - pair.Off) ;
+        CHECK_CONTEXT ("%s, %.1f, an alpha of %d: no pixel stronger than before", pair.Name, contrast, alpha) ;
+        CHECK_EQ (stronger, 0) ;
+        if (alpha != 127 || !Spares (pair, contrast))
+          continue ;
+        CHECK_CONTEXT ("%s, %.1f, an alpha of %d: of %d harmless pixels, those that are changed", pair.Name, contrast, alpha, harmless) ;
+        CHECK_EQ (changed, 0) ;
+        CHECK (harmless > 100) ;
+      }
+    }
+}
+
+// what is bright stays brighter than what is less so: a sky keeps its clouds. And more strength makes no pixel weaker.
+TEST_GROUP (UnderlayLimitsOrder)
+{
+  std::vector<COLORREF> grays ;
+  for (int v = 0 ; v < 256 ; v++)
+    grays.push_back (RGB (v, v, v)) ;
+
+  for (bool dark : { true, false })
+  {
+    const COLORREF text = dark ? RGB (255, 255, 255) : RGB (0, 0, 0) ;
+    const COLORREF back = dark ? RGB (0, 0, 0) : RGB (255, 255, 255) ;
+    for (int alpha : { 166, 191, 217, 255 })
+    {
+      const std::vector<int> kept = Kept (grays, alpha, text, back, 3.0) ;
+      std::vector<int> shown ;
+      int backwards = 0 ;
+      for (int v = 0 ; v < 256 ; v++)
+      {
+        shown.push_back (Shown (v, GetRValue (back), kept [v])) ;
+        backwards += v > 0 && shown [v] < shown [v - 1] - 1 ;
+      }
+      CHECK_CONTEXT ("%s background, an alpha of %d: no gray darker than the one before it", dark ? "a black" : "a white", alpha) ;
+      CHECK_EQ (backwards, 0) ;
+      // the quarter of the grays next to the one with the smallest limit, which one cut for all would make one gray
+      const int range = dark ? shown [255] - shown [191] : shown [64] - shown [0] ;
+      CHECK_CONTEXT ("%s background, an alpha of %d: %d between the last quarter of the grays", dark ? "a black" : "a white", alpha, range) ;
+      CHECK (range >= (dark ? 10 : 7)) ;
+    }
+  }
+
+  const std::vector<COLORREF> colors = AllColors () ;
+  for (const LimitPair &pair : LimitPairs)
+  {
+    std::vector<int> before (colors.size (), 0) ;
+    int weaker = 0 ;
+    for (int strength = 20 ; strength <= 100 ; strength += 10)
+    {
+      const std::vector<int> kept = Kept (colors, UnderlayAlpha (strength), pair.Text, pair.Back, 3.0) ;
+      for (size_t i = 0 ; i < colors.size () ; i++)
+        weaker += kept [i] < before [i] - 1 ;
+      before = kept ;
+    }
+    CHECK_CONTEXT ("%s: with more strength no pixel is weaker", pair.Name) ;
+    CHECK_EQ (weaker, 0) ;
+  }
+}
+
+// The space right of the text: alphas above AtText. White has the smallest limit behind a white text on black.
+TEST_GROUP (UnderlayLimitsBeside)
+{
+  static const int alphas [] = { 20, 100, 153, 180, 204, 230, 255 } ;
+  const int n = sizeof (alphas) / sizeof (alphas [0]) ;
+  UnderlayLimits limits ;
+  UnderlayFindLimits (&limits, RGB (255, 255, 255), RGB (0, 0, 0), 3.0) ;
+
+  for (bool bright : { true, false })
+  {
+    const std::vector<COLORREF> colors (n, bright ? RGB (255, 255, 255) : RGB (60, 20, 90)) ;
+    UnderlayImage beside = RowOf (colors, 0) ;
+    UnderlayImage text = beside ;
+    for (int i = 0 ; i < n ; i++)
+      beside.Pixels [i * 4 + 3] = text.Pixels [i * 4 + 3] = (unsigned char) alphas [i] ;
+    UnderlayKeepLimits (&beside, limits, 153) ;
+    UnderlayKeepLimits (&text, limits, 255) ;
+    for (int i = 0 ; i < n ; i++)
+    {
+      const int got = beside.Pixels [i * 4 + 3] ;
+      const int there = text.Pixels [i * 4 + 3] ;
+      CHECK_CONTEXT ("%s, an alpha of %d becomes %d (%d were text there)", bright ? "white" : "a dark color", alphas [i], got, there) ;
+      if (!bright)
+        CHECK (got == alphas [i] && there == alphas [i]) ;
+      else if (alphas [i] <= 153)
+        CHECK_EQ (got, there) ;
+      else
+        CHECK (got > there && got > beside.Pixels [i * 4 - 1] && got <= alphas [i]) ;
+      // (the limit of white is 148)
+      CHECK (!bright || there <= 149) ;
+    }
+    CHECK_CONTEXT ("%s, at the far end: all of its strength", bright ? "white" : "a dark color") ;
+    CHECK_EQ ((int) beside.Pixels [(n - 1) * 4 + 3], 255) ;
+  }
+}
+
+// what is counted; what is left alone; and when the limits are worked out again
+TEST_GROUP (UnderlayLimitsFound)
+{
+  const std::vector<COLORREF> colors = { RGB (255, 255, 255), RGB (40, 40, 40), RGB (250, 250, 240), RGB (0, 0, 0), RGB (200, 0, 0) } ;
+  size_t weaker = 0 ;
+
+  Kept (colors, 255, RGB (255, 255, 255), RGB (0, 0, 0), 3.0, &weaker) ;
+  CHECK_CONTEXT ("white on black, at 100: the two bright ones of five") ;
+  CHECK_EQ ((int) weaker, 2) ;
+  Kept (colors, 255, RGB (0, 0, 0), RGB (255, 255, 255), 3.0, &weaker) ;
+  CHECK_CONTEXT ("black on white, at 100: the two dark ones of five, and the red") ;
+  CHECK_EQ ((int) weaker, 3) ;
+  const std::vector<int> half = Kept (colors, 128, RGB (255, 255, 255), RGB (0, 0, 0), 3.0, &weaker) ;
+  CHECK_CONTEXT ("at 50 even white is below its limit: nothing is changed") ;
+  CHECK (weaker == 0 && half == std::vector<int> (colors.size (), 128)) ;
+
+  // nothing but the alphas
+  UnderlayImage image = RowOf (colors, 255) ;
+  const UnderlayImage before = image ;
+  UnderlayLimits limits ;
+  CHECK_CONTEXT ("limits that were never worked out: nothing is done") ;
+  CHECK (UnderlayKeepLimits (&image, limits, 255) == 0 && image.Pixels == before.Pixels) ;
+  UnderlayFindLimits (&limits, RGB (255, 255, 255), RGB (0, 0, 0), 3.0) ;
+  UnderlayKeepLimits (&image, limits, 255) ;
+  bool same = image.Pixels.size () == before.Pixels.size () && image.Pixels != before.Pixels ;
+  for (size_t i = 0 ; i < before.Pixels.size () ; i++)
+    same = same && (i % 4 == 3 || image.Pixels [i] == before.Pixels [i]) ;
+  CHECK_CONTEXT ("red, green and blue are as they were") ;
+  CHECK (same) ;
+  CHECK_CONTEXT ("no picture: nothing is done") ;
+  UnderlayImage none ;
+  CHECK (UnderlayKeepLimits (&none, limits, 255) == 0 && UnderlayKeepLimits (NULL, limits, 255) == 0 && none.Pixels.empty ()) ;
+
+  // the same colors and contrast again: what is there is left (marked here by a value that it would not have)
+  CHECK_CONTEXT ("limits for a light text") ;
+  CHECK (limits.Lighter && !limits.Loads.empty ()) ;
+  limits.Loads [0] = 12345 ;
+  UnderlayFindLimits (&limits, RGB (255, 255, 255), RGB (0, 0, 0), 3.0) ;
+  CHECK_CONTEXT ("the same ones: not worked out again") ;
+  CHECK_EQ ((int) limits.Loads [0], 12345) ;
+  UnderlayFindLimits (&limits, RGB (255, 255, 255), RGB (0, 0, 0), 4.5) ;
+  CHECK_CONTEXT ("another contrast: worked out again") ;
+  CHECK (limits.Loads [0] != 12345) ;
+  limits.Loads [0] = 12345 ;
+  UnderlayFindLimits (&limits, RGB (255, 255, 255), RGB (0, 0, 64), 4.5) ;
+  CHECK_CONTEXT ("another background: worked out again") ;
+  CHECK (limits.Loads [0] != 12345) ;
+  limits.Loads [0] = 12345 ;
+  UnderlayFindLimits (&limits, RGB (255, 255, 200), RGB (0, 0, 64), 4.5) ;
+  CHECK_CONTEXT ("another text: worked out again") ;
+  CHECK (limits.Loads [0] != 12345) ;
+  UnderlayFindLimits (&limits, RGB (0, 0, 0), RGB (255, 255, 255), 3.0) ;
+  CHECK_CONTEXT ("limits for a dark text") ;
+  CHECK (!limits.Lighter && !limits.Loads.empty ()) ;
+  UnderlayFindLimits (&limits, RGB (0, 0, 0), RGB (255, 255, 255), 1.0) ;
+  CHECK_CONTEXT ("no contrast asked for: no limits") ;
+  CHECK (limits.Loads.empty ()) ;
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -2215,9 +2539,9 @@ std::string Show (const UnderlaySettings &s)
 TEST_GROUP (UnderlaySettings)
 {
   UnderlaySettings d = UnderlayDefaults () ;
-  CHECK_CONTEXT ("the defaults: both panes, 50, fit, at the right, 75, 3.0, the render window not kept hidden, a fade of 2 rows (got %s)",
+  CHECK_CONTEXT ("the defaults: both panes, 75, fit, at the right, 75, 3.0, the render window not kept hidden, a fade of 2 rows (got %s)",
                  Show (d).c_str ()) ;
-  CHECK (d.Panes == upBoth && d.Strength == 50 && d.Size == (int) UnderlaySize::Fit && d.Position == upoRight && d.Line == 75 &&
+  CHECK (d.Panes == upBoth && d.Strength == 75 && d.Size == (int) UnderlaySize::Fit && d.Position == upoRight && d.Line == 75 &&
          d.MinContrast == 30 && d.HideRenderWindow == 0 && d.LineFade == 2) ;
 
   UnderlaySettings in = { upBoth, 100, 2, 8, 0, 210, 0, 10 } ;
@@ -2320,7 +2644,7 @@ TEST_GROUP (UnderlayFromKeys)
   CHECK (SameSettings (UnderlayFromKeys (all), want)) ;
   all ["UnderlayStrength"] = 101 ;
   all ["UnderlayLineFade"] = 11 ;
-  want.Strength = 50 ;
+  want.Strength = 75 ;
   want.LineFade = 2 ;
   CHECK_CONTEXT ("values outside their ranges: their defaults, the others kept (got %s)", Show (UnderlayFromKeys (all)).c_str ()) ;
   CHECK (SameSettings (UnderlayFromKeys (all), want)) ;
@@ -2395,7 +2719,7 @@ TEST_GROUP (UnderlaySightText)
   struct SightCase
   {
     const char    *Name ;
-    UnderlaySight Sight ;               // high contrast, a pane chosen, a picture, a file outside it, the limit
+    UnderlaySight Sight ;               // high contrast, a pane chosen, a picture, a file outside it, dimmed, lightened
     const char    *Text ;
   } ;
   static const char highContrast [] = "Not shown while Windows high contrast is on." ;
@@ -2403,18 +2727,22 @@ TEST_GROUP (UnderlaySightText)
   static const char outside [] = "The file in view is not part of the last render, so it shows no picture." ;
   static const SightCase cases [] =
   {
-    { "the picture is seen as it is set",             { false, true, true, false, -1 },  "" },
-    { "off",                                          { false, false, true, false, -1 }, "" },
-    { "off: nothing else matters",                    { false, false, false, true, 18 }, "" },
-    { "high contrast",                                { true, true, true, false, -1 },   highContrast },
-    { "high contrast comes first",                    { true, true, false, true, 18 },   highContrast },
-    { "high contrast, also while it is off",          { true, false, false, false, -1 }, highContrast },
-    { "no picture",                                   { false, true, false, false, -1 }, noPicture },
-    { "no picture comes before the file",             { false, true, false, true, 18 },  noPicture },
-    { "a file outside the render",                    { false, true, true, true, -1 },   outside },
-    { "a file outside the render, before the limit",  { false, true, true, true, 18 },   outside },
-    { "limited",                                      { false, true, true, false, 18 },  "Limited to 18% for these colors, so that the text stays readable." },
-    { "limited to nothing",                           { false, true, true, false, 0 },   "Limited to 0% for these colors, so that the text stays readable." },
+    { "the picture is seen as it is set",             { false, true, true, false, false, false },   "" },
+    { "off",                                          { false, false, true, false, false, false },  "" },
+    { "off: nothing else matters",                    { false, false, false, true, true, true },    "" },
+    { "high contrast",                                { true, true, true, false, false, false },    highContrast },
+    { "high contrast comes first",                    { true, true, false, true, true, true },      highContrast },
+    { "high contrast, also while it is off",          { true, false, false, false, false, false },  highContrast },
+    { "no picture",                                   { false, true, false, false, false, false },  noPicture },
+    { "no picture comes before the file",             { false, true, false, true, true, false },    noPicture },
+    { "a file outside the render",                    { false, true, true, true, false, false },    outside },
+    { "a file outside the render, before the limits", { false, true, true, true, true, true },      outside },
+    { "bright parts behind a light text",             { false, true, true, false, true, false },
+      "Bright parts of the picture are dimmed, to protect the text's contrast." },
+    { "dark parts behind a dark text",                { false, true, true, false, false, true },
+      "Dark parts of the picture are lightened, to protect the text's contrast." },
+    { "one in the editor, the other in the messages", { false, true, true, false, true, true },
+      "Bright and dark parts of the picture are weaker, to protect the text's contrast." },
   } ;
   for (size_t i = 0 ; i < sizeof (cases) / sizeof (cases [0]) ; i++)
   {

@@ -49,22 +49,25 @@ namespace
 
 typedef unsigned long long  Wide ;
 
-// the contrast ratio of two colors (relative luminance, as WCAG 2 defines it)
-double Contrast (COLORREF a, COLORREF b)
-{
-  double      l [2] ;
-  COLORREF    c [2] = { a, b } ;
+// The light of one channel of a color (0 to 255, and on beyond both), as WCAG 2 defines it for the relative luminance, and how
+// fast it grows with the value.
+const double  LightWeights [3] = { 0.2126, 0.7152, 0.0722 } ;   // of red, green and blue
 
-  for (int i = 0 ; i < 2 ; i++)
-  {
-    double ch [3] = { GetRValue (c [i]) / 255.0, GetGValue (c [i]) / 255.0, GetBValue (c [i]) / 255.0 } ;
-    for (int j = 0 ; j < 3 ; j++)
-      ch [j] = ch [j] <= 0.03928 ? ch [j] / 12.92 : pow ((ch [j] + 0.055) / 1.055, 2.4) ;
-    l [i] = 0.2126 * ch [0] + 0.7152 * ch [1] + 0.0722 * ch [2] ;
-  }
-  double hi = l [0] > l [1] ? l [0] : l [1] ;
-  double lo = l [0] > l [1] ? l [1] : l [0] ;
-  return ((hi + 0.05) / (lo + 0.05)) ;
+double Light (double Value)
+{
+  const double c = Value / 255.0 ;
+  return (c <= 0.03928 ? c / 12.92 : pow ((c + 0.055) / 1.055, 2.4)) ;
+}
+
+double LightGrowth (double Value)
+{
+  const double c = Value / 255.0 ;
+  return ((c <= 0.03928 ? 1.0 / 12.92 : 2.4 / 1.055 * pow ((c + 0.055) / 1.055, 1.4)) / 255.0) ;
+}
+
+double LightOf (COLORREF c)
+{
+  return (LightWeights [0] * Light (GetRValue (c)) + LightWeights [1] * Light (GetGValue (c)) + LightWeights [2] * Light (GetBValue (c))) ;
 }
 
 // n / d rounded (the nearest, halves up), for n >= 0 and d > 0
@@ -170,16 +173,80 @@ int Offset (int where, int over)
   return (where == 0 ? 0 : where == 1 ? over / 2 : over) ;
 }
 
-// the background under a picture pixel P at strength s: Back + (P - Back) * s / 100 per channel, rounded
-int Mixed (int back, int p, int s)
+// The limits (UnderlayFindLimits, UnderlayKeepLimits). The table holds the load of a color: 1 / its limit, so that a strength
+// times the load is the part of the limit that is used. The load grows evenly along every line that starts at the background's
+// color, so what lies between the entries can be read from them: for a light text that never gives too little, and for a dark
+// one hardly ever, and then by next to nothing.
+const unsigned  LimitStep = 16 ;                    // from one entry to the next along red, green and blue: 0, 16 ... 256
+const unsigned  LimitSide = 256 / LimitStep + 1 ;
+const unsigned  LimitCube = LimitStep * LimitStep * LimitStep ;
+const double    LoadUnit = 1024.0 ;                 // a load of 1 in the table
+const unsigned  LoadShift = 3 ;                     // (what becomes of an alpha is worked out for every 8th of them)
+const double    LeastLoad = 0.25 ;                  // less never matters, since no strength is above 1
+const double    MostLoad = 63.0 ;                   // a limit below 1 / 63 is as good as none
+const double    LimitKnee = 0.6 ;                   // up to this part of its limit a pixel is as strong as it is set
+const double    DarkText = 0.1 ;                    // a dark text's distance from its background, for every 1 of contrast above 1
+
+// The load of Color, for a text that is Lighter than its background Back and allows that Bound of light at most, or that is
+// darker and needs Bound at least. From Back to Color the light is a convex function of the strength, so that Newton's steps
+// come to the limit from one side: for a light text from the far end (if that is not too light, nothing before it is), for a
+// dark one from Back.
+double LoadOf (const double *Back, const double *Color, bool Lighter, double Bound)
 {
-  // back * (100 - s) + p * s is never negative: the rounding of that sum over 100 is the rounding of the mix
-  return (Rounded ((Wide) back * (100 - s) + (Wide) p * s, 100)) ;
+  const double  farthest = 1.0 / LeastLoad ;
+  double        strength = Lighter ? farthest : 0.0 ;
+
+  for (int i = 0 ; i < 100 ; i++)
+  {
+    double over = -Bound ;
+    double growth = 0.0 ;
+    for (int c = 0 ; c < 3 ; c++)
+    {
+      const double way = Color [c] - Back [c] ;
+      const double at = Back [c] + strength * way ;
+      over += LightWeights [c] * Light (at) ;
+      growth += LightWeights [c] * LightGrowth (at) * way ;
+    }
+    if (!Lighter && growth >= 0.0)                  // (from here on it only gets lighter)
+      return (LeastLoad) ;
+    if (over <= 0.0 || growth == 0.0)
+      break ;
+    const double step = over / growth ;
+    strength -= step ;
+    if (strength >= farthest)
+      return (LeastLoad) ;
+    if (fabs (step) < 1e-9)
+      break ;
+  }
+  return (strength <= 1.0 / MostLoad ? MostLoad : 1.0 / strength) ;
 }
 
-COLORREF MixedColor (COLORREF back, int p, int s)
+// the part of its limit that a pixel gets which would use Load of it; Most is what the color with the smallest limit would use
+double Eased (double Load, double Most)
 {
-  return (RGB (Mixed (GetRValue (back), p, s), Mixed (GetGValue (back), p, s), Mixed (GetBValue (back), p, s))) ;
+  const double  over = Load - LimitKnee ;
+
+  if (Most <= 1.0 || over <= 0.0)
+    return (Load) ;
+  return (LimitKnee + over / (1.0 + (1.0 / (1.0 - LimitKnee) - 1.0 / (Most - LimitKnee)) * over)) ;
+}
+
+// the load of a pixel's color (red, green, blue), from the eight entries around it, rounded up
+inline unsigned LoadAt (const unsigned short *Loads, const unsigned char *Pixel)
+{
+  const unsigned        red = Pixel [0] ;
+  const unsigned        green = Pixel [1] ;
+  const unsigned        blue = Pixel [2] ;
+  const unsigned        r = red % LimitStep ;
+  const unsigned        g = green % LimitStep ;
+  const unsigned        b = blue % LimitStep ;
+  const unsigned short  *at = Loads + (red / LimitStep * LimitSide + green / LimitStep) * LimitSide + blue / LimitStep ;
+  const unsigned short  *next = at + LimitSide * LimitSide ;
+  const unsigned        here = (LimitStep - g) * ((LimitStep - b) * at [0] + b * at [1]) +
+                               g * ((LimitStep - b) * at [LimitSide] + b * at [LimitSide + 1]) ;
+  const unsigned        there = (LimitStep - g) * ((LimitStep - b) * next [0] + b * next [1]) +
+                                g * ((LimitStep - b) * next [LimitSide] + b * next [LimitSide + 1]) ;
+  return (((LimitStep - r) * here + r * there + LimitCube - 1) / LimitCube) ;
 }
 
 }
@@ -600,7 +667,7 @@ void UnderlayColumnAlphas (int Strength, int Width, int Edge, bool Strong, unsig
   }
 }
 
-void UnderlayFadeColumns (UnderlayImage *Image, int Strength, int Edge, bool Strong, int Cap)
+void UnderlayFadeColumns (UnderlayImage *Image, int Strength, int Edge, bool Strong)
 {
   if (Image == NULL || UnderlayEmpty (Image->Picture) || UnderlayEmpty (Image->Placed) || Image->Pixels.empty ())
     return ;
@@ -611,15 +678,91 @@ void UnderlayFadeColumns (UnderlayImage *Image, int Strength, int Edge, bool Str
   int first = Image->Picture.Left - Image->Placed.Left ;
   if (Image->Pixels.size () < (size_t) w * h * 4 || first < 0 || first + w > whole)
     return ;
-  unsigned char cap = (unsigned char) (Cap < 0 ? 0 : Cap > 255 ? 255 : Cap) ;
   std::vector<unsigned char> alphas ((size_t) whole) ;
   UnderlayColumnAlphas (Strength, whole, Edge - Image->Placed.Left, Strong, &alphas [0]) ;
   for (int y = 0 ; y < h ; y++)
   {
     unsigned char *row = &Image->Pixels [(size_t) y * w * 4] ;
     for (int x = 0 ; x < w ; x++)
-      row [x * 4 + 3] = alphas [first + x] > cap ? cap : alphas [first + x] ;
+      row [x * 4 + 3] = alphas [first + x] ;
   }
+}
+
+void UnderlayFindLimits (UnderlayLimits *Limits, COLORREF Text, COLORREF Back, double MinContrast)
+{
+  if (Limits == NULL || (Limits->Text == Text && Limits->Back == Back && Limits->MinContrast == MinContrast))
+    return ;
+  const double          text = LightOf (Text) + 0.05 ;
+  const double          back = LightOf (Back) + 0.05 ;
+  const double          own = text > back ? text / back : back / text ;
+  const double          wanted = own < MinContrast ? own : MinContrast ;
+  Limits->Text = Text ;
+  Limits->Back = Back ;
+  Limits->MinContrast = MinContrast ;
+  Limits->Lighter = text > back ;
+  Limits->Loads.clear () ;
+  Limits->Most = 0 ;
+  if (wanted <= 1.0)
+    return ;
+  // (for a dark text: text * wanted is text + (wanted - 1) text, and a text that has less light than DarkText counts as if it had that much)
+  const double          above = text + (wanted - 1.0) * (text > DarkText ? text : DarkText) ;
+  const double          bound = (Limits->Lighter ? text / wanted : above < back ? above : back) - 0.05 ;
+  const double          from [3] = { (double) GetRValue (Back), (double) GetGValue (Back), (double) GetBValue (Back) } ;
+  Limits->Loads.reserve (LimitSide * LimitSide * LimitSide) ;
+  for (unsigned r = 0 ; r < LimitSide ; r++)
+    for (unsigned g = 0 ; g < LimitSide ; g++)
+      for (unsigned b = 0 ; b < LimitSide ; b++)
+      {
+        const double color [3] = { (double) (r * LimitStep), (double) (g * LimitStep), (double) (b * LimitStep) } ;
+        const unsigned load = (unsigned) ceil (LoadOf (from, color, Limits->Lighter, bound) * LoadUnit) ;
+        Limits->Loads.push_back ((unsigned short) load) ;
+        if (load > Limits->Most)
+          Limits->Most = load ;
+      }
+}
+
+size_t UnderlayKeepLimits (UnderlayImage *Image, const UnderlayLimits &Limits, int AtText)
+{
+  if (Image == NULL || UnderlayEmpty (Image->Picture) || Limits.Loads.size () != LimitSide * LimitSide * LimitSide)
+    return (0) ;
+  const unsigned        text = (unsigned) (AtText < 0 ? 0 : AtText > 255 ? 255 : AtText) ;
+  const size_t          width = (size_t) (Image->Picture.Right - Image->Picture.Left) ;
+  const size_t          size = Image->Pixels.size () / 4 ;
+  unsigned              strongest = 0 ;
+  size_t                weaker = 0 ;
+  // nothing to do when no color can come up to its limit (the alphas differ only from column to column)
+  for (size_t x = 0 ; x < width && x < size ; x++)
+    if (Image->Pixels [x * 4 + 3] > strongest)
+      strongest = Image->Pixels [x * 4 + 3] ;
+  if ((strongest < text ? strongest : text) * Limits.Most <= 255 * LoadUnit)
+    return (0) ;
+
+  // what becomes of an alpha for each load: a row for each alpha, made when it first comes up
+  const size_t          loads = (Limits.Most >> LoadShift) + 2 ;
+  std::vector<unsigned char> rows (256 * loads) ;
+  bool                  made [256] = { false } ;
+  unsigned char         *pixel = &Image->Pixels [0] ;
+  for (size_t i = 0 ; i < size ; i++, pixel += 4)
+  {
+    const unsigned      alpha = pixel [3] ;
+    unsigned char       *row = &rows [alpha * loads] ;
+    if (!made [alpha])
+    {
+      const double      strength = (alpha < text ? alpha : text) / 255.0 ;
+      // right of the text: how much of its loss a pixel gets back
+      const double      back = alpha > text ? (double) (alpha - text) / (255 - text) : 0.0 ;
+      for (size_t k = 0 ; k < loads ; k++)
+      {
+        const double    load = strength * (double) (k << LoadShift) / LoadUnit ;
+        const double    part = load > 0.0 ? Eased (load, strength * Limits.Most / LoadUnit) / load : 1.0 ;
+        row [k] = (unsigned char) (alpha * (part + (1.0 - part) * back) + 1e-6) ;
+      }
+      made [alpha] = true ;
+    }
+    pixel [3] = row [(LoadAt (&Limits.Loads [0], pixel) + (1 << LoadShift) - 1) >> LoadShift] ;
+    weaker += pixel [3] * 8u < alpha * 7 ;
+  }
+  return (weaker) ;
 }
 
 void UnderlayTallerClient (const UnderlayBars &Bars, int Room, int *Width, int *Height)
@@ -699,17 +842,6 @@ void UnderlayWidestLines (const char *Text, size_t Length, int TabWidth, bool Ut
   }
 }
 
-int UnderlayMaxStrength (COLORREF Text, COLORREF Back, double MinContrast)
-{
-  if (MinContrast <= 1.0)
-    return (100) ;
-  int worst = Contrast (Text, RGB (0, 0, 0)) > Contrast (Back, RGB (0, 0, 0)) ? 255 : 0 ;
-  for (int s = 0 ; s <= 100 ; s++)
-    if (Contrast (Text, MixedColor (Back, worst, s)) < MinContrast)
-      return (s > 0 ? s - 1 : 0) ;
-  return (100) ;
-}
-
 unsigned UnderlayPause (unsigned Took)
 {
   const unsigned Shortest = 200 ;
@@ -724,7 +856,7 @@ unsigned UnderlayPause (unsigned Took)
 
 UnderlaySettings UnderlayDefaults (void)
 {
-  UnderlaySettings s = { upBoth, 50, (int) UnderlaySize::Fit, upoRight, 75, 30, 0, 2 } ;
+  UnderlaySettings s = { upBoth, 75, (int) UnderlaySize::Fit, upoRight, 75, 30, 0, 2 } ;
   return (s) ;
 }
 
@@ -839,8 +971,12 @@ std::string UnderlaySightText (const UnderlaySight &Sight)
     return ("No picture yet. Render a scene, and its picture appears here.") ;
   if (Sight.FileOutside)
     return ("The file in view is not part of the last render, so it shows no picture.") ;
-  if (Sight.Limit >= 0)
-    return ("Limited to " + std::to_string (Sight.Limit) + "% for these colors, so that the text stays readable.") ;
+  if (Sight.Dimmed && Sight.Lightened)
+    return ("Bright and dark parts of the picture are weaker, to protect the text's contrast.") ;
+  if (Sight.Dimmed)
+    return ("Bright parts of the picture are dimmed, to protect the text's contrast.") ;
+  if (Sight.Lightened)
+    return ("Dark parts of the picture are lightened, to protect the text's contrast.") ;
   return (std::string ()) ;
 }
 

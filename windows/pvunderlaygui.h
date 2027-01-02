@@ -60,8 +60,8 @@ enum UnderlayPaneKind
 void UnderlayPaneOpened (HWND Window, int Kind) ;
 // the window goes (before or after it is destroyed): its function is removed and the window forgotten
 void UnderlayPaneClosing (HWND Window) ;
-// the pane's default text and background colors were set (a theme, a scheme, the user's colors): the strength
-// limit follows them
+// the pane's default text and background colors were set (a theme, a scheme, the user's colors): how strong each color of
+// the picture may be follows them (UnderlayKeepLimits)
 void UnderlayPaneStyled (HWND Window, COLORREF Text, COLORREF Back) ;
 // The window is about to paint (WM_PAINT or WM_PRINTCLIENT, before Scintilla handles it). While it shows the picture,
 // the rows on which the picture is held back (pvunderlay.h: the caret's line in the editor, the selections in both

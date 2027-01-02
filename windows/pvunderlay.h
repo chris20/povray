@@ -327,9 +327,57 @@ void UnderlayColumnAlphas (int Strength, int Width, int Edge, bool Strong, unsig
 // That strength put into a prepared image (UnderlayPrepare above): the alpha of every pixel of each column of
 // the part held is set from UnderlayColumnAlphas (Strength, the placed picture's width, Edge - the placed picture's
 // left, Strong), each column taken by its place across the whole placed picture, so that two parts of one picture are
-// as strong as each other in the same column; Edge in client coordinates. An alpha above Cap becomes Cap (255: no cap;
-// below 0 counts as 0). The red, green and blue bytes are not changed. Nothing is done without a picture.
-void UnderlayFadeColumns (UnderlayImage *Image, int Strength, int Edge, bool Strong, int Cap = 255) ;
+// as strong as each other in the same column; Edge in client coordinates. The red, green and blue bytes are not
+// changed. Nothing is done without a picture.
+void UnderlayFadeColumns (UnderlayImage *Image, int Strength, int Edge, bool Strong) ;
+
+//------------------------------------------------------------------------------------------------------------------------
+// The text stays readable. A picture that is bright behind a light text, or dark behind a dark one, takes contrast from
+// it. The pixels that would take too much are shown weaker than the strength says, and only those: all the rest of the
+// picture is as strong as it is set.
+//
+// Contrast is the contrast ratio of two colors as WCAG 2 defines it. What the text keeps is MinContrast, or the contrast
+// it has with Back, its own background, where that is less. For a dark text that is not enough: between two dark colors
+// the ratio says more than the eye sees, and black on a gray of 89, which has a contrast of 3, can hardly be read beside
+// the white of the page. So a text that is darker than its background keeps a distance from it as well: in relative
+// luminance the background stays lighter than the text by 0.1 (MinContrast - 1), or is as light as Back where that is
+// less. Black on white with a MinContrast of 3 has nothing darker behind it than a gray of 124.
+//
+// Under a pixel of the color P with the strength s (0 to 1) the background is Back + s (P - Back), and the limit of P is
+// the largest s up to which the text keeps all that. Of all colors, white has the smallest limit for a text that is
+// lighter than its background, and black for any other.
+//
+// A pixel is not just cut off at its limit, which would make all that is bright equally bright: a sky would lose its
+// clouds. With x the strength as a part of the pixel's own limit, and X the same for the color with the smallest limit, a
+// pixel is as strong as it is set when x is at most 0.6, or X at most 1. Else it gets this part of its limit:
+//
+//     0.6 + (x - 0.6) / (1 + c (x - 0.6))        with c = 1 / 0.4 - 1 / (X - 0.6)
+//
+// which goes on from 0.6 without a bend, rises with x all the way, and is 1 for x = X.
+//
+// UnderlayFindLimits works out the limits for two colors and a contrast; nothing when they are the ones Limits has. With
+// a contrast of 1 or less, or with a text that cannot be told from its background, there are none. They are kept for
+// every 16th value of red, green and blue, and read in between from there.
+//
+// UnderlayKeepLimits lowers the alphas of a prepared image, which were set just before (UnderlayPrepare, UnderlaySetAlpha
+// or UnderlayFadeColumns). AtText is the largest alpha there is where text is: a larger one stands in the space right of
+// the text (UnderlayFadeColumns with Strong), where a pixel gets back what it would lose at the text, the more the larger
+// its alpha is, and all of it at 255. Without such a space AtText is 255. The red, green and blue bytes are not changed.
+// It returns the number of pixels that have lost more than an eighth of their alpha.
+struct UnderlayLimits
+{
+  COLORREF                    Text ;
+  COLORREF                    Back ;
+  double                      MinContrast ;         // 0: nothing worked out yet
+  bool                        Lighter ;             // the text is lighter than its background
+  std::vector<unsigned short> Loads ;               // 1 / limit, in 1024ths, by red, green and blue; empty: no limits
+  unsigned                    Most ;                // the largest of them
+
+  UnderlayLimits () : Text (0), Back (0), MinContrast (0.0), Lighter (false), Most (0) {}
+} ;
+
+void UnderlayFindLimits (UnderlayLimits *Limits, COLORREF Text, COLORREF Back, double MinContrast) ;
+size_t UnderlayKeepLimits (UnderlayImage *Image, const UnderlayLimits &Limits, int AtText) ;
 
 //------------------------------------------------------------------------------------------------------------------------
 // The room a text would have were its window taller. The picture's place under a file's text is the text area as it
@@ -380,15 +428,6 @@ struct UnderlayLineColumns
 void UnderlayWidestLines (const char *Text, size_t Length, int TabWidth, bool Utf8, size_t Count,
                           std::vector<UnderlayLineColumns> *Lines) ;
 
-// The largest strength, 0 to 100, at which the picture cannot bring the contrast of Text on Back below MinContrast.
-// The picture's worst pixel is white where the text is lighter than its background (Contrast (Text, black) >
-// Contrast (Back, black)), black otherwise. Under a picture pixel P at strength s the background becomes, per
-// channel, Back + (P - Back) * s / 100, rounded to the nearest, halves up. The contrast is the contrast ratio of two
-// colors as WCAG 2 defines it. The result is the largest s for which the contrast of Text on that background is at least
-// MinContrast at every strength from 0 to s; 0 when it is below MinContrast even at 0; 100 for a MinContrast of 1 or
-// less (no limit).
-int UnderlayMaxStrength (COLORREF Text, COLORREF Back, double MinContrast) ;
-
 // How long to wait before the picture of a running render is copied again, in ms, when the last copy took Took ms: ten times as long, so that no more
 // than a tenth of the time goes into it, and thirty times when it took more than a tenth of a second, which somebody who writes notices; but at least
 // 200 ms, and a minute at most.
@@ -408,13 +447,13 @@ enum UnderlayPanes
 struct UnderlaySettings
 {
   int         Panes ;                               // [RenderWindow] Underlay: UnderlayPanes; default upBoth
-  int         Strength ;                            // UnderlayStrength: percent, 0 to 100; default 50
+  int         Strength ;                            // UnderlayStrength: percent, 0 to 100; default 75
   int         Size ;                                // UnderlaySize: UnderlaySize, 0 to 2; default 0 (fit)
   int         Position ;                            // UnderlayPosition: UnderlayPosition, 0 to 8; default 5 (at the right)
   int         Line ;                                // UnderlayLine: how far the picture is held back on the current line
                                                     // and on selected lines, percent 0 to 100; default 75
   int         MinContrast ;                         // UnderlayMinContrast: tenths, 10 to 210; default 30 (10: no limit). The
-                                                    // strength is limited for the plain text (UnderlayMaxStrength); other
+                                                    // picture is limited for the plain text (UnderlayKeepLimits); other
                                                     // colors are darkened or lightened over the picture by Scintilla
   int         HideRenderWindow ;                    // UnderlayHideRenderWindow: 0 or 1; default 0
   int         LineFade ;                            // UnderlayLineFade: the fade above and below those lines, in text
@@ -449,16 +488,17 @@ UnderlayKeys UnderlayChangedKeys (const UnderlaySettings &Old, const UnderlaySet
 //------------------------------------------------------------------------------------------------------------------------
 // The small window with these settings (pvunderlaydlg.cpp): what of it needs no window.
 
-// What there is to see behind the text. The window has a line of text that says why nothing is seen, or the picture
-// weaker than its strength is set: UnderlaySightText gives the text for the first of these that is so, in this order,
-// and an empty one when none is (or nothing is to be seen, Chosen being false, without high contrast).
+// What there is to see behind the text. The window has a line of text that says why nothing is seen, or parts of the
+// picture weaker than its strength is set: UnderlaySightText gives the text for the first of these that is so, in this
+// order, and an empty one when none is (or nothing is to be seen, Chosen being false, without high contrast).
 struct UnderlaySight
 {
   bool        HighContrast ;                        // Windows' high contrast is on: nothing is shown
   bool        Chosen ;                              // the picture is to be shown behind the text of a pane
   bool        Picture ;                             // there is a picture
   bool        FileOutside ;                         // the editor is to show it, but the file in view does not belong to it
-  int         Limit ;                               // the strength is held down to this for the text's contrast; -1: not
+  bool        Dimmed ;                              // bright parts of it are weaker, for a light text (UnderlayKeepLimits)
+  bool        Lightened ;                           // dark parts of it are, for a dark one (both: each in a pane of its own)
 } ;
 std::string UnderlaySightText (const UnderlaySight &Sight) ;
 

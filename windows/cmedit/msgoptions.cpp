@@ -387,18 +387,20 @@ void SaveMessageBlocks (void)
   WriteBlocks () ;
 }
 
-// The old message window's font, once: if it was not the old default, it becomes the pane's font
-// whether the old font is still to be looked at (the host reads the old keys only then)
+// The old message window's font, once: if it was not the old default, it becomes the pane's font.
+// Whether the old font is still to be looked at (the host reads the old keys only then). Not while there is no settings file: this would
+// make one, and RestoreState () takes a file that is there for one that has the editor's settings.
 bool MessageOldFontPending (void)
 {
-  return (!MessageOldFontRead (IniFile ().c_str ())) ;
+  const std::string ini = IniFile () ;
+  return (GetFileAttributesA (ini.c_str ()) != INVALID_FILE_ATTRIBUTES && !MessageOldFontRead (ini.c_str ())) ;
 }
 
 void CarryOverMessageFont (const char *Face, int SizeCenti, bool IsDefault)
 {
   std::string ini = IniFile () ;
 
-  if (MessageOldFontRead (ini.c_str ()))
+  if (!MessageOldFontPending ())
     return ;
   if (!IsDefault && Face != NULL && *Face != '\0' && SizeCenti >= 100 && SizeCenti <= 7200)
   {

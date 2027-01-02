@@ -422,6 +422,7 @@ void OnMainDpiChanged (int dpi, const RECT *suggested) ;
 void initialise_list_font (void) ;
 void rebuild_list_font (void) ;
 void update_message_pane_style (void) ;
+void carry_over_message_font (void) ;
 HWND create_tabbed_window (HWND hwndParent) ;
 void initialise_tabbed_window (HWND hwnd) ;
 unsigned add_window_to_tab (HWND hwnd, void *editor, char *s) ;

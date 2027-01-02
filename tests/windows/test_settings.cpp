@@ -2342,6 +2342,52 @@ TEST_GROUP (SettingsMigrateNoKey)
 }
 
 //------------------------------------------------------------------------------------------------------------------------
+// The font of the old message window (MessageOldFontPending and CarryOverMessageFont, msgoptions.cpp), which comes into [Messages] of pvedit.ini once.
+// Not before that file has the editor's settings: RestoreState () makes them where there is no such file. One with nothing but this font would leave the
+// editor without those of an earlier version, and without the files that a first start opens.
+
+TEST_GROUP (SettingsOldMessageFont)
+{
+  SavedState saved ;
+  if (!NoEditorOpen ())
+    return ;
+  TempFolder folder ("oldfont") ;
+  if (!CHECK (folder.Ok ()))
+    return ;
+  EditSettingsFolder = EditIniDir = folder.Path ().c_str () ;
+  const std::string file = folder.File ("pvedit.ini") ;
+
+  CHECK_CONTEXT ("the editor has no settings file yet") ;
+  CHECK (!MessageOldFontPending ()) ;
+  CarryOverMessageFont ("Courier New", 1000, false) ;
+  CHECK (GetFileAttributesA (file.c_str ()) == INVALID_FILE_ATTRIBUTES) ;
+  CarryOverMessageFont ("Lucida Console", 800, true) ;
+  CHECK (GetFileAttributesA (file.c_str ()) == INVALID_FILE_ATTRIBUTES) ;
+
+  for (int usual = 0 ; usual < 2 ; usual++)
+  {
+    CHECK_CONTEXT (usual ? "the font that the old window had by itself" : "a font that the user had chosen") ;
+    DeleteFileA (file.c_str ()) ;
+    WriteDefaultSettingsFile (file.c_str (), "C:\\Docs\\") ;
+    const std::string open = SectionText (file, "Open Files") ;
+    CHECK (open.find ("File0=") != std::string::npos) ;
+    CHECK (MessageOldFontPending ()) ;
+    CarryOverMessageFont (usual ? "Lucida Console" : "Courier New", usual ? 800 : 1000, usual != 0) ;
+    CHECK (!MessageOldFontPending ()) ;
+    MessageSettings got ;
+    MessageSettingsRead (file.c_str (), &got) ;
+    CHECK_EQ (got.FontName, std::string (usual ? "" : "Courier New")) ;
+    CHECK_EQ (got.FontSizeCenti, usual ? 0 : 1000) ;
+    CHECK_EQ (SectionText (file, "Open Files"), open) ;
+    const std::string first = SectionText (file, "Messages") ;
+    CarryOverMessageFont ("Arial", 1200, false) ;                                   // (only once)
+    CHECK_EQ (SectionText (file, "Messages"), first) ;
+  }
+  CHECK_CONTEXT ("temporary folder removed") ;
+  CHECK (folder.Remove ()) ;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
 // The page Messages of the Preferences (options.h, moWrap to moRemember). What is changed there counts for the page and for the pane, also while
 // pvedit.ini cannot be written: the editor says then that changes are kept until the program ends.
 

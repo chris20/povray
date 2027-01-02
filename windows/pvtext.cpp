@@ -572,8 +572,9 @@ void update_message_pane_style (void)
 }
 
 // The old message window's font ([Messages] Font and FontSize in pvengine.ini) becomes the pane's, once, if it was not
-// that window's default; nothing else of the old window's settings is read
-static void carry_over_message_font (void)
+// that window's default; nothing else of the old window's settings is read. To be called when the editor has read its
+// settings (EditRestoreState ()), and with that has made the file that the font goes into.
+void carry_over_message_font (void)
 {
   char        face [LF_FACESIZE] ;
 
@@ -596,7 +597,6 @@ int initialise_message_display (void)
     PovMessageBox ("Failed to create the message pane", "Initialize Message Display - Fatal Error") ;
     return (1) ;
   }
-  carry_over_message_font () ;
   msgmodel_initialise () ;
   update_message_pane_style () ;
   buffer_str (NULL, NULL) ;

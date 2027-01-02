@@ -6151,6 +6151,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
   ::EditQuietOpenErrors (UnattendedStart ()) ;
   EditRestoreState (!NoRestore) ;
   // the editor's settings are read now: its colour scheme and font, which the pane follows
+  carry_over_message_font () ;
   update_message_pane_style () ;
   msgmodel_set_max_lines (EditGetMessageMaxLines ()) ;
 

@@ -230,16 +230,18 @@ BEGIN
     CONTROL         "",IDC_STATUS_PROGRESS,"msctls_progress32",WS_BORDER,7,44,95,10
 END
 
-IDD_RENDERALTERNATEFILE DIALOGEX 0, 0, 380, 131
+// (its text has the height that the text needs: FitToText in pvnotices.h)
+IDD_RENDERALTERNATEFILE DIALOGEX 0, 0, 380, 153
 STYLE DS_SETFONT | DS_MODALFRAME | DS_SETFOREGROUND | DS_FIXEDSYS | DS_NOFAILCREATE | DS_CENTER | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU
 CAPTION "Render Alternate File?"
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
-    DEFPUSHBUTTON   "&Yes, For This Session",IDYES,12,112,82,14
-    PUSHBUTTON      "Yes, &This Time Only",IDOK,103,112,82,14
-    PUSHBUTTON      "&No, Don't Ask Again",IDNO,194,112,82,14
-    PUSHBUTTON      "&Help",IDHELP,285,112,82,14
-    LTEXT           "text\ntext\ntext\ntext\ntext\ntext\ntext\ntext\ntext\ntext\n",IDC_ALTERNATEFILETEXT,12,3,355,100
+    DEFPUSHBUTTON   "&Yes, For This Session",IDYES,12,114,113,14
+    PUSHBUTTON      "Yes, &This Time Only",IDOK,133,114,113,14
+    PUSHBUTTON      "&No, Don't Ask Again",IDNO,254,114,113,14
+    PUSHBUTTON      "&Don't Render",IDCANCEL,133,132,113,14
+    PUSHBUTTON      "&Help",IDHELP,254,132,113,14
+    LTEXT           "text\ntext\ntext\ntext\ntext\ntext\ntext\ntext\ntext\ntext\n",IDC_ALTERNATEFILETEXT,12,7,355,100,SS_NOPREFIX | SS_EDITCONTROL
 END
 
 
@@ -802,8 +804,8 @@ BEGIN
     BEGIN
         RIGHTMARGIN, 367
         VERTGUIDE, 12
-        BOTTOMMARGIN, 126
-        HORZGUIDE, 111
+        BOTTOMMARGIN, 146
+        HORZGUIDE, 114
     END
 
     IDD_SAVEMODIFIED, DIALOG

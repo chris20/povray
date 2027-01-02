@@ -4453,7 +4453,7 @@ LRESULT CALLBACK PovMainWndProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM 
                      IncludeAlternateDecisionMap.insert(pair<string, bool>(fn, false));
                      break;
 
-                   case IDCANCEL:
+                   case IDCANCEL:                   // "Don't Render", or Esc
                    default:                         // no answer: the program ends
                      return (0) ;
                  }

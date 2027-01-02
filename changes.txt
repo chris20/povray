@@ -2328,6 +2328,10 @@ Miscellaneous:
   - POV-Ray for Windows: the window with the license did not react to `Esc` and
     its close button, and its text had `&lt;` and `&gt;` for angle brackets.
 
+  - POV-Ray for Windows: the question that comes when an include file is to be
+    rendered cut off the end of its text, and its `Help` button did nothing. It
+    has a button `Don't Render` as well now, which does what `Esc` does.
+
   - POV-Ray for Windows: with `Restrict Read And Write` and `/INIDIR`, no scene
     could be rendered if the settings folder had a `povray.ini`: the program
     was not allowed to read it.

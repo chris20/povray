@@ -4,7 +4,8 @@
 ///
 /// What a user is told the first time (windows/pvnotices.h): which notices are
 /// due after a render, that they come in one window, and that the window is as
-/// high as its text. The windows here are never shown.
+/// high as its text, and as wide as a path in it. Also the texts of other boxes.
+/// The windows here are never shown.
 ///
 /// @copyright
 /// @parblock
@@ -254,6 +255,24 @@ TEST_GROUP (NoticesNoSceneInTheFile)
   }
 }
 
+// An include file is to be rendered: the scene that used it last may be meant.
+
+TEST_GROUP (NoticesAlternateFile)
+{
+  const std::string     file = "C:\\Scenes\\R&D 100%s\\shapes.inc" ;
+  const std::string     other = "\\\\server\\My Scenes\\{x} room.pov" ;
+  const std::string     text = AlternateFileText (file, other, "Yes, For Now", "Yes, Once", "No, Never", "Nothing") ;
+
+  CHECK_CONTEXT ("%s", text.c_str ()) ;
+  // both files with their folders, the other one on a line of its own; from there on they go by their names
+  CHECK_EQ (text.find ("You have requested to render '" + file + "'.\n"), (size_t) 0) ;
+  CHECK (Has (text, "\n\t" + other + "\n")) ;
+  CHECK (Has (text, "POV-Ray will render {x} room.pov instead of shapes.inc.")) ;
+  // each answer is explained by the name that its button has
+  for (const char *button : { "\"Yes, For Now\"", "\"Yes, Once\"", "\"No, Never\"", "\"Nothing\"" })
+    CHECK (Has (text, button)) ;
+}
+
 TEST_GROUP (NoticesKeepTheName)
 {
   RenderEnd             end = FirstRender () ;
@@ -288,6 +307,20 @@ class TextWindow
     {
       SetWindowText (Text, What.c_str ()) ;
       FitToText (m_Window, TextId) ;
+    }
+
+    // makes the window wide enough for these lines, if it gets no wider than Most
+    void Widen (const std::string &Lines, int Most)
+    {
+      WidenForLines (m_Window, TextId, Lines, Most) ;
+    }
+
+    int Wide (void) const
+    {
+      RECT              r ;
+
+      GetWindowRect (m_Window, &r) ;
+      return (r.right - r.left) ;
     }
 
     RECT Place (HWND Child) const
@@ -388,6 +421,42 @@ TEST_GROUP (NoticesWindowAsHighAsItsText)
   // no text at all keeps the room for a line
   w.Say ("") ;
   CHECK_EQ (High (w.Place (w.Text)), line) ;
+}
+
+TEST_GROUP (NoticesWindowAsWideAsAPath)
+{
+  const std::string     path = "C:\\" + std::string (20, 'w') + "\\" + std::string (20, 'm') + "\\room.pov" ;
+  const std::string     lines = "You have requested to render this:\n\t" + path ;
+  TextWindow            w ;
+  const int             line = w.Line () ;
+  const int             wide = w.Wide () ;
+  const RECT            text = w.Place (w.Text) ;
+  const RECT            button = w.Place (w.Button) ;
+  const RECT            heading = w.Place (w.Heading) ;
+
+  // what fits already changes nothing
+  w.Widen ("A short line.\nAnd another one.", 5000) ;
+  CHECK_EQ (w.Wide (), wide) ;
+  CHECK_EQ (w.Place (w.Text).right, text.right) ;
+
+  w.Say (lines) ;
+  CHECK (High (w.Place (w.Text)) > 2 * line) ;
+  w.Widen (lines, 5000) ;
+  const int             more = w.Wide () - wide ;
+  CHECK (more > 0) ;
+  w.Say (lines) ;
+  CHECK_EQ (High (w.Place (w.Text)), 2 * line) ;
+  CHECK_EQ (w.Place (w.Text).left, text.left) ;
+  CHECK_EQ (w.Place (w.Text).right, text.right + more) ;
+  // what stands below the text stays in the middle, what stands above it where it is
+  CHECK_EQ (w.Place (w.Button).left, button.left + more / 2) ;
+  CHECK_EQ (w.Place (w.Heading).left, heading.left) ;
+
+  // no wider than the screen: then the path is broken
+  w.Widen ("\t" + path + path + path + path, wide + more + 40) ;
+  CHECK_EQ (w.Wide (), wide + more + 40) ;
+  w.Widen ("\t" + path + path + path + path, wide) ;
+  CHECK_EQ (w.Wide (), wide + more + 40) ;
 }
 
 TEST_GROUP (NoticesLongNamesAreBroken)

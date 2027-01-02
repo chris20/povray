@@ -139,6 +139,66 @@ std::string NoSceneInFile (const std::string &IniFile)
           "a line such as Input_File_Name=scene.pov. To render a scene that is open in the editor, choose its tab first.") ;
 }
 
+std::string AlternateFileText (const std::string &File, const std::string &Other, const std::string &Always, const std::string &Once,
+                               const std::string &Never, const std::string &Neither)
+{
+  const std::string     name = File.substr (File.find_last_of ("\\/") + 1) ;
+  const std::string     other = Other.substr (Other.find_last_of ("\\/") + 1) ;
+
+  return ("You have requested to render '" + File + "'.\n\n"
+          "This is an include file that has been used by another render during this session. The most recent use of " + name + " was when rendering the "
+          "below file:\n\n"
+          "\t" + Other + "\n\n"
+          "If you prefer, POV-Ray will render " + other + " instead of " + name + ".\n\n"
+          "If you select \"" + Always + "\", POV will render " + other + " and remember your choice for this session. "
+          "If you select \"" + Once + "\", you will be asked next time you render " + name + ". "
+          "If you select \"" + Never + "\", POV will render " + name + " and won't bug you about it for the remainder of this session. "
+          "With \"" + Neither + "\" neither of them is rendered.") ;
+}
+
+// how large these words are in a control as it draws them; broken into lines at a width, or not (0)
+static SIZE Measured (HWND Text, const char *Words, int Width)
+{
+  const HDC             dc = GetDC (Text) ;
+  const HGDIOBJ         old = SelectObject (dc, (HFONT) SendMessage (Text, WM_GETFONT, 0, 0)) ;
+  RECT                  r = { 0, 0, Width, 0 } ;
+
+  DrawText (dc, *Words == '\0' ? " " : Words, -1, &r, DT_CALCRECT | DT_EXPANDTABS | DT_NOPREFIX | (Width > 0 ? DT_WORDBREAK | DT_EDITCONTROL : 0)) ;
+  SelectObject (dc, old) ;
+  ReleaseDC (Text, dc) ;
+  const SIZE            size = { r.right, r.bottom } ;
+  return (size) ;
+}
+
+void WidenForLines (HWND Window, int Control, const std::string &Lines, int Most)
+{
+  const HWND            text = GetDlgItem (Window, Control) ;
+  RECT                  window ;
+  RECT                  now ;
+  RECT                  r ;
+
+  GetWindowRect (Window, &window) ;
+  GetWindowRect (text, &now) ;
+  MapWindowPoints (NULL, Window, (POINT *) &now, 2) ;
+
+  // (a little more than they measure: a line that only just fits may be broken all the same)
+  const int             wide = Measured (text, Lines.c_str (), 0).cx + 10 - (now.right - now.left) ;
+  const int             room = Most - (window.right - window.left) ;
+  const int             more = wide < room ? wide : room ;
+  if (more <= 0)
+    return ;
+  for (HWND child = GetWindow (Window, GW_CHILD) ; child != NULL ; child = GetWindow (child, GW_HWNDNEXT))
+  {
+    GetWindowRect (child, &r) ;
+    MapWindowPoints (NULL, Window, (POINT *) &r, 2) ;
+    if (child == text)
+      SetWindowPos (child, NULL, 0, 0, r.right - r.left + more, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE) ;
+    else if (r.top >= now.bottom)
+      SetWindowPos (child, NULL, r.left + more / 2, r.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) ;
+  }
+  SetWindowPos (Window, NULL, 0, 0, window.right - window.left + more, window.bottom - window.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE) ;
+}
+
 void FitToText (HWND Window, int Control)
 {
   const HWND            text = GetDlgItem (Window, Control) ;
@@ -150,15 +210,7 @@ void FitToText (HWND Window, int Control)
   GetWindowRect (text, &now) ;
   MapWindowPoints (NULL, Window, (POINT *) &now, 2) ;
 
-  // measured as the control draws it
-  const HDC             dc = GetDC (text) ;
-  const HGDIOBJ         old = SelectObject (dc, (HFONT) SendMessage (text, WM_GETFONT, 0, 0)) ;
-  SetRect (&r, 0, 0, now.right - now.left, 0) ;
-  DrawText (dc, words [0] == '\0' ? " " : &words [0], -1, &r, DT_CALCRECT | DT_WORDBREAK | DT_EDITCONTROL | DT_EXPANDTABS | DT_NOPREFIX) ;
-  SelectObject (dc, old) ;
-  ReleaseDC (text, dc) ;
-
-  const int             more = r.bottom - (now.bottom - now.top) ;
+  const int             more = Measured (text, &words [0], now.right - now.left).cy - (now.bottom - now.top) ;
   if (more == 0)
     return ;
   for (HWND child = GetWindow (Window, GW_CHILD) ; child != NULL ; child = GetWindow (child, GW_HWNDNEXT))

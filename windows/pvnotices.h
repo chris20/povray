@@ -89,9 +89,17 @@ std::string NoSceneInTab (bool Samples) ;
 std::string NoFileInTab (void) ;
 std::string NoSceneInFile (const std::string &IniFile) ;
 
+// The question before an include file is rendered that a scene has used: File is the include file, Other that scene. The last four are the names of
+// the buttons: Other each time and for the rest of the session, Other now, File itself each time, and nothing at all.
+std::string AlternateFileText (const std::string &File, const std::string &Other, const std::string &Always, const std::string &Once,
+                               const std::string &Never, const std::string &Neither) ;
+
 // Makes a window as high as the text in one of its controls needs, at the width that the control has; what stands below the text moves
 // along. The control is a static with SS_EDITCONTROL (a long name without spaces is broken, not cut off) and SS_NOPREFIX.
 void FitToText (HWND Window, int Control) ;
+// Before that: makes the window and the control wider where one of these Lines of the text would be broken, but the window not wider than Most.
+// What stands below the text stays in the middle.
+void WidenForLines (HWND Window, int Control, const std::string &Lines, int Most) ;
 
 }
 

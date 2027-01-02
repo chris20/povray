@@ -249,7 +249,7 @@ TEST_GROUP (HelpPagesOfTheProgram)
   {
     "Adding New Resolutions", "Bug Reports", "Contributors to POV-Ray", "File Queue", "Keep Single Instance", "Preset Rendering Options",
     "Render Window", "Render Window Menu", "Run Benchmark", "Scene Description Language", "Support Library Licenses", "Toolbar Command Line",
-    "associations", "auto-reload", "command-line dialog", "command-line options", "drag and drop", "welcome",
+    "alternate render file", "associations", "auto-reload", "command-line dialog", "command-line options", "drag and drop", "welcome",
   } ;
   RenderEnd                     end = RenderEnd () ;
 

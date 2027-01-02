@@ -44,6 +44,8 @@
 #include <shellapi.h>
 #include <setjmp.h>
 #include <string.h>
+#include <algorithm>
+#include <string>
 #include "pvengine.h"
 #include "resource.h"
 #include "pvedit.h"
@@ -162,25 +164,6 @@ char *SelectSound (HWND hWnd, char *currentSound)
   return (NULL) ;
 }
 
-SIZE *GetTextExtent (HWND hWnd, LPCSTR text)
-{
-  int         result ;
-  HDC         hDC ;
-  HFONT       hFont = (HFONT) SendMessage (hWnd, WM_GETFONT, 0, 0) ;
-  static SIZE extent ;
-
-  if (hFont == NULL)
-    return (0) ;
-  hDC = GetDC (hWnd) ;
-  HFONT hOldFont = (HFONT) SelectObject (hDC, hFont);
-  result = GetTextExtentPoint32 (hDC, text, (int) strlen(text), &extent) ;
-  SelectObject (hDC, hOldFont) ;
-  ReleaseDC (hWnd, hDC) ;
-  if (!result)
-    return (0) ;
-  return (&extent) ;
-}
-
 int GetTextWidth (HWND hWnd, LPCSTR text)
 {
   int         width = 0;
@@ -209,15 +192,15 @@ int GetTextWidth (HWND hWnd, LPCSTR text)
   return width;
 }
 
-void NudgeChildWindow (HWND hDlg, int idItem, int pixels)
+// the name of a button as it is read: without the mark of its letter
+static std::string ButtonName (HWND hDlg, int idItem)
 {
-  RECT        rect ;
-  HWND        hWnd ;
+  char        name [64] ;
 
-  hWnd = GetDlgItem (hDlg, idItem) ;
-  GetWindowRect (hWnd, &rect) ;
-  ScreenToClient (hDlg, (LPPOINT) &rect) ;
-  SetWindowPos (hWnd, NULL, rect.left + pixels, rect.top, 0, 0, SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER) ;
+  GetDlgItemText (hDlg, idItem, name, sizeof (name)) ;
+  std::string s (name) ;
+  s.erase (std::remove (s.begin (), s.end (), '&'), s.end ()) ;
+  return (s) ;
 }
 
 INT_PTR CALLBACK PovShortCommandLineDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
@@ -539,55 +522,37 @@ INT_PTR CALLBACK PovFeatureAdviceDialogProc (HWND hDlg, UINT message, WPARAM wPa
 
 INT_PTR CALLBACK RenderAlternativeFileDialogProc (HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
-  int                   width ;
-  int                   max = 0;
-  int                   diff ;
-  char                  str [8192] ;
-  char                  *s = str;
-  char                  *s2;
-  char                  srcname[_MAX_PATH];
-  char                  altname[_MAX_PATH];
-  RECT                  rect ;
-  HWND                  hText ;
-  const char            *src = source_file_name;
-  const char            *alt = (LPCSTR) lParam;
+  static const char     help [] = "alternate render file" ;
+  const UINT            FitMessage = WM_APP + 1 ;
 
   switch (message)
   {
     case WM_INITDIALOG :
-         splitpath(src, NULL, srcname);
-         splitpath(alt, NULL, altname);
-         hText = GetDlgItem (hDlg, IDC_ALTERNATEFILETEXT) ;
-         s += sprintf(s, "You have requested to render '%s'.\n\n", src);
-         max = GetTextExtent(hText, str)->cx;
-         s += sprintf(s, "This is an include file that has been used by another render during this session. ");
-         s += sprintf(s, "The most recent use of %s was when rendering the below file:\n\n", srcname);
-         s += sprintf(s2 = s, "\t%s\n\n", alt);
-         if ((width = GetTextExtent(hText, s2)->cx) > max)
-           max = width;
-         s += sprintf(s, "If you prefer, POV-Ray will render %s instead of %s.\n\n", altname, srcname);
-         s += sprintf(s, "If you select \"Yes, For This Session\", POV will render %s and remember your choice for this session. ", altname);
-         s += sprintf(s, "If you select \"Yes, This Time\", you will be asked next time you render %s. ", srcname);
-         s += sprintf(s, "If you select \"No, Don't Ask Again\", POV will render %s and won't bug you about it for the remainder of this session.\n", srcname);
-         SetDlgItemText (hDlg, IDC_ALTERNATEFILETEXT, str) ;
-         if (max <= 0)
-           return (false) ;
-         GetClientRect (hText, &rect) ;
-         if (rect.right >= max + 10)
-           return (false) ;
-         diff = max - rect.right + 10 ;
-         SetWindowPos (hText, NULL, 0, 0, rect.right + diff, rect.bottom, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOZORDER) ;
-         GetWindowRect (hDlg, &rect) ;
-         rect.right -= rect.left ;
-         rect.bottom -= rect.top ;
-         rect.right += diff ;
-         SetWindowPos (hDlg, NULL, 0, 0, rect.right + 10, rect.bottom, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOZORDER) ;
-         diff /= 2 ;
-         NudgeChildWindow (hDlg, IDYES, diff) ;
-         NudgeChildWindow (hDlg, IDOK, diff) ;
-         NudgeChildWindow (hDlg, IDNO, diff) ;
-         NudgeChildWindow (hDlg, IDHELP, diff) ;
-         return (false) ;
+    {
+         // (the text calls the buttons by the names that they have)
+         const std::string other ((LPCSTR) lParam) ;
+         const std::string text = AlternateFileText (source_file_name, other, ButtonName (hDlg, IDYES), ButtonName (hDlg, IDOK),
+                                                     ButtonName (hDlg, IDNO), ButtonName (hDlg, IDCANCEL)) ;
+         MONITORINFO       screen = { sizeof (screen) } ;
+
+         SetHelpWord (help) ;
+         SetDlgItemText (hDlg, IDC_ALTERNATEFILETEXT, text.c_str ()) ;
+         // the two files are shown on one line each, if the screen has the room
+         if (GetMonitorInfo (MonitorFromWindow (hDlg, MONITOR_DEFAULTTONEAREST), &screen))
+           WidenForLines (hDlg, IDC_ALTERNATEFILETEXT, text.substr (0, text.find ('\n')) + "\n\t" + other, screen.rcWork.right - screen.rcWork.left) ;
+         FitToText (hDlg, IDC_ALTERNATEFILETEXT) ;
+         CenterWindowRelative (main_window, hDlg, true, true) ;
+         return (true) ;
+    }
+
+    case WM_DPICHANGED :
+         // (once the dialog manager has done its own part: the lines may be broken elsewhere at another scale)
+         PostMessage (hDlg, FitMessage, 0, 0) ;
+         break ;
+
+    case FitMessage :
+         FitToText (hDlg, IDC_ALTERNATEFILETEXT) ;
+         return (true) ;
 
     case WM_COMMAND :
          switch (LOWORD (wParam))
@@ -597,6 +562,10 @@ INT_PTR CALLBACK RenderAlternativeFileDialogProc (HWND hDlg, UINT message, WPARA
            case IDNO :
            case IDCANCEL :
                 EndDialog (hDlg, LOWORD(wParam)) ;
+                return (true) ;
+
+           case IDHELP :
+                ShowHelp (help) ;
                 return (true) ;
          }
          break ;

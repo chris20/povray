@@ -59,6 +59,7 @@ const struct
 OwnWords [] =
 {
   { "Adding New Resolutions",       "Documentation:Windows_Section_3#Adding_New_Resolutions" },
+  { "alternate render file",        "Documentation:Windows_Section_2#Using_the_Internal_Editor" },
   { "associations",                 "Documentation:Windows_Section_2#File_Associations" },
   { "auto-reload",                  "Documentation:Windows_Section_5.1#Auto-Reload_sub-menu" },
   { "Bug Reports",                  "Documentation:Windows_Section_6#Bug_Reports" },

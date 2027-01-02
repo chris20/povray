@@ -41,7 +41,7 @@
 #include <string>
 
 // The help is in the help file, povray.chm. A program that has none shows the same pages on the web, in the user's browser. That happens
-// only when the user asks for help.
+// only when the user asks for help. The settings can name another place for the pages, which comes before both.
 
 namespace povwin
 {
@@ -53,6 +53,10 @@ void SetHelpFile (const std::string &Name) ;
 // tells its builds apart; Before is the version that was used before it. Either of the last two can be empty.
 void SetHelpAsker (const std::string &Version, const std::string &Build, const std::string &Before) ;
 
+// The other place, as somebody has written it into the settings (HelpSite in pvhelppages.h). What comes back is the address that the program
+// makes of it; it is empty if Setting can't be used, and the help stays where it is without one.
+std::string SetHelpSite (const std::string &Setting) ;
+
 // Shows what the help has about a word; about which words it has something says FindHelp (). F1 asks for the same word from then on.
 void ShowHelp (const std::string &Word) ;
 
@@ -63,7 +67,7 @@ void ShowHelpContents (void) ;
 void SetHelpWord (const std::string &Word) ;
 void ShowHelpOnThatWord (void) ;
 
-// Shows a word in the help file. false: there is no such file, or it did not open.
+// Shows a word in the help file. false: the help is not in such a file, or it did not open.
 bool ShowInHelpFile (HWND Owner, const std::string &Word) ;
 
 }

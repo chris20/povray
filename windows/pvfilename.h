@@ -62,6 +62,9 @@ std::string NameToUse (const std::wstring& Name) ;
 // a text of the program, or a name that it has, for a function of Windows that takes every character
 std::wstring WideText (const char *Text) ;
 
+// Text from an INI file, or a message about it. What can be read as UTF-8 is taken as that, as POV-Ray does.
+std::wstring WideIniText (const std::string& Text) ;
+
 // In place of GetOpenFileName and GetSaveFileName. Only those of the chosen files come back that the program can name; when
 // a name for saving is none of these, the dialog comes again. The user is told, also when the names are too long for the
 // caller. No hooks, templates or custom filters, and neither lpstrFileTitle nor nFileExtension is given back.

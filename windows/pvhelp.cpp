@@ -37,8 +37,12 @@
 
 #include <htmlhelp.h>
 #include <shellapi.h>
+#include <shlwapi.h>
 
+#include "pvfilename.h"
 #include "pvhelppages.h"
+
+#pragma comment (lib, "shlwapi")
 
 namespace povwin
 {
@@ -67,7 +71,27 @@ bool HaveHelpFile (void)
 {
   const DWORD   attributes = GetFileAttributesA (HelpFile.c_str ()) ;
 
-  return (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) ;
+  return (Asker.Site.empty () && attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) ;
+}
+
+// Windows takes the address of a page on this computer for the name of a file, and drops what stands behind the name. So the browser is given
+// such an address in the way in which Windows gives it those of the web. false: there is no command for that (an app from the store has none).
+bool OpenInBrowser (const std::string &Page)
+{
+  WCHAR                 command [2048] ;
+  DWORD                 size = sizeof (command) / sizeof (command [0]) ;
+  STARTUPINFOW          startup = { sizeof (startup) } ;
+  PROCESS_INFORMATION   process ;
+
+  if (FAILED (AssocQueryStringW (ASSOCF_IS_PROTOCOL, ASSOCSTR_COMMAND, L"https", L"open", command, &size)))
+    return (false) ;
+  std::wstring          line = BrowserCommand (command, Page) ;
+  // (with the usual priority, or it would get the one of this program, which can be low)
+  if (!CreateProcessW (NULL, &line [0], NULL, NULL, FALSE, NORMAL_PRIORITY_CLASS, NULL, NULL, &startup, &process))
+    return (false) ;
+  CloseHandle (process.hThread) ;
+  CloseHandle (process.hProcess) ;
+  return (true) ;
 }
 
 void OpenPage (const std::string &Page)
@@ -85,12 +109,13 @@ void OpenPage (const std::string &Page)
     return ;
   opening = true ;
   if (!again)
-    opened = (INT_PTR) ShellExecuteA (NULL, NULL, Page.c_str (), NULL, NULL, SW_SHOWNORMAL) > 32 ;
+    opened = (Page.compare (0, 5, "file:") == 0 && OpenInBrowser (Page)) ||
+             (INT_PTR) ShellExecuteA (NULL, NULL, Page.c_str (), NULL, NULL, SW_SHOWNORMAL) > 32 ;
   opening = false ;
   last = Page ;
   when = GetTickCount () ;
   if (!opened)
-    MessageBoxA (GetActiveWindow (), ("The help is on the web, but this page of it could not be opened in a browser:\n\n" + Page).c_str (),
+    MessageBoxA (GetActiveWindow (), ("This page of the help could not be opened in a browser:\n\n" + Page).c_str (),
                  "POV-Ray for Windows", MB_OK | MB_ICONEXCLAMATION) ;
 }
 
@@ -107,6 +132,16 @@ void SetHelpAsker (const std::string &Version, const std::string &Build, const s
   Asker.Version = Version ;
   Asker.Build = Build ;
   Asker.Before = Before ;
+}
+
+std::string SetHelpSite (const std::string &Setting)
+{
+  const std::wstring    wide = WideIniText (Setting) ;
+  std::string           text (3 * wide.size (), '\0') ;                 // (no character takes more in UTF-8)
+
+  text.resize (WideCharToMultiByte (CP_UTF8, 0, wide.c_str (), (int) wide.size (), &text [0], (int) text.size (), NULL, NULL)) ;
+  Asker.Site = HelpSite (text) ;
+  return (Asker.Site) ;
 }
 
 void SetHelpWord (const std::string &Word)

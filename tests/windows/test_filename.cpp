@@ -178,11 +178,17 @@ TEST_GROUP (FileNameInTheCodePage)
   CHECK_EQ (WideText (""), L"") ;
   CHECK_EQ (WideText (NULL), L"") ;
 
+  // a text that somebody has typed into a file can be in UTF-8 as well
+  CHECK_EQ (WideIniText ("f\xC3\xBCr.pov"), L"f\u00fcr.pov") ;
+  CHECK_EQ (WideIniText ("C:\\Scenes"), L"C:\\Scenes") ;
+  CHECK_EQ (WideIniText (""), L"") ;
+
   // a character that the page has arrives as itself, there and back
   if (EveryCharacter || GetACP () == 1252)
   {
     CHECK (NameInCodePage (L"f\u00fcr.pov", name)) ;
     CHECK_EQ (WideText (name.c_str ()), L"f\u00fcr.pov") ;
+    CHECK_EQ (WideIniText (name.c_str ()), L"f\u00fcr.pov") ;
   }
   // one that it lacks is not replaced by a similar one
   CHECK_EQ (NameInCodePage (L"C:\\one" SLASH L"half.pov", name), EveryCharacter) ;

@@ -172,6 +172,66 @@ TEST_GROUP (HelpAddressTellsWhoAsks)
   CHECK_EQ (HelpAddress ("torus", { "3.8&a=b", "x+y #z", "100%\xE4" }), Site + "?topic=torus&page=Reference:Torus&version=3.8%26a%3Db&build=x%2By%20%23z&previous=100%25%E4") ;
 }
 
+TEST_GROUP (HelpAddressOnAnotherSite)
+{
+  HelpAsker             asker = { "3.8.0-beta.3", "", "" } ;
+
+  asker.Site = "http://localhost:8000/" ;
+  CHECK_EQ (HelpAddress ("repeat", asker), std::string ("http://localhost:8000/?topic=repeat&page=Reference:Warp&section=Repeat_Warp&version=3.8.0-beta.3#Repeat_Warp")) ;
+  CHECK_EQ (HelpAddress ("", asker), std::string ("http://localhost:8000/?page=Documentation:Contents&version=3.8.0-beta.3")) ;
+  // one that has values of its own keeps them
+  asker.Site = "http://localhost/help.php?set=3.8" ;
+  CHECK_EQ (HelpAddress ("torus", asker), std::string ("http://localhost/help.php?set=3.8&topic=torus&page=Reference:Torus&version=3.8.0-beta.3")) ;
+  CHECK_EQ (HelpAddress ("", asker), std::string ("http://localhost/help.php?set=3.8&page=Documentation:Contents&version=3.8.0-beta.3")) ;
+  // a page on this computer gets the same as a site
+  asker.Site = "file:///C:/docs/help.html" ;
+  CHECK_EQ (HelpAddress ("Round_Box", asker), std::string ("file:///C:/docs/help.html?topic=Round_Box&page=Reference:Shapes.inc&version=3.8.0-beta.3#:~:text=Round_Box")) ;
+}
+
+TEST_GROUP (HelpSiteFromTheSettings)
+{
+  // a site
+  for (const char *site : { "https://docs.example.org/pov/", "http://localhost:8000", "http://127.0.0.1:8000/help.php?set=3.8" })
+    CHECK_EQ (HelpSite (site), std::string (site)) ;
+  CHECK_EQ (HelpSite ("HTTPS://NAS/Help/"), std::string ("https://NAS/Help/")) ;
+
+  // a page on this computer, by its address or by its path
+  CHECK_EQ (HelpSite ("file:///C:/docs/help.html"), std::string ("file:///C:/docs/help.html")) ;
+  CHECK_EQ (HelpSite ("File:///c:/docs/help.HTM?set=3.8"), std::string ("file:///c:/docs/help.HTM?set=3.8")) ;
+  CHECK_EQ (HelpSite ("C:\\docs\\help.html"), std::string ("file:///C:/docs/help.html")) ;
+  CHECK_EQ (HelpSite ("d:/docs/help.htm"), std::string ("file:///d:/docs/help.htm")) ;
+  CHECK_EQ (HelpSite ("file:///C:\\docs\\help.html?from=C:\\x"), std::string ("file:///C:/docs/help.html?from=C:%5Cx")) ;
+  // a path can have signs in it that mean something else in an address; an address has those written with their number already
+  CHECK_EQ (HelpSite ("C:\\My docs\\50% #1 \xC3\xA4.html"), std::string ("file:///C:/My%20docs/50%25%20%231%20%C3%A4.html")) ;
+  CHECK_EQ (HelpSite ("file:///C:/My docs/50%25 \xC3\xA4.html"), std::string ("file:///C:/My%20docs/50%25%20%C3%A4.html")) ;
+  // and nothing in one can end the command that starts the browser with it
+  CHECK_EQ (HelpSite ("http://localhost/a\" \"b"), std::string ("http://localhost/a%22%20%22b")) ;
+
+  // All else can't be used. Above all, a line in the settings never starts a program.
+  for (const char *other : { "", "  ", "www.povray.org/help/", "ftp://localhost/", "javascript:alert(1)", "http://", "https:///help", "http://?help",
+                             "notepad.exe", "C:\\Windows\\notepad.exe", "file:///C:/Windows/notepad.exe", "file:///C:/Windows/notepad.exe?help.html",
+                             "file:///C:/Windows/notepad.exe%00.html",
+                             "C:\\docs", "C:\\docs\\", "file:///C:/docs/", "C:help.html", "docs\\help.html", "\\docs\\help.html", "file:///docs/help.html", "file:C:/docs/help.html",
+                             "\\\\server\\docs\\help.html", "file://server/docs/help.html",
+                             "http://localhost/#help", "file:///C:/docs/help.html#top" })           // (the place on the page comes behind the #)
+  {
+    CHECK_CONTEXT ("%s", other) ;
+    CHECK_EQ (HelpSite (other), std::string ()) ;
+  }
+}
+
+TEST_GROUP (HelpPageForTheBrowser)
+{
+  const std::string     page = "file:///C:/docs/help.html?topic=torus" ;
+
+  // the commands of Firefox, and of Edge and Chrome
+  CHECK_EQ (BrowserCommand (L"\"C:\\Program Files\\Mozilla Firefox\\firefox.exe\" -osint -url \"%1\"", page),
+            L"\"C:\\Program Files\\Mozilla Firefox\\firefox.exe\" -osint -url \"file:///C:/docs/help.html?topic=torus\"") ;
+  CHECK_EQ (BrowserCommand (L"\"C:\\Edge\\msedge.exe\" --single-argument %1", page), L"\"C:\\Edge\\msedge.exe\" --single-argument file:///C:/docs/help.html?topic=torus") ;
+  // one that has no place for an address gets it at its end
+  CHECK_EQ (BrowserCommand (L"C:\\browser.exe", page), L"C:\\browser.exe \"file:///C:/docs/help.html?topic=torus\"") ;
+}
+
 TEST_GROUP (HelpPageOfAnUnknownWord)
 {
   for (const char *word : { "", ";", " ", "#", "My_Texture", "toru", "torus_", "a b", "%41", "../Main_Page", "Rendering", "Menu", "*", "3" })

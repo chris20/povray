@@ -196,15 +196,6 @@ bool IsBesideScene (const std::string& folder)
   return (folder.empty () || (strchr ("\\/", folder [0]) == NULL && (folder.size () < 2 || folder [1] != ':'))) ;
 }
 
-// Text from an INI file, or a message about it. What can be read as UTF-8 is taken as that, as POV-Ray does.
-std::wstring WideIniText (const std::string& text)
-{
-  std::wstring          wide (text.size () + 1, L'\0') ;
-  const int             length = MultiByteToWideChar (CP_UTF8, MB_ERR_INVALID_CHARS, text.c_str (), -1, &wide [0], (int) wide.size ()) ;
-
-  return (length > 0 ? wide.substr (0, length - 1) : WideText (text.c_str ())) ;
-}
-
 // When the user comes back to a list, from another page or another program, its folders are looked at again: one that was missing
 // could have been made meanwhile.
 class ComingBack

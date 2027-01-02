@@ -248,6 +248,14 @@ std::wstring WideText (const char *Text)
   return (wide) ;
 }
 
+std::wstring WideIniText (const std::string& Text)
+{
+  std::wstring          wide (Text.size () + 1, L'\0') ;
+  const int             length = MultiByteToWideChar (CP_UTF8, MB_ERR_INVALID_CHARS, Text.c_str (), -1, &wide [0], (int) wide.size ()) ;
+
+  return (length > 0 ? wide.substr (0, length - 1) : WideText (Text.c_str ())) ;
+}
+
 BOOL ChooseOpenName (OPENFILENAMEA *Choice)
 {
   return (ChooseName (Choice, false)) ;

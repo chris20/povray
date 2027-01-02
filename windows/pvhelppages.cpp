@@ -38,6 +38,8 @@
 #include <ctype.h>
 #include <string.h>
 
+#include <algorithm>
+
 namespace povwin
 {
 
@@ -146,28 +148,47 @@ HelpSubject SubjectOf (std::string Word)
   return (found) ;
 }
 
-// One more value of an address, unless it is empty. Every sign that could mean something there is written with its number.
-void AddValue (std::string *Address, const char *Name, const std::string &Value)
+// A text as it can stand in an address: every sign is written with its number, but for the plain ones and those in Stay.
+std::string Written (const std::string &Text, const char *Stay = "")
 {
   static const char     plain [] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~" ;
   static const char     digits [] = "0123456789ABCDEF" ;
+  std::string           written ;
 
-  if (Value.empty ())
-    return ;
-  *Address += Address->find ('?') == std::string::npos ? '?' : '&' ;
-  *Address += Name ;
-  *Address += '=' ;
-  for (const char c : Value)
+  for (const char c : Text)
   {
-    if (c != '\0' && strchr (plain, c) != NULL)
-      *Address += c ;
+    if (c != '\0' && (strchr (plain, c) != NULL || strchr (Stay, c) != NULL))
+      written += c ;
     else
     {
-      *Address += '%' ;
-      *Address += digits [(unsigned char) c >> 4] ;
-      *Address += digits [(unsigned char) c & 15] ;
+      written += '%' ;
+      written += digits [(unsigned char) c >> 4] ;
+      written += digits [(unsigned char) c & 15] ;
     }
   }
+  return (written) ;
+}
+
+// one more value of an address, unless it is empty
+void AddValue (std::string *Address, const char *Name, const std::string &Value)
+{
+  if (!Value.empty ())
+    *Address += (Address->find ('?') == std::string::npos ? "?" : "&") + std::string (Name) + "=" + Value ;
+}
+
+bool BeginsWith (const std::string &Text, const char *Begin)
+{
+  return (_strnicmp (Text.c_str (), Begin, strlen (Begin)) == 0) ;
+}
+
+// Whether this is the full path, with its drive, of a file that is a page by its name. The path gets the slashes of an address.
+bool IsPage (std::string *Path)
+{
+  const std::string     end = Path->substr (std::min (Path->rfind ('.'), Path->size ())) ;
+
+  std::replace (Path->begin (), Path->end (), '\\', '/') ;
+  return (isalpha ((unsigned char) Path->c_str () [0]) && Path->compare (1, 2, ":/") == 0 &&
+          (_stricmp (end.c_str (), ".html") == 0 || _stricmp (end.c_str (), ".htm") == 0)) ;
 }
 
 }
@@ -191,20 +212,55 @@ std::string HelpAddress (const std::string &Words, const HelpAsker &Asker)
 {
   const HelpSubject     found = FindHelp (Words) ;
   const std::string     section = found.Place.substr (0, found.Place.find (":~:")) ;         // (without what only tells the browser to look for the word)
-  std::string           address = Site ;
+  std::string           address = Asker.Site.empty () ? Site : Asker.Site ;
 
-  AddValue (&address, "topic", found.Topic) ;
-  address += (found.Topic.empty () ? "?page=" : "&page=") + found.Page ;                    // (the table has both of them as an address needs them)
-  if (!section.empty ())
-    address += "&section=" + section ;
-  AddValue (&address, "version", Asker.Version) ;
-  AddValue (&address, "build", Asker.Build) ;
-  AddValue (&address, "previous", Asker.Before) ;
+  AddValue (&address, "topic", Written (found.Topic)) ;
+  AddValue (&address, "page", found.Page) ;                                                 // (the table has both of them as an address needs them)
+  AddValue (&address, "section", section) ;
+  AddValue (&address, "version", Written (Asker.Version)) ;
+  AddValue (&address, "build", Written (Asker.Build)) ;
+  AddValue (&address, "previous", Written (Asker.Before)) ;
   // The place once more, for the browser: a server doesn't get to see this part, and if it only sends the browser on to the page, the browser
   // takes it along.
   if (!found.Place.empty ())
     address += "#" + found.Place ;
   return (address) ;
+}
+
+std::string HelpSite (const std::string &Setting)
+{
+  static const char     signs [] = "/:?&=%+,;@!$'()*[]" ;                                   // what has a meaning in an address, but for the #
+  static const char     file [] = "file:///" ;
+  std::string           page = Setting ;
+
+  // by its path: what has a meaning in an address is only a sign of a name here
+  if (IsPage (&page))
+    return (file + Written (page, "/:")) ;
+
+  // (what comes behind a # is the place on the page, and only the help knows that; a zero would end the name of a file)
+  if (Setting.find ('#') != std::string::npos || Setting.find ("%00") != std::string::npos)
+    return ("") ;
+  if (BeginsWith (Setting, file))
+  {
+    const std::string   rest = Setting.substr (strlen (file)) ;
+
+    page = rest.substr (0, rest.find ('?')) ;
+    return (IsPage (&page) ? file + Written (page + rest.substr (page.size ()), signs) : "") ;
+  }
+  for (const char *web : { "http://", "https://" })
+    if (BeginsWith (Setting, web) && strcspn (Setting.c_str () + strlen (web), "/?") > 0)   // (a site has a name)
+      return (web + Written (Setting.substr (strlen (web)), signs)) ;
+  return ("") ;
+}
+
+std::wstring BrowserCommand (const std::wstring &Template, const std::string &Address)
+{
+  const std::wstring    address (Address.begin (), Address.end ()) ;                        // (all of its signs are ASCII)
+  const size_t          at = Template.find (L"%1") ;
+
+  if (at == std::wstring::npos)
+    return (Template + L" \"" + address + L"\"") ;
+  return (Template.substr (0, at) + address + Template.substr (at + 2)) ;
 }
 
 // Made from the wiki's page "Reference: Keywords", which says where each keyword and option is explained, and from the marks for the index in

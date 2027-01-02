@@ -1418,7 +1418,8 @@ static void write_starter_file (int Id, const char *Name)
     DeleteFile (file.c_str ()) ;                    // (a list of sizes that breaks off is worse than none)
 }
 
-// what the message pane says about the folders in use, once it exists (WinMain prints it at the end of the start-up)
+// what the message pane says about the folders in use, and about the help if its address is set, once the pane exists (WinMain prints it at
+// the end of the start-up)
 static std::vector<std::string> PlaceNotes ;
 
 // Where the program's own files, the documents and the settings are (pvplaces.h has the rules), the question about an
@@ -1542,6 +1543,24 @@ static bool set_up_places (void)
   // once more (WinMain's first lines did it), now that the settings folder and with it the install time are known
   GenerateDumpMeta (false) ;
   return (true) ;
+}
+
+// The help is on POV-Ray's own site, unless somebody has written another address into pvengine.ini. The program only reads that line. If it
+// put its own address there, a later version that has another one would still ask at the old one.
+static void read_help_address (void)
+{
+  char                  setting [2048] ;
+
+  if (GetHKCU ("General", "HelpAddress", "", setting, sizeof (setting)) == 0)
+    return ;
+  const std::string     address = SetHelpSite (setting) ;
+  if (!address.empty ())
+  {
+    PlaceNotes.push_back ("Help address: " + address + " (set in pvengine.ini)") ;
+    return ;
+  }
+  PlaceNotes.push_back (std::string ("HelpAddress in pvengine.ini can't be used: ") + setting) ;
+  PlaceNotes.push_back ("  It has to begin with http:// or https:// and have no #, or be the full path of a page (.html) on this computer.") ;
 }
 
 // The version that was used before this one: the newest that has left its name in the settings, or in the older ones that
@@ -5970,6 +5989,7 @@ int PASCAL WinMain (HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 #else
   SetHelpAsker (POV_RAY_SOURCE_VERSION, "", VersionBeforeThis) ;
 #endif
+  read_help_address () ;
 
   // what a new version does once, it does when somebody has started it to work with it. a start that renders something
   // from the command line, or runs the demo or the benchmark, leaves it for the next one.

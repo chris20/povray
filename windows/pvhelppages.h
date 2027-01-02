@@ -57,12 +57,13 @@ struct HelpSubject
 // is none, it is the contents page, without a topic: a word that isn't known never becomes part of an address.
 HelpSubject FindHelp (const std::string &Words) ;
 
-// What the program says about itself when it asks for help. What is empty is left out of the address.
+// What the program says about itself when it asks for help, and where it asks. What is empty is left out of the address.
 struct HelpAsker
 {
   std::string   Version ;                           // "3.8.0-beta.3"
   std::string   Build ;                             // which build of it: "20270103.1200.a1b2c3d4.msvc14.win64"
   std::string   Before ;                            // the version that was used before this one: "3.8.0-beta.2"
+  std::string   Site ;                              // the address of another place for the help, from HelpSite (); empty: POV-Ray's own site
 } ;
 
 // The address to open for a word. It is one place on POV-Ray's own site, which knows where the help is. So the pages can be moved or written
@@ -72,6 +73,14 @@ struct HelpAsker
 //   page       the wiki's page about it, and section the part of it
 //   version, build, previous       what HelpAsker says
 std::string HelpAddress (const std::string &Words, const HelpAsker &Asker) ;
+
+// Another place for the help, as somebody has written it into the settings (in UTF-8): the address of a site, or of a page (.html, .htm) on
+// this computer, or the full path of such a page. What comes back is an address that the values above can follow. It is empty if the text
+// can't be used: a line in the settings can lead the help elsewhere, but it never starts a program.
+std::string HelpSite (const std::string &Setting) ;
+
+// The command that opens an address in the browser. Template is what Windows keeps for the browser, with %1 where the address belongs.
+std::wstring BrowserCommand (const std::wstring &Template, const std::string &Address) ;
 
 // A place in the wiki, and the words that it explains, with a space between them. A * in it stands for the word.
 struct HelpPlace

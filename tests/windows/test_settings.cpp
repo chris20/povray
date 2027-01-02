@@ -2284,8 +2284,8 @@ TEST_GROUP (SettingsMigrateUnwanted)
 //------------------------------------------------------------------------------------------------------------------------
 // MigrateEditorSettings with no earlier version in the registry (EditRegistryBase at a key that does not exist, or
 // /INIDIR's EditNoEarlierInstallation): it returns "" and writes the defaults file (WriteDefaultSettingsFile:
-// Version, the default font, and the four files a new user's first start opens, in [Open Files] and [Recent Files],
-// under DocumentsPath).
+// Version, the default font, and the three files a new user's first start opens, in [Open Files] and [Recent Files],
+// under DocumentsPath). Each of these comes with the program.
 
 TEST_GROUP (SettingsMigrateNoKey)
 {
@@ -2302,6 +2302,9 @@ TEST_GROUP (SettingsMigrateNoKey)
   EditRegistryBase = key.c_str () ;
   EditSettingsFolder = folder.Path ().c_str () ;
   DocumentsPath = "C:\\Docs\\" ;
+  std::string source = __FILE__ ;                   // tests\windows\test_settings.cpp in the folder of the source
+  for (int i = 0 ; i < 3 ; i++)
+    source.erase (source.find_last_of ("\\/")) ;
 
   for (int quiet = 0 ; quiet < 2 ; quiet++)
   {
@@ -2314,15 +2317,23 @@ TEST_GROUP (SettingsMigrateNoKey)
     CHECK_EQ (SectionText (file, "Editor"), std::string ("Version=1")) ;
     CHECK_EQ (SectionText (file, "Font"), std::string ("Face=Lucida Console | Size=8.25")) ;
     CHECK_EQ (SectionText (file, "Open Files"), std::string ("CurrentTab=0 | File0=C:\\Docs\\scenes\\advanced\\biscuit.pov,1,1,0,6,8,2 | "
-              "File1=C:\\Docs\\scenes\\advanced\\woodbox.pov,1,1,0,6,8,2")) ;
+              "File1=C:\\Docs\\scenes\\advanced\\woodbox.pov,1,1,0,6,8,2 | File2=C:\\Docs\\scenes\\realtime\\afterglow\\afterglow.pov,1,1,0,6,8,2")) ;
     CHECK_EQ (SectionText (file, "Recent Files"), std::string ("File0=C:\\Docs\\scenes\\advanced\\biscuit.pov,1,1,0,6,8,2 | "
-              "File1=C:\\Docs\\scenes\\advanced\\woodbox.pov,1,1,0,6,8,2")) ;
+              "File1=C:\\Docs\\scenes\\advanced\\woodbox.pov,1,1,0,6,8,2 | File2=C:\\Docs\\scenes\\realtime\\afterglow\\afterglow.pov,1,1,0,6,8,2")) ;
     EditConfigStruct got ;
     SetDefaultSettings (&got) ;
     CEditIni t (file.c_str (), "Editor") ;
     GetSettings (&t, &got, false) ;
     CHECK_EQ (got.FontSizeCenti, 825) ;
-    CHECK_EQ (RecentFiles.ItemCount (), 2) ;
+    CHECK_EQ (RecentFiles.ItemCount (), 3) ;
+
+    const std::string open = SectionText (file, "Open Files") ;
+    for (size_t at = open.find ("=C:\\Docs\\") ; at != std::string::npos ; at = open.find ("=C:\\Docs\\", at + 1))
+    {
+      const std::string name = open.substr (at + 9, open.find (',', at) - at - 9) ;
+      CHECK_CONTEXT ("%s comes with the program", name.c_str ()) ;
+      CHECK (GetFileAttributesA ((source + "\\distribution\\" + name).c_str ()) != INVALID_FILE_ATTRIBUTES) ;
+    }
   }
   CHECK_CONTEXT ("the made-up registry key still does not exist") ;
   CHECK (!KeyExists (key)) ;

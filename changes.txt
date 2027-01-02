@@ -786,6 +786,14 @@ New Features
     render window, also when that is kept hidden while the picture is behind
     the text.
 
+  - There are two sample scenes for real-time rendering, in the folder
+    `scenes/realtime`: `afterglow`, made for POV-Ray by Codex, a mirror at a
+    lake that shows you in it, by way of your camera (or a still picture, with
+    `Declare=Live=0`), and `flight`, a flight around a cluster of mirrored
+    spheres. The `povray.ini` beside each of them switches real-time rendering
+    on. POV-Ray for Windows has `afterglow` open at its first start. On other
+    systems it needs `Declare=Live=0`, as POV-Ray can't use a camera there yet.
+
   - POV-Ray for Windows: the window `File Queue` stays open beside the main
     window, shows the queue while it is rendered, and takes files that are
     dropped on it. `Start the Queue` starts a queue that waits.

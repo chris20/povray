@@ -16,8 +16,10 @@ import re
 import shutil
 import sys
 
-# Directories that are not scenes themselves.
-SKIP_DIRS = {"previews"}
+# Directories that are not scenes themselves, and the scenes for real-time
+# rendering: their INI files switch it on, and the web version has no way to
+# show such a render, which goes on until it is stopped.
+SKIP_DIRS = {"previews", "realtime"}
 # The templates directory mostly holds snippets and thumbnails for the Windows
 # editor's "Insert" menu; only its complete `.pov` scenes are exposed.
 TEMPLATES_DIR = "templates"

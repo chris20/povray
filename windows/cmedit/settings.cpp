@@ -1472,7 +1472,8 @@ void WriteDefaultSettingsFile (LPCSTR IniFile, LPCSTR DocsPath)
   static const char * const StartFiles [] =
   {
     "%sscenes\\advanced\\biscuit.pov,1,1,0,6,8,2",
-    "%sscenes\\advanced\\woodbox.pov,1,1,0,6,8,2"
+    "%sscenes\\advanced\\woodbox.pov,1,1,0,6,8,2",
+    "%sscenes\\realtime\\afterglow\\afterglow.pov,1,1,0,6,8,2"
   } ;
   CEditIni                 ini (IniFile, "Editor") ;
   std::vector<std::string> open, recent ;

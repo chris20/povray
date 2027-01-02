@@ -254,6 +254,10 @@ INT_PTR CALLBACK PovShortCommandLineDialogProc (HWND hDlg, UINT message, WPARAM 
            case IDCANCEL :
                 EndDialog (hDlg, false) ;
                 return (true) ;
+
+           case IDC_COMMANDHELP :
+                ShowHelp ("command-line options") ;
+                return (true) ;
          }
          break ;
   }

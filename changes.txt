@@ -2330,7 +2330,8 @@ Miscellaneous:
 
   - POV-Ray for Windows: the question that comes when an include file is to be
     rendered cut off the end of its text, and its `Help` button did nothing. It
-    has a button `Don't Render` as well now, which does what `Esc` does.
+    has a button `Don't Render` as well now, which does what `Esc` does. The
+    `Help` button of the window that `Run Demo` opens did nothing either.
 
   - POV-Ray for Windows: with `Restrict Read And Write` and `/INIDIR`, no scene
     could be rendered if the settings folder had a `povray.ini`: the program

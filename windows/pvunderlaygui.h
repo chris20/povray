@@ -131,7 +131,7 @@ void UnderlayRenderStopped (void) ;
 // may show.
 void UnderlayFollowOwner (void) ;
 // whether the render window is to be kept hidden while its picture is on show ([RenderWindow] UnderlayHideRenderWindow, the
-// underlay on and Windows' high contrast off)
+// underlay on and Windows' high contrast off); that of a real-time render is shown all the same (pvrenderwin.h)
 bool UnderlayHidesRenderWindow (void) ;
 // For a render's request to show its window (RenderWindowAsked), which comes before the render's first pixels (the owner
 // is still the previous picture's, and is not changed here): true when the picture of the render in hand will be on
@@ -199,13 +199,14 @@ unsigned UnderlayPictureGeneration (void) ;
 // lock
 void UnderlayReadFiles (std::set<std::string> *Files) ;
 // pvdisplay.cpp: the render window as Show Render Window shows it, when there is one and it is hidden, but for the keyboard,
-// which stays where the settings are changed; that window hidden because its picture is behind the text; whether it is on the
-// screen (behind the window of a picture file, or gone with the main window, it counts as being there); and whether it is kept
-// hidden because its picture is behind the text. That is remembered until the user shows or closes the window or a render
-// starts: a change of the settings that leaves the picture no longer on show, or turns UnderlayHideRenderWindow off, brings the
-// window back then. A change of tab does not.
+// which stays where the settings are changed; that window hidden because its picture is behind the text (that of a real-time
+// render only if UnderlayHideRenderWindow was Chosen just now: pvrenderwin.h); whether it is on the screen (behind the window
+// of a picture file, or gone with the main window, it counts as being there); and whether it is kept hidden because its picture
+// is behind the text. That is remembered until the user shows or closes the window or a render starts: a change of the settings
+// that leaves the picture no longer on show, or turns UnderlayHideRenderWindow off, brings the window back then. A change of tab
+// does not.
 void UnderlayShowRenderWindow (void) ;
-void UnderlayHideRenderWindow (void) ;
+void UnderlayHideRenderWindow (bool Chosen) ;
 bool UnderlayRenderWindowVisible (void) ;
 bool UnderlayRenderWindowKept (void) ;
 // pvengine.cpp: the status line's message part: its text, and a new text

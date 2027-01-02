@@ -57,11 +57,14 @@ typedef RenderWindows<int> Windows ;
 enum Event
 {
   evStart,                                          // a render starts
+  evStartRealTime,                                  // a real-time render starts
   evAsk,                                            // it asks for its window
-  evAskBehind,                                      // ... while its picture is to be seen behind the text
+  evAskBehind,                                      // ... which is to stay hidden while its picture is behind the text, and it is there
+  evAskElsewhere,                                   // ... which is to stay hidden then, but it is not there: an INI file is in front, for example
   evGone,                                           // the render window is destroyed
   evKeep,                                           // it is chosen that the window stays hidden while its picture is behind the text
-  evUnkeep,                                         // ... and taken back
+  evUnkeep,                                         // ... and taken back, or the picture is behind the text no more
+  evKeepAgain,                                      // the picture is behind the text again, and the window is to stay hidden for that
   evAway,                                           // the main window is minimized
   evBack,                                           // ... and restored
   evShow,                                           // Show Render Window
@@ -70,23 +73,26 @@ enum Event
   evCount
 } ;
 
-const char * const EventNames [] = { "start", "ask", "ask behind", "gone", "keep", "unkeep", "away", "back", "show", "close", "open" } ;
+const char * const EventNames [] = { "start", "start real-time", "ask", "ask behind", "ask elsewhere", "gone", "keep", "unkeep", "keep again", "away", "back", "show", "close", "open" } ;
 
 void Do (Windows& w, int event)
 {
   switch (event)
   {
     case evStart :
+    case evStartRealTime :
          // (the program closes a picture file first)
          w.ClosePicture () ;
-         w.RenderStarts (false) ;
+         w.RenderStarts (false, event == evStartRealTime) ;
          break ;
 
-    case evAsk :        w.RenderAsks (false) ;                      break ;
-    case evAskBehind :  w.RenderAsks (true) ;                       break ;
+    case evAsk :        w.RenderAsks (false, true) ;                break ;
+    case evAskBehind :  w.RenderAsks (true, true) ;                 break ;
+    case evAskElsewhere : w.RenderAsks (true, false) ;              break ;
     case evGone :       w.RenderWindowGone () ;                     break ;
-    case evKeep :       w.Keep (true) ;                             break ;
-    case evUnkeep :     w.Keep (false) ;                            break ;
+    case evKeep :       w.Keep (true, true) ;                       break ;
+    case evUnkeep :     w.Keep (false, true) ;                      break ;
+    case evKeepAgain :  w.Keep (true, false) ;                      break ;
     case evAway :       w.MainWindowAway (true) ;                   break ;
     case evBack :       w.MainWindowAway (false) ;                  break ;
     case evShow :       w.Show () ;                                 break ;
@@ -166,11 +172,11 @@ TEST_GROUP (RenderWindowsWhose)
           case doRender :                           // a render that runs to its end
           case doStart :                            // ... that has only started, in the window of the one before
                w.ClosePicture () ;
-               w.RenderStarts (false) ;
+               w.RenderStarts (false, false) ;
                if (step == doRender || renders == 0)
                {
                  render = std::make_shared<int> (++renders) ;
-                 w.RenderAsks (false) ;
+                 w.RenderAsks (false, true) ;
                }
                front = renders ;
                break ;
@@ -241,7 +247,7 @@ TEST_GROUP (RenderWindowsAsIfNeverOpened)
           bool started = false ;
           for (int i = from ; i < to ; i++)
           {
-            started = started || events [i] == evStart ;
+            started = started || events [i] == evStart || events [i] == evStartRealTime ;
             // these two are the picture's own while it is open
             meant = meant && (started || (events [i] != evShow && events [i] != evClose)) ;
           }
@@ -332,15 +338,63 @@ TEST_GROUP (RenderWindowsClosed)
       {
         const bool file = w.Picture () != NULL ;
         Do (w, e) ;
-        next = next || e == evStart ;
+        next = next || e == evStart || e == evStartRealTime ;
         // (the setting that keeps it hidden is only taken back when it was kept hidden, not when it was closed)
-        may = may || (e == evShow && !file) || e == evUnkeep || (next && (e == evAsk || e == evAskBehind)) ;
+        may = may || (e == evShow && !file) || e == evUnkeep || (next && (e == evAsk || e == evAskBehind || e == evAskElsewhere)) ;
         if (w.RenderOnScreen () && !may && wrong++ == 0)
           first = Text (events) ;
       }
     }
     while (Next (&events, evCount)) ;
   }
+  CHECK_CONTEXT ("%s", first.c_str ()) ;
+  CHECK_EQ (wrong, 0) ;
+}
+
+// A real-time render is seen in its window also when the window is to stay hidden while the picture is behind the text, unless
+// that is chosen while it runs. In all else it is like any other render, and once another one starts all is as if it had been
+// one: one whose picture was behind the text, wherever it really was.
+TEST_GROUP (RenderWindowsRealTime)
+{
+  int         wrong = 0 ;
+  int         only = 0 ;
+  std::string first ;
+
+  for (int length = 1 ; length <= 6 ; length++)
+  {
+    std::vector<int> events (length, 0) ;
+    do
+    {
+      Windows w ;
+      Windows other ;                               // the same with ordinary renders only
+      bool realTime = false ;
+      bool chosen = false ;                         // that the window stays hidden, since this render started
+      bool stays = false ;                          // the window of the real-time render before, until this one asks for it
+
+      for (int e : events)
+      {
+        const bool file = w.Picture () != NULL ;
+        const bool before = w.RenderShown () ;
+        Do (w, e) ;
+        Do (other, e == evStartRealTime ? evStart : realTime && !chosen && e == evAskElsewhere ? evAskBehind : e) ;
+        if (e == evStart || e == evStartRealTime)
+        {
+          realTime = e == evStartRealTime ;
+          chosen = false ;
+          stays = realTime && before ;
+        }
+        else if (e != evAway && e != evBack && e != evOpen && e != evKeepAgain && !(file && (e == evClose || e == evShow)))
+          stays = false ;
+        chosen = chosen || e == evKeep ;
+        const bool shown = other.RenderShown () || (realTime && ((other.RenderKept () && !chosen) || stays)) ;
+        only += shown && !other.RenderShown () ;
+        if ((w.RenderShown () != shown || (!realTime && Answers (w) != Answers (other))) && wrong++ == 0)
+          first = Text (events) + ": " + Answers (w) + "; with an ordinary render " + Answers (other) ;
+      }
+    }
+    while (Next (&events, evCount)) ;
+  }
+  CHECK (only > 10000) ;
   CHECK_CONTEXT ("%s", first.c_str ()) ;
   CHECK_EQ (wrong, 0) ;
 }
@@ -389,6 +443,36 @@ TEST_GROUP (RenderWindowsStories)
   CHECK (OnScreen ({ evStart, evAskBehind, evShow, evAskBehind, evAskBehind })) ;
   CHECK (OnScreen ({ evStart, evAskBehind, evShow, evAway, evAskBehind, evBack })) ;
 
+  CHECK_CONTEXT ("a real-time render is seen in the window all the same") ;
+  CHECK (!OnScreen ({ evStart, evAskBehind, evStartRealTime })) ;           // (not before it has something to show)
+  CHECK (OnScreen ({ evStart, evAskBehind, evStartRealTime, evAskBehind })) ;
+  CHECK (OnScreen ({ evStart, evAskBehind, evClose, evStartRealTime, evAskBehind })) ;
+  // the window stays for the next one of its kind, and goes when an ordinary render starts
+  CHECK (OnScreen ({ evStartRealTime, evAskBehind, evStartRealTime })) ;
+  CHECK (!OnScreen ({ evStartRealTime, evAskBehind, evStart })) ;
+  CHECK (!OnScreen ({ evStartRealTime, evAskBehind, evStart, evAskBehind })) ;
+  CHECK (OnScreen ({ evStartRealTime, evAskBehind, evStart, evAsk })) ;
+  // that is so wherever its picture is, and an ordinary render then asks for itself
+  CHECK (OnScreen ({ evStartRealTime, evAskElsewhere })) ;
+  CHECK (OnScreen ({ evStartRealTime, evAskElsewhere, evStartRealTime })) ;
+  CHECK (!OnScreen ({ evStartRealTime, evAskElsewhere, evStart })) ;
+  CHECK (!OnScreen ({ evStartRealTime, evAskElsewhere, evStart, evAskBehind })) ;
+  CHECK (OnScreen ({ evStartRealTime, evAskElsewhere, evStart, evAskElsewhere })) ;
+  CHECK (OnScreen ({ evStart, evAskElsewhere, evStart, evAskBehind })) ;    // (the window of an ordinary render stays)
+  // the window that was there before the real-time render stays after it
+  CHECK (OnScreen ({ evStart, evAsk, evStartRealTime, evAskElsewhere, evStart, evAskBehind })) ;
+  // closed or hidden by the user while it runs it stays so
+  CHECK (!OnScreen ({ evStartRealTime, evAskBehind, evClose, evAskBehind })) ;
+  CHECK (!OnScreen ({ evStartRealTime, evAskBehind, evKeep, evAskBehind })) ;
+  // that the picture is behind the text again is no wish to hide it: it goes when an ordinary render starts
+  CHECK (OnScreen ({ evStartRealTime, evAskBehind, evUnkeep, evKeepAgain })) ;
+  CHECK (OnScreen ({ evStartRealTime, evAsk, evKeepAgain, evAskBehind })) ;
+  CHECK (!OnScreen ({ evStartRealTime, evAskBehind, evUnkeep, evKeepAgain, evStart })) ;
+  CHECK (!OnScreen ({ evStart, evAsk, evKeepAgain })) ;
+  // and it stays for an ordinary render when the user has had it shown, or wants it to be hidden no more
+  CHECK (OnScreen ({ evStartRealTime, evAskBehind, evShow, evStart, evAskBehind })) ;
+  CHECK (OnScreen ({ evStartRealTime, evAskBehind, evUnkeep, evStart })) ;
+
   CHECK_CONTEXT ("shown from the icon beside the clock, while the main window is there") ;
   CHECK (OnScreen ({ evStart, evAsk, evAway, evShow, evAsk })) ;
   CHECK (OnScreen ({ evStart, evAsk, evAway, evShow, evAsk, evBack })) ;
@@ -418,20 +502,20 @@ TEST_GROUP (RenderWindowsKeyboard)
   Windows w ;
 
   // the setting decides
-  w.RenderStarts (false) ;
+  w.RenderStarts (false, false) ;
   CHECK (!w.TakesKeyboard (false)) ;
   CHECK (w.TakesKeyboard (true)) ;
   // the window that was in front had the keyboard: the next one takes it over, once
-  w.RenderStarts (true) ;
+  w.RenderStarts (true, false) ;
   CHECK (w.TakesKeyboard (false)) ;
   CHECK (!w.TakesKeyboard (false)) ;
   // not after a key or a click somewhere else, unless the setting says so
-  w.RenderStarts (true) ;
+  w.RenderStarts (true, false) ;
   w.UserInput () ;
   CHECK (!w.TakesKeyboard (false)) ;
   CHECK (w.TakesKeyboard (true)) ;
   // and not in a later render
-  w.RenderStarts (true) ;
-  w.RenderStarts (false) ;
+  w.RenderStarts (true, false) ;
+  w.RenderStarts (false, false) ;
   CHECK (!w.TakesKeyboard (false)) ;
 }

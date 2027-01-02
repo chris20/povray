@@ -915,7 +915,7 @@ void FollowRenderWindow (const UnderlaySettings &Old)
          break ;
 
     case uwsHide :
-         UnderlayHideRenderWindow () ;
+         UnderlayHideRenderWindow (Old.HideRenderWindow == 0) ;
          break ;
 
     case uwsNone :

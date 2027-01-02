@@ -370,7 +370,7 @@ const PrefRow           PrefRows [] =
     "fading current line edge" },
   { 0,                  ppUnderlay, pkGroup, "Render window" },
   { pcHideRender,       ppUnderlay, pkCheck, "&Keep the render window hidden", NULL, pfPicture, "RenderWindow/UnderlayHideRenderWindow", 0, 1, NULL,
-    { CM_UNDERLAYHIDEWINDOW }, "" },
+    { CM_UNDERLAYHIDEWINDOW }, "", "A real-time render (+RTR) is shown in it all the same." },
 
   { 0,                  ppMessages, pkGroup, "At a render" },
   { pcPaneShows,        ppMessages, pkCheck, "&Show the message pane when a render starts", NULL, pfEditor, "Editor/ShowParseMessages", 0, 1, NULL,

@@ -994,7 +994,7 @@ UnderlayWindowStep UnderlayRenderWindowStep (const UnderlaySettings &Old, const 
   if (Old.Panes == New.Panes && Old.HideRenderWindow == New.HideRenderWindow)
     return (uwsNone) ;
   if (KeptBack)
-    return (after && OnShow ? uwsNone : uwsShow) ;
+    return (after && (OnShow || Visible) ? uwsNone : uwsShow) ;
   return (Visible && after && !before && OnShow ? uwsHide : uwsNone) ;
 }
 

@@ -2808,6 +2808,11 @@ TEST_GROUP (UnderlayRenderWindowStep)
     { "behind another pane, on show there",     upEditor, 1,    upMessages, 1,  true,   false,  true,   uwsNone },
     { "behind another pane, not on show",       upEditor, 1,    upMessages, 1,  false,  false,  true,   uwsShow },
     { "behind both panes",                      upEditor, 1,    upBoth, 1,      true,   false,  true,   uwsNone },
+    // ... and is on the screen all the same, for a real-time render: it goes when another render starts
+    { "real-time: behind another pane",         upEditor, 1,    upMessages, 1,  false,  true,   true,   uwsNone },
+    { "real-time: the same, on show there",     upEditor, 1,    upMessages, 1,  true,   true,   true,   uwsNone },
+    { "real-time: Show behind off",             upEditor, 1,    upOff, 1,       false,  true,   true,   uwsShow },
+    { "real-time: no longer to be kept hidden", upEditor, 1,    upEditor, 0,    false,  true,   true,   uwsShow },
     // another strength, or size: the slider on its way to 0, or a file in view that is not part of the render
     { "the picture gone with its strength",     upBoth, 1,      upBoth, 1,      false,  false,  true,   uwsNone },
     { "the picture as before",                  upBoth, 1,      upBoth, 1,      true,   false,  true,   uwsNone },

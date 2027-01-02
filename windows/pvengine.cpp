@@ -2516,7 +2516,8 @@ bool start_rendering (bool ignore_source_file, bool go_on)
     const bool keyboard = RenderWindowHasKeyboard () ;
     if (!StartInsertRender)
       display_cleanup (false) ;
-    RenderWindowStarts (keyboard) ;
+    // (the session itself only knows that it is a real-time render once its thread has begun)
+    RenderWindowStarts (keyboard, Session.GetBoolOption ("Real_Time_Raytracing", false)) ;
 
     result = Session.StartRender();
     if (result < 0)

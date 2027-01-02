@@ -81,7 +81,7 @@ namespace povwin
   // for its window (WinLegacyDisplay::Show()).
   bool RenderWindowHasKeyboard (void) ;             // the window in front
   void RenderWindowInput (const MSG& Message) ;     // every message of the main loop
-  void RenderWindowStarts (bool HadKeyboard) ;      // a render starts: a picture file that is open is closed
+  void RenderWindowStarts (bool HadKeyboard, bool RealTime) ;   // a render starts: a picture file that is open is closed
   void RenderWindowAsked (void) ;                   // RENDER_SHOW_MESSAGE
   void ShowRenderWindow (void) ;                    // CM_RENDERSHOW: the one in front, with the keyboard
   void CloseRenderWindow (void) ;                   // CM_RENDERCLOSE: the render window is hidden, a picture file is closed

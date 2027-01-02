@@ -52,34 +52,41 @@ namespace povwin
 // it, its picture is behind the text of the editor instead, the main window has taken it along into the taskbar, a picture file
 // is open. Each is kept by itself, so that the end of one does not bring back a window that another one keeps away.
 //
+// A real-time render is meant to be seen in the render window: behind the text its picture changes only a few times a second.
+// So that it is behind the text does not keep its window away.
+//
 // The program says what happens, and then shows and hides its windows as this says (ApplyWindows () in pvdisplay.cpp). Only the
 // UI thread uses it.
 template <class Display> class RenderWindows
 {
   public:
-    RenderWindows (void) : m_Asked (false), m_Closed (false), m_Kept (false), m_Away (false), m_PassKeyboard (false) {}
+    RenderWindows (void) :
+      m_Asked (false), m_Closed (false), m_Kept (false), m_RealTime (false), m_Away (false), m_PassKeyboard (false) {}
 
     // ---- the render window
 
     // A render starts, with no picture file open any more. A render window that is on the screen stays there; any other waits
-    // until the render asks for it. HadKeyboard: the window that was in front had the keyboard (TakesKeyboard ()).
-    void RenderStarts (bool HadKeyboard)
+    // until the render asks for it. A window that is only there because the last render was a real-time one stays for another of
+    // these, and goes for any other render. HadKeyboard: the window that was in front had the keyboard (TakesKeyboard ()).
+    // RealTime: this is a real-time render.
+    void RenderStarts (bool HadKeyboard, bool RealTime)
     {
       m_PassKeyboard = HadKeyboard ;
-      if (m_Closed || m_Kept)
-        m_Asked = false ;
-      m_Closed = m_Kept = false ;
+      if (m_Closed || (m_Kept && !(m_RealTime && RealTime)))
+        m_Asked = m_Closed = m_Kept = false ;
+      m_RealTime = RealTime ;
     }
 
-    // The render asks for its window: when the scene has been parsed, in an animation for every frame. BehindText: its picture
-    // is to be seen behind the text instead ([RenderWindow] UnderlayHideRenderWindow), so that a window that is not on the
-    // screen yet does not come. What the user has closed since the render started stays closed.
-    void RenderAsks (bool BehindText)
+    // The render asks for its window: when the scene has been parsed, in an animation for every frame. Hides: the window is to
+    // stay hidden while the picture is behind the text ([RenderWindow] UnderlayHideRenderWindow). BehindText: it is there now, so
+    // that a window that is not on the screen yet does not come. That of a real-time render comes wherever its picture is, but
+    // then only for this render. What the user has closed since the render started stays closed.
+    void RenderAsks (bool Hides, bool BehindText)
     {
-      if (m_Closed || RenderShown ())
+      if (m_Closed || (m_Asked && !m_Kept))
         return ;
       m_Asked = true ;
-      m_Kept = BehindText ;
+      m_Kept = Hides && (BehindText || m_RealTime) ;
     }
 
     // Whether a window that comes because its render has asked for it takes the keyboard, for this one time. Setting says so
@@ -105,11 +112,16 @@ template <class Display> class RenderWindows
       m_Kept = false ;
     }
 
-    // [RenderWindow] UnderlayHideRenderWindow is chosen, or taken back, while the picture is behind the text
-    void Keep (bool Hidden)
+    // The window stays hidden from now on because its picture is behind the text ([RenderWindow] UnderlayHideRenderWindow), or no
+    // longer does. Chosen: the setting itself was changed just now, and not only where the picture is shown. Whoever chooses it
+    // while a real-time render is in the window wants that one hidden too.
+    void Keep (bool Hidden, bool Chosen)
     {
+      if (Hidden && !Chosen && !RenderShown ())     // (there is nothing to hide)
+        return ;
       m_Asked = true ;
       m_Kept = Hidden ;
+      m_RealTime = m_RealTime && !(Hidden && Chosen) ;
     }
 
     // ---- a picture file
@@ -151,14 +163,15 @@ template <class Display> class RenderWindows
     bool PictureOnScreen (void) const { return (m_Picture != nullptr && !m_Away) ; }
     bool RenderOnScreen (void) const { return (RenderShown () && m_Picture == nullptr && !m_Away) ; }
     // the render window is on the screen but for a picture file in front of it and a main window that has taken it along
-    bool RenderShown (void) const { return (m_Asked && !m_Closed && !m_Kept) ; }
-    // it is kept hidden because its picture is behind the text
+    bool RenderShown (void) const { return (m_Asked && !m_Closed && (!m_Kept || m_RealTime)) ; }
+    // it is kept hidden because its picture is behind the text, or would be if the render were not a real-time one
     bool RenderKept (void) const { return (m_Kept) ; }
 
   private:
     bool                      m_Asked ;             // for the render window: by its render, or by the user
     bool                      m_Closed ;
     bool                      m_Kept ;
+    bool                      m_RealTime ;          // the last render is a real-time one: m_Kept does not count
     bool                      m_Away ;
     bool                      m_PassKeyboard ;      // to the window that the render asks for
     std::shared_ptr<Display>  m_Picture ;

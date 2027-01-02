@@ -782,7 +782,9 @@ New Features
   - POV-Ray for Windows: a real-time render (`+RTR`) shows the newest frame
     that is ready and stops when it is told to. Until now all frames were kept
     until they had been shown, which took more and more memory, and the
-    picture went on moving for up to a minute after a stop.
+    picture went on moving for up to a minute after a stop. It always shows the
+    render window, also when that is kept hidden while the picture is behind
+    the text.
 
   - POV-Ray for Windows: the window `File Queue` stays open beside the main
     window, shows the queue while it is rendered, and takes files that are

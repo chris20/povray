@@ -2918,12 +2918,16 @@ void RenderWindowInput (const MSG& Message)
   }
 }
 
-void RenderWindowStarts (bool HadKeyboard)
+void RenderWindowStarts (bool HadKeyboard, bool RealTime)
 {
   SaidWithoutWindow = false ;
   ClosePicture (HadKeyboard) ;
-  gWindows.RenderStarts (HadKeyboard) ;
-  RenderWindowMenus () ;
+  gWindows.RenderStarts (HadKeyboard, RealTime) ;
+  // The window of a real-time render goes when it is to stay hidden for this one. (When the active window is hidden, Windows may activate
+  // one of another program, and only the user can take it back from there.)
+  if (!gWindows.RenderOnScreen () && RenderWindowHasKeyboard ())
+    SetActiveWindow (main_window) ;
+  ApplyWindows (scBack) ;
 }
 
 void RenderWindowAsked (void)
@@ -2931,7 +2935,8 @@ void RenderWindowAsked (void)
   WinLegacyDisplay::LetDisplaysGo () ;
   if (GetLastRender () == NULL)
     return ;
-  gWindows.RenderAsks (UnderlayHidesRenderWindow () && UnderlayPictureOnShow ()) ;
+  const bool            hides = UnderlayHidesRenderWindow () ;
+  gWindows.RenderAsks (hides, hides && UnderlayPictureOnShow ()) ;
   ApplyWindows (gWindows.TakesKeyboard (MakeRenderwinActive) ? scKeyboard : scInFront) ;
 }
 
@@ -3070,13 +3075,13 @@ void UnderlayShowRenderWindow (void)
 {
   if (GetLastRender () == NULL)
     return ;
-  gWindows.Keep (false) ;
+  gWindows.Keep (false, true) ;
   ApplyWindows (scInFront) ;
 }
 
-void UnderlayHideRenderWindow (void)
+void UnderlayHideRenderWindow (bool Chosen)
 {
-  gWindows.Keep (true) ;
+  gWindows.Keep (true, Chosen) ;
   ApplyWindows (scBack) ;
 }
 

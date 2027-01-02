@@ -510,7 +510,8 @@ bool UnderlayKeyOfProgram (UINT Key, bool Ctrl) ;
 
 // What a change of the settings from Old to New does to the render window. UnderlayHideRenderWindow keeps it hidden while
 // its picture is on show behind the text. OnShow: that is so after the change; Visible: the render's window is on the
-// screen; KeptBack: it was kept hidden, and is to come back when it no longer is to be. Only a change of the panes or of
+// screen; KeptBack: it was kept hidden, and is to come back when it no longer is to be, or, if it is Visible all the same, as
+// that of a real-time render is, to be there for good then. Only a change of the panes or of
 // UnderlayHideRenderWindow does anything: a picture that is gone because its strength is 0 says nothing about the window,
 // and a window that the user has had shown stays.
 enum UnderlayWindowStep { uwsNone, uwsShow, uwsHide } ;
